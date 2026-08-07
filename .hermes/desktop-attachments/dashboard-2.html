@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FPL Brutalist Dashboard</title>
+    <style>
+        :root {
+            --bg-color: #e8e8e3;
+            --sidebar-bg: #dfdfd7;
+            --card-bg: #f7f7f2;
+            --text-main: #111111;
+            --border-main: #111111;
+            --accent-orange: #ff6b00;
+            --font-stack: 'Space Grotesk', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: var(--font-stack);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Sidebar Styling */
+        sidebar {
+            width: 280px;
+            background-color: var(--sidebar-bg);
+            border-right: 2px solid var(--border-main);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .filter-title {
+            font-size: 1.1rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: -0.5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        label {
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        select, input[type="range"] {
+            background-color: var(--card-bg);
+            border: 2px solid var(--border-main);
+            padding: 10px;
+            font-family: var(--font-stack);
+            font-weight: 600;
+            color: var(--text-main);
+            outline: none;
+            box-shadow: 2px 2px 0px var(--border-main);
+        }
+
+        input[type="range"] {
+            accent-color: var(--accent-orange);
+            padding: 0;
+            cursor: pointer;
+        }
+
+        /* Main Content Area */
+        main {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 30px;
+        }
+
+        .brutalist-card {
+            background-color: var(--card-bg);
+            border: 2px solid var(--border-main);
+            padding: 24px;
+            box-shadow: 5px 5px 0px var(--border-main);
+        }
+
+        .card-header {
+            font-size: 1.25rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 2px solid var(--border-main);
+            padding-bottom: 10px;
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.9rem;
+        }
+
+        th {
+            background-color: var(--sidebar-bg);
+            border-bottom: 2px solid var(--border-main);
+            padding: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        td {
+            padding: 10px;
+            border-bottom: 1px solid #ccc;
+            font-weight: 500;
+        }
+
+        tr:hover td {
+            background-color: rgba(255, 107, 0, 0.05);
+        }
+
+        /* Prediction Rows */
+        .prediction-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: var(--bg-color);
+            border: 2px solid var(--border-main);
+            padding: 12px 16px;
+            margin-bottom: 10px;
+            box-shadow: 3px 3px 0px var(--border-main);
+            font-weight: 700;
+        }
+
+        .prediction-row:hover {
+            background-color: #ffffff;
+            transform: translate(-1px, -1px);
+            box-shadow: 4px 4px 0px var(--border-main);
+        }
+
+        .score-badge {
+            background-color: var(--accent-orange);
+            color: #ffffff;
+            padding: 4px 10px;
+            border: 1.5px solid var(--border-main);
+            font-size: 0.85rem;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Filters -->
+    <sidebar>
+        <div class="filter-title">🔍 Filter Players</div>
+        
+        <div class="filter-group">
+            <label>Position</label>
+            <select>
+                <option>ALL</option>
+                <option>FWD</option>
+                <option>MID</option>
+                <option>DEF</option>
+                <option>GKP</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label>Team</label>
+            <select>
+                <option>ALL</option>
+                <option>Arsenal</option>
+                <option>Man City</option>
+                <option>Liverpool</option>
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label>Max Price (£M): 15.50</label>
+            <input type="range" min="4.0" max="15.5" step="0.5" value="15.5">
+        </div>
+    </sidebar>
+
+    <!-- Main Dashboard Layout -->
+    <main>
+        <!-- Top Section: Player Rankings Table -->
+        <div class="brutalist-card">
+            <div class="card-header">📊 Player Expected Points Rankings</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Player</th>
+                        <th>Pos</th>
+                        <th>Price</th>
+                        <th>Team</th>
+                        <th>Opponent</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Haaland</td>
+                        <td>FWD</td>
+                        <td>£15.5</td>
+                        <td>Man City (H)</td>
+                        <td>Bournemouth</td>
+                    </tr>
+                    <tr>
+                        <td>B. Fernandes</td>
+                        <td>MID</td>
+                        <td>£12.0</td>
+                        <td>Man Utd (A)</td>
+                        <td>Hull City</td>
+                    </tr>
+                    <tr>
+                        <td>Thiago</td>
+                        <td>FWD</td>
+                        <td>£8.0</td>
+                        <td>Brentford (H)</td>
+                        <td>Spurs</td>
+                    </tr>
+                    <tr>
+                        <td>Saka</td>
+                        <td>MID</td>
+                        <td>£9.5</td>
+                        <td>Arsenal (H)</td>
+                        <td>Coventry</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Bottom Section: Match Outcome Predictions -->
+        <div class="brutalist-card">
+            <div class="card-header">📅 Gameweek Match Outcome Predictions</div>
+            
+            <div class="prediction-row">
+                <span>⚽ Arsenal vs Coventry City</span>
+                <span class="score-badge">3-0 (12.3%)</span>
+            </div>
+            
+            <div class="prediction-row">
+                <span>⚽ Hull City vs Man Utd</span>
+                <span class="score-badge">1-1 (12.3%)</span>
+            </div>
+            
+            <div class="prediction-row">
+                <span>⚽ Everton vs Crystal Palace</span>
+                <span class="score-badge">2-1 (10.3%)</span>
+            </div>
+        </div>
+    </main>
+
+</body>
+</html>
