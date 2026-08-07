@@ -1,0 +1,38 @@
+name: Auto Update FPL Predictions
+
+on:
+  schedule:
+    # Runs every day at 06:00 UTC (adjust timing as needed for Gameweeks)
+    - cron: '0 6 * * *'
+  # Allows you to manually trigger the workflow from the Actions tab on GitHub
+  workflow_dispatch:
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python environment
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Fetch fresh data and generate predictions
+        run: |
+          python predict_fixtures.py
+
+      - name: Commit and push updated JSON predictions
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add fpl_fixture_predictions.json fpl_predictions_latest.json fpl_features.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "auto: update prediction datasets [skip ci]" && git push)
