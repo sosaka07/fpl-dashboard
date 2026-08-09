@@ -14,6 +14,7 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {
     font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     background-color: var(--bg-color) !important;
     color: var(--text-main) !important;
+    -webkit-font-smoothing: antialiased !important;
 }
 
 [data-testid="stHeader"] {
@@ -31,7 +32,6 @@ h1, h2, h3, h4, h5, h6 {
     text-transform: uppercase !important;
     letter-spacing: -0.5px !important;
     color: var(--text-main) !important;
-    -webkit-text-fill-color: var(--text-main) !important;
 }
 
 /* Material Icons fix */
@@ -65,73 +65,98 @@ section[data-testid="stSidebar"] {
     font-weight: 900 !important;
     text-transform: uppercase !important;
     color: var(--text-main) !important;
-    -webkit-text-fill-color: var(--text-main) !important;
     letter-spacing: -0.5px !important;
     font-size: 1.1rem !important;
 }
 
-/* --- Closed Selectbox Box --- */
-[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] > div {
-    background-color: #111111 !important;
+/* --- Input Fields & Selectboxes (Main Area & Sidebar) --- */
+[data-baseweb="select"] > div {
+    background-color: #ffffff !important;
     border: 2.5px solid var(--border-main) !important;
     box-shadow: 3px 3px 0px var(--border-main) !important;
     border-radius: 6px !important;
 }
 
-/* Closed Select Box Text & Arrow */
-[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] *,
-[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] span,
-[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"] svg {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-    fill: #ffffff !important;
-    font-weight: 800 !important;
-    font-size: 1rem !important;
+/* Closed Box Text & Icons */
+[data-baseweb="select"] span,
+[data-baseweb="select"] input,
+[data-baseweb="select"] div {
+    color: var(--text-main) !important;
+    font-weight: 700 !important;
 }
 
-/* --- Expanded Dropdown Portal (BaseWeb & Virtual List) --- */
+[data-baseweb="select"] svg {
+    fill: var(--text-main) !important;
+}
+
+/* --- Expanded Dropdown Portal (BaseWeb) --- */
+
+/* 1. Container bounds, border, shadow, and sharpness engine */
 div[data-baseweb="popover"],
 div[data-baseweb="popover"] > div,
 div[data-baseweb="menu"],
 ul[role="listbox"],
 [data-testid="stSelectboxVirtualDropdown"] {
-    background-color: #111111 !important;
+    background-color: #ffffff !important;
     border: 2.5px solid var(--border-main) !important;
     box-shadow: 4px 4px 0px var(--border-main) !important;
     border-radius: 6px !important;
+    
+    /* Prevent low-res compositor caching while preserving dynamic positioning */
+    contain: paint !important;
+    filter: perspective(1px) translateZ(0) !important;
+    will-change: auto !important;
+    -webkit-font-smoothing: antialiased !important;
+    -moz-osx-font-smoothing: grayscale !important;
+    text-rendering: optimizeLegibility !important;
+    backface-visibility: hidden !important;
 }
 
-/* OVERRIDE INLINE STREAMLIT JS TEXT-FILL-COLOR */
-div[data-baseweb="popover"] *,
-div[data-baseweb="popover"] li,
-div[data-baseweb="popover"] li *,
+/* 2. Virtualized List DOM Sharpness Override */
+div[data-baseweb="popover"] [data-baseweb="menu"],
+div[data-baseweb="popover"] ul[role="listbox"],
+[data-testid="stSelectboxVirtualDropdown"] > div {
+    transform: translateZ(0) !important;
+    isolation: isolate !important;
+    backface-visibility: hidden !important;
+    perspective: 1000px !important;
+}
+
+/* 3. Individual Option Sharpness & Color Defaults */
 div[data-baseweb="popover"] [role="option"],
-div[data-baseweb="popover"] [role="option"] *,
-[data-testid="stSelectboxVirtualDropdown"] *,
-[data-testid="stSelectboxVirtualDropdown"] div,
-[data-testid="stSelectboxVirtualDropdown"] span,
-ul[role="listbox"] *,
-ul[role="listbox"] li * {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-    font-weight: 800 !important;
+div[data-baseweb="popover"] ul li,
+[data-testid="stSelectboxVirtualDropdown"] [role="option"] {
+    background-color: #ffffff !important;
+    color: #111111 !important;
+    font-weight: 700 !important;
     font-size: 0.95rem !important;
-    background-color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    -webkit-font-smoothing: subpixel-antialiased !important;
+    -moz-osx-font-smoothing: grayscale !important;
+    text-rendering: geometricPrecision !important;
+    transform: translateZ(0) !important;
 }
 
-/* Hover / Active Option Highlight State */
+/* Ensure inner option elements remain crisp and dark */
+div[data-baseweb="popover"] [role="option"] *,
+div[data-baseweb="popover"] ul li * {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    -webkit-font-smoothing: subpixel-antialiased !important;
+    -moz-osx-font-smoothing: grayscale !important;
+    text-rendering: geometricPrecision !important;
+}
+
+/* 4. Hover / Active Selected State Override */
 div[data-baseweb="popover"] [role="option"]:hover,
 div[data-baseweb="popover"] [role="option"]:hover *,
 div[data-baseweb="popover"] [aria-selected="true"],
-div[data-baseweb="popover"] [aria-selected="true"] *,
-[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover,
-[data-testid="stSelectboxVirtualDropdown"] [role="option"]:hover *,
-ul[role="listbox"] li:hover,
-ul[role="listbox"] li:hover * {
+div[data-baseweb="popover"] [aria-selected="true"] * {
     background-color: var(--accent-orange) !important;
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
 }
+
 
 /* --- Sidebar Range Slider --- */
 [data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {
@@ -159,7 +184,6 @@ ul[role="listbox"] li:hover * {
     background: transparent !important;
     background-color: transparent !important;
     color: var(--text-main) !important;
-    -webkit-text-fill-color: var(--text-main) !important;
     font-weight: 800 !important;
     font-size: 0.9rem !important;
 }
@@ -186,7 +210,6 @@ ul[role="listbox"] li:hover * {
     font-size: 1.5rem !important;
     font-weight: 800 !important;
     color: var(--text-main) !important;
-    -webkit-text-fill-color: var(--text-main) !important;
 }
 
 [data-testid="stMetricDelta"] {
@@ -235,7 +258,6 @@ ul[role="listbox"] li:hover * {
 [data-testid="stDataFrame"] [data-testid="stTable"] th {
     background-color: #e0e0d8 !important;
     color: var(--text-main) !important;
-    -webkit-text-fill-color: var(--text-main) !important;
     font-weight: 900 !important;
     text-transform: uppercase !important;
     border-bottom: 2.5px solid var(--border-main) !important;
@@ -245,7 +267,6 @@ ul[role="listbox"] li:hover * {
 [data-testid="stDataFrame"] [role="cell"],
 [data-testid="stDataFrame"] [data-testid="stTable"] td {
     color: var(--text-main) !important;
-    -webkit-text-fill-color: var(--text-main) !important;
     font-weight: 700 !important;
     border-bottom: 1px solid #dfdfd7 !important;
 }
@@ -284,7 +305,6 @@ ul[role="listbox"] li:hover * {
 [data-testid="stExpander"] summary code {
     background-color: var(--accent-orange) !important;
     color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
     border: 2px solid var(--border-main) !important;
     padding: 4px 12px !important;
     font-size: 1.05rem !important;
@@ -310,7 +330,6 @@ hr {
 }
 
 /* --- Fixture Difficulty Rating (FDR) Badges --- */
-/* --- Official FPL Fixture Difficulty Rating (FDR) Badges --- */
 .fdr-badge {
     display: inline-block;
     padding: 3px 8px;
@@ -325,35 +344,11 @@ hr {
     white-space: nowrap;
 }
 
-/* FDR 1: Dark Green / Teal (Very Easy) */
-.fdr-1 {
-    background-color: #007f98;
-    color: #ffffff;
-}
-
-/* FDR 2: Green (Easy) */
-.fdr-2 {
-    background-color: #00ff87;
-    color: #111111;
-}
-
-/* FDR 3: Grey (Medium) */
-.fdr-3 {
-    background-color: #e7e7e7;
-    color: #111111;
-}
-
-/* FDR 4: Magenta / Coral Red (Hard) */
-.fdr-4 {
-    background-color: #ff005a;
-    color: #ffffff;
-}
-
-/* FDR 5: Dark Maroon (Very Hard) */
-.fdr-5 {
-    background-color: #80072d;
-    color: #ffffff;
-}
+.fdr-1 { background-color: #007f98; color: #ffffff; }
+.fdr-2 { background-color: #00ff87; color: #111111; }
+.fdr-3 { background-color: #e7e7e7; color: #111111; }
+.fdr-4 { background-color: #ff005a; color: #ffffff; }
+.fdr-5 { background-color: #80072d; color: #ffffff; }
 
 /* Custom HTML Table Styling */
 table.neo-table {

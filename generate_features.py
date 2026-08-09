@@ -12,13 +12,17 @@ def generate_features(df):
         print("[Phase 1 CRITICAL FAILURE] Input DataFrame is empty.")
         return pd.DataFrame()
 
-    # Essential fields to preserve for dashboard rendering & scoring
     preserved_fields = [
         'web_name', 'team_name', 'position', 
         'now_cost', 'total_points', 'event_points',
         'form', 'selected_by_percent', 'ict_index', 
         'expected_goal_involvements'
     ]
+
+    # Convert numeric fields that FPL returns as strings (ict_index, form, xG, xA)
+    for col in ['ict_index', 'form', 'expected_goals', 'expected_assists', 'expected_goal_involvements']:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0.0)
 
     # Calculate Expected Goal Involvement (xGI) per 90 mins safely
     def calculate_xgi_per_90(row):
@@ -39,11 +43,9 @@ def generate_features(df):
 
     df['xGI_per_90'] = df.apply(calculate_xgi_per_90, axis=1)
 
-    # Ensure 'now_cost_m' exists before calculating value
     if 'now_cost_m' not in df.columns and 'now_cost' in df.columns:
         df['now_cost_m'] = df['now_cost'] / 10.0
 
-    # Value Metric (xGI per million cost)
     def calculate_value_xgi(row):
         cost_m = float(row.get('now_cost_m', 0.0) or 0.0)
         if cost_m > 0:
@@ -52,36 +54,18 @@ def generate_features(df):
 
     df['value_xGI'] = df.apply(calculate_value_xgi, axis=1)
 
-    # Output selection schema - including preserved metrics and calculated values
     output_cols = preserved_fields + [
         'now_cost_m', 'minutes', 'expected_goals', 'expected_assists', 
         'xGI_per_90', 'value_xGI'
     ]
     
-    # Filter to only keep columns that actually exist in the DataFrame
     final_output_cols = [col for col in output_cols if col in df.columns]
 
     if not final_output_cols:
         print("[Phase 1 CRITICAL FAILURE] No target columns found after feature processing.")
         return pd.DataFrame()
 
-    # Save output to clean JSON file
     output_df = df[final_output_cols].copy()
     output_df.to_json("fpl_features.json", orient="records", indent=2)
     print(f"\n[Phase 1 SUCCESS] Feature dataset saved ({len(output_df)} records): fpl_features.json")
     return output_df
-
-if __name__ == "__main__":
-    try:
-        from fetch_fpl_data import fetch_fpl_data
-        sample_df = fetch_fpl_data()
-    except ImportError:
-        sample_df = pd.DataFrame([{
-            "web_name": "Haaland", "team_name": "MCI", "position": "FWD",
-            "now_cost": 155, "total_points": 239, "event_points": 0,
-            "form": 0.0, "selected_by_percent": 75.3, "ict_index": 302.3,
-            "expected_goal_involvements": 28.17, "minutes": 2500, 
-            "expected_goals": 22.0, "expected_assists": 6.17
-        }])
-    
-    generate_features(sample_df)

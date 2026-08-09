@@ -1,21 +1,24 @@
-import streamlit as st
-import streamlit.components.v1 as components
 import pandas as pd
 import plotly.express as px
 import re
+import streamlit as st
+import streamlit.components.v1 as components
 
-def format_fdr_badge(opponent: str, fdr: int) -> str:
-    """Generates a color-coded FDR badge span."""
-    return f'<span class="fdr-badge fdr-{fdr}">{opponent} ({fdr})</span>'
-
-# Page Setup
+# --- 1. MUST BE FIRST STREAMLIT COMMAND ---
 st.set_page_config(
     page_title="FPL xP Predictive Dashboard",
     page_icon="⚽",
     layout="wide"
 )
 
-# --- Dynamic External CSS Loader ---
+# --- 2. Navigation Link & Helper Functions ---
+st.page_link("pages/1_Team.py", label="View Optimal Gameweek Team", icon="⚽")
+
+def format_fdr_badge(opponent: str, fdr: int) -> str:
+    """Generates a color-coded FDR badge span."""
+    return f'<span class="fdr-badge fdr-{fdr}">{opponent} ({fdr})</span>'
+
+# --- 3. Dynamic External CSS Loader ---
 def load_css(file_name="style.css"):
     try:
         with open(file_name, "r", encoding="utf-8") as f:
@@ -46,9 +49,17 @@ def load_player_features():
 
 @st.cache_data(ttl=60)
 def load_fixture_predictions():
-    """Loads Phase 3 dataset: fpl_fixture_predictions.json."""
+    """Loads Phase 3 dataset: fpl_fixture_predictions.json filtered for next single GW."""
     try:
-        return pd.read_json("fpl_fixture_predictions.json")
+        df = pd.read_json("fpl_fixture_predictions.json")
+        
+        # If 'event' or 'gameweek' exists, filter for only the immediate upcoming gameweek
+        gw_col = 'event' if 'event' in df.columns else ('gameweek' if 'gameweek' in df.columns else None)
+        if gw_col and not df.empty:
+            upcoming_gw = df[gw_col].min()
+            df = df[df[gw_col] == upcoming_gw]
+            
+        return df
     except Exception as e:
         st.error(f"⚙️ Error loading fixture predictions (fpl_fixture_predictions.json): {e}")
         return pd.DataFrame()
@@ -82,14 +93,31 @@ score_df = load_player_scores()
 historical_df = load_historical_matches()
 
 # Clean merge: Drop overlapping columns from player_df before merging score_df
+# --- Safe & Clean Data Merge ---
 if not player_df.empty and not score_df.empty:
-    overlap_cols = [col for col in score_df.columns if col in player_df.columns and col != 'web_name']
+    # Standardize join key strings to prevent merge mismatches
+    player_df['web_name_clean'] = player_df['web_name'].astype(str).str.strip().str.lower()
+    score_df['web_name_clean'] = score_df['web_name'].astype(str).str.strip().str.lower()
+    
+    # Drop overlapping non-key columns from player_df to allow clean overwrite from score_df
+    overlap_cols = [c for c in score_df.columns if c in player_df.columns and c not in ['web_name', 'web_name_clean']]
     if overlap_cols:
         player_df = player_df.drop(columns=overlap_cols)
-    player_df = player_df.merge(score_df, on='web_name', how='left')
+        
+    player_df = player_df.merge(
+        score_df, 
+        on='web_name_clean', 
+        how='left', 
+        suffixes=('', '_score')
+    )
     
-    if 'web_name' in player_df.columns:
-        player_df = player_df.drop_duplicates(subset=['web_name'], keep='first')
+    # Clean up temporary join keys & duplicate column names
+    if 'web_name_score' in player_df.columns:
+        player_df['web_name'] = player_df['web_name'].fillna(player_df['web_name_score'])
+        player_df = player_df.drop(columns=['web_name_score'])
+        
+    player_df = player_df.drop(columns=['web_name_clean'], errors='ignore')
+    player_df = player_df.drop_duplicates(subset=['web_name'], keep='first')
 
 # --- Clean Average Minutes Calculation for Starters & Subs ---
 if not player_df.empty and 'minutes' in player_df.columns:

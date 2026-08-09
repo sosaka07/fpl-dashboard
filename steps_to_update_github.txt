@@ -1,0 +1,22 @@
+The manual method is to run your Python scripts locally on your machine whenever you want fresh predictions, then stage, commit, and push the newly updated JSON files to your GitHub repository using Git.
+
+Since Streamlit Cloud monitors your repository, pushing those files triggers Streamlit to update the live app automatically.
+
+Step-by-Step Manual Update Process
+1. Generate Fresh Data Locally
+Open your terminal inside your FPL_Predictor directory and run your prediction chain in order:
+
+PowerShell
+python fetch_fpl_data.py
+python generate_features.py
+python generate_predictions.py
+python predict_fixtures.py
+2. Push the Updated Files to GitHub
+Once your scripts finish executing and overwrite the .json files, run these three Git commands:
+
+PowerShell
+git add fpl_features.json fpl_predictions_latest.json fpl_fixture_predictions.json
+git commit -m "Update predictions for upcoming Gameweek"
+git push origin main
+3. Live Dashboard Updates
+As soon as git push completes, Streamlit Cloud detects the new commit on your main branch and refreshes the live web dashboard within 1–2 minutes.
