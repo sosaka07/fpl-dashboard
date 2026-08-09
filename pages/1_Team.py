@@ -561,13 +561,13 @@ default_fwds = [f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)" fo
 col1, col2, col3, col4 = selection_card.columns(4)
 
 with col1:
-    selected_gkps = st.multiselect("Goalkeepers (Max 2)", list(gkps_opts.keys()), default=default_gkps, max_selections=2)
+    selected_gkps = st.multiselect("Goalkeepers", list(gkps_opts.keys()), default=default_gkps)
 with col2:
-    selected_defs = st.multiselect("Defenders (Max 5)", list(defs_opts.keys()), default=default_defs, max_selections=5)
+    selected_defs = st.multiselect("Defenders", list(defs_opts.keys()), default=default_defs)
 with col3:
-    selected_mids = st.multiselect("Midfielders (Max 5)", list(mids_opts.keys()), default=default_mids, max_selections=5)
+    selected_mids = st.multiselect("Midfielders", list(mids_opts.keys()), default=default_mids)
 with col4:
-    selected_fwds = st.multiselect("Forwards (Max 3)", list(fwds_opts.keys()), default=default_fwds, max_selections=3)
+    selected_fwds = st.multiselect("Forwards", list(fwds_opts.keys()), default=default_fwds)
 
 chosen_ids = [gkps_opts[k] for k in selected_gkps if k in gkps_opts] + \
              [defs_opts[k] for k in selected_defs if k in defs_opts] + \
