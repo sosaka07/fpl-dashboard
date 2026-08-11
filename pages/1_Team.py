@@ -57,13 +57,13 @@ st.markdown("""
     pointer-events: none;
 }
 
-/* Rows for Position Lines */
+/* Rows for Position Lines - Prevents Card Wrapping for 5-Midfielder/Defender Lines */
 .pitch-row {
     display: flex;
     justify-content: center;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
+    flex-wrap: nowrap;
+    gap: 8px;
     width: 100%;
     z-index: 1;
 }
@@ -169,27 +169,27 @@ st.markdown("""
     }
 
     .player-card, .player-card-bench {
-        width: 23%;
-        min-width: 75px;
+        width: 19%;
+        min-width: 68px;
         padding: 3px 2px;
     }
 
     .player-name {
-        font-size: 0.65rem;
+        font-size: 0.60rem;
     }
 
     .player-pos-team {
-        font-size: 0.52rem;
+        font-size: 0.50rem;
     }
 
     .gw-breakdown-box {
-        font-size: 0.50rem;
+        font-size: 0.48rem;
         padding: 2px 1px;
     }
 
     .player-badge {
         padding: 2px 2px;
-        font-size: 0.58rem;
+        font-size: 0.52rem;
     }
 }
 </style>
@@ -236,7 +236,6 @@ def extract_gw_xp_map(p, target_gws):
         if isinstance(by_gw_dict, dict) and gw_key in by_gw_dict:
             val = by_gw_dict[gw_key]
         else:
-            # Fallback search in top-level player dict
             possible_keys = [f'gw{gw}_xp', f'gw_{gw}_xp', f'gameweek_{gw}_xp', f'gw{gw}_points']
             for k in possible_keys:
                 if k in p and p[k] is not None:
@@ -346,7 +345,7 @@ def solve_optimal_squad(players, locked_player_ids=None):
     xp = np.array([p['predicted_points'] for p in players])
     cost = np.array([p['now_cost'] for p in players])
 
-    # Tie-breaking slight cost penalty
+    # Tie-breaking cost penalty
     adjusted_objective = xp - (cost * 0.001)
 
     is_gkp = np.array([1 if p['element_type'] == 1 else 0 for p in players])
@@ -375,9 +374,10 @@ def solve_optimal_squad(players, locked_player_ids=None):
     
     lower_bounds = np.zeros(n)
     upper_bounds = np.ones(n)
+    locked_set = set(locked_player_ids)
+    
     for i, p in enumerate(players):
-        p_identifier = p.get('id') or p.get('web_name')
-        if p_identifier in locked_player_ids:
+        if p.get('id') in locked_set or p.get('web_name') in locked_set:
             lower_bounds[i] = 1.0
 
     bounds = Bounds(lower_bounds, upper_bounds)
@@ -389,7 +389,8 @@ def solve_optimal_squad(players, locked_player_ids=None):
     squad_indices = np.where(res.x > 0.5)[0]
     squad = [players[i] for i in squad_indices]
 
-    valid_formations = [(3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1), (4, 3, 3), (5, 4, 1), (5, 3, 2)]
+    # Valid FPL formations including 5-2-3
+    valid_formations = [(3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1), (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3)]
     s_gkps = [p for p in squad if p['element_type'] == 1]
     s_defs = [p for p in squad if p['element_type'] == 2]
     s_mids = [p for p in squad if p['element_type'] == 3]
@@ -433,9 +434,7 @@ def generate_card_html(p, target_gws, is_bench=False):
     card_class = "player-card-bench" if is_bench else "player-card"
     
     gw_map = p.get('gw_xp_map', {})
-    
-    # Render individual gameweek breakdown
-    gw_items = [f"{gw.replace('GW', 'GW')}: {gw_map.get(gw, 0.0):.1f}" for gw in [f"GW{g}" for g in target_gws]]
+    gw_items = [f"GW{gw}: {gw_map.get(f'GW{gw}', 0.0):.1f}" for gw in target_gws]
     gw_breakdown_str = " | ".join(gw_items)
     
     return f"""
@@ -536,27 +535,24 @@ selection_card = st.container(border=True)
 selection_card.subheader("📌 Lock In Key Players")
 selection_card.write(f"Search and lock mandatory players for **{gw_range_label}**. Auto-Fill will complete the rest within budget constraints.")
 
-all_players_map = {
-    f"{p['web_name']} ({POS_MAP[p['element_type']]} | {p['team_name']} - £{p['now_cost']/10}M)": p
-    for p in sorted(all_players, key=lambda x: x['predicted_points'], reverse=True)
-}
-
-selected_search_labels = selection_card.multiselect(
-    "🔍 Quick Search Player Pool (Type name, team, or position):",
-    options=list(all_players_map.keys()),
-    placeholder="Search and pick any player..."
-)
-
-# Position Option Mappings
+# Explicit, unique string mappings for selections
 gkps_opts = {f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)": p['id'] for p in all_players if p['element_type'] == 1}
 defs_opts = {f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)": p['id'] for p in all_players if p['element_type'] == 2}
 mids_opts = {f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)": p['id'] for p in all_players if p['element_type'] == 3}
 fwds_opts = {f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)": p['id'] for p in all_players if p['element_type'] == 4}
 
-default_gkps = [f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)" for p in [all_players_map[lbl] for lbl in selected_search_labels] if p['element_type'] == 1]
-default_defs = [f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)" for p in [all_players_map[lbl] for lbl in selected_search_labels] if p['element_type'] == 2]
-default_mids = [f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)" for p in [all_players_map[lbl] for lbl in selected_search_labels] if p['element_type'] == 3]
-default_fwds = [f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)" for p in [all_players_map[lbl] for lbl in selected_search_labels] if p['element_type'] == 4]
+search_options = list(gkps_opts.keys()) + list(defs_opts.keys()) + list(mids_opts.keys()) + list(fwds_opts.keys())
+
+selected_search_labels = selection_card.multiselect(
+    "🔍 Quick Search Player Pool (Type name, team, or position):",
+    options=search_options,
+    placeholder="Search and pick any player..."
+)
+
+default_gkps = [lbl for lbl in selected_search_labels if lbl in gkps_opts]
+default_defs = [lbl for lbl in selected_search_labels if lbl in defs_opts]
+default_mids = [lbl for lbl in selected_search_labels if lbl in mids_opts]
+default_fwds = [lbl for lbl in selected_search_labels if lbl in fwds_opts]
 
 col1, col2, col3, col4 = selection_card.columns(4)
 
@@ -569,10 +565,22 @@ with col3:
 with col4:
     selected_fwds = st.multiselect("Forwards", list(fwds_opts.keys()), default=default_fwds)
 
-chosen_ids = [gkps_opts[k] for k in selected_gkps if k in gkps_opts] + \
-             [defs_opts[k] for k in selected_defs if k in defs_opts] + \
-             [mids_opts[k] for k in selected_mids if k in mids_opts] + \
-             [fwds_opts[k] for k in selected_fwds if k in fwds_opts]
+# Safely extract IDs for locked constraints
+chosen_ids = []
+for label in selected_gkps:
+    if label in gkps_opts:
+        chosen_ids.append(gkps_opts[label])
+for label in selected_defs:
+    if label in defs_opts:
+        chosen_ids.append(defs_opts[label])
+for label in selected_mids:
+    if label in mids_opts:
+        chosen_ids.append(mids_opts[label])
+for label in selected_fwds:
+    if label in fwds_opts:
+        chosen_ids.append(fwds_opts[label])
+
+chosen_ids = list(set(chosen_ids))
 
 if selection_card.button("🚀 Auto-Generate Team", type="primary"):
     with st.spinner("Optimizing squad with locked selections..."):
@@ -598,5 +606,4 @@ if squad_data:
 
     st.divider()
 
-    # Pitch & Bench visualizer rendering
     render_pitch_visualizer(squad_data.get("starting_xi", []), squad_data.get("bench", []), target_gws)

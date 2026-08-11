@@ -247,11 +247,14 @@ def generate_predictions(start_gw=None, max_horizon=5):
         if minutes < 300 and total_points < 20:
             return pd.Series([0.0, {f"GW{gw}": 0.0 for gw in target_gws}, 0.0, 0.0, 0.0, 0.0, 0.0])
 
+        starts = float(row.get('starts', 0.0) or 0.0)
+
         min_confidence = min(1.0, minutes / 1500.0)
+        starts_confidence = min(1.0, starts / 30.0)
+        min_confidence = min(min_confidence, starts_confidence)
         base_xg_90 = float(row.get('expected_goals_per_90', 0.15) or 0.15) * min_confidence
         base_xa_90 = float(row.get('expected_assists_per_90', 0.10) or 0.10) * min_confidence
 
-        starts = float(row.get('starts', 0.0) or 0.0)
         defcon_total = float(row.get('defcon', 0.0) or 0.0)
         total_cbi = float(row.get('clearances_blocks_interceptions', 0.0) or 0.0)
         total_tackles = float(row.get('tackles', 0.0) or 0.0)

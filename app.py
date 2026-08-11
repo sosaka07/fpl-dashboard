@@ -181,8 +181,8 @@ desired_cols = [
     'predicted_xDC',          
     'predicted_dc_per_90',    
     'clearances_blocks_interceptions', 
-    'tackles',                      
-    'defcon',                       
+    'tackles',                       
+    'defcon',                        
     'expected_goals_per_90',
     'expected_assists_per_90',
     'minutes',
@@ -265,7 +265,9 @@ st.subheader("🏆 Performance Snapshot")
 col1, col2, col3 = st.columns(3)
 
 if not player_df.empty and 'predicted_xP' in player_df.columns:
-    top_player = player_df.sort_values('predicted_xP', ascending=False).head(1)
+    # Multi-column sort for Best Pick metric: xP -> starts -> avg_mins
+    sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in player_df.columns]
+    top_player = player_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols)).head(1)
     if not top_player.empty:
         p0 = top_player.iloc[0]
         col1.metric("Best Single Pick", p0.get('web_name', 'N/A'), f"{p0.get('predicted_xP', 0.0):.2f} xP")
@@ -328,8 +330,10 @@ if selected_team != "ALL" and not player_filtered_df.empty and 'team_name' in pl
 if 'now_cost_m' in player_filtered_df.columns:
     player_filtered_df = player_filtered_df[player_filtered_df['now_cost_m'] <= selected_cost]
 
+# --- FIX: Multi-Column Sorting ['predicted_xP', 'starts', 'avg_mins'] ---
 if 'predicted_xP' in player_filtered_df.columns:
-    player_filtered_df = player_filtered_df.sort_values('predicted_xP', ascending=False)
+    sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in player_filtered_df.columns]
+    player_filtered_df = player_filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
 
 if not player_filtered_df.empty:
     display_df = player_filtered_df[desired_cols].copy()
@@ -635,7 +639,8 @@ scatter_card.subheader("📈 Price vs Expected Return Analysis")
 if not player_df.empty and 'now_cost_m' in player_df.columns and 'predicted_xP' in player_df.columns:
     plot_df = player_df.dropna(subset=['now_cost_m', 'predicted_xP']).copy()
     if not plot_df.empty:
-        top_plot = plot_df.sort_values('predicted_xP', ascending=False).head(25)
+        sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in plot_df.columns]
+        top_plot = plot_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols)).head(25)
         top_plot['marker_size'] = top_plot['predicted_xP'].apply(lambda x: max(float(x) * 3, 8))
         color_col = 'position' if 'position' in top_plot.columns else None
 
