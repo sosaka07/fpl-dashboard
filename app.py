@@ -12,11 +12,30 @@ st.set_page_config(
 )
 
 # --- 2. Navigation Link & Helper Functions ---
-st.page_link("pages/1_Team.py", label="View Optimal Gameweek Team", icon="⚽")
+try:
+    st.page_link("pages/1_Team.py", label="View Optimal Gameweek Team", icon="⚽")
+except Exception:
+    pass
 
 def format_fdr_badge(opponent: str, fdr: int) -> str:
     """Generates a color-coded FDR badge span."""
     return f'<span class="fdr-badge fdr-{fdr}">{opponent} ({fdr})</span>'
+
+def safe_num(value, default=0.0):
+    """Safely coerces values to float without throwing exceptions."""
+    try:
+        if value is None or pd.isna(value):
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+def prob_to_odds(prob_pct: float) -> str:
+    """Converts a percentage probability into formatted decimal odds."""
+    p = safe_num(prob_pct) / 100.0
+    if p <= 0:
+        return "N/A"
+    return f"{1.0 / p:.2f}"
 
 # --- 3. Dynamic External CSS Loader ---
 def load_css(file_name="style.css"):
@@ -24,7 +43,7 @@ def load_css(file_name="style.css"):
         with open(file_name, "r", encoding="utf-8") as f:
             st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
     except FileNotFoundError:
-        st.warning(f"⚠️ External stylesheet '{file_name}' not found. Defaulting to default styles.")
+        st.warning(f"⚠️ External stylesheet '{file_name}' not found. Defaulting to standard styles.")
 
 load_css("style.css")
 
@@ -53,7 +72,6 @@ def load_fixture_predictions():
     try:
         df = pd.read_json("fpl_fixture_predictions.json")
         
-        # If 'event' or 'gameweek' exists, filter for only the immediate upcoming gameweek
         gw_col = 'event' if 'event' in df.columns else ('gameweek' if 'gameweek' in df.columns else None)
         if gw_col and not df.empty:
             upcoming_gw = df[gw_col].min()
@@ -92,14 +110,11 @@ fixture_df = load_fixture_predictions()
 score_df = load_player_scores()
 historical_df = load_historical_matches()
 
-# Clean merge: Drop overlapping columns from player_df before merging score_df
 # --- Safe & Clean Data Merge ---
 if not player_df.empty and not score_df.empty:
-    # Standardize join key strings to prevent merge mismatches
     player_df['web_name_clean'] = player_df['web_name'].astype(str).str.strip().str.lower()
     score_df['web_name_clean'] = score_df['web_name'].astype(str).str.strip().str.lower()
     
-    # Drop overlapping non-key columns from player_df to allow clean overwrite from score_df
     overlap_cols = [c for c in score_df.columns if c in player_df.columns and c not in ['web_name', 'web_name_clean']]
     if overlap_cols:
         player_df = player_df.drop(columns=overlap_cols)
@@ -111,7 +126,6 @@ if not player_df.empty and not score_df.empty:
         suffixes=('', '_score')
     )
     
-    # Clean up temporary join keys & duplicate column names
     if 'web_name_score' in player_df.columns:
         player_df['web_name'] = player_df['web_name'].fillna(player_df['web_name_score'])
         player_df = player_df.drop(columns=['web_name_score'])
@@ -119,25 +133,25 @@ if not player_df.empty and not score_df.empty:
     player_df = player_df.drop(columns=['web_name_clean'], errors='ignore')
     player_df = player_df.drop_duplicates(subset=['web_name'], keep='first')
 
-# --- Clean Average Minutes Calculation for Starters & Subs ---
+# --- Clean Average Minutes Calculation ---
 if not player_df.empty and 'minutes' in player_df.columns:
     def calc_avg_mins(row):
-        mins = row.get('minutes', 0.0)
-        starts = row.get('starts', 0.0)
+        mins = safe_num(row.get('minutes', 0.0))
+        starts = safe_num(row.get('starts', 0.0))
         
-        if pd.isna(mins) or mins <= 0:
+        if mins <= 0:
             return 0.0
             
         total_matches = 0
         for col in ['matches_played', 'games_played', 'appearances', 'match_count']:
             if col in row and pd.notna(row[col]) and row[col] > 0:
-                total_matches = row[col]
+                total_matches = safe_num(row[col])
                 break
         
         if total_matches > 0:
             return round(mins / total_matches, 1)
 
-        if pd.notna(starts) and starts > 0:
+        if starts > 0:
             raw_avg = mins / starts
             
             if raw_avg >= 88.0:
@@ -161,7 +175,6 @@ if not player_df.empty and 'minutes' in player_df.columns:
 
     player_df['avg_mins'] = player_df.apply(calc_avg_mins, axis=1)
 
-# Ensure points_per_match exists in dataframe (fallback to points_per_game or 0.0)
 if not player_df.empty:
     if 'points_per_match' not in player_df.columns:
         if 'points_per_game' in player_df.columns:
@@ -170,31 +183,12 @@ if not player_df.empty:
             player_df['points_per_match'] = 0.0
 
 desired_cols = [
-    'web_name', 
-    'position', 
-    'now_cost_m', 
-    'team_venue', 
-    'opponent_team', 
-    'predicted_xP', 
-    'predicted_xg',
-    'predicted_xa',
-    'predicted_xDC',          
-    'predicted_dc_per_90',    
-    'clearances_blocks_interceptions', 
-    'tackles',                       
-    'defcon',                        
-    'expected_goals_per_90',
-    'expected_assists_per_90',
-    'minutes',
-    'starts',             
-    'avg_mins',
-    'form',
-    'points_per_match',
-    'total_points', 
-    'selected_by_percent', 
-    'event_points', 
-    'expected_goal_involvements', 
-    'ict_index'
+    'web_name', 'position', 'now_cost_m', 'team_venue', 'opponent_team', 
+    'predicted_xP', 'predicted_xg', 'predicted_xa', 'predicted_xDC',          
+    'predicted_dc_per_90', 'clearances_blocks_interceptions', 'tackles',                    
+    'defcon', 'expected_goals_per_90', 'expected_assists_per_90', 'minutes',
+    'starts', 'avg_mins', 'form', 'points_per_match', 'total_points', 
+    'selected_by_percent', 'event_points', 'expected_goal_involvements', 'ict_index'
 ]
 
 if not player_df.empty:
@@ -240,6 +234,10 @@ if not player_df.empty and not fixture_df.empty:
             if team_str in a_str or a_str in team_str:
                 return opp
         return "N/A"
+
+    if 'team_name' in player_df.columns:
+        player_df['team_venue'] = player_df['team_name'].apply(parse_team_venue)
+        player_df['opponent_team'] = player_df['team_name'].apply(parse_opponent)
 else:
     if not player_df.empty:
         player_df['team_venue'] = player_df.get('team_name', 'N/A')
@@ -251,26 +249,16 @@ if player_df.empty and fixture_df.empty and score_df.empty:
     st.error("🚫 Pipeline Error: All data files are missing or invalid.")
     st.stop()
 
-# Helper for parsing safe numbers
-def safe_num(value, default=0.0):
-    try:
-        if value is None or pd.isna(value):
-            return default
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
 # --- Banner Metrics ---
 st.subheader("🏆 Performance Snapshot")
 col1, col2, col3 = st.columns(3)
 
 if not player_df.empty and 'predicted_xP' in player_df.columns:
-    # Multi-column sort for Best Pick metric: xP -> starts -> avg_mins
     sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in player_df.columns]
     top_player = player_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols)).head(1)
     if not top_player.empty:
         p0 = top_player.iloc[0]
-        col1.metric("Best Single Pick", p0.get('web_name', 'N/A'), f"{p0.get('predicted_xP', 0.0):.2f} xP")
+        col1.metric("Best Single Pick", str(p0.get('web_name', 'N/A')), f"{safe_num(p0.get('predicted_xP', 0.0)):.2f} xP")
     else:
         col1.metric("Best Single Pick", "N/A", "-")
 else:
@@ -297,20 +285,20 @@ st.divider()
 st.sidebar.header("🔍 Filter Players")
 
 if not player_df.empty and 'position' in player_df.columns:
-    available_positions = sorted(list(set([p for p in player_df['position'] if pd.notna(p)])))
+    available_positions = sorted(list(set([str(p) for p in player_df['position'] if pd.notna(p)])))
     selected_pos = st.sidebar.selectbox("Position", ["ALL"] + available_positions)
 else:
     selected_pos = "ALL"
 
 if not player_df.empty and 'team_name' in player_df.columns:
-    available_teams = sorted(list(set([t for t in player_df['team_name'] if pd.notna(t)])))
+    available_teams = sorted(list(set([str(t) for t in player_df['team_name'] if pd.notna(t)])))
     selected_team = st.sidebar.selectbox("Team", ["ALL"] + available_teams)
 else:
     selected_team = "ALL"
 
 if not player_df.empty and 'now_cost_m' in player_df.columns:
-    min_cost = float(player_df['now_cost_m'].min())
-    max_cost_val = float(player_df['now_cost_m'].max())
+    min_cost = max(0.0, float(safe_num(player_df['now_cost_m'].min())))
+    max_cost_val = max(min_cost + 0.5, float(safe_num(player_df['now_cost_m'].max())))
     selected_cost = st.sidebar.slider("Max Price (£M)", min_value=min_cost, max_value=max_cost_val, value=max_cost_val, step=0.5)
 else:
     selected_cost = 15.0
@@ -322,15 +310,14 @@ player_card.subheader("📊 Player Expected Points Rankings")
 player_filtered_df = player_df.copy()
 
 if selected_pos != "ALL" and not player_filtered_df.empty:
-    player_filtered_df = player_filtered_df[player_filtered_df['position'] == selected_pos]
+    player_filtered_df = player_filtered_df[player_filtered_df['position'].astype(str) == selected_pos]
 
 if selected_team != "ALL" and not player_filtered_df.empty and 'team_name' in player_filtered_df.columns:
-    player_filtered_df = player_filtered_df[player_filtered_df['team_name'] == selected_team]
+    player_filtered_df = player_filtered_df[player_filtered_df['team_name'].astype(str) == selected_team]
 
 if 'now_cost_m' in player_filtered_df.columns:
     player_filtered_df = player_filtered_df[player_filtered_df['now_cost_m'] <= selected_cost]
 
-# --- FIX: Multi-Column Sorting ['predicted_xP', 'starts', 'avg_mins'] ---
 if 'predicted_xP' in player_filtered_df.columns:
     sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in player_filtered_df.columns]
     player_filtered_df = player_filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
@@ -341,13 +328,13 @@ if not player_filtered_df.empty:
     display_df['team_venue'] = player_filtered_df.apply(
         lambda row: format_fdr_badge(
             str(row.get('team_display', row.get('team_venue', 'N/A'))).replace(" (H)", "").replace(" (A)", "").strip(), 
-            int(row['fdr']) if 'fdr' in row and pd.notna(row['fdr']) else int(row.get('opponent_fdr', 3))
+            int(safe_num(row.get('fdr', row.get('opponent_fdr', 3)), 3))
         ),
         axis=1
     )
 
     def format_opponent_badge(row):
-        opp_name = str(row['opponent_team'])
+        opp_name = str(row.get('opponent_team', 'N/A'))
         if '(H)' in opp_name or ' (H)' in opp_name:
             venue_tag = "(A)"
         elif '(A)' in opp_name or ' (A)' in opp_name:
@@ -359,7 +346,7 @@ if not player_filtered_df.empty:
         clean_opp = opp_name.replace(" (H)", "").replace(" (A)", "").strip()
         label = f"{clean_opp} {venue_tag}"
         
-        fdr_val = int(row['team_fdr']) if 'team_fdr' in row and pd.notna(row['team_fdr']) else 3
+        fdr_val = int(safe_num(row.get('team_fdr', row.get('fdr', 3)), 3))
         return format_fdr_badge(label, fdr_val)
 
     display_df['opponent_team'] = player_filtered_df.apply(format_opponent_badge, axis=1)
@@ -481,32 +468,60 @@ else:
 
 st.divider()
 
-# --- Weekly Fixture Predictions with Conditional H2H Integration ---
+# --- Weekly Fixture Predictions with Robust Fuzzy H2H Integration ---
 fixture_card = st.container(border=True)
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
 
+def normalize_team_name(name: str) -> str:
+    """Normalizes team strings and handles common EPL team name aliases."""
+    if not name or pd.isna(name):
+        return ""
+    clean = str(name).strip().lower()
+    clean = re.sub(r'\b(fc|afc|club)\b', '', clean).strip()
+    
+    aliases = {
+        "spurs": "tottenham",
+        "tottenham hotspur": "tottenham",
+        "man utd": "manchester united",
+        "man city": "manchester city",
+        "wolves": "wolverhampton",
+        "wolverhampton wanderers": "wolverhampton",
+        "west ham united": "west ham",
+        "brighton & hove albion": "brighton",
+        "brighton and hove albion": "brighton",
+        "nottingham forest": "nott'm forest"
+    }
+    return aliases.get(clean, clean)
+
 def get_h2h_match_data(home_team, away_team, hist_df):
-    """Searches historical matches for direct H2H encounters between home and away teams."""
+    """Searches historical matches with alias resolution and bidirectional substring checks."""
     if hist_df.empty or 'home_team' not in hist_df.columns or 'away_team' not in hist_df.columns:
         return None
     
-    h_lower = str(home_team).strip().lower()
-    a_lower = str(away_team).strip().lower()
-    
-    matches = hist_df[
-        ((hist_df['home_team'].str.strip().str.lower() == h_lower) & (hist_df['away_team'].str.strip().str.lower() == a_lower)) |
-        ((hist_df['home_team'].str.strip().str.lower() == a_lower) & (hist_df['away_team'].str.strip().str.lower() == h_lower))
-    ]
-    
-    if matches.empty:
-        return None
+    h_norm = normalize_team_name(home_team)
+    a_norm = normalize_team_name(away_team)
+
+    def is_match(row_h, row_a, target_h, target_a):
+        rh = normalize_team_name(row_h)
+        ra = normalize_team_name(row_a)
         
-    return matches
+        match_h = (target_h in rh) or (rh in target_h)
+        match_a = (target_a in ra) or (ra in target_a)
+        return match_h and match_a
+
+    mask = hist_df.apply(
+        lambda r: is_match(r['home_team'], r['away_team'], h_norm, a_norm) or 
+                  is_match(r['home_team'], r['away_team'], a_norm, h_norm),
+        axis=1
+    )
+    
+    matches = hist_df[mask]
+    return matches if not matches.empty else None
 
 if not fixture_df.empty:
     for _, row in fixture_df.iterrows():
-        home = row.get("home_team", "Home")
-        away = row.get("away_team", "Away")
+        home = str(row.get("home_team", "Home"))
+        away = str(row.get("away_team", "Away"))
 
         h2h_matches = get_h2h_match_data(home, away, historical_df)
         has_h2h = h2h_matches is not None and not h2h_matches.empty
@@ -524,19 +539,34 @@ if not fixture_df.empty:
         ana_h_cs = safe_num(row.get("home_cs_prob"))
         ana_a_cs = safe_num(row.get("away_cs_prob"))
 
-        # Primary Predicted Score and exact Score Confidence Probabilities
-        display_score = row.get("final_predicted_score", row.get("most_likely_score", "1-1"))
+        display_score = str(row.get("final_predicted_score") or row.get("most_likely_score") or '1-1')
         display_score_confidence = safe_num(row.get("final_confidence", row.get("most_likely_prob", 0.0)))
 
+        parsed_h2h_list = []
         if has_h2h:
             h2h_home_wins = 0
             h2h_draws = 0
             h2h_away_wins = 0
             
+            h_norm = normalize_team_name(home)
             for _, h_row in h2h_matches.iterrows():
-                h_team_is_home = str(h_row['home_team']).strip().lower() == str(home).strip().lower()
-                h_goals = safe_num(h_row.get('home_score', h_row.get('team_h_score', 0)))
-                a_goals = safe_num(h_row.get('away_score', h_row.get('team_a_score', 0)))
+                row_h_raw = str(h_row.get('home_team', ''))
+                row_a_raw = str(h_row.get('away_team', ''))
+                r_h_norm = normalize_team_name(row_h_raw)
+                h_team_is_home = (h_norm in r_h_norm) or (r_h_norm in h_norm)
+                
+                h_goals = int(safe_num(h_row.get('home_score', h_row.get('team_h_score', 0))))
+                a_goals = int(safe_num(h_row.get('away_score', h_row.get('team_a_score', 0))))
+                
+                date_str = str(h_row.get('date', h_row.get('match_date', h_row.get('season', 'Past Match'))))
+                
+                parsed_h2h_list.append({
+                    'home_team': row_h_raw,
+                    'away_team': row_a_raw,
+                    'home_score': h_goals,
+                    'away_score': a_goals,
+                    'date': date_str
+                })
                 
                 if h_team_is_home:
                     if h_goals > a_goals: h2h_home_wins += 1
@@ -546,16 +576,12 @@ if not fixture_df.empty:
                     if a_goals > h_goals: h2h_home_wins += 1
                     elif a_goals == h_goals: h2h_draws += 1
                     else: h2h_away_wins += 1
-            
-            total_h2h = len(h2h_matches)
-            h2h_hw_prob = (h2h_home_wins / total_h2h) * 100.0
-            h2h_dr_prob = (h2h_draws / total_h2h) * 100.0
-            h2h_aw_prob = (h2h_away_wins / total_h2h) * 100.0
 
-            final_home_win = (sim_hw * 0.4) + (ana_hw * 0.4) + (h2h_hw_prob * 0.2)
-            final_draw = (sim_dr * 0.4) + (ana_dr * 0.4) + (h2h_dr_prob * 0.2)
-            final_away_win = (sim_aw * 0.4) + (ana_aw * 0.4) + (h2h_aw_prob * 0.2)
-            consensus_label = f"Pure Simulation + Analytic Model + H2H History (N={total_h2h})"
+            total_h2h = len(h2h_matches)
+            final_home_win = safe_num(row.get("home_win_prob"), (sim_hw + ana_hw) / 2.0)
+            final_draw = safe_num(row.get("draw_prob"), (sim_dr + ana_dr) / 2.0)
+            final_away_win = safe_num(row.get("away_win_prob"), (sim_aw + ana_aw) / 2.0)
+            consensus_label = f"Pure Simulation + Analytic Model + H2H Blended xG (N={total_h2h})"
         else:
             final_home_win = (sim_hw * 0.5) + (ana_hw * 0.5)
             final_draw = (sim_dr * 0.5) + (ana_dr * 0.5)
@@ -583,31 +609,46 @@ if not fixture_df.empty:
                         st.write(f"{rank} most common score: **{score}** — {prob:.1f}% confidence")
                 st.caption(f"All other scorelines combined: {safe_num(row.get('sim_other_prob')):.1f}%")
 
-                st.markdown("**Simulated match outcome**")
+                st.markdown("**Simulated Match Outcome & Implied Odds**")
                 st.write(
-                    f"Home Win {sim_hw:.1f}%  ·  "
-                    f"Draw {sim_dr:.1f}%  ·  "
-                    f"Away Win {sim_aw:.1f}%"
+                    f"**{home} Win**: {sim_hw:.1f}% *(Odds: {prob_to_odds(sim_hw)})*  ·  "
+                    f"**Draw**: {sim_dr:.1f}% *(Odds: {prob_to_odds(sim_dr)})*  ·  "
+                    f"**{away} Win**: {sim_aw:.1f}% *(Odds: {prob_to_odds(sim_aw)})*"
                 )
                 st.write(
-                    f"Home Clean Sheet {sim_h_cs:.1f}%  ·  "
-                    f"Away Clean Sheet {sim_a_cs:.1f}%"
+                    f"**{home} CS**: {sim_h_cs:.1f}% *(Odds: {prob_to_odds(sim_h_cs)})*  ·  "
+                    f"**{away} CS**: {sim_a_cs:.1f}% *(Odds: {prob_to_odds(sim_a_cs)})*"
                 )
 
+                st.markdown("---")
+                st.markdown(f"📜 **Historical Head-to-Head Records** (N={len(parsed_h2h_list)})")
+                if parsed_h2h_list:
+                    st.write(
+                        f"**{home}** Wins: {h2h_home_wins}  ·  "
+                        f"Draws: {h2h_draws}  ·  "
+                        f"**{away}** Wins: {h2h_away_wins}"
+                    )
+                    for item in parsed_h2h_list:
+                        st.caption(
+                            f"• `{item['date']}` — **{item['home_team']}** {item['home_score']} - {item['away_score']} **{item['away_team']}**"
+                        )
+                else:
+                    st.caption("No past head-to-head records found in `fpl_historical_matches.json`.")
+
             with col_b:
-                st.markdown("**Analytic model** (deterministic Poisson grid)")
+                st.markdown("**Analytic Model & Implied Odds** (deterministic Poisson grid)")
                 st.write(
                     f"Most likely score: **{row.get('most_likely_score', 'N/A')}** "
                     f"— {safe_num(row.get('most_likely_prob')):.1f}% confidence"
                 )
                 st.write(
-                    f"Home Win {ana_hw:.1f}%  ·  "
-                    f"Draw {ana_dr:.1f}%  ·  "
-                    f"Away Win {ana_aw:.1f}%"
+                    f"**{home} Win**: {ana_hw:.1f}% *(Odds: {prob_to_odds(ana_hw)})*  ·  "
+                    f"**Draw**: {ana_dr:.1f}% *(Odds: {prob_to_odds(ana_dr)})*  ·  "
+                    f"**{away} Win**: {ana_aw:.1f}% *(Odds: {prob_to_odds(ana_aw)})*"
                 )
                 st.write(
-                    f"Home Clean Sheet {ana_h_cs:.1f}%  ·  "
-                    f"Away Clean Sheet {ana_a_cs:.1f}%"
+                    f"**{home} CS**: {ana_h_cs:.1f}% *(Odds: {prob_to_odds(ana_h_cs)})*  ·  "
+                    f"**{away} CS**: {ana_a_cs:.1f}% *(Odds: {prob_to_odds(ana_a_cs)})*"
                 )
                 st.caption(
                     f"Expected goals: {safe_num(row.get('predicted_home_xg')):.2f} "
@@ -615,17 +656,17 @@ if not fixture_df.empty:
                 )
 
                 st.markdown("---")
-                st.markdown(f"🎯 **Final Consensus Prediction** ({consensus_label})")
+                st.markdown(f"🎯 **Final Consensus Prediction & Odds** ({consensus_label})")
 
                 st.write(f"Predicted score: **{display_score}**  (Score Confidence: {display_score_confidence:.1f}%)")
                 st.write(
-                    f"Home Win {final_home_win:.1f}%  ·  "
-                    f"Draw {final_draw:.1f}%  ·  "
-                    f"Away Win {final_away_win:.1f}%"
+                    f"**{home} Win**: {final_home_win:.1f}% *(Odds: {prob_to_odds(final_home_win)})*  ·  "
+                    f"**Draw**: {final_draw:.1f}% *(Odds: {prob_to_odds(final_draw)})*  ·  "
+                    f"**{away} Win**: {final_away_win:.1f}% *(Odds: {prob_to_odds(final_away_win)})*"
                 )
                 st.write(
-                    f"Home Clean Sheet {final_home_cs:.1f}%  ·  "
-                    f"Away Clean Sheet {final_away_cs:.1f}%"
+                    f"**{home} CS**: {final_home_cs:.1f}% *(Odds: {prob_to_odds(final_home_cs)})*  ·  "
+                    f"**{away} CS**: {final_away_cs:.1f}% *(Odds: {prob_to_odds(final_away_cs)})*"
                 )
 else:
     fixture_card.info("No fixture predictions available yet.")
@@ -641,7 +682,7 @@ if not player_df.empty and 'now_cost_m' in player_df.columns and 'predicted_xP' 
     if not plot_df.empty:
         sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in plot_df.columns]
         top_plot = plot_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols)).head(25)
-        top_plot['marker_size'] = top_plot['predicted_xP'].apply(lambda x: max(float(x) * 3, 8))
+        top_plot['marker_size'] = top_plot['predicted_xP'].apply(lambda x: max(safe_num(x) * 3, 8))
         color_col = 'position' if 'position' in top_plot.columns else None
 
         fig = px.scatter(
