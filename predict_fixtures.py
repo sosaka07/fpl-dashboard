@@ -15,13 +15,15 @@ from scipy.stats import poisson
 #
 # MODEL PHILOSOPHY
 #
-# 1. Professional market data is the PRIMARY fixture signal.
-# 2. Market 1X2 probabilities determine the directional bias.
-# 3. Market fixture xG determines the primary goal expectation.
-# 4. Market totals determine the expected goal environment.
-# 5. Asian handicap/spread determines expected goal difference.
-# 6. Team form / player xG / FDR / H2H refine the market baseline.
-# 7. The exact-score selector is MARKET-AWARE.
+# 1. Last-season team performance is the football baseline.
+# 2. FDR adjusts the quality/context of the fixture.
+# 3. Top-15 player xG/xA provides attacking personnel strength.
+# 4. Clean-sheet data provides a secondary defensive signal.
+# 5. H2H is used only when there is meaningful history.
+# 6. Market fixture xG is a strong independent external signal.
+# 7. Market 1X2 calibrates the final outcome distribution.
+# 8. Totals and Asian spread calibrate goal environment/margin.
+# 9. Exact score is selected LAST from the full calibrated distribution.
 #
 # Important:
 # The model does NOT hardcode Arsenal, Everton, Chelsea,
@@ -59,52 +61,73 @@ RANDOM_SEED = 42
 # ------------------------------------------------------------
 
 # Market fixture xG is the primary numerical baseline.
-MARKET_FIXTURE_WEIGHT = 0.70
+# This is the BASE weight. The model can increase this weight slightly
+# when the independent football model strongly disagrees with the market,
+# preventing systematic underdog-goal inflation without discarding FPL/FDR/H2H data.
+MARKET_FIXTURE_WEIGHT = 0.65
 
 # Independent model contribution.
-INDEPENDENT_XG_WEIGHT = 0.30
+INDEPENDENT_XG_WEIGHT = 0.35
+
+# Adaptive market anchoring. These are deliberately bounded so the
+# independent football model is never removed completely.
+ADAPTIVE_MARKET_WEIGHT_MIN = 0.65
+ADAPTIVE_MARKET_WEIGHT_MAX = 0.82
+ADAPTIVE_DISAGREEMENT_SCALE = 0.55
+
+# Maximum allowed independent-model deviation from the market team split
+# after the independent xG pair has been rescaled to the market total.
+# This prevents an independent model error from creating an implausibly
+# inflated underdog scoring expectation.
+MAX_INDEPENDENT_MARKET_SHARE_GAP = 0.22
 
 # Player xG contribution inside independent model.
-PLAYER_XG_BLEND_WEIGHT = 0.40
+PLAYER_XG_BLEND_WEIGHT = 0.35
+
+# Clean-sheet information is a secondary defensive signal.
+CLEAN_SHEET_BLEND_WEIGHT = 0.15
 
 # Market-derived team form contribution.
-MARKET_FORM_BLEND_WEIGHT = 0.35
+MARKET_FORM_BLEND_WEIGHT = 0.00
 
 # H2H is deliberately small.
-H2H_WEIGHT = 0.10
+H2H_WEIGHT = 0.08
 
 # FDR effect.
-FDR_STRENGTH = 0.20
+FDR_STRENGTH = 0.10
 
 # Home advantage belongs mainly to the independent model.
 # Market xG already contains the market's view of home advantage.
-HOME_ADVANTAGE = 1.10
+HOME_ADVANTAGE = 1.05
 
 
 # ------------------------------------------------------------
-# EXACT SCORE MARKET WEIGHTS
+# SCORE DISTRIBUTION CALIBRATION
 # ------------------------------------------------------------
 
-# Market outcome probabilities are the strongest directional
-# evidence when selecting the representative exact score.
-EXACT_SCORE_MARKET_WEIGHT = 0.65
+# Market 1X2 is a strong external calibration signal, but it does
+# not replace the football model. These weights determine how much
+# the market outcome distribution influences the final distribution.
+SCORE_MARKET_WEIGHT = 0.60
+SCORE_MODEL_WEIGHT = 0.40
 
-# Poisson score probability remains important.
-EXACT_SCORE_POISSON_WEIGHT = 0.35
+# Maximum number of proportional-fitting passes used to make the
+# scoreline matrix consistent with the final 1X2 probabilities.
+SCORE_CALIBRATION_ITERATIONS = 8
 
-# If the market favorite beats the draw probability by this
-# amount, we treat the fixture as directionally favored.
-CLEAR_FAVORITE_GAP = 0.07
+# Minimum market probability required before using market calibration.
+MIN_VALID_MARKET_PROBABILITY = 0.001
 
-# If the favorite has this much probability edge over the
-# second-best outcome, the score selector becomes directional.
-STRONG_FAVORITE_GAP = 0.12
+# A market favorite must clear this gap over the draw before the
+# exact-score selector becomes directionally constrained. This does
+# NOT alter the final 1X2 probabilities; it only chooses a sensible
+# representative exact score from the already-calibrated distribution.
+DIRECTIONAL_SCORE_GAP = 0.12
 
-# Minimum xG edge required before forcing a directional
-# representative score when the 1X2 market is only moderately
-# separated.
-MIN_XG_EDGE_FOR_DIRECTION = 0.15
-
+# Moderate boost/penalty used only for representative-score selection.
+# The underlying calibrated probability matrix remains untouched.
+DIRECTIONAL_SCORE_BOOST = 1.60
+DIRECTIONAL_SCORE_PENALTY = 0.70
 
 # ------------------------------------------------------------
 # PROMOTED TEAM ADJUSTMENTS
@@ -113,6 +136,10 @@ MIN_XG_EDGE_FOR_DIRECTION = 0.15
 PROMOTED_ATTACK_DISCOUNT = 0.80
 
 PROMOTED_DEFENSE_PENALTY = 1.20
+
+# The market is the anchor for the fixture total-goal environment.
+# Independent football evidence changes the team split, not the total.
+MARKET_TOTAL_ANCHOR = True
 
 
 # ============================================================
@@ -825,135 +852,170 @@ def calibrate_market_xg(
     market,
 ):
     """
-    Calibrate expected goals using:
+    Apply only secondary market constraints after the football-model
+    xG and fixture market xG have already been blended.
 
-    1. market_total_xg
-    2. Over/Under market direction
-    3. Asian handicap
-
-    The market fixture xG itself remains the baseline.
+    market_lam_h/market_lam_a are the main market xG signal.
+    market_total_xg, totals and spread are therefore used gently here
+    to avoid counting the same market information multiple times.
     """
 
-    if not isinstance(market, dict):
-        return lam_h, lam_a
+    if not isinstance(market, dict) or not market:
+        return max(0.05, lam_h), max(0.05, lam_a)
 
-    # --------------------------------------------------------
-    # TOTAL GOALS
-    # --------------------------------------------------------
+    market_total = safe_float(market.get("market_total_xg"), 0.0)
 
-    market_total = safe_float(
-        market.get("market_total_xg"),
-        0.0,
-    )
+    if market_total > 0:
+        # blend_xg_evidence already anchors the final total to market xG.
+        # Do not apply the same market total a second time.
+        pass
 
-    current_total = lam_h + lam_a
-
-    if (
-        market_total > 0
-        and current_total > 0
-    ):
-        ratio = (
-            market_total
-            / current_total
-        )
-
-        # Gentle correction.
-        total_multiplier = clamp(
-            1.0
-            + (ratio - 1.0) * 0.40,
-            0.94,
-            1.06,
-        )
-
-        lam_h *= total_multiplier
-        lam_a *= total_multiplier
-
-    # --------------------------------------------------------
-    # OVER / UNDER
-    # --------------------------------------------------------
-
-    totals = get_totals_signal(
-        market
-    )
-
-    over_edge = (
-        totals["over_prob"]
-        - totals["under_prob"]
-    )
-
+    totals = get_totals_signal(market)
+    over_edge = totals["over_prob"] - totals["under_prob"]
     if abs(over_edge) > 0.01:
-        total_multiplier = clamp(
-            1.0 + over_edge * 0.08,
-            0.96,
-            1.04,
-        )
-
+        total_multiplier = clamp(1.0 + over_edge * 0.04, 0.985, 1.015)
         lam_h *= total_multiplier
         lam_a *= total_multiplier
 
-    # --------------------------------------------------------
-    # ASIAN HANDICAP
-    # --------------------------------------------------------
-
-    spread_target = market_spread_point(
-        market
-    )
-
+    spread_target = market_spread_point(market)
     if spread_target is not None:
+        current_difference = lam_h - lam_a
+        correction = clamp((spread_target - current_difference) * 0.03, -0.08, 0.08)
+        total = max(lam_h + lam_a, 0.20)
+        lam_h = max(0.05, lam_h + correction / 2.0)
+        lam_a = max(0.05, lam_a - correction / 2.0)
+        new_total = lam_h + lam_a
+        lam_h *= total / new_total
+        lam_a *= total / new_total
 
-        current_difference = (
-            lam_h - lam_a
-        )
+    return max(0.05, lam_h), max(0.05, lam_a)
 
-        difference_gap = (
-            spread_target
-            - current_difference
-        )
 
-        # Small movement in the expected
-        # goal difference.
-        correction = clamp(
-            difference_gap * 0.06,
-            -0.15,
-            0.15,
-        )
+# ============================================================
+# MARKET / FOOTBALL XG ENSEMBLE
+# ============================================================
 
-        total = max(
-            lam_h + lam_a,
-            0.20,
-        )
+def blend_xg_evidence(lam_h_independent, lam_a_independent, market):
+    """
+    Combine the independent football model with the fixture market
+    without allowing the independent model to inflate the total-goal
+    environment beyond what the market is pricing.
 
-        adjusted_h = max(
-            0.05,
-            lam_h + correction / 2.0,
-        )
+    The independent model remains important for team-to-team allocation
+    and therefore still uses FPL player xG, clean sheets, FDR, team
+    performance and H2H. The market supplies the strongest external
+    estimate of the fixture's overall goal environment.
 
-        adjusted_a = max(
-            0.05,
-            lam_a - correction / 2.0,
-        )
+    If market total xG is available, the independent xG pair is first
+    rescaled to that same total. This preserves the football model's
+    relative home/away attacking signal while preventing double-counting
+    of total-goal information.
+    """
+    ind_h = max(0.05, safe_float(lam_h_independent, 0.05))
+    ind_a = max(0.05, safe_float(lam_a_independent, 0.05))
 
-        new_total = (
-            adjusted_h
-            + adjusted_a
-        )
+    if not isinstance(market, dict) or not market:
+        return ind_h, ind_a
 
-        # Preserve total after spread adjustment.
-        adjusted_h *= (
-            total / new_total
-        )
+    market_h = safe_float(market.get("market_lam_h"), 0.0)
+    market_a = safe_float(market.get("market_lam_a"), 0.0)
+    market_total = safe_float(market.get("market_total_xg"), 0.0)
 
-        adjusted_a *= (
-            total / new_total
-        )
+    if market_h <= 0 or market_a <= 0:
+        return ind_h, ind_a
 
-        lam_h = adjusted_h
-        lam_a = adjusted_a
+    if market_total <= 0:
+        market_total = market_h + market_a
 
-    return (
-        max(0.05, lam_h),
-        max(0.05, lam_a),
+    independent_total = ind_h + ind_a
+
+    # Rescale only the independent model's total, not its team split.
+    if independent_total > 0 and market_total > 0:
+        scale = market_total / independent_total
+        scaled_ind_h = ind_h * scale
+        scaled_ind_a = ind_a * scale
+    else:
+        scaled_ind_h, scaled_ind_a = ind_h, ind_a
+
+    # ------------------------------------------------------------
+    # ADAPTIVE MARKET WEIGHTING
+    # ------------------------------------------------------------
+    # The market is already an aggregated external signal containing
+    # information that the last-season/FPL dataset cannot fully capture.
+    # When our independent model and the market strongly disagree on the
+    # home/away goal split, a fixed 65/35 blend can leave too much room for
+    # an underdog to receive inflated xG.
+    #
+    # We therefore increase the market weight only as disagreement grows.
+    # This is universal: no team or fixture is referenced here.
+    market_share_h = market_h / max(market_total, 0.10)
+    independent_share_h = scaled_ind_h / max(market_total, 0.10)
+    share_gap = abs(independent_share_h - market_share_h)
+
+    adaptive_strength = clamp(
+        share_gap / max(ADAPTIVE_DISAGREEMENT_SCALE, 0.01),
+        0.0,
+        1.0,
     )
+
+    adaptive_market_weight = (
+        ADAPTIVE_MARKET_WEIGHT_MIN
+        + (
+            ADAPTIVE_MARKET_WEIGHT_MAX
+            - ADAPTIVE_MARKET_WEIGHT_MIN
+        ) * adaptive_strength
+    )
+
+    adaptive_market_weight = clamp(
+        adaptive_market_weight,
+        ADAPTIVE_MARKET_WEIGHT_MIN,
+        ADAPTIVE_MARKET_WEIGHT_MAX,
+    )
+
+    adaptive_independent_weight = 1.0 - adaptive_market_weight
+
+    # ------------------------------------------------------------
+    # LIMIT EXTREME INDEPENDENT SPLIT DEVIATION
+    # ------------------------------------------------------------
+    # Preserve the independent model's directional information, but do not
+    # allow it to move more than the configured share gap away from the
+    # market split. This is a soft protection against underdog inflation,
+    # not a team-specific override.
+    bounded_independent_share_h = clamp(
+        independent_share_h,
+        market_share_h - MAX_INDEPENDENT_MARKET_SHARE_GAP,
+        market_share_h + MAX_INDEPENDENT_MARKET_SHARE_GAP,
+    )
+    bounded_independent_share_h = clamp(
+        bounded_independent_share_h,
+        0.05,
+        0.95,
+    )
+    bounded_independent_share_a = 1.0 - bounded_independent_share_h
+
+    bounded_independent_h = market_total * bounded_independent_share_h
+    bounded_independent_a = market_total * bounded_independent_share_a
+
+    # Blend the market fixture xG with the protected independent football
+    # split. The total is anchored to the market below.
+    final_h = (
+        adaptive_market_weight * market_h
+        + adaptive_independent_weight * bounded_independent_h
+    )
+    final_a = (
+        adaptive_market_weight * market_a
+        + adaptive_independent_weight * bounded_independent_a
+    )
+
+    # Re-anchor the final total to the market total. This prevents
+    # repeated use of market_total_xg from inflating the score model.
+    final_total = final_h + final_a
+    if final_total > 0 and market_total > 0:
+        total_anchor = market_total / final_total
+        final_h *= total_anchor
+        final_a *= total_anchor
+
+    return max(0.05, final_h), max(0.05, final_a)
 
 
 # ============================================================
@@ -1344,118 +1406,63 @@ def build_team_form(
 # PROMOTED TEAM DATA
 # ============================================================
 
-PROMOTED_TEAM_FILES = {
+def load_promoted_team_form(base_dir=DATA_DIR, global_h2h_records=None):
+    """
+    Discover promoted/newly represented teams from available team JSON files.
 
-    "coventry":
-        "coventry_city_fc.json",
+    No club names or filenames are hardcoded. Files containing historical
+    match lists are inspected, and their team statistics are translated into
+    a conservative league-level prior. These stats are only used when a team
+    has insufficient Premier League history in matches.json.
+    """
+    if not os.path.isdir(base_dir):
+        return {}
 
-    "hull":
-        "hull_city_afc.json",
+    home_scored, home_conceded, home_played = {}, {}, {}
+    away_scored, away_conceded, away_played = {}, {}, {}
 
-    "ipswich":
-        "ipswich_town_fc.json",
-}
-
-
-def load_promoted_team_form(
-    base_dir=DATA_DIR,
-    global_h2h_records=None,
-):
-
-    home_scored = {}
-    home_conceded = {}
-    home_played = {}
-
-    away_scored = {}
-    away_conceded = {}
-    away_played = {}
-
-    for canonical_key, filename in (
-        PROMOTED_TEAM_FILES.items()
-    ):
-
-        path = os.path.join(
-            base_dir,
-            filename,
-        )
-
-        if not os.path.exists(path):
+    for filename in os.listdir(base_dir):
+        if not filename.lower().endswith('.json'):
+            continue
+        if filename in {
+            'matches.json', 'competition.json', 'standings.json',
+            'teams.json', 'market_odds.json', 'fpl_fixture_predictions.json'
+        }:
             continue
 
+        path = os.path.join(base_dir, filename)
         try:
-
-            with open(
-                path,
-                "r",
-                encoding="utf-8",
-            ) as f:
+            with open(path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-
+            matches = data.get('matches', []) if isinstance(data, dict) else []
+            if not isinstance(matches, list) or not matches:
+                continue
+            # Build statistics only; do not add these duplicate team-file
+            # matches to global H2H records.
             accumulate_match_stats(
-                data.get(
-                    "matches",
-                    [],
-                ),
-
-                home_scored,
-                home_conceded,
-                home_played,
-
-                away_scored,
-                away_conceded,
-                away_played,
-
-                global_h2h_records
-                if global_h2h_records is not None
-                else {},
+                matches, home_scored, home_conceded, home_played,
+                away_scored, away_conceded, away_played, {}
             )
-
         except Exception:
             continue
 
-    if not home_played:
+    if not home_played and not away_played:
         return {}
 
-    championship_form, _, _ = build_team_form(
-        home_scored,
-        home_conceded,
-        home_played,
-        away_scored,
-        away_conceded,
-        away_played,
+    source_form, _, _ = build_team_form(
+        home_scored, home_conceded, home_played,
+        away_scored, away_conceded, away_played
     )
 
-    discounted_form = {}
-
-    for key in PROMOTED_TEAM_FILES:
-
-        stats = championship_form.get(
-            key
-        )
-
-        if stats is None:
-            continue
-
-        discounted_form[key] = {
-
-            "home_attack":
-                stats["home_attack"]
-                * PROMOTED_ATTACK_DISCOUNT,
-
-            "home_defense":
-                stats["home_defense"]
-                * PROMOTED_DEFENSE_PENALTY,
-
-            "away_attack":
-                stats["away_attack"]
-                * PROMOTED_ATTACK_DISCOUNT,
-
-            "away_defense":
-                stats["away_defense"]
-                * PROMOTED_DEFENSE_PENALTY,
+    translated = {}
+    for team, stats in source_form.items():
+        translated[team] = {
+            'home_attack': stats['home_attack'] * PROMOTED_ATTACK_DISCOUNT,
+            'home_defense': stats['home_defense'] * PROMOTED_DEFENSE_PENALTY,
+            'away_attack': stats['away_attack'] * PROMOTED_ATTACK_DISCOUNT,
+            'away_defense': stats['away_defense'] * PROMOTED_DEFENSE_PENALTY,
         }
-
-    return discounted_form
+    return translated
 
 
 # ============================================================
@@ -1688,75 +1695,101 @@ def summarize_score_matrix(
 def compute_team_player_xg_ratio(
     players,
 ):
+    """
+    Build two league-normalised team signals from FPL player data.
+
+    Attack:
+        Uses the top 15 players by weighted xG/xA contribution.
+        Minutes/starts prevent tiny-sample bench players from dominating.
+
+    Defence:
+        Uses clean-sheet rate from the most-used players, weighted by
+        minutes. This is deliberately a secondary signal rather than a
+        direct probability of a clean sheet.
+
+    Returns:
+        (attack_ratio, defence_ratio)
+    """
 
     by_team = {}
 
     for player in players:
+        team_name = player.get("team_name", "")
+        key = canonical_team_key(team_name)
+        if not key:
+            continue
 
-        team_name = player.get(
-            "team_name",
-            "",
-        )
+        xg = safe_float(player.get("expected_goals", 0), 0.0)
+        xa = safe_float(player.get("expected_assists", 0), 0.0)
+        minutes = safe_float(player.get("minutes", 0), 0.0)
+        starts = safe_float(player.get("starts", 0), 0.0)
+        clean_sheets = safe_float(player.get("clean_sheets", 0), 0.0)
 
-        xg = safe_float(
-            player.get(
-                "expected_goals",
-                0,
-            ),
-            0.0,
-        )
+        if minutes > 0:
+            participation = clamp(minutes / 1800.0, 0.10, 1.0)
+        elif starts > 0:
+            participation = clamp(starts / 20.0, 0.10, 1.0)
+        else:
+            participation = 0.10
 
-        xa = safe_float(
-            player.get(
-                "expected_assists",
-                0,
-            ),
-            0.0,
-        )
+        attack_score = (xg + 0.35 * xa) * (0.35 + 0.65 * participation)
 
-        by_team.setdefault(
-            team_name,
-            [],
-        ).append(
-            xg + xa
-        )
+        if minutes > 0:
+            clean_sheet_rate = clean_sheets / max(minutes / 90.0, 1.0)
+        else:
+            clean_sheet_rate = 0.0
 
-    team_xg_sum = {}
+        by_team.setdefault(key, []).append({
+            "attack": attack_score,
+            "minutes": minutes,
+            "starts": starts,
+            "clean_sheet_rate": clean_sheet_rate,
+        })
 
-    for team_name, values in (
-        by_team.items()
-    ):
+    team_attack_raw = {}
+    team_defence_raw = {}
 
-        top15 = sorted(
-            values,
+    for team, rows in by_team.items():
+        attacking_rows = sorted(
+            rows,
+            key=lambda r: r["attack"],
             reverse=True,
         )[:15]
+        team_attack_raw[team] = sum(r["attack"] for r in attacking_rows)
 
-        key = canonical_team_key(
-            team_name
-        )
+        defensive_rows = sorted(
+            rows,
+            key=lambda r: (r["minutes"], r["starts"]),
+            reverse=True,
+        )[:11]
 
-        team_xg_sum[key] = sum(
-            top15
-        )
+        if defensive_rows:
+            total_minutes = sum(max(r["minutes"], 1.0) for r in defensive_rows)
+            team_defence_raw[team] = sum(
+                r["clean_sheet_rate"] * max(r["minutes"], 1.0)
+                for r in defensive_rows
+            ) / max(total_minutes, 1.0)
+        else:
+            team_defence_raw[team] = 0.0
 
-    league_avg = (
-        sum(team_xg_sum.values())
-        / len(team_xg_sum)
-        if team_xg_sum
-        else 1.0
-    )
+    attack_values = list(team_attack_raw.values())
+    defence_values = list(team_defence_raw.values())
 
-    return {
-        team:
-            value
-            / max(
-                league_avg,
-                0.001,
-            )
-        for team, value
-        in team_xg_sum.items()
+    attack_avg = np.mean(attack_values) if attack_values else 1.0
+    defence_avg = np.mean([v for v in defence_values if v > 0]) if any(v > 0 for v in defence_values) else 1.0
+
+    attack_ratio = {
+        team: clamp(value / max(attack_avg, 0.001), 0.65, 1.35)
+        for team, value in team_attack_raw.items()
     }
+
+    defence_ratio = {
+        team: clamp(value / max(defence_avg, 0.001), 0.75, 1.25)
+        if value > 0 else 1.0
+        for team, value in team_defence_raw.items()
+    }
+
+    return attack_ratio, defence_ratio
 
 
 # ============================================================
@@ -2860,8 +2893,11 @@ def predict_team_match_outcomes():
     )
 
     # --------------------------------------------------------
-    # BLEND MARKET FORM INTO TEAM FORM
+    # OPTIONAL MARKET FORM
     # --------------------------------------------------------
+    # Disabled by default because it is derived from the same market
+    # dataset as fixture-level market xG. Using both heavily would
+    # double-count the market signal.
 
     for team in team_form:
 
@@ -3040,6 +3076,24 @@ def predict_team_match_outcomes():
                         "expected_assists",
                         0,
                     ),
+
+                "minutes":
+                    element.get(
+                        "minutes",
+                        0,
+                    ),
+
+                "starts":
+                    element.get(
+                        "starts",
+                        0,
+                    ),
+
+                "clean_sheets":
+                    element.get(
+                        "clean_sheets",
+                        0,
+                    ),
             }
 
             for element
@@ -3049,11 +3103,10 @@ def predict_team_match_outcomes():
             )
         ]
 
-        player_xg_ratio = (
-            compute_team_player_xg_ratio(
-                raw_players
-            )
-        )
+        (
+            player_xg_ratio,
+            player_defense_ratio,
+        ) = compute_team_player_xg_ratio(raw_players)
 
         # ----------------------------------------------------
         # FIXTURES
@@ -3257,6 +3310,25 @@ def predict_team_match_outcomes():
                 )
             )
 
+            player_defense_h = player_defense_ratio.get(norm_h, 1.0)
+            player_defense_a = player_defense_ratio.get(norm_a, 1.0)
+
+            # Combine goals-conceded data with FPL clean-sheet data.
+            # Values above 1.0 represent stronger-than-average defence.
+            home_defense_strength = (
+                (1.0 - CLEAN_SHEET_BLEND_WEIGHT)
+                * (1.0 / max(h_stats["home_defense"], 0.20))
+                + CLEAN_SHEET_BLEND_WEIGHT * player_defense_h
+            )
+            away_defense_strength = (
+                (1.0 - CLEAN_SHEET_BLEND_WEIGHT)
+                * (1.0 / max(a_stats["away_defense"], 0.20))
+                + CLEAN_SHEET_BLEND_WEIGHT * player_defense_a
+            )
+
+            home_defense_strength = clamp(home_defense_strength, 0.65, 1.45)
+            away_defense_strength = clamp(away_defense_strength, 0.65, 1.45)
+
             # ------------------------------------------------
             # INDEPENDENT ATTACK MODEL
             # ------------------------------------------------
@@ -3349,36 +3421,25 @@ def predict_team_match_outcomes():
 
             if h2h_info is not None:
 
+                # H2H influence scales with sample size. A couple of
+                # historical matches are useful context, but they are
+                # not strong enough to override current team/market data.
+                h2h_n = h2h_info["matches"]
+                if h2h_n <= 2:
+                    h2h_weight = 0.03
+                elif h2h_n <= 5:
+                    h2h_weight = 0.06
+                else:
+                    h2h_weight = H2H_WEIGHT
+
                 lam_h_independent = (
-
-                    (
-                        1.0
-                        - H2H_WEIGHT
-                    )
-                    * lam_h_independent
-
-                    +
-
-                    H2H_WEIGHT
-                    * h2h_info[
-                        "avg_home_goals"
-                    ]
+                    (1.0 - h2h_weight) * lam_h_independent
+                    + h2h_weight * h2h_info["avg_home_goals"]
                 )
 
                 lam_a_independent = (
-
-                    (
-                        1.0
-                        - H2H_WEIGHT
-                    )
-                    * lam_a_independent
-
-                    +
-
-                    H2H_WEIGHT
-                    * h2h_info[
-                        "avg_away_goals"
-                    ]
+                    (1.0 - h2h_weight) * lam_a_independent
+                    + h2h_weight * h2h_info["avg_away_goals"]
                 )
 
             # ------------------------------------------------
@@ -3395,68 +3456,23 @@ def predict_team_match_outcomes():
             )
 
             # ------------------------------------------------
-            # FINAL XG BASELINE
+            # FINAL XG ENSEMBLE
             # ------------------------------------------------
+            # The independent football model and fixture market are
+            # separate information sources. Market xG is important, but
+            # it does not erase player/FDR/defence/H2H information.
 
-            if market is not None:
+            lam_h, lam_a = blend_xg_evidence(
+                lam_h_independent,
+                lam_a_independent,
+                market,
+            )
 
-                market_lam_h = safe_float(
-                    market.get(
-                        "market_lam_h"
-                    ),
-                    lam_h_independent,
-                )
-
-                market_lam_a = safe_float(
-                    market.get(
-                        "market_lam_a"
-                    ),
-                    lam_a_independent,
-                )
-
-                # Market is primary.
-                lam_h = (
-                    MARKET_FIXTURE_WEIGHT
-                    * market_lam_h
-
-                    +
-
-                    INDEPENDENT_XG_WEIGHT
-                    * lam_h_independent
-                )
-
-                lam_a = (
-                    MARKET_FIXTURE_WEIGHT
-                    * market_lam_a
-
-                    +
-
-                    INDEPENDENT_XG_WEIGHT
-                    * lam_a_independent
-                )
-
-            else:
-
-                lam_h = (
-                    lam_h_independent
-                )
-
-                lam_a = (
-                    lam_a_independent
-                )
-
-            # ------------------------------------------------
-            # MARKET TOTAL + SPREAD
-            # ------------------------------------------------
-
-            lam_h, lam_a = (
-                calibrate_market_xg(
-                    lam_h,
-                    lam_a,
-                    market
-                    if market is not None
-                    else {},
-                )
+            # Totals and Asian spread are secondary market constraints.
+            lam_h, lam_a = calibrate_market_xg(
+                lam_h,
+                lam_a,
+                market if market is not None else {},
             )
 
             # ------------------------------------------------
@@ -3476,199 +3492,189 @@ def predict_team_match_outcomes():
             )
 
             # ------------------------------------------------
-            # DIXON-COLES
+            # DIXON-COLES SCORE DISTRIBUTION
             # ------------------------------------------------
 
-            dynamic_rho = (
-                get_dynamic_rho(
-                    h_stats[
-                        "home_defense"
-                    ],
-                    a_stats[
-                        "away_defense"
-                    ],
-                )
+            dynamic_rho = get_dynamic_rho(
+                h_stats["home_defense"],
+                a_stats["away_defense"],
             )
 
-            analytic_matrix = (
-                score_probability_matrix(
-                    lam_h,
-                    lam_a,
-                    MAX_GOALS,
-                    dynamic_rho,
-                )
+            analytic_matrix = score_probability_matrix(
+                lam_h,
+                lam_a,
+                MAX_GOALS,
+                dynamic_rho,
             )
 
-            analytic_outcome = (
-                summarize_score_matrix(
-                    analytic_matrix
-                )
-            )
+            analytic_outcome = summarize_score_matrix(analytic_matrix)
 
             # ------------------------------------------------
             # SIMULATION
             # ------------------------------------------------
+            # Simulation is a diagnostic view of the same final xG,
+            # not a second independent evidence source.
 
-            sim_outcome, sim_matrix = (
-                simulate_fixture_scorelines(
-                    lam_h,
-                    lam_a,
-                    N_SIMS,
+            sim_outcome, sim_matrix = simulate_fixture_scorelines(
+                lam_h,
+                lam_a,
+                N_SIMS,
+            )
+
+            # ------------------------------------------------
+            # MARKET + MODEL 1X2 ENSEMBLE
+            # ------------------------------------------------
+            model_probs = normalize_probs([
+                sum(p for (hg, ag), p in analytic_matrix.items() if hg > ag),
+                sum(p for (hg, ag), p in analytic_matrix.items() if hg == ag),
+                sum(p for (hg, ag), p in analytic_matrix.items() if hg < ag),
+            ])
+
+            if market is not None:
+                market_probs = market_1x2_probability_dict(market)
+                final_probs = normalize_probs([
+                    SCORE_MARKET_WEIGHT * market_probs["home"]
+                    + SCORE_MODEL_WEIGHT * model_probs[0],
+                    SCORE_MARKET_WEIGHT * market_probs["draw"]
+                    + SCORE_MODEL_WEIGHT * model_probs[1],
+                    SCORE_MARKET_WEIGHT * market_probs["away"]
+                    + SCORE_MODEL_WEIGHT * model_probs[2],
+                ])
+            else:
+                final_probs = model_probs
+
+            # ------------------------------------------------
+            # CALIBRATE SCORELINE MATRIX TO FINAL 1X2
+            # ------------------------------------------------
+            # This is the key structural fix. We do not simply pick the
+            # raw Poisson modal score. Instead, the complete score matrix
+            # is reweighted so its win/draw/loss totals agree with the
+            # market+football 1X2 ensemble. Within each outcome category,
+            # Poisson/xG/total/spread structure is retained.
+
+            def calibrate_score_matrix_to_outcomes(matrix, target_probs):
+                calibrated = {}
+                current = [
+                    sum(p for (hg, ag), p in matrix.items() if hg > ag),
+                    sum(p for (hg, ag), p in matrix.items() if hg == ag),
+                    sum(p for (hg, ag), p in matrix.items() if hg < ag),
+                ]
+
+                for key, prob in matrix.items():
+                    hg, ag = key
+                    if hg > ag:
+                        idx = 0
+                    elif hg == ag:
+                        idx = 1
+                    else:
+                        idx = 2
+
+                    denom = max(current[idx], MIN_VALID_MARKET_PROBABILITY)
+                    calibrated[key] = prob * (target_probs[idx] / denom)
+
+                total = sum(calibrated.values())
+                if total <= 0:
+                    return matrix.copy()
+                return {k: v / total for k, v in calibrated.items()}
+
+            calibrated_matrix = calibrate_score_matrix_to_outcomes(
+                analytic_matrix,
+                final_probs,
+            )
+
+            # ------------------------------------------------
+            # TOTAL / SPREAD REFINEMENT OF EXACT SCORE
+            # ------------------------------------------------
+            # Re-rank only within the calibrated distribution. This keeps
+            # the 1X2 calibration intact while preferring scorelines that
+            # are consistent with market total goals and handicap.
+
+            totals_signal = get_totals_signal(market if market is not None else {})
+            spread_target = market_spread_point(market if market is not None else {})
+            market_total = safe_float(
+                market.get("market_total_xg"),
+                lam_h + lam_a,
+            ) if market is not None else lam_h + lam_a
+
+            score_candidates = []
+            expected_margin = lam_h - lam_a
+
+            for (hg, ag), prob in calibrated_matrix.items():
+                if prob <= 0:
+                    continue
+
+                score_total = hg + ag
+                total_distance = abs(score_total - market_total)
+                total_factor = math.exp(-0.5 * (total_distance / 1.35) ** 2)
+
+                if spread_target is not None:
+                    margin_distance = abs((hg - ag) - spread_target)
+                    spread_factor = math.exp(-0.5 * (margin_distance / 1.35) ** 2)
+                else:
+                    margin_distance = abs((hg - ag) - expected_margin)
+                    spread_factor = math.exp(-0.5 * (margin_distance / 1.75) ** 2)
+
+                if score_total > 2.5:
+                    direction_factor = 1.0 + (totals_signal["over_prob"] - 0.5) * 0.20
+                elif score_total < 2.5:
+                    direction_factor = 1.0 + (totals_signal["under_prob"] - 0.5) * 0.20
+                else:
+                    direction_factor = 1.0
+
+                score_quality = (
+                    prob
+                    * (0.65 + 0.35 * total_factor)
+                    * (0.75 + 0.25 * spread_factor)
+                    * direction_factor
                 )
-            )
 
-            # ------------------------------------------------
-            # COMBINED MATRIX
-            # ------------------------------------------------
-            #
-            # Simulation is a diagnostic representation of the
-            # same lambda model, not an independent information
-            # source.
-            #
-            # Therefore we retain the analytic matrix as the
-            # primary mathematical distribution and use the
-            # simulation only for displayed simulation metrics.
-            # ------------------------------------------------
+                # If the market has a meaningful favorite, avoid a
+                # generic draw score becoming the representative score
+                # solely because 1-1 is often the modal Poisson cell.
+                # The actual outcome probabilities are NOT overwritten.
+                if market is not None:
+                    market_probs_for_score = market_1x2_probability_dict(market)
+                    favorite = max(
+                        market_probs_for_score,
+                        key=market_probs_for_score.get,
+                    )
+                    favorite_gap_over_draw = (
+                        market_probs_for_score[favorite]
+                        - market_probs_for_score["draw"]
+                    )
 
-            combined_matrix = (
-                analytic_matrix.copy()
-            )
+                    if favorite_gap_over_draw >= DIRECTIONAL_SCORE_GAP:
+                        if (hg > ag and favorite == "home") or (hg < ag and favorite == "away"):
+                            score_quality *= DIRECTIONAL_SCORE_BOOST
+                        elif hg == ag or (hg > ag and favorite != "home") or (hg < ag and favorite != "away"):
+                            score_quality *= DIRECTIONAL_SCORE_PENALTY
 
-            # ------------------------------------------------
-            # MARKET-AWARE EXACT SCORE
-            # ------------------------------------------------
+                score_candidates.append(((hg, ag), score_quality, prob))
 
-            final_score_selection = (
-                choose_market_aware_exact_score(
-                    combined_matrix,
-                    market
-                    if market is not None
-                    else {},
-                    lam_h,
-                    lam_a,
-                )
-            )
+            score_candidates.sort(key=lambda x: x[1], reverse=True)
+            selected_tuple, _, selected_calibrated_probability = score_candidates[0]
+            selected_score = f"{selected_tuple[0]}-{selected_tuple[1]}"
 
             # ------------------------------------------------
             # FINAL OUTCOME PROBABILITIES
             # ------------------------------------------------
-            #
-            # The probabilities displayed in the terminal should
-            # also reflect the market, rather than showing a
-            # purely independent Poisson probability.
-            # ------------------------------------------------
+            final_home_prob = final_probs[0] * 100.0
+            final_draw_prob = final_probs[1] * 100.0
+            final_away_prob = final_probs[2] * 100.0
 
-            model_home = sum(
-                p
-                for (hg, ag), p
-                in analytic_matrix.items()
-                if hg > ag
-            )
+            # Exact-score confidence is the calibrated probability of the
+            # selected scoreline, not the raw pre-market Poisson value.
+            final_confidence = selected_calibrated_probability * 100.0
 
-            model_draw = sum(
-                p
-                for (hg, ag), p
-                in analytic_matrix.items()
-                if hg == ag
-            )
-
-            model_away = sum(
-                p
-                for (hg, ag), p
-                in analytic_matrix.items()
-                if hg < ag
-            )
-
-            model_probs = normalize_probs(
-                [
-                    model_home,
-                    model_draw,
-                    model_away,
-                ]
-            )
-
-            if market is not None:
-
-                mp = (
-                    market_1x2_probability_dict(
-                        market
-                    )
-                )
-
-                # Market is primary, model refines it.
-                final_probs = normalize_probs(
-                    [
-                        0.70
-                        * mp["home"]
-                        + 0.30
-                        * model_probs[0],
-
-                        0.70
-                        * mp["draw"]
-                        + 0.30
-                        * model_probs[1],
-
-                        0.70
-                        * mp["away"]
-                        + 0.30
-                        * model_probs[2],
-                    ]
-                )
-
-            else:
-
-                final_probs = model_probs
-
-            final_home_prob = (
-                final_probs[0]
-                * 100.0
-            )
-
-            final_draw_prob = (
-                final_probs[1]
-                * 100.0
-            )
-
-            final_away_prob = (
-                final_probs[2]
-                * 100.0
-            )
-
-            # ------------------------------------------------
-            # SCORE CONFIDENCE
-            # ------------------------------------------------
-
-            selected_score = (
-                final_score_selection[
-                    "score"
-                ]
-            )
-
-            selected_hg, selected_ag = (
-                map(
-                    int,
-                    selected_score.split(
-                        "-"
-                    ),
-                )
-            )
-
-            selected_raw_probability = (
-                analytic_matrix.get(
-                    (
-                        selected_hg,
-                        selected_ag,
-                    ),
-                    0.0,
-                )
-            )
-
-            # Score confidence remains the actual probability
-            # of that exact score under the final xG model.
-            final_confidence = (
-                selected_raw_probability
-                * 100.0
-            )
+            consensus_outcome = {
+                "most_likely_score": selected_score,
+                "most_likely_prob": round(final_confidence, 2),
+                "home_win_prob": round(final_home_prob, 2),
+                "draw_prob": round(final_draw_prob, 2),
+                "away_win_prob": round(final_away_prob, 2),
+                "home_cs_prob": round(sum(p for (hg, ag), p in calibrated_matrix.items() if ag == 0) * 100.0, 2),
+                "away_cs_prob": round(sum(p for (hg, ag), p in calibrated_matrix.items() if hg == 0) * 100.0, 2),
+            }
 
             # ------------------------------------------------
             # CONFIDENCE LABEL
@@ -3746,19 +3752,12 @@ def predict_team_match_outcomes():
             # QUALITATIVE CALIBRATION
             # ------------------------------------------------
 
-            (
-                consensus_outcome,
-                key_factor,
-            ) = apply_qualitative_calibration(
-                norm_h,
-                norm_a,
-                h_raw,
-                a_raw,
-                lam_h,
-                lam_a,
-                consensus_outcome,
-                external_overrides,
-                combined_matrix,
+            # No fixture-specific score override is used in the universal model.
+            # gameweek_overrides.json is loaded for backwards compatibility, but
+            # the statistical ensemble remains responsible for the final score.
+            key_factor = (
+                f"Ensemble: {h_raw} {lam_h:.2f} xG vs {a_raw} {lam_a:.2f} xG; "
+                f"market/model 1X2 calibration applied."
             )
 
             # ------------------------------------------------
@@ -3863,17 +3862,13 @@ def predict_team_match_outcomes():
 
                     "home_cs_prob":
                         round(
-                            analytic_outcome[
-                                "home_cs_prob"
-                            ],
+                            consensus_outcome["home_cs_prob"],
                             2,
                         ),
 
                     "away_cs_prob":
                         round(
-                            analytic_outcome[
-                                "away_cs_prob"
-                            ],
+                            consensus_outcome["away_cs_prob"],
                             2,
                         ),
 
@@ -3891,9 +3886,7 @@ def predict_team_match_outcomes():
                         ),
 
                     "score_selection_reason":
-                        final_score_selection[
-                            "reason"
-                        ],
+                        "Selected from the full market/model-calibrated score distribution using xG, totals and spread.",
 
                     # -------------------------------
                     # SOURCE XG
