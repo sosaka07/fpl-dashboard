@@ -30,6 +30,41 @@ def safe_num(value, default=0.0):
     except (TypeError, ValueError):
         return default
 
+def get_player_key(df):
+    """
+    Returns the safest available unique player identifier.
+
+    Priority:
+    1. FPL player ID
+    2. element
+    3. player_id
+    4. web_name + team fallback
+
+    Player names are NOT assumed to be unique.
+    """
+    id_candidates = ['id', 'element', 'player_id']
+
+    for col in id_candidates:
+        if col in df.columns:
+            values = pd.to_numeric(df[col], errors='coerce')
+            if values.notna().any():
+                return col
+
+    if 'web_name' in df.columns:
+        name = df['web_name'].astype(str).str.strip().str.lower()
+
+        if 'team_name' in df.columns:
+            team = df['team_name'].astype(str).str.strip().str.lower()
+            return name + '|' + team
+
+        if 'team' in df.columns:
+            team = df['team'].astype(str).str.strip().str.lower()
+            return name + '|' + team
+
+        return name
+
+    return pd.Series(range(len(df)), index=df.index).astype(str)
+
 def prob_to_odds(prob_pct: float) -> str:
     """Converts a percentage probability into formatted decimal odds."""
     p = safe_num(prob_pct) / 100.0
@@ -59,8 +94,14 @@ def load_player_features():
         df = pd.read_json("fpl_features.json")
         if 'now_cost_m' not in df.columns and 'now_cost' in df.columns:
             df['now_cost_m'] = df['now_cost'] / 10.0
-        if 'web_name' in df.columns:
-            df = df.drop_duplicates(subset=['web_name'], keep='first')
+
+        player_key = get_player_key(df)
+        df['_player_key'] = player_key.astype(str)
+
+        df = df.drop_duplicates(
+            subset=['_player_key'],
+            keep='first'
+    )
         return df
     except Exception as e:
         st.error(f"⚙️ Error loading player features (fpl_features.json): {e}")
@@ -89,8 +130,14 @@ def load_player_scores():
         df = pd.read_json("fpl_predictions_latest.json")
         if 'now_cost_m' not in df.columns and 'now_cost' in df.columns:
             df['now_cost_m'] = df['now_cost'] / 10.0
-        if 'web_name' in df.columns:
-            df = df.drop_duplicates(subset=['web_name'], keep='first')
+
+        player_key = get_player_key(df)
+        df['_player_key'] = player_key.astype(str)
+
+        df = df.drop_duplicates(
+            subset=['_player_key'],
+            keep='first'
+        )
         return df
     except Exception as e:
         st.warning(f"⚠️ Player scores missing (fpl_predictions_latest.json): {e}")
@@ -112,26 +159,48 @@ historical_df = load_historical_matches()
 
 # --- Safe & Clean Data Merge ---
 if not player_df.empty and not score_df.empty:
-    player_df['web_name_clean'] = player_df['web_name'].astype(str).str.strip().str.lower()
-    score_df['web_name_clean'] = score_df['web_name'].astype(str).str.strip().str.lower()
-    
-    overlap_cols = [c for c in score_df.columns if c in player_df.columns and c not in ['web_name', 'web_name_clean']]
+
+    # Ensure both datasets have a stable player key.
+    if '_player_key' not in player_df.columns:
+        player_df['_player_key'] = get_player_key(player_df).astype(str)
+
+    if '_player_key' not in score_df.columns:
+        score_df['_player_key'] = get_player_key(score_df).astype(str)
+
+    # Remove duplicate player records using the stable key.
+    player_df = player_df.drop_duplicates(
+        subset=['_player_key'],
+        keep='first'
+    )
+
+    score_df = score_df.drop_duplicates(
+        subset=['_player_key'],
+        keep='first'
+    )
+
+    # Columns already present in player_df should not be duplicated
+    # unnecessarily by the merge.
+    overlap_cols = [
+        c for c in score_df.columns
+        if c in player_df.columns
+        and c not in ['_player_key']
+    ]
+
     if overlap_cols:
-        player_df = player_df.drop(columns=overlap_cols)
-        
+        score_df = score_df.drop(columns=overlap_cols)
+
     player_df = player_df.merge(
-        score_df, 
-        on='web_name_clean', 
-        how='left', 
+        score_df,
+        on='_player_key',
+        how='left',
         suffixes=('', '_score')
     )
-    
-    if 'web_name_score' in player_df.columns:
-        player_df['web_name'] = player_df['web_name'].fillna(player_df['web_name_score'])
-        player_df = player_df.drop(columns=['web_name_score'])
+
+    player_df = player_df.drop_duplicates(
+        subset=['_player_key'],
+        keep='first'
+    )
         
-    player_df = player_df.drop(columns=['web_name_clean'], errors='ignore')
-    player_df = player_df.drop_duplicates(subset=['web_name'], keep='first')
 
 # --- Clean Average Minutes Calculation ---
 if not player_df.empty and 'minutes' in player_df.columns:
