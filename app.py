@@ -404,17 +404,26 @@ if not player_filtered_df.empty:
 
     def format_opponent_badge(row):
         opp_name = str(row.get('opponent_team', 'N/A'))
+
+        # Show the player's own venue in the opponent label.
+        # Arsenal home vs Coventry -> COVENTRY CITY (H)
+        # Man City away vs Bournemouth -> BOURNEMOUTH (A)
         if '(H)' in opp_name or ' (H)' in opp_name:
-            venue_tag = "(A)"
-        elif '(A)' in opp_name or ' (A)' in opp_name:
             venue_tag = "(H)"
+        elif '(A)' in opp_name or ' (A)' in opp_name:
+            venue_tag = "(A)"
         else:
             raw_team = str(row.get('team_display', row.get('team_venue', '')))
-            venue_tag = "(H)" if "(A)" in raw_team else "(A)"
-            
+            if "(H)" in raw_team:
+                venue_tag = "(H)"
+            elif "(A)" in raw_team:
+                venue_tag = "(A)"
+            else:
+                venue_tag = ""
+
         clean_opp = opp_name.replace(" (H)", "").replace(" (A)", "").strip()
-        label = f"{clean_opp} {venue_tag}"
-        
+        label = f"{clean_opp} {venue_tag}".strip()
+
         fdr_val = int(safe_num(row.get('team_fdr', row.get('fdr', 3)), 3))
         return format_fdr_badge(label, fdr_val)
 

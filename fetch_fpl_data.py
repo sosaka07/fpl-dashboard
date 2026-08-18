@@ -117,54 +117,70 @@ def fetch_fpl_data(output_file="fpl_features.json"):
             else:
                 history_past = []
 
+            minutes_played = p.get("minutes", 0)
+            starts_count = p.get("starts", 0)
+
             summary_url = f"https://fantasy.premierleague.com/api/element-summary/{player_id}/"
             match_tackles = 0
             match_cbi = 0
             match_recoveries = 0
             match_saves = 0
 
+            # Only fetch element-summary when necessary:
+            # - If history_past is already cached locally, keep it frozen.
+            # - If the player has not played any current-season minutes, there is
+            #   no current-season match history to collect, so skip the request.
+            # - If the player has current-season minutes, fetch summary so we can
+            #   collect current-season tackles/CBI/recoveries/saves.
+            need_history_fetch = cache_key not in existing_history_map
+            need_current_match_history = safe_float(minutes_played, 0.0) > 0.0
+            need_summary_fetch = need_history_fetch or need_current_match_history
+
             summary_data = {}
             summary_ok = False
 
-            # Retry transient FPL API connection/time-out errors.
-            # This keeps the exact same endpoint and exact same fields.
-            for attempt in range(1, 4):
-                try:
-                    summary_resp = requests.get(
-                        summary_url,
-                        timeout=(10, 20)
-                    )
-                    summary_resp.raise_for_status()
-                    summary_data = summary_resp.json()
-                    summary_ok = True
-                    break
+            if need_summary_fetch:
+                # Retry transient FPL API connection/time-out errors.
+                # This keeps the exact same endpoint and exact same fields.
+                for attempt in range(1, 4):
+                    try:
+                        summary_resp = requests.get(
+                            summary_url,
+                            timeout=(10, 20)
+                        )
+                        summary_resp.raise_for_status()
+                        summary_data = summary_resp.json()
+                        summary_ok = True
+                        break
 
-                except requests.RequestException as e:
-                    if attempt < 3:
-                        wait_seconds = 1.5 * attempt
-                        print(
-                            f"⚠️ Summary fetch retry {attempt}/3 for {web_name}: {e}"
-                        )
-                        time.sleep(wait_seconds)
-                    else:
-                        print(
-                            f"⚠️ Could not fetch summary for {web_name} after 3 attempts: {e}"
-                        )
+                    except requests.RequestException as e:
+                        if attempt < 3:
+                            wait_seconds = 1.5 * attempt
+                            print(
+                                f"⚠️ Summary fetch retry {attempt}/3 for {web_name}: {e}"
+                            )
+                            time.sleep(wait_seconds)
+                        else:
+                            print(
+                                f"⚠️ Could not fetch summary for {web_name} after 3 attempts: {e}"
+                            )
 
-                except ValueError as e:
-                    if attempt < 3:
-                        wait_seconds = 1.5 * attempt
-                        print(
-                            f"⚠️ Invalid JSON retry {attempt}/3 for {web_name}: {e}"
-                        )
-                        time.sleep(wait_seconds)
-                    else:
-                        print(
-                            f"⚠️ Could not parse summary for {web_name} after 3 attempts: {e}"
-                        )
+                    except ValueError as e:
+                        if attempt < 3:
+                            wait_seconds = 1.5 * attempt
+                            print(
+                                f"⚠️ Invalid JSON retry {attempt}/3 for {web_name}: {e}"
+                            )
+                            time.sleep(wait_seconds)
+                        else:
+                            print(
+                                f"⚠️ Could not parse summary for {web_name} after 3 attempts: {e}"
+                            )
 
             if summary_ok:
-                if cache_key not in existing_history_map:
+                # Only populate history_past if it is genuinely missing locally.
+                # Existing 25/26 and older history remains untouched.
+                if need_history_fetch:
                     raw_history = summary_data.get("history_past", [])
                     for season in raw_history:
                         history_past.append({
@@ -180,15 +196,15 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                         })
                     fetched_history_count += 1
 
-                fixture_history = summary_data.get("history", [])
-                for match in fixture_history:
-                    match_tackles += safe_float(match.get("tackles", 0))
-                    match_cbi += safe_float(match.get("clearances_blocks_interceptions", 0))
-                    match_recoveries += safe_float(match.get("recoveries", 0))
-                    match_saves += safe_float(match.get("saves", 0))
-
-            minutes_played = p.get("minutes", 0)
-            starts_count = p.get("starts", 0)
+                # Current-season detailed match history is only needed for players
+                # who have actually played.
+                if need_current_match_history:
+                    fixture_history = summary_data.get("history", [])
+                    for match in fixture_history:
+                        match_tackles += safe_float(match.get("tackles", 0))
+                        match_cbi += safe_float(match.get("clearances_blocks_interceptions", 0))
+                        match_recoveries += safe_float(match.get("recoveries", 0))
+                        match_saves += safe_float(match.get("saves", 0))
             
             tackles = match_tackles if match_tackles > 0 else safe_float(p.get("tackles", 0))
             cbi = match_cbi if match_cbi > 0 else safe_float(p.get("clearances_blocks_interceptions", 0))
