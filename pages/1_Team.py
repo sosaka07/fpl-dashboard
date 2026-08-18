@@ -197,8 +197,8 @@ st.markdown("""
 
 @media (max-width: 640px) {
     .fpl-pitch-container {
-        padding: 10px 5px;
-        gap: 9px;
+        padding: 12px 5px;
+        gap: 14px;
         border-width: 2px;
         box-shadow: 3px 3px 0px #111111;
     }
@@ -215,23 +215,30 @@ st.markdown("""
         justify-content: center;
     }
 
-    /* Critical formation fix: one row for every positional line. */
+    /* Keep every positional line on one row and space it like the official
+       FPL pitch: 1 GK centred, 2/3/4/5 outfield players evenly distributed. */
     .pitch-row {
         flex-wrap: nowrap;
-        gap: 3px;
-        justify-content: center;
+        gap: 0;
+        justify-content: space-evenly;
         width: 100%;
     }
 
-    /* Flexible cards let a 5-player midfield fit on a phone without wrapping. */
+    /* IMPORTANT: every starting-XI card has the SAME width/height footprint.
+       Five midfielders still fit across the phone, while rows with fewer players
+       naturally spread out instead of stretching into oversized cards. */
     .player-card {
-        width: auto;
+        width: 18.2%;
         min-width: 0;
-        max-width: 128px;
-        flex: 1 1 0;
+        max-width: none;
+        flex: 0 0 18.2%;
         padding: 4px 3px;
         border-width: 2px;
         box-shadow: 2px 2px 0px #111111;
+        min-height: 92px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
     }
 
     /* Four bench players, one line. */
@@ -308,7 +315,14 @@ st.markdown("""
         gap: 2px;
     }
 
-    .player-card,
+    .player-card {
+        width: 18.0%;
+        flex: 0 0 18.0%;
+        min-width: 0;
+        min-height: 88px;
+        padding: 3px 2px;
+    }
+
     .player-card-bench,
     .fpl-bench-container .player-card-bench {
         min-width: 0;
