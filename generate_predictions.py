@@ -661,14 +661,34 @@ def derive_history_rate(history_entry, metric_name):
     return (float(total_metric) / minutes) * 90.0
 
 
-def generate_predictions(start_gw=None, max_horizon=5):
+def generate_predictions(start_gw=None, max_horizon=None):
+    """
+    Generate player predictions from the automatically resolved current/next GW
+    through the requested horizon.
+
+    By default, the horizon now extends to GW38. This means:
+      - before GW1: GW1 -> GW38
+      - after GW1:  GW2 -> GW38
+      - after GW10: GW11 -> GW38
+
+    A finite ``max_horizon`` can still be supplied manually for debugging or
+    faster local tests, and the range is always capped at GW38.
+    """
     if start_gw is None:
         start_gw = get_current_gameweek()
 
-    target_gws = list(range(start_gw, start_gw + max_horizon))
+    start_gw = max(1, min(38, int(start_gw)))
+
+    if max_horizon is None:
+        end_gw = 38
+    else:
+        max_horizon = max(1, int(max_horizon))
+        end_gw = min(38, start_gw + max_horizon - 1)
+
+    target_gws = list(range(start_gw, end_gw + 1))
     print(
         f"[Phase 2] Executing Tactical xDC Engine for GWs {target_gws} "
-        f"(Start GW: {start_gw}, Horizon: {start_gw + max_horizon - 1})..."
+        f"(Start GW: {start_gw}, Horizon: {end_gw})..."
     )
 
     # ==========================================================================
@@ -1813,4 +1833,4 @@ def generate_predictions(start_gw=None, max_horizon=5):
 
 
 if __name__ == "__main__":
-    generate_predictions(start_gw=None, max_horizon=5)
+    generate_predictions(start_gw=None, max_horizon=None)
