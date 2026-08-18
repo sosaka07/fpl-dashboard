@@ -12,7 +12,7 @@ TOTAL_GAMEWEEKS = 38
 
 # Page Setup
 st.set_page_config(
-    page_title="Optimal Team | FIFA World Cup Fantasy Predictor",
+    page_title="Optimal Team | Fantasy Premier League Predictor",
     page_icon="⚽",
     layout="wide"
 )
@@ -788,12 +788,24 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
                 fh_squad = fh_result.get('starting_xi', []) + fh_result.get('bench', [])
                 _, _, _, fh_xi_xp = choose_best_weekly_xi(fh_squad, gw)
                 fh_gain = max(0.0, fh_xi_xp - current_xi_xp)
+                # Store the actual one-week squad and best XI so the dashboard
+                # can explain exactly what the Free Hit recommendation means.
+                fh_best_xi, fh_bench, fh_formation, _ = choose_best_weekly_xi(
+                    fh_squad,
+                    gw,
+                )
+
                 opportunities.append({
                     'gw': gw,
                     'chip': 'Free Hit',
                     'gain': round(fh_gain, 2),
                     'score': chip_strength_score('Free Hit', fh_gain),
                     'detail': f'Optimized one-week XI gains {fh_gain:.1f} xP',
+                    'recommended_squad': fh_squad,
+                    'recommended_xi': fh_best_xi,
+                    'recommended_bench': fh_bench,
+                    'recommended_formation': fh_formation,
+                    'comparison_window': [gw],
                 })
 
         # --------------------------- Wildcard --------------------------
@@ -809,6 +821,8 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
             current_window_xp = evaluate_squad_xi_over_window(current_squad, wc_window)
             wc_window_xp = evaluate_squad_xi_over_window(wc_squad, wc_window)
             wc_gain = max(0.0, wc_window_xp - current_window_xp)
+            # Store the actual optimized five-GW Wildcard squad. The squad is
+            # optimized for the full rolling window, not merely the activation GW.
             opportunities.append({
                 'gw': gw,
                 'chip': 'Wildcard',
@@ -818,6 +832,11 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
                     f'+{wc_gain:.1f} xP across '
                     f"GW{wc_window[0]}-GW{wc_window[-1]}"
                 ),
+                'recommended_squad': wc_squad,
+                'recommended_xi': wc_result.get('starting_xi', []),
+                'recommended_bench': wc_result.get('bench', []),
+                'recommended_formation': wc_result.get('formation', ''),
+                'comparison_window': wc_window,
             })
 
     return opportunities
@@ -1047,6 +1066,13 @@ def build_chip_plan(opportunities, candidate_gws, used_first_half=None, used_sec
                     'gain': opp['gain'],
                     'score': opp['score'],
                     'detail': detail,
+                    # Free Hit / Wildcard explanation payload. Other chips simply
+                    # leave these empty.
+                    'recommended_squad': opp.get('recommended_squad', []),
+                    'recommended_xi': opp.get('recommended_xi', []),
+                    'recommended_bench': opp.get('recommended_bench', []),
+                    'recommended_formation': opp.get('recommended_formation', ''),
+                    'comparison_window': opp.get('comparison_window', []),
                 })
 
     # Final safety check for the cross-half consecutive-Free-Hit restriction.
@@ -1089,6 +1115,205 @@ def build_chip_plan(opportunities, candidate_gws, used_first_half=None, used_sec
     )
 
     return plan
+
+
+
+def _player_identity(player):
+    """Stable comparison key for chip squad IN/OUT analysis."""
+    return (
+        str(player.get('id', '')),
+        str(player.get('web_name', player.get('name', ''))).strip().lower(),
+        str(player.get('team_name', '')).strip().lower(),
+    )
+
+
+def _player_display_name(player):
+    return str(player.get('web_name', player.get('name', 'Player')))
+
+
+def _chip_squad_table(players, gw, label):
+    """Create a compact DataFrame for a recommended FH/WC squad section."""
+    rows = []
+    for p in players:
+        rows.append({
+            'Role': label,
+            'Player': _player_display_name(p),
+            'Pos': POS_MAP.get(p.get('element_type'), 'MID'),
+            'Team': p.get('team_name', 'N/A'),
+            'Price £M': round(
+                (
+                    float(p.get('now_cost', 0)) / 10.0
+                    if float(p.get('now_cost', 0) or 0) > 20
+                    else float(p.get('now_cost', 0) or 0)
+                ),
+                1,
+            ),
+            f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
+        })
+    return pd.DataFrame(rows)
+
+
+def render_chip_squad_details(item, current_squad):
+    """
+    Explain a Free Hit or Wildcard recommendation in practical FPL terms:
+      - transfers OUT from the current generated squad;
+      - transfers IN to the recommended chip squad;
+      - recommended formation;
+      - recommended XI and bench;
+      - activation-GW xP comparison.
+
+    Free Hit changes are temporary for that Gameweek.
+    Wildcard changes are permanent and optimized over the displayed rolling window.
+    """
+    chip = item.get('chip')
+    if chip not in {'Free Hit', 'Wildcard'}:
+        return
+
+    gw = item.get('gw')
+    recommended_squad = item.get('recommended_squad', []) or []
+    recommended_xi = item.get('recommended_xi', []) or []
+    recommended_bench = item.get('recommended_bench', []) or []
+
+    if not gw or not recommended_squad:
+        return
+
+    current_map = {_player_identity(p): p for p in current_squad}
+    recommended_map = {_player_identity(p): p for p in recommended_squad}
+
+    players_out = [
+        p for key, p in current_map.items()
+        if key not in recommended_map
+    ]
+    players_in = [
+        p for key, p in recommended_map.items()
+        if key not in current_map
+    ]
+
+    current_xi, current_bench, current_formation, current_xi_xp = (
+        choose_best_weekly_xi(current_squad, gw)
+    )
+    rec_xi, rec_bench, rec_formation, rec_xi_xp = (
+        choose_best_weekly_xi(recommended_squad, gw)
+    )
+
+    title = (
+        f"🔎 GW{gw} {chip} — view recommended squad & changes"
+    )
+
+    with st.expander(title, expanded=False):
+        if chip == 'Free Hit':
+            st.caption(
+                "Temporary one-Gameweek squad. Your original squad returns after "
+                f"GW{gw}."
+            )
+        else:
+            window = item.get('comparison_window', []) or []
+            if window:
+                st.caption(
+                    "Permanent Wildcard squad optimized for "
+                    f"GW{window[0]}-GW{window[-1]}."
+                )
+            else:
+                st.caption("Permanent Wildcard squad.")
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric(
+            "Current XI xP",
+            f"{current_xi_xp:.1f}",
+        )
+        c2.metric(
+            f"{chip} XI xP",
+            f"{rec_xi_xp:.1f}",
+            delta=f"+{max(0.0, rec_xi_xp - current_xi_xp):.1f}",
+        )
+        c3.metric(
+            "Suggested changes",
+            len(players_in),
+        )
+        c4.metric(
+            "Formation",
+            rec_formation or item.get('recommended_formation', 'N/A'),
+        )
+
+        if players_in or players_out:
+            st.markdown("##### Suggested transfers")
+            left, right = st.columns(2)
+
+            with left:
+                st.markdown("**OUT**")
+                if players_out:
+                    out_rows = []
+                    for p in sorted(
+                        players_out,
+                        key=lambda x: (
+                            POS_MAP.get(x.get('element_type'), ''),
+                            _player_display_name(x),
+                        ),
+                    ):
+                        out_rows.append({
+                            'Player': _player_display_name(p),
+                            'Pos': POS_MAP.get(p.get('element_type'), 'MID'),
+                            'Team': p.get('team_name', 'N/A'),
+                            f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
+                        })
+                    st.dataframe(
+                        pd.DataFrame(out_rows),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                else:
+                    st.success("No players need to leave.")
+
+            with right:
+                st.markdown("**IN**")
+                if players_in:
+                    in_rows = []
+                    for p in sorted(
+                        players_in,
+                        key=lambda x: (
+                            POS_MAP.get(x.get('element_type'), ''),
+                            _player_display_name(x),
+                        ),
+                    ):
+                        in_rows.append({
+                            'Player': _player_display_name(p),
+                            'Pos': POS_MAP.get(p.get('element_type'), 'MID'),
+                            'Team': p.get('team_name', 'N/A'),
+                            f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
+                        })
+                    st.dataframe(
+                        pd.DataFrame(in_rows),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                else:
+                    st.success("Current squad already matches the optimized squad.")
+
+        st.markdown("##### Recommended starting XI")
+        xi_df = _chip_squad_table(
+            rec_xi,
+            gw,
+            "XI",
+        )
+        if not xi_df.empty:
+            st.dataframe(
+                xi_df,
+                use_container_width=True,
+                hide_index=True,
+            )
+
+        st.markdown("##### Recommended bench")
+        bench_df = _chip_squad_table(
+            rec_bench,
+            gw,
+            "Bench",
+        )
+        if not bench_df.empty:
+            st.dataframe(
+                bench_df,
+                use_container_width=True,
+                hide_index=True,
+            )
 
 
 def render_chip_planner(current_squad, full_player_pool, target_gws, all_available_gws):
@@ -1165,6 +1390,23 @@ def render_chip_planner(current_squad, full_player_pool, target_gws, all_availab
                 f"Chip score: **{item['score']}/10**  |  "
                 f"Expected gain: **+{item['gain']:.1f} xP**  |  {item['detail']}"
             )
+
+        # For squad-changing chips, show exactly what the optimizer recommends.
+        squad_change_items = [
+            item for item in playable
+            if item.get('chip') in {'Free Hit', 'Wildcard'}
+        ]
+        if squad_change_items:
+            st.markdown('#### Suggested chip squads')
+            st.caption(
+                'Open a recommendation to see the optimized squad, formation, '
+                'players IN/OUT and the expected XI improvement.'
+            )
+            for item in squad_change_items:
+                render_chip_squad_details(
+                    item,
+                    current_squad,
+                )
     else:
         st.info('No chip clears the value safeguards inside the selected horizon. Recommendation: **HOLD**.')
 
