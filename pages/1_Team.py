@@ -162,100 +162,176 @@ st.markdown("""
     .fpl-pitch-container,
     .fpl-bench-container {
         max-width: 100%;
-        padding: 18px 10px;
-        gap: 14px;
+        padding: 16px 8px;
+        gap: 12px;
         box-shadow: 4px 4px 0px #111111;
     }
 
+    /* Never wrap formation lines. A 3-5-2 must visually remain 3 / 5 / 2. */
     .pitch-row {
-        flex-wrap: wrap;
-        gap: 8px;
+        flex-wrap: nowrap;
+        gap: 5px;
+        justify-content: center;
     }
 
-    .player-card,
-    .player-card-bench {
-        width: clamp(105px, 30%, 145px);
+    .player-card {
+        width: auto;
         min-width: 0;
+        max-width: 145px;
+        flex: 1 1 0;
+    }
+
+    /* Bench is always a single horizontal row of four cards. */
+    .fpl-bench-container {
+        flex-wrap: nowrap;
+        gap: 7px;
+    }
+
+    .player-card-bench {
+        width: calc(25% - 6px);
+        min-width: 0;
+        max-width: none;
+        flex: 1 1 0;
     }
 }
 
 @media (max-width: 640px) {
-    .fpl-pitch-container,
-    .fpl-bench-container {
-        padding: 12px 6px;
-        gap: 10px;
+    .fpl-pitch-container {
+        padding: 10px 5px;
+        gap: 9px;
         border-width: 2px;
         box-shadow: 3px 3px 0px #111111;
     }
 
-    /* Allow formation rows to wrap instead of crushing 4-5 cards into one line. */
-    .pitch-row {
-        flex-wrap: wrap;
-        gap: 6px;
+    .fpl-bench-container {
+        padding: 10px 5px;
+        gap: 4px;
+        border-width: 2px;
+        box-shadow: 3px 3px 0px #111111;
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: stretch;
         justify-content: center;
     }
 
-    .player-card,
-    .player-card-bench {
-        width: calc(33.333% - 6px);
-        min-width: 92px;
-        max-width: 132px;
-        padding: 5px 5px;
+    /* Critical formation fix: one row for every positional line. */
+    .pitch-row {
+        flex-wrap: nowrap;
+        gap: 3px;
+        justify-content: center;
+        width: 100%;
+    }
+
+    /* Flexible cards let a 5-player midfield fit on a phone without wrapping. */
+    .player-card {
+        width: auto;
+        min-width: 0;
+        max-width: 128px;
+        flex: 1 1 0;
+        padding: 4px 3px;
         border-width: 2px;
         box-shadow: 2px 2px 0px #111111;
     }
 
-    .fpl-bench-container {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: stretch;
-    }
-
+    /* Four bench players, one line. */
+    .player-card-bench,
     .fpl-bench-container .player-card-bench {
-        width: 100%;
+        width: calc(25% - 3px);
+        min-width: 0;
         max-width: none;
+        flex: 1 1 0;
+        padding: 4px 3px;
+        border-width: 2px;
+        box-shadow: 2px 2px 0px #111111;
     }
 
     .player-name {
-        font-size: 0.72rem;
-        white-space: normal;
-        overflow: visible;
-        text-overflow: clip;
+        font-size: 0.62rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.1;
     }
 
     .player-pos-team {
-        font-size: 0.56rem;
+        font-size: 0.48rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        margin-bottom: 2px;
     }
 
     .gw-breakdown-box {
-        font-size: 0.54rem;
-        padding: 3px 2px;
+        font-size: 0.45rem;
+        padding: 2px 1px;
+        line-height: 1.15;
         white-space: normal;
-        overflow-wrap: anywhere;
+        overflow-wrap: normal;
+        word-break: normal;
+        margin-bottom: 3px;
     }
 
     .player-badge {
-        padding: 3px 4px;
+        padding: 2px 2px;
+        font-size: 0.49rem;
+        gap: 2px;
+    }
+
+    /* Bench text needs to be even tighter because four cards share one row. */
+    .player-card-bench .player-name {
         font-size: 0.58rem;
-        gap: 3px;
+    }
+
+    .player-card-bench .player-pos-team {
+        font-size: 0.43rem;
+    }
+
+    .player-card-bench .gw-breakdown-box {
+        font-size: 0.40rem;
+    }
+
+    .player-card-bench .player-badge {
+        font-size: 0.44rem;
     }
 }
 
 @media (max-width: 380px) {
+    .fpl-pitch-container,
+    .fpl-bench-container {
+        padding-left: 3px;
+        padding-right: 3px;
+    }
+
+    .pitch-row,
+    .fpl-bench-container {
+        gap: 2px;
+    }
+
     .player-card,
-    .player-card-bench {
-        min-width: 86px;
+    .player-card-bench,
+    .fpl-bench-container .player-card-bench {
+        min-width: 0;
+        padding: 3px 2px;
     }
 
     .player-name {
-        font-size: 0.66rem;
+        font-size: 0.57rem;
     }
 
-    .gw-breakdown-box,
+    .player-pos-team {
+        font-size: 0.43rem;
+    }
+
+    .gw-breakdown-box {
+        font-size: 0.40rem;
+    }
+
     .player-badge {
-        font-size: 0.50rem;
+        font-size: 0.43rem;
     }
 }
+
 </style>
 """, unsafe_allow_html=True)
 

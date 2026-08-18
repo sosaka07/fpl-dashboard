@@ -36,23 +36,84 @@ def clean_player_name(s: str) -> str:
 # Logic to infer current or upcoming gameweek automatically from JSON files.
 # ==============================================================================
 def get_current_gameweek(default_gw=1) -> int:
-    """Dynamically determines the next upcoming/current gameweek from the
-    downloaded FPL features or fixture data.
     """
-    if os.path.exists("fpl_fixture_predictions.json"):
-        try:
-            fix_df = pd.read_json("fpl_fixture_predictions.json")
-            gw_col = "event" if "event" in fix_df.columns else ("gameweek" if "gameweek" in fix_df.columns else None)
-            if gw_col and not fix_df.empty:
-                return int(fix_df[gw_col].min())
-        except Exception:
-            pass
+    Dynamically determines the next upcoming/current Gameweek.
 
+    Priority:
+    1. `upcoming_fixtures` inside fpl_features.json.
+       fetch_fpl_data.py builds this from the official FPL future-fixtures feed.
+       Therefore, once GW1 is complete, the minimum key naturally becomes GW2.
+    2. Explicit next_gameweek/event/gameweek fields in fpl_features.json.
+    3. fpl_fixture_predictions.json only as a fallback.
+    4. default_gw.
+
+    This prevents a season-long fixture prediction file from keeping the player
+    model permanently stuck on GW1.
+    """
     if os.path.exists("fpl_features.json"):
         try:
             feat_df = pd.read_json("fpl_features.json")
-            if "event" in feat_df.columns and not feat_df.empty:
-                return int(feat_df["event"].min())
+
+            future_gws = []
+
+            if "upcoming_fixtures" in feat_df.columns:
+                for fixture_map in feat_df["upcoming_fixtures"]:
+                    if not isinstance(fixture_map, dict):
+                        continue
+
+                    for key in fixture_map.keys():
+                        key_str = str(key).strip().upper()
+                        if not key_str.startswith("GW"):
+                            continue
+
+                        try:
+                            gw_num = int(key_str[2:])
+                        except (TypeError, ValueError):
+                            continue
+
+                        if gw_num > 0:
+                            future_gws.append(gw_num)
+
+            if future_gws:
+                return int(min(future_gws))
+
+            for gw_col in ["next_gameweek", "event", "gameweek"]:
+                if gw_col in feat_df.columns and not feat_df.empty:
+                    vals = pd.to_numeric(
+                        feat_df[gw_col],
+                        errors="coerce",
+                    ).dropna()
+
+                    if not vals.empty:
+                        return int(vals.min())
+
+        except Exception:
+            pass
+
+    # Fallback only. This file may contain the whole season, so it must not take
+    # priority over the live future fixture map above.
+    if os.path.exists("fpl_fixture_predictions.json"):
+        try:
+            fix_df = pd.read_json("fpl_fixture_predictions.json")
+            gw_col = (
+                "event"
+                if "event" in fix_df.columns
+                else (
+                    "gameweek"
+                    if "gameweek" in fix_df.columns
+                    else None
+                )
+            )
+
+            if gw_col and not fix_df.empty:
+                vals = pd.to_numeric(
+                    fix_df[gw_col],
+                    errors="coerce",
+                ).dropna()
+
+                if not vals.empty:
+                    return int(vals.min())
+
         except Exception:
             pass
 
@@ -70,38 +131,107 @@ def get_current_gameweek(default_gw=1) -> int:
 #
 # Once 26/27 begins, live-season weight grows linearly to 100% at 900 minutes.
 # ==============================================================================
+def get_preseason_share(preseason_minutes: float) -> float:
+    """
+    Returns the share of the NON-LIVE prior assigned to preseason for a returning
+    Premier League player.
+
+    Approximate preseason share:
+      90 mins  -> 16%
+      180 mins -> 23%
+      270 mins -> 29%
+      360+     -> 35%
+
+    This keeps preseason useful without allowing friendlies to outweigh a full
+    established 25/26 Premier League sample.
+    """
+    preseason_minutes = max(
+        0.0,
+        float(preseason_minutes or 0.0),
+    )
+
+    sample_strength = min(
+        1.0,
+        preseason_minutes / 360.0,
+    )
+
+    return 0.10 + (0.25 * sample_strength)
+
+
 def blend_rate_metric(
     metric_past: float,
     metric_preseason: float,
     metric_current: float,
     minutes_26_27: float,
+    preseason_minutes: float,
     has_past: bool,
     has_preseason: bool,
     has_current: bool,
 ) -> float:
-    minutes_26_27 = max(0.0, float(minutes_26_27 or 0.0))
+    """
+    Blends 25/26, preseason and live 26/27 per-90 attacking rates.
+
+    Returning PL player:
+      - 25/26 remains the main prior.
+      - preseason receives a sample-aware 10-35% of the non-live prior.
+
+    New signing / promoted player with no meaningful 25/26 PL history:
+      - preseason is the full prior source.
+      - its attacking rates have already been heavily regressed toward a
+        positional baseline by derive_preseason_rates().
+
+    Live 26/27:
+      - current-season weight rises linearly to 100% at 900 minutes.
+    """
+    minutes_26_27 = max(
+        0.0,
+        float(minutes_26_27 or 0.0),
+    )
 
     if has_current:
-        w_current = min(1.0, minutes_26_27 / 900.0)
+        w_current = min(
+            1.0,
+            minutes_26_27 / 900.0,
+        )
     else:
         w_current = 0.0
 
     w_remaining = 1.0 - w_current
 
     if has_past and has_preseason:
-        w_past = 0.55 * w_remaining
-        w_preseason = 0.45 * w_remaining
+        preseason_share = get_preseason_share(
+            preseason_minutes
+        )
+
+        w_preseason = (
+            w_remaining
+            * preseason_share
+        )
+
+        w_past = (
+            w_remaining
+            * (1.0 - preseason_share)
+        )
+
     elif has_past:
         w_past = w_remaining
         w_preseason = 0.0
+
     elif has_preseason:
+        # No PL history: preseason is the only prior stream.
         w_past = 0.0
         w_preseason = w_remaining
+
     else:
         w_past = 0.0
         w_preseason = 0.0
 
-    total_weight = w_current + w_past + w_preseason
+    total_weight = (
+        w_current
+        + w_past
+        + w_preseason
+    )
+
     if total_weight <= 0:
         return 0.0
 
@@ -389,6 +519,114 @@ def derive_preseason_dc(preseason_entry, position, past_dc_90, has_past):
 
 
 # ==============================================================================
+# [KEYWORD: DEFENSIVE_DATA_CONFIDENCE]
+# Confidence in the evidence behind xDC.
+# ==============================================================================
+def get_dc_data_confidence(
+    has_past_data: bool,
+    past_minutes: float,
+    past_starts: float,
+    has_preseason_dc: bool,
+    preseason_minutes: float,
+) -> float:
+    """
+    Returns a confidence multiplier for the xDC POINTS contribution.
+
+    Important:
+    - This does NOT change the displayed xDC value.
+    - It only controls how much authority xDC has inside final xP.
+    - A generic fallback for a promoted/new player should not carry the same
+      confidence as a large real Premier League defensive sample.
+
+    Typical values:
+      Strong PL sample                -> close to 1.00
+      Small PL sample                 -> roughly 0.55-0.85
+      Preseason DefCon only           -> roughly 0.45-0.80
+      No actual defensive source      -> 0.35
+    """
+    past_minutes = max(
+        0.0,
+        float(past_minutes or 0.0),
+    )
+
+    past_starts = max(
+        0.0,
+        float(past_starts or 0.0),
+    )
+
+    preseason_minutes = max(
+        0.0,
+        float(preseason_minutes or 0.0),
+    )
+
+    if has_past_data:
+        minute_credibility = min(
+            1.0,
+            past_minutes / 1350.0,
+        )
+
+        start_credibility = min(
+            1.0,
+            past_starts / 15.0,
+        )
+
+        historical_confidence = (
+            0.55
+            + (
+                0.45
+                * (
+                    (0.60 * start_credibility)
+                    + (0.40 * minute_credibility)
+                )
+            )
+        )
+
+        if has_preseason_dc:
+            preseason_credibility = min(
+                1.0,
+                preseason_minutes / 360.0,
+            )
+
+            historical_confidence = max(
+                historical_confidence,
+                0.65
+                + (
+                    0.25
+                    * preseason_credibility
+                ),
+            )
+
+        return max(
+            0.55,
+            min(
+                1.0,
+                historical_confidence,
+            ),
+        )
+
+    if has_preseason_dc:
+        preseason_credibility = min(
+            1.0,
+            preseason_minutes / 360.0,
+        )
+
+        return max(
+            0.45,
+            min(
+                0.80,
+                0.45
+                + (
+                    0.35
+                    * preseason_credibility
+                ),
+            ),
+        )
+
+    # No historical or preseason DefCon evidence.
+    return 0.35
+
+
+# ==============================================================================
 # [KEYWORD: HISTORICAL_RATE_FALLBACK]
 # If the separate 25/26 archive is unavailable for a player, derive the
 # historical rates from that player's 2025/26 history_past entry when possible.
@@ -672,6 +910,16 @@ def generate_predictions(start_gw=None, max_horizon=5):
                 h_possession = max(35.0, min(68.0, 50.0 + (h_xg - a_xg) * 8.0))
                 a_possession = 100.0 - h_possession
 
+                # FDR SEMANTICS:
+                # home_fdr / away_fdr are the difficulty ratings OF those teams.
+                # A player's fixture difficulty is therefore the OPPONENT'S FDR.
+                #
+                # Example:
+                # Arsenal (FDR 5) at home vs Coventry (FDR 2):
+                #   Arsenal players  -> use Coventry's away_fdr = 2
+                #   Coventry players -> use Arsenal's home_fdr = 5
+                #
+                # The existing direction below is therefore intentional.
                 gw_start_fixture_lookup[norm_h] = {
                     "cs_prob": float(poisson.pmf(0, a_xg)),
                     "expected_xg": h_xg,
@@ -697,6 +945,9 @@ def generate_predictions(start_gw=None, max_horizon=5):
                 }
 
             if event in target_gws:
+                # Same semantics for future GWs:
+                # home player's difficulty = away team's FDR;
+                # away player's difficulty = home team's FDR.
                 opp_fdr_h = float(f.get("away_fdr", f.get("team_a_difficulty", 3.0)))
                 opp_fdr_a = float(f.get("home_fdr", f.get("team_h_difficulty", 3.0)))
 
@@ -933,6 +1184,7 @@ def generate_predictions(start_gw=None, max_horizon=5):
             preseason_xg_90,
             current_xg_90,
             minutes_26_27,
+            preseason_minutes,
             has_past=has_past_data,
             has_preseason=has_preseason_data,
             has_current=has_current_data,
@@ -943,6 +1195,7 @@ def generate_predictions(start_gw=None, max_horizon=5):
             preseason_xa_90,
             current_xa_90,
             minutes_26_27,
+            preseason_minutes,
             has_past=has_past_data,
             has_preseason=has_preseason_data,
             has_current=has_current_data,
@@ -1158,6 +1411,31 @@ def generate_predictions(start_gw=None, max_horizon=5):
                 )
 
         # ----------------------------------------------------------------------
+        # [KEYWORD: PLAYER_DC_SOURCE_CONFIDENCE]
+        #
+        # Determine whether preseason supplied real DefCon evidence. We do not
+        # alter the restored raw DC/90 calculation here; this only measures how
+        # trustworthy the xDC contribution should be inside final xP.
+        # ----------------------------------------------------------------------
+        preseason_dc_value = preseason_player_data.get(
+            "defcon_per_90"
+        )
+
+        has_preseason_dc = (
+            has_preseason_data
+            and preseason_dc_value is not None
+            and not pd.isna(preseason_dc_value)
+        )
+
+        dc_data_confidence = get_dc_data_confidence(
+            has_past_data=has_past_data,
+            past_minutes=past_minutes,
+            past_starts=past_starts,
+            has_preseason_dc=has_preseason_dc,
+            preseason_minutes=preseason_minutes,
+        )
+
+        # ----------------------------------------------------------------------
         # [KEYWORD: XDC_BASELINE_REGRESSION]
         # Restored stable tactical xDC baseline logic.
         # ----------------------------------------------------------------------
@@ -1204,6 +1482,87 @@ def generate_predictions(start_gw=None, max_horizon=5):
             upcoming_fixtures = {}
 
         gw_xp_map = {}
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: LIVE_FORM_ADJUSTMENT]
+        #
+        # Form is intentionally ignored before GW1.
+        #
+        # Once live 26/27 minutes exist:
+        # - FPL form becomes a SMALL confirmation/correction signal.
+        # - Maximum final effect is +/-8%.
+        # - Influence ramps to full strength over 450 live minutes.
+        # - A single early haul/blank therefore cannot dominate the model.
+        # ----------------------------------------------------------------------
+        if has_current_data and minutes_26_27 > 0:
+            current_form = max(
+                0.0,
+                float(
+                    row.get(
+                        "form",
+                        0.0,
+                    )
+                    or 0.0
+                ),
+            )
+
+            if has_past_data:
+                estimated_past_apps = max(
+                    1.0,
+                    past_starts,
+                    past_minutes / 90.0,
+                )
+
+                prior_ppm = max(
+                    1.0,
+                    past_total_points
+                    / estimated_past_apps,
+                )
+
+            else:
+                # Conservative prior for new/promoted PL players.
+                prior_ppm = {
+                    "GKP": 3.5,
+                    "DEF": 3.5,
+                    "MID": 4.0,
+                    "FWD": 4.0,
+                }.get(
+                    pos,
+                    4.0,
+                )
+
+            form_ratio = (
+                current_form
+                / max(
+                    prior_ppm,
+                    1.0,
+                )
+            )
+
+            bounded_form_signal = max(
+                -1.0,
+                min(
+                    1.0,
+                    form_ratio - 1.0,
+                ),
+            )
+
+            live_form_weight = min(
+                1.0,
+                minutes_26_27 / 450.0,
+            )
+
+            form_multiplier = (
+                1.0
+                + (
+                    bounded_form_signal
+                    * 0.08
+                    * live_form_weight
+                )
+            )
+
+        else:
+            form_multiplier = 1.0
 
         # ----------------------------------------------------------------------
         # [KEYWORD: MULTI_GAMEWEEK_HORIZON_LOOP]
@@ -1287,7 +1646,12 @@ def generate_predictions(start_gw=None, max_horizon=5):
                     appearance_xp
                     + (base_xg_90 * 4.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
-                    + ((predicted_xdc / 12.0) * 2.0 * min_confidence)
+                    + (
+                        (predicted_xdc / 12.0)
+                        * 2.0
+                        * min_confidence
+                        * dc_data_confidence
+                    )
                 )
                 ceiling_limit = 10.5
 
@@ -1297,7 +1661,12 @@ def generate_predictions(start_gw=None, max_horizon=5):
                     + (base_xg_90 * 5.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
                     + (cs_prob * 1.0 * min_confidence)
-                    + ((predicted_xdc / 12.0) * 2.0 * min_confidence)
+                    + (
+                        (predicted_xdc / 12.0)
+                        * 2.0
+                        * min_confidence
+                        * dc_data_confidence
+                    )
                 )
                 ceiling_limit = 8.5
 
@@ -1307,7 +1676,12 @@ def generate_predictions(start_gw=None, max_horizon=5):
                     + (cs_prob * 4.0 * min_confidence * fdr_multiplier)
                     + (base_xg_90 * 6.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
-                    + ((predicted_xdc / 10.0) * 2.0 * min_confidence)
+                    + (
+                        (predicted_xdc / 10.0)
+                        * 2.0
+                        * min_confidence
+                        * dc_data_confidence
+                    )
                     - ((1.0 - cs_prob) * 0.5)
                 )
                 ceiling_limit = 8.0
@@ -1321,8 +1695,18 @@ def generate_predictions(start_gw=None, max_horizon=5):
                 )
                 ceiling_limit = 7.5
 
-            model_xp = match_event_xp * pedigree_multiplier
-            capped_model_xp = min(model_xp, ceiling_limit)
+            # Long-term pedigree remains the main quality adjustment.
+            # Live form is deliberately capped and sample-size weighted.
+            model_xp = (
+                match_event_xp
+                * pedigree_multiplier
+                * form_multiplier
+            )
+
+            capped_model_xp = min(
+                model_xp,
+                ceiling_limit,
+            )
 
             gw_final_xp = round(max(0.0, capped_model_xp), 2)
             gw_xp_map[gw_key] = gw_final_xp
