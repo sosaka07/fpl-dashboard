@@ -157,39 +157,103 @@ st.markdown("""
     box-sizing: border-box;
 }
 
-/* Mobile Adjustments */
+/* Tablet / Mobile Adjustments */
+@media (max-width: 900px) {
+    .fpl-pitch-container,
+    .fpl-bench-container {
+        max-width: 100%;
+        padding: 18px 10px;
+        gap: 14px;
+        box-shadow: 4px 4px 0px #111111;
+    }
+
+    .pitch-row {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .player-card,
+    .player-card-bench {
+        width: clamp(105px, 30%, 145px);
+        min-width: 0;
+    }
+}
+
 @media (max-width: 640px) {
-    .fpl-pitch-container, .fpl-bench-container {
+    .fpl-pitch-container,
+    .fpl-bench-container {
         padding: 12px 6px;
         gap: 10px;
+        border-width: 2px;
+        box-shadow: 3px 3px 0px #111111;
     }
 
-    .pitch-row, .fpl-bench-container {
-        gap: 4px;
+    /* Allow formation rows to wrap instead of crushing 4-5 cards into one line. */
+    .pitch-row {
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: center;
     }
 
-    .player-card, .player-card-bench {
-        width: 19%;
-        min-width: 68px;
-        padding: 3px 2px;
+    .player-card,
+    .player-card-bench {
+        width: calc(33.333% - 6px);
+        min-width: 92px;
+        max-width: 132px;
+        padding: 5px 5px;
+        border-width: 2px;
+        box-shadow: 2px 2px 0px #111111;
+    }
+
+    .fpl-bench-container {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+    }
+
+    .fpl-bench-container .player-card-bench {
+        width: 100%;
+        max-width: none;
     }
 
     .player-name {
-        font-size: 0.60rem;
+        font-size: 0.72rem;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
     }
 
     .player-pos-team {
-        font-size: 0.50rem;
+        font-size: 0.56rem;
     }
 
     .gw-breakdown-box {
-        font-size: 0.48rem;
-        padding: 2px 1px;
+        font-size: 0.54rem;
+        padding: 3px 2px;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     .player-badge {
-        padding: 2px 2px;
-        font-size: 0.52rem;
+        padding: 3px 4px;
+        font-size: 0.58rem;
+        gap: 3px;
+    }
+}
+
+@media (max-width: 380px) {
+    .player-card,
+    .player-card-bench {
+        min-width: 86px;
+    }
+
+    .player-name {
+        font-size: 0.66rem;
+    }
+
+    .gw-breakdown-box,
+    .player-badge {
+        font-size: 0.50rem;
     }
 }
 </style>

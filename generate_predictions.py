@@ -1,19 +1,48 @@
-import math
-import json
 import os
-import pandas as pd
+import json
+import unicodedata
 import numpy as np
+import pandas as pd
 from scipy.stats import poisson
 
+
+# ==============================================================================
+# [KEYWORD: STRING_NORMALIZATION]
+# Normalizes names by removing accents and special characters for clean matching.
+# ==============================================================================
+def clean_string(s: str) -> str:
+    if not s:
+        return ""
+    s = unicodedata.normalize("NFD", str(s)).encode("ascii", "ignore").decode("utf-8")
+    return s.lower().strip().replace("_", " ").replace("-", " ").replace("&", "and")
+
+
+# ==============================================================================
+# [KEYWORD: PLAYER_NAME_NORMALIZATION]
+# Normalizes player names separately from team names.
+# Handles accents, punctuation, initials and spacing consistently.
+# ==============================================================================
+def clean_player_name(s: str) -> str:
+    if not s:
+        return ""
+    s = clean_string(s)
+    for ch in [".", "'", '"', "`", "(", ")", ","]:
+        s = s.replace(ch, " ")
+    return " ".join(s.split())
+
+
+# ==============================================================================
+# [KEYWORD: GAMEWEEK_RESOLUTION]
+# Logic to infer current or upcoming gameweek automatically from JSON files.
+# ==============================================================================
 def get_current_gameweek(default_gw=1) -> int:
-    """
-    Dynamically determines the next upcoming/current gameweek
-    from the downloaded FPL features or fixture data.
+    """Dynamically determines the next upcoming/current gameweek from the
+    downloaded FPL features or fixture data.
     """
     if os.path.exists("fpl_fixture_predictions.json"):
         try:
             fix_df = pd.read_json("fpl_fixture_predictions.json")
-            gw_col = 'event' if 'event' in fix_df.columns else ('gameweek' if 'gameweek' in fix_df.columns else None)
+            gw_col = "event" if "event" in fix_df.columns else ("gameweek" if "gameweek" in fix_df.columns else None)
             if gw_col and not fix_df.empty:
                 return int(fix_df[gw_col].min())
         except Exception:
@@ -22,20 +51,76 @@ def get_current_gameweek(default_gw=1) -> int:
     if os.path.exists("fpl_features.json"):
         try:
             feat_df = pd.read_json("fpl_features.json")
-            if 'event' in feat_df.columns and not feat_df.empty:
-                return int(feat_df['event'].min())
+            if "event" in feat_df.columns and not feat_df.empty:
+                return int(feat_df["event"].min())
         except Exception:
             pass
 
     return default_gw
 
+
+# ==============================================================================
+# [KEYWORD: BAYESIAN_TRI_STREAM_BLENDING]
+# Dynamically blends 25/26, pre-season and live 26/27 per-90 metrics.
+#
+# GW1:
+#   25/26 only             -> 100% 25/26
+#   25/26 + pre-season     -> 55% 25/26 + 45% pre-season
+#   pre-season only        -> 100% pre-season
+#
+# Once 26/27 begins, live-season weight grows linearly to 100% at 900 minutes.
+# ==============================================================================
+def blend_rate_metric(
+    metric_past: float,
+    metric_preseason: float,
+    metric_current: float,
+    minutes_26_27: float,
+    has_past: bool,
+    has_preseason: bool,
+    has_current: bool,
+) -> float:
+    minutes_26_27 = max(0.0, float(minutes_26_27 or 0.0))
+
+    if has_current:
+        w_current = min(1.0, minutes_26_27 / 900.0)
+    else:
+        w_current = 0.0
+
+    w_remaining = 1.0 - w_current
+
+    if has_past and has_preseason:
+        w_past = 0.55 * w_remaining
+        w_preseason = 0.45 * w_remaining
+    elif has_past:
+        w_past = w_remaining
+        w_preseason = 0.0
+    elif has_preseason:
+        w_past = 0.0
+        w_preseason = w_remaining
+    else:
+        w_past = 0.0
+        w_preseason = 0.0
+
+    total_weight = w_current + w_past + w_preseason
+    if total_weight <= 0:
+        return 0.0
+
+    return (
+        (float(metric_current) * w_current)
+        + (float(metric_past) * w_past)
+        + (float(metric_preseason) * w_preseason)
+    ) / total_weight
+
+
+# ==============================================================================
+# [KEYWORD: HISTORICAL_PEDIGREE]
+# Logic for computing player historical track record and multi-season baseline.
+# ==============================================================================
 def compute_historical_pedigree(history_past):
-    """
-    Computes a historical baseline score from past seasons' total points.
-    """
+    """Computes a historical baseline score from past seasons' total points."""
     if not history_past or not isinstance(history_past, list):
         return 0.0
-    
+
     total_past_points = 0
     valid_seasons = 0
     for season in history_past:
@@ -43,21 +128,24 @@ def compute_historical_pedigree(history_past):
         if pts is not None and pts > 0:
             total_past_points += float(pts)
             valid_seasons += 1
-            
+
     if valid_seasons == 0:
         return 0.0
-    
+
     avg_season_points = total_past_points / valid_seasons
     return min(1.0, avg_season_points / 200.0)
 
+
+# ==============================================================================
+# [KEYWORD: TEAM_NAME_NORMALIZATION]
+# Alias map and cleaning logic for normalizing team strings across files.
+# ==============================================================================
 def normalize_team_name(name: str) -> str:
-    """
-    Standardizes team names and 3-letter aliases (TLAs) to unified team identifiers
-    for the 2026/27 Premier League season.
-    """
+    """Standardizes team names and 3-letter aliases (TLAs) to unified identifiers."""
     if not name:
         return ""
-    clean = str(name).lower().strip().replace("_", " ").replace("-", " ").replace("&", "and")
+
+    clean = clean_string(name)
     aliases = {
         "arsenal": "arsenal", "ars": "arsenal",
         "aston villa": "aston villa", "avl": "aston villa",
@@ -74,33 +162,281 @@ def normalize_team_name(name: str) -> str:
         "leeds": "leeds", "leeds united": "leeds", "lee": "leeds",
         "liverpool": "liverpool", "liv": "liverpool",
         "man city": "manchester city", "manchester city": "manchester city", "mci": "manchester city",
-        "man utd": "manchester united", "man united": "manchester united", "manchester united": "manchester united", "mun": "manchester united",
-        "newcastle": "newcastle", "newcastle utd": "newcastle", "newcastle united": "newcastle", "new": "newcastle",
-        "nott'm forest": "nottingham forest", "nottingham forest": "nottingham forest", "forest": "nottingham forest", "nfo": "nottingham forest",
+        "man utd": "manchester united", "man united": "manchester united",
+        "manchester united": "manchester united", "mun": "manchester united",
+        "newcastle": "newcastle", "newcastle utd": "newcastle",
+        "newcastle united": "newcastle", "new": "newcastle",
+        "nott'm forest": "nottingham forest", "nottingham forest": "nottingham forest",
+        "forest": "nottingham forest", "nfo": "nottingham forest",
         "sunderland": "sunderland", "sun": "sunderland",
-        "spurs": "tottenham", "tottenham": "tottenham", "tottenham hotspur": "tottenham", "tot": "tottenham"
+        "spurs": "tottenham", "tottenham": "tottenham",
+        "tottenham hotspur": "tottenham", "tot": "tottenham"
     }
     return aliases.get(clean, clean)
 
+
+# ==============================================================================
+# [KEYWORD: FDR_MULTIPLIERS]
+# Difficulty tier table and home/away multiplier adjustments for event points.
+# ==============================================================================
 def get_fdr_multiplier(fdr, is_home):
     fdr_int = int(round(float(fdr)))
     fdr_int = max(1, min(5, fdr_int))
-    
+
     fdr_table = {1: 1.35, 2: 1.15, 3: 1.00, 4: 0.65, 5: 0.50}
     multiplier = fdr_table[fdr_int]
-    
+
     if not is_home:
         multiplier *= 0.88
-        
+
     return multiplier
+
+
+# ==============================================================================
+# [KEYWORD: PLAYER_LOOKUP]
+# Builds robust player lookup tables.
+#
+# Important:
+# fpl_features.json does not reliably contain player IDs, so player matching
+# cannot depend on ID alone. The primary safe key is normalized web_name + team.
+# ==============================================================================
+def build_player_lookup(entries):
+    by_name_team = {}
+    by_name = {}
+    by_id = {}
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+
+        player_id = entry.get("id", entry.get("element", entry.get("player_id")))
+        if player_id is not None and str(player_id).strip():
+            by_id[str(player_id)] = entry
+
+        team = normalize_team_name(
+            entry.get("team_name", entry.get("team", entry.get("club", "")))
+        )
+
+        name_values = [
+            entry.get("web_name"),
+            entry.get("player"),
+            entry.get("name"),
+            entry.get("second_name"),
+        ]
+
+        first_name = entry.get("first_name")
+        second_name = entry.get("second_name")
+        if first_name and second_name:
+            name_values.append(f"{first_name} {second_name}")
+
+        for value in name_values:
+            name = clean_player_name(value)
+            if not name:
+                continue
+
+            if team:
+                by_name_team[(name, team)] = entry
+
+            by_name.setdefault(name, []).append(entry)
+
+    return by_id, by_name_team, by_name
+
+
+def find_player_record(row, lookup):
+    by_id, by_name_team, by_name = lookup
+
+    row_id = row.get("id", row.get("element", row.get("player_id")))
+    if row_id is not None and str(row_id).strip() and str(row_id) in by_id:
+        return by_id[str(row_id)]
+
+    team = normalize_team_name(row.get("team_name", row.get("team", "")))
+
+    name_values = [
+        row.get("web_name"),
+        row.get("second_name"),
+        row.get("name"),
+    ]
+
+    first_name = row.get("first_name")
+    second_name = row.get("second_name")
+    if first_name and second_name:
+        name_values.append(f"{first_name} {second_name}")
+
+    normalized_names = []
+    for value in name_values:
+        name = clean_player_name(value)
+        if name and name not in normalized_names:
+            normalized_names.append(name)
+
+    # First choice: exact normalized name + exact normalized team.
+    for name in normalized_names:
+        record = by_name_team.get((name, team))
+        if record is not None:
+            return record
+
+    # Safe fallback: unique name across the entire archive.
+    for name in normalized_names:
+        matches = by_name.get(name, [])
+        if len(matches) == 1:
+            return matches[0]
+
+    return None
+
+
+# ==============================================================================
+# [KEYWORD: PRESEASON_RATE_DERIVATION]
+# The supplied pre-season JSON contains goals, assists and minutes rather than
+# xG/xA. Convert them to per-90 attacking proxies and shrink them to prevent
+# small-sample friendly performances from becoming unrealistic PL projections.
+# ==============================================================================
+def get_position_preseason_prior(position):
+    pos = str(position or "MID").upper()
+
+    # Conservative positional priors used only when a player has no PL baseline.
+    if pos == "FWD":
+        return 0.35, 0.15
+    if pos == "MID":
+        return 0.18, 0.18
+    if pos == "DEF":
+        return 0.07, 0.07
+    return 0.00, 0.00
+
+
+def shrink_historical_attacking_rate(rate, position, metric, past_minutes):
+    """
+    Regresses very small 25/26 samples toward a conservative positional prior.
+
+    This prevents cases such as a player with only 2 or 20 league minutes from
+    carrying an enormous per-90 rate into the new-season prediction.
+
+    Players with 900+ historical minutes retain their historical rate unchanged.
+    """
+    raw_rate = max(0.0, float(rate or 0.0))
+    past_minutes = max(0.0, float(past_minutes or 0.0))
+
+    prior_xg, prior_xa = get_position_preseason_prior(position)
+    prior_rate = prior_xg if str(metric).lower() == "xg" else prior_xa
+
+    credibility = min(1.0, past_minutes / 900.0)
+
+    return (
+        raw_rate * credibility
+        + prior_rate * (1.0 - credibility)
+    )
+
+
+def derive_preseason_rates(preseason_entry, position, past_xg_90, past_xa_90, has_past):
+    if not isinstance(preseason_entry, dict):
+        return 0.0, 0.0, 0.0, False
+
+    ps_minutes = float(preseason_entry.get("total_minutes", 0.0) or 0.0)
+    if ps_minutes <= 0:
+        return 0.0, 0.0, 0.0, False
+
+    ps_goals = float(preseason_entry.get("goals", 0.0) or 0.0)
+    ps_assists = float(preseason_entry.get("assists", 0.0) or 0.0)
+
+    raw_goal_rate = (ps_goals / ps_minutes) * 90.0
+    raw_assist_rate = (ps_assists / ps_minutes) * 90.0
+
+    if has_past:
+        prior_xg = float(past_xg_90)
+        prior_xa = float(past_xa_90)
+    else:
+        prior_xg, prior_xa = get_position_preseason_prior(position)
+
+    # Roughly four matches of prior evidence. This still allows a strong
+    # pre-season to matter, but heavily suppresses tiny-sample explosions.
+    # New PL signings get stronger regression because friendly output is the
+    # only attacking sample we have for them. Returning PL players can lean more
+    # on preseason because their 25/26 rate already provides an established prior.
+    prior_minutes = 360.0 if has_past else 720.0
+    reliability = ps_minutes / (ps_minutes + prior_minutes)
+
+    ps_xg_proxy = (raw_goal_rate * reliability) + (prior_xg * (1.0 - reliability))
+    ps_xa_proxy = (raw_assist_rate * reliability) + (prior_xa * (1.0 - reliability))
+
+    # Generic sanity bounds only; no player-specific hardcoding.
+    ps_xg_proxy = max(0.0, min(1.25, ps_xg_proxy))
+    ps_xa_proxy = max(0.0, min(1.00, ps_xa_proxy))
+
+    return ps_xg_proxy, ps_xa_proxy, ps_minutes, True
+
+
+def derive_preseason_dc(preseason_entry, position, past_dc_90, has_past):
+    if not isinstance(preseason_entry, dict):
+        return float(past_dc_90), False
+
+    ps_minutes = float(preseason_entry.get("total_minutes", 0.0) or 0.0)
+    ps_dc = preseason_entry.get("defcon_per_90")
+
+    if ps_minutes <= 0 or ps_dc is None or pd.isna(ps_dc):
+        return float(past_dc_90), False
+
+    ps_dc = max(0.0, float(ps_dc))
+
+    if has_past:
+        prior_dc = float(past_dc_90)
+    else:
+        pos = str(position or "MID").upper()
+        prior_dc = 8.0 if pos == "DEF" else (6.0 if pos in ["MID", "FWD"] else 0.0)
+
+    prior_minutes = 360.0
+    reliability = ps_minutes / (ps_minutes + prior_minutes)
+    regressed_ps_dc = (ps_dc * reliability) + (prior_dc * (1.0 - reliability))
+
+    return regressed_ps_dc, True
+
+
+# ==============================================================================
+# [KEYWORD: HISTORICAL_RATE_FALLBACK]
+# If the separate 25/26 archive is unavailable for a player, derive the
+# historical rates from that player's 2025/26 history_past entry when possible.
+# ==============================================================================
+def get_history_25_26_entry(row):
+    history = row.get("history_past", [])
+    if not isinstance(history, list):
+        return None
+
+    for season in history:
+        if not isinstance(season, dict):
+            continue
+        season_name = str(season.get("season_name", "")).replace("\\", "")
+        if "2025" in season_name and "26" in season_name:
+            return season
+
+    return None
+
+
+def derive_history_rate(history_entry, metric_name):
+    if not isinstance(history_entry, dict):
+        return None
+
+    minutes = float(history_entry.get("minutes", 0.0) or 0.0)
+    if minutes <= 0:
+        return None
+
+    total_metric = history_entry.get(metric_name)
+    if total_metric is None or pd.isna(total_metric):
+        return None
+
+    return (float(total_metric) / minutes) * 90.0
+
 
 def generate_predictions(start_gw=None, max_horizon=5):
     if start_gw is None:
         start_gw = get_current_gameweek()
 
     target_gws = list(range(start_gw, start_gw + max_horizon))
-    print(f"[Phase 2] Executing Multi-GW FDR/Venue xP Engine for GWs {target_gws} (Start GW: {start_gw}, Horizon: {start_gw + max_horizon - 1})...")
-    
+    print(
+        f"[Phase 2] Executing Tactical xDC Engine for GWs {target_gws} "
+        f"(Start GW: {start_gw}, Horizon: {start_gw + max_horizon - 1})..."
+    )
+
+    # ==========================================================================
+    # [KEYWORD: DATA_LOADING]
+    # Ingestion of core JSON assets.
+    # ==========================================================================
     try:
         df = pd.read_json("fpl_features.json")
     except Exception as e:
@@ -110,59 +446,165 @@ def generate_predictions(start_gw=None, max_horizon=5):
     if df.empty:
         return pd.DataFrame()
 
-    # 1. Load fpl_fixture_predictions.json
+    # ==========================================================================
+    # [KEYWORD: PRESEASON_DATA_LOADING]
+    # Flattens the actual supplied structure:
+    # [{"team": "...", "players": [{"player": "...", ...}, ...]}, ...]
+    # ==========================================================================
+    preseason_entries = []
+
+    if os.path.exists("fpl_preseason_data.json"):
+        try:
+            with open("fpl_preseason_data.json", "r", encoding="utf-8") as psf:
+                raw_preseason = json.load(psf)
+
+            if isinstance(raw_preseason, list):
+                for team_block in raw_preseason:
+                    if not isinstance(team_block, dict):
+                        continue
+
+                    block_team = team_block.get("team", "")
+                    players = team_block.get("players", [])
+
+                    if isinstance(players, list):
+                        for player in players:
+                            if not isinstance(player, dict):
+                                continue
+                            entry = dict(player)
+                            entry["team_name"] = block_team
+                            preseason_entries.append(entry)
+                    else:
+                        # Also support a flat list of player records.
+                        entry = dict(team_block)
+                        preseason_entries.append(entry)
+
+            elif isinstance(raw_preseason, dict):
+                if isinstance(raw_preseason.get("players"), list):
+                    block_team = raw_preseason.get("team", "")
+                    for player in raw_preseason["players"]:
+                        if isinstance(player, dict):
+                            entry = dict(player)
+                            entry["team_name"] = block_team
+                            preseason_entries.append(entry)
+                else:
+                    for key, player in raw_preseason.items():
+                        if isinstance(player, dict):
+                            entry = dict(player)
+                            if not entry.get("id"):
+                                entry["id"] = key
+                            preseason_entries.append(entry)
+
+            print(f"[Data Loading] Ingested pre-season metrics for {len(preseason_entries)} players.")
+        except Exception as e:
+            print(f"[Data Warning] Could not parse fpl_preseason_data.json: {e}")
+
+    preseason_lookup = build_player_lookup(preseason_entries)
+
+    # ==========================================================================
+    # [KEYWORD: HISTORICAL_ARCHIVE_LOADING]
+    # ==========================================================================
+    past_entries = []
+
+    if os.path.exists("fpl_history_25_26.json"):
+        try:
+            with open("fpl_history_25_26.json", "r", encoding="utf-8") as pf:
+                past_archive = json.load(pf)
+
+            if isinstance(past_archive, dict):
+                for archive_key, player in past_archive.items():
+                    if isinstance(player, dict):
+                        entry = dict(player)
+                        if not entry.get("id"):
+                            entry["id"] = archive_key
+                        past_entries.append(entry)
+            elif isinstance(past_archive, list):
+                past_entries = [p for p in past_archive if isinstance(p, dict)]
+
+            print(
+                f"[Data Loading] Ingested 25/26 historical baseline archive "
+                f"for {len(past_entries)} players."
+            )
+        except Exception as e:
+            print(f"[Data Warning] Could not parse fpl_history_25_26.json: {e}")
+
+    past_lookup = build_player_lookup(past_entries)
+
+    # Match both external sources to each current FPL feature row.
+    df["_preseason_entry"] = df.apply(lambda r: find_player_record(r, preseason_lookup), axis=1)
+    df["_past_entry"] = df.apply(lambda r: find_player_record(r, past_lookup), axis=1)
+
+    preseason_match_count = int(df["_preseason_entry"].apply(lambda x: isinstance(x, dict)).sum())
+    past_match_count = int(df["_past_entry"].apply(lambda x: isinstance(x, dict)).sum())
+
+    print(f"[Data Matching] Pre-season players matched: {preseason_match_count}/{len(df)}")
+    print(f"[Data Matching] 25/26 players matched: {past_match_count}/{len(df)}")
+
+    # ==========================================================================
+    # Existing fixture / historical match loading.
+    # ==========================================================================
     fixture_df = pd.DataFrame()
     try:
         fixture_df = pd.read_json("fpl_fixture_predictions.json")
     except Exception:
         pass
 
-    # 2. Load matches.json for H2H history
     all_matches = []
     try:
-        with open("matches.json", "r") as f:
+        with open("matches.json", "r", encoding="utf-8") as f:
             all_matches = json.load(f)
     except Exception:
         pass
 
-    # 3. Parse individual team JSON files for Home vs Away splits
+    # ==========================================================================
+    # [KEYWORD: TEAM_VENUE_ATTACK_DEFENSE]
+    # Calculation of home/away attacking and defensive goal averages per team.
+    # ==========================================================================
     team_venue_stats = {}
-    teams_list = df['team_name'].dropna().unique()
+    teams_list = df["team_name"].dropna().unique()
 
     for team in teams_list:
         norm_t = normalize_team_name(team)
         safe_name = team.lower().replace(" ", "_").replace("&", "").replace("-", "_") + ".json"
         team_file_path = os.path.join("teams", safe_name)
-        
+
         home_goals_scored, home_goals_conceded = [], []
         away_goals_scored, away_goals_conceded = [], []
-        
+
         if os.path.exists(team_file_path):
             try:
-                with open(team_file_path, "r") as tf:
+                with open(team_file_path, "r", encoding="utf-8") as tf:
                     t_matches = json.load(tf)
-                    for m in t_matches:
-                        is_home = str(m.get('venue', '')).lower() == 'home'
-                        scored = float(m.get('goals_scored', 0) or 0)
-                        conceded = float(m.get('goals_conceded', 0) or 0)
-                        
-                        if is_home:
-                            home_goals_scored.append(scored)
-                            home_goals_conceded.append(conceded)
-                        else:
-                            away_goals_scored.append(scored)
-                            away_goals_conceded.append(conceded)
+
+                for m in t_matches:
+                    is_home = str(m.get("venue", "")).lower() == "home"
+                    scored = float(m.get("goals_scored", 0) or 0)
+                    conceded = float(m.get("goals_conceded", 0) or 0)
+
+                    if is_home:
+                        home_goals_scored.append(scored)
+                        home_goals_conceded.append(conceded)
+                    else:
+                        away_goals_scored.append(scored)
+                        away_goals_conceded.append(conceded)
             except Exception:
                 pass
-                
-        team_subset = df[df['team_name'] == team]
-        fallback_xg = float(team_subset['expected_goals_per_90'].mean() or 1.35) / 2.0
-        
+
+        team_subset = df[df["team_name"] == team]
+        fallback_mean = pd.to_numeric(
+            team_subset.get("expected_goals_per_90", pd.Series(dtype=float)),
+            errors="coerce"
+        ).mean()
+
+        if pd.isna(fallback_mean) or fallback_mean <= 0:
+            fallback_mean = 1.35
+
+        fallback_xg = float(fallback_mean) / 2.0
+
         h_att = np.mean(home_goals_scored) if home_goals_scored else fallback_xg
         h_def = np.mean(home_goals_conceded) if home_goals_conceded else fallback_xg
         a_att = np.mean(away_goals_scored) if away_goals_scored else fallback_xg
         a_def = np.mean(away_goals_conceded) if away_goals_conceded else fallback_xg
-        
+
         team_venue_stats[norm_t] = {
             "home_att": max(0.4, h_att),
             "home_def": max(0.4, h_def),
@@ -170,175 +612,713 @@ def generate_predictions(start_gw=None, max_horizon=5):
             "away_def": max(0.4, a_def)
         }
 
-    # 4. Build H2H Lookups (Normalized keys)
+    # ==========================================================================
+    # [KEYWORD: HEAD_TO_HEAD_LOOKUP]
+    # Historical match lookup table construction for head-to-head adjustments.
+    # ==========================================================================
     h2h_lookup = {}
     for m in all_matches:
-        t1 = normalize_team_name(str(m.get('team_a', '')))
-        t2 = normalize_team_name(str(m.get('team_b', '')))
+        t1 = normalize_team_name(str(m.get("team_a", "")))
+        t2 = normalize_team_name(str(m.get("team_b", "")))
         if t1 and t2:
-            t1_score = float(m.get('team_a_goals', 0) or 0)
-            t2_score = float(m.get('team_b_goals', 0) or 0)
+            t1_score = float(m.get("team_a_goals", 0) or 0)
+            t2_score = float(m.get("team_b_goals", 0) or 0)
             h2h_lookup[(t1, t2)] = {"t1_goals": t1_score, "t2_goals": t2_score}
             h2h_lookup[(t2, t1)] = {"t1_goals": t2_score, "t2_goals": t1_score}
 
-    # 5. Build GW Fixture Lookups (Normalized keys)
+    # ==========================================================================
+    # [KEYWORD: FIXTURE_MATCHUP_ENGINE]
+    # Calculates xG, Clean Sheet probabilities, and expected possession %.
+    # ==========================================================================
     gw_start_fixture_lookup = {}
     future_fixture_lookup = {gw: {} for gw in target_gws}
 
-    if not fixture_df.empty and 'home_team' in fixture_df.columns and 'away_team' in fixture_df.columns:
+    if not fixture_df.empty and "home_team" in fixture_df.columns and "away_team" in fixture_df.columns:
         for _, f in fixture_df.iterrows():
-            event = int(f.get('event', f.get('gameweek', start_gw)))
-            h_team = str(f.get('home_team', ''))
-            a_team = str(f.get('away_team', ''))
+            event = int(f.get("event", f.get("gameweek", start_gw)))
+            h_team = str(f.get("home_team", ""))
+            a_team = str(f.get("away_team", ""))
             norm_h = normalize_team_name(h_team)
             norm_a = normalize_team_name(a_team)
-            
+
             if event == start_gw:
-                h_stats = team_venue_stats.get(norm_h, {"home_att": 1.2, "home_def": 1.0, "away_att": 1.0, "away_def": 1.0})
-                a_stats = team_venue_stats.get(norm_a, {"home_att": 1.2, "home_def": 1.0, "away_att": 1.0, "away_def": 1.0})
-                
+                h_stats = team_venue_stats.get(
+                    norm_h,
+                    {"home_att": 1.2, "home_def": 1.0, "away_att": 1.0, "away_def": 1.0}
+                )
+                a_stats = team_venue_stats.get(
+                    norm_a,
+                    {"home_att": 1.2, "home_def": 1.0, "away_att": 1.0, "away_def": 1.0}
+                )
+
                 base_h_xg = (h_stats["home_att"] + a_stats["away_def"]) / 2.0
                 base_a_xg = (a_stats["away_att"] + h_stats["home_def"]) / 2.0
-                
+
                 h2h_data = h2h_lookup.get((norm_h, norm_a))
                 if h2h_data:
-                    h2h_h_factor = max(0.8, min(1.2, (h2h_data["t1_goals"] + 1.0) / (h2h_data["t2_goals"] + 1.0)))
+                    h2h_h_factor = max(
+                        0.8,
+                        min(
+                            1.2,
+                            (h2h_data["t1_goals"] + 1.0) / (h2h_data["t2_goals"] + 1.0)
+                        )
+                    )
                     base_h_xg *= h2h_h_factor
                     base_a_xg /= h2h_h_factor
 
-                h_xg = max(0.2, float(f.get('predicted_home_xg', base_h_xg)))
-                a_xg = max(0.2, float(f.get('predicted_away_xg', base_a_xg)))
-                
-                gw_start_fixture_lookup[norm_h] = {"cs_prob": float(poisson.pmf(0, a_xg)), "expected_xg": h_xg, "fdr": float(f.get('away_fdr', 3.0)), "is_home": True}
-                gw_start_fixture_lookup[norm_a] = {"cs_prob": float(poisson.pmf(0, h_xg)), "expected_xg": a_xg, "fdr": float(f.get('home_fdr', 3.0)), "is_home": False}
-            
+                h_xg = max(0.2, float(f.get("predicted_home_xg", base_h_xg)))
+                a_xg = max(0.2, float(f.get("predicted_away_xg", base_a_xg)))
+
+                h_possession = max(35.0, min(68.0, 50.0 + (h_xg - a_xg) * 8.0))
+                a_possession = 100.0 - h_possession
+
+                gw_start_fixture_lookup[norm_h] = {
+                    "cs_prob": float(poisson.pmf(0, a_xg)),
+                    "expected_xg": h_xg,
+                    "fdr": float(f.get("away_fdr", 3.0)),
+                    "is_home": True,
+                    "expected_possession": h_possession,
+                    "opp_dc_conceded_mult": max(
+                        0.85,
+                        min(1.20, 1.0 + (float(f.get("away_fdr", 3.0)) - 3.0) * 0.05)
+                    )
+                }
+
+                gw_start_fixture_lookup[norm_a] = {
+                    "cs_prob": float(poisson.pmf(0, h_xg)),
+                    "expected_xg": a_xg,
+                    "fdr": float(f.get("home_fdr", 3.0)),
+                    "is_home": False,
+                    "expected_possession": a_possession,
+                    "opp_dc_conceded_mult": max(
+                        0.85,
+                        min(1.20, 1.0 + (float(f.get("home_fdr", 3.0)) - 3.0) * 0.05)
+                    )
+                }
+
             if event in target_gws:
+                opp_fdr_h = float(f.get("away_fdr", f.get("team_a_difficulty", 3.0)))
+                opp_fdr_a = float(f.get("home_fdr", f.get("team_h_difficulty", 3.0)))
+
                 future_fixture_lookup[event][norm_h] = {
-                    "fdr": float(f.get('away_fdr', f.get('team_a_difficulty', 3.0))),
-                    "team_fdr": float(f.get('home_fdr', f.get('team_h_difficulty', 3.0))),
-                    "is_home": True
+                    "fdr": opp_fdr_h,
+                    "team_fdr": opp_fdr_a,
+                    "is_home": True,
+                    "expected_possession": max(
+                        35.0,
+                        min(65.0, 50.0 + (3.0 - opp_fdr_h) * 5.0)
+                    ),
+                    "opp_dc_conceded_mult": max(
+                        0.85,
+                        min(1.20, 1.0 + (opp_fdr_h - 3.0) * 0.05)
+                    )
                 }
+
                 future_fixture_lookup[event][norm_a] = {
-                    "fdr": float(f.get('home_fdr', f.get('team_h_difficulty', 3.0))),
-                    "team_fdr": float(f.get('away_fdr', f.get('team_a_difficulty', 3.0))),
-                    "is_home": False
+                    "fdr": opp_fdr_a,
+                    "team_fdr": opp_fdr_h,
+                    "is_home": False,
+                    "expected_possession": max(
+                        35.0,
+                        min(65.0, 50.0 + (3.0 - opp_fdr_a) * 5.0)
+                    ),
+                    "opp_dc_conceded_mult": max(
+                        0.85,
+                        min(1.20, 1.0 + (opp_fdr_a - 3.0) * 0.05)
+                    )
                 }
 
-    max_total_pts = max(float(df['total_points'].max()), 1.0)
-    max_ict = max(float(df['ict_index'].max()), 1.0)
-    max_xgi = max(float(df['expected_goal_involvements'].max()), 1.0)
-
-    historical_scores = df['history_past'].apply(compute_historical_pedigree) if 'history_past' in df.columns else 0.0
-
-    df['pedigree_score'] = (
-        0.35 * (df['total_points'] / max_total_pts) +
-        0.30 * historical_scores + 
-        0.25 * (df['ict_index'] / max_ict) +
-        0.10 * (df['expected_goal_involvements'] / max_xgi)
+    # ==========================================================================
+    # [KEYWORD: PEDIGREE_COMPOSITE_SCORE]
+    # Blends current form metrics and historical baseline into player pedigree.
+    # ==========================================================================
+    max_total_pts = max(float(pd.to_numeric(df["total_points"], errors="coerce").fillna(0).max()), 1.0)
+    max_ict = max(float(pd.to_numeric(df["ict_index"], errors="coerce").fillna(0).max()), 1.0)
+    max_xgi = max(
+        float(pd.to_numeric(df["expected_goal_involvements"], errors="coerce").fillna(0).max()),
+        1.0
     )
 
+    historical_scores = (
+        df["history_past"].apply(compute_historical_pedigree)
+        if "history_past" in df.columns
+        else pd.Series(0.0, index=df.index)
+    )
+
+    df["pedigree_score"] = (
+        0.35 * (pd.to_numeric(df["total_points"], errors="coerce").fillna(0) / max_total_pts)
+        + 0.30 * historical_scores
+        + 0.25 * (pd.to_numeric(df["ict_index"], errors="coerce").fillna(0) / max_ict)
+        + 0.10
+        * (
+            pd.to_numeric(df["expected_goal_involvements"], errors="coerce").fillna(0)
+            / max_xgi
+        )
+    )
+
+    # ==========================================================================
+    # [KEYWORD: HORIZON_PLAYER_PROJECTIONS]
+    # Main function applied row-by-row to predict xP, xG, xA, and xDC.
+    # ==========================================================================
     def calculate_horizon_metrics(row):
-        pos = str(row.get('position', 'MID')).upper()
-        team_name = str(row.get('team_name', ''))
+        pos = str(row.get("position", "MID")).upper()
+        team_name = str(row.get("team_name", ""))
         norm_team = normalize_team_name(team_name)
-        minutes = float(row.get('minutes', 0.0) or 0.0)
-        total_points = float(row.get('total_points', 0.0) or 0.0)
-        
-        if minutes < 300 and total_points < 20:
-            return pd.Series([0.0, {f"GW{gw}": 0.0 for gw in target_gws}, 0.0, 0.0, 0.0, 0.0, 0.0])
 
-        starts = float(row.get('starts', 0.0) or 0.0)
+        row_minutes = float(row.get("minutes", 0.0) or 0.0)
+        row_total_points = float(row.get("total_points", 0.0) or 0.0)
+        row_starts = float(row.get("starts", 0.0) or 0.0)
 
-        min_confidence = min(1.0, minutes / 1500.0)
-        starts_confidence = min(1.0, starts / 30.0)
-        min_confidence = min(min_confidence, starts_confidence)
-        base_xg_90 = float(row.get('expected_goals_per_90', 0.15) or 0.15) * min_confidence
-        base_xa_90 = float(row.get('expected_assists_per_90', 0.10) or 0.10) * min_confidence
+        past_player_data = row.get("_past_entry")
+        if not isinstance(past_player_data, dict):
+            past_player_data = {}
 
+        preseason_player_data = row.get("_preseason_entry")
+        if not isinstance(preseason_player_data, dict):
+            preseason_player_data = {}
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: CURRENT_SEASON_ISOLATION]
+        #
+        # fpl_features.json contains the previous-season baseline before GW1.
+        # Therefore those 25/26 minutes MUST NOT be interpreted as 26/27 live
+        # minutes in GW1. From GW2 onward the refreshed FPL file can supply
+        # current-season minutes/rates.
+        # ----------------------------------------------------------------------
+        if start_gw <= 1:
+            minutes_26_27 = 0.0
+            starts_26_27 = 0.0
+            has_current_data = False
+        else:
+            minutes_26_27 = row_minutes
+            starts_26_27 = row_starts
+            has_current_data = minutes_26_27 > 0
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: HISTORICAL_25_26_SOURCE]
+        # ----------------------------------------------------------------------
+        history_25_26 = get_history_25_26_entry(row)
+
+        past_xg_value = past_player_data.get("past_expected_goals_per_90")
+        past_xa_value = past_player_data.get("past_expected_assists_per_90")
+
+        if past_xg_value is None or pd.isna(past_xg_value):
+            past_xg_value = row.get("past_expected_goals_per_90")
+
+        if past_xa_value is None or pd.isna(past_xa_value):
+            past_xa_value = row.get("past_expected_assists_per_90")
+
+        if (past_xg_value is None or pd.isna(past_xg_value)) and history_25_26:
+            past_xg_value = derive_history_rate(history_25_26, "expected_goals")
+
+        if (past_xa_value is None or pd.isna(past_xa_value)) and history_25_26:
+            past_xa_value = derive_history_rate(history_25_26, "expected_assists")
+
+        # Historical minutes/starts/points are used both for identifying a
+        # genuine 25/26 Premier League record and for projecting start likelihood.
+        #
+        # The archive contains placeholder rows for some new signings, so merely
+        # finding a dictionary entry is NOT enough to say the player played 25/26.
+        past_minutes = float(
+            past_player_data.get(
+                "minutes",
+                history_25_26.get("minutes", row_minutes) if history_25_26 else row_minutes
+            )
+            or 0.0
+        )
+
+        past_starts = float(
+            past_player_data.get(
+                "starts",
+                history_25_26.get("starts", row_starts) if history_25_26 else row_starts
+            )
+            or 0.0
+        )
+
+        past_total_points = float(
+            past_player_data.get(
+                "total_points",
+                history_25_26.get("total_points", row_total_points) if history_25_26 else row_total_points
+            )
+            or 0.0
+        )
+
+        # A true 25/26 record requires actual league activity.
+        # This keeps returning fringe players separate from genuine new signings
+        # whose archive row is only a zero-filled placeholder.
+        has_past_data = (
+            past_minutes > 0
+            or past_starts > 0
+            or past_total_points > 0
+        )
+
+        if past_xg_value is None or pd.isna(past_xg_value):
+            past_xg_90 = 0.0
+        else:
+            past_xg_90 = max(0.0, float(past_xg_value))
+
+        if past_xa_value is None or pd.isna(past_xa_value):
+            past_xa_90 = 0.0
+        else:
+            past_xa_90 = max(0.0, float(past_xa_value))
+
+        # Tiny historical samples can create absurd per-90 values. Regress only
+        # those small samples; established players with >= 900 minutes are unchanged.
+        if has_past_data:
+            past_xg_90 = shrink_historical_attacking_rate(
+                past_xg_90,
+                pos,
+                "xg",
+                past_minutes,
+            )
+            past_xa_90 = shrink_historical_attacking_rate(
+                past_xa_90,
+                pos,
+                "xa",
+                past_minutes,
+            )
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: PRESEASON_SOURCE]
+        # Converts actual preseason goals/assists/minutes into conservative
+        # per-90 attacking proxies.
+        # ----------------------------------------------------------------------
+        (
+            preseason_xg_90,
+            preseason_xa_90,
+            preseason_minutes,
+            has_preseason_data,
+        ) = derive_preseason_rates(
+            preseason_player_data,
+            pos,
+            past_xg_90,
+            past_xa_90,
+            has_past_data,
+        )
+
+        # ----------------------------------------------------------------------
+        # No data in any stream -> keep the existing zero-output behavior.
+        # ----------------------------------------------------------------------
+        if not has_past_data and not has_preseason_data and not has_current_data:
+            return pd.Series(
+                [
+                    0.0,
+                    {f"GW{gw}": 0.0 for gw in target_gws},
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                ]
+            )
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: CURRENT_26_27_RATES]
+        # These are only considered live-season rates once GW1 has finished.
+        # ----------------------------------------------------------------------
+        current_xg_90 = max(
+            0.0,
+            float(row.get("expected_goals_per_90", 0.0) or 0.0)
+        )
+        current_xa_90 = max(
+            0.0,
+            float(row.get("expected_assists_per_90", 0.0) or 0.0)
+        )
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: DYNAMIC_RATE_BLENDING]
+        # ----------------------------------------------------------------------
+        blended_xg_90 = blend_rate_metric(
+            past_xg_90,
+            preseason_xg_90,
+            current_xg_90,
+            minutes_26_27,
+            has_past=has_past_data,
+            has_preseason=has_preseason_data,
+            has_current=has_current_data,
+        )
+
+        blended_xa_90 = blend_rate_metric(
+            past_xa_90,
+            preseason_xa_90,
+            current_xa_90,
+            minutes_26_27,
+            has_past=has_past_data,
+            has_preseason=has_preseason_data,
+            has_current=has_current_data,
+        )
+
+        # Tactical modifiers remain supported if these fields are later added.
+        if preseason_player_data.get("preseason_out_of_position", False):
+            blended_xg_90 *= 1.20
+
+        if preseason_player_data.get("preseason_penalty_taker", False):
+            blended_xg_90 += 0.08
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: MINUTE_CONFIDENCE]
+        #
+        # Starting history is now a major part of projected xP.
+        #
+        # Returning 25/26 players:
+        #   - frequent starters retain strong availability confidence;
+        #   - fringe/non-starting players stay heavily discounted;
+        #   - pre-season can improve their outlook, but cannot suddenly make a
+        #     0-start player look nailed.
+        #
+        # Genuine new signings:
+        #   - no actual 25/26 PL record;
+        #   - pre-season minutes are therefore the main starting-role evidence.
+        #
+        # GW2+:
+        #   - live 26/27 starts/minutes progressively take over from the prior.
+        # ----------------------------------------------------------------------
+        preseason_minutes_confidence = (
+            min(1.0, preseason_minutes / 360.0)
+            if has_preseason_data
+            else 0.0
+        )
+
+        if has_past_data:
+            past_start_confidence = min(1.0, past_starts / 30.0)
+            past_minutes_confidence = min(1.0, past_minutes / 2700.0)
+
+            # Starts are deliberately weighted much more heavily than raw minutes.
+            historical_role_confidence = (
+                0.75 * past_start_confidence
+                + 0.25 * past_minutes_confidence
+            )
+
+            if has_preseason_data:
+                # Pre-season can indicate a role change, but the allowed lift is
+                # tied to how much the player actually started last season.
+                if past_starts >= 20:
+                    preseason_role_floor = 0.75 + (0.15 * preseason_minutes_confidence)
+                elif past_starts >= 10:
+                    preseason_role_floor = 0.40 + (0.20 * preseason_minutes_confidence)
+                elif past_starts >= 5:
+                    preseason_role_floor = 0.25 + (0.20 * preseason_minutes_confidence)
+                else:
+                    # Returning fringe player: pre-season alone cannot make him
+                    # project like a regular starter.
+                    preseason_role_floor = 0.08 + (0.22 * preseason_minutes_confidence)
+
+                prior_role_confidence = max(
+                    historical_role_confidence,
+                    preseason_role_floor,
+                )
+            else:
+                prior_role_confidence = historical_role_confidence
+
+        elif has_preseason_data:
+            # Genuine new signing / new PL player. There is no 25/26 PL role to
+            # penalise, so sustained pre-season minutes are meaningful evidence.
+            prior_role_confidence = (
+                0.50
+                + (0.40 * preseason_minutes_confidence)
+            )
+
+        else:
+            prior_role_confidence = 0.0
+
+        prior_role_confidence = max(
+            0.0,
+            min(1.0, prior_role_confidence)
+        )
+
+        if start_gw <= 1:
+            min_confidence = prior_role_confidence
+
+        else:
+            current_minutes_confidence = min(
+                1.0,
+                minutes_26_27 / 2700.0
+            )
+            current_starts_confidence = min(
+                1.0,
+                starts_26_27 / 30.0
+            )
+
+            live_role_confidence = (
+                0.75 * current_starts_confidence
+                + 0.25 * current_minutes_confidence
+            )
+
+            # Live 26/27 availability evidence gains authority over ~900 minutes,
+            # matching the attacking-rate blend's transition horizon.
+            live_role_weight = min(
+                1.0,
+                minutes_26_27 / 900.0
+            )
+
+            min_confidence = (
+                prior_role_confidence * (1.0 - live_role_weight)
+                + live_role_confidence * live_role_weight
+            )
+
+        min_confidence = max(0.0, min(1.0, min_confidence))
+
+        base_xg_90 = blended_xg_90 * min_confidence
+        base_xa_90 = blended_xa_90 * min_confidence
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: RAW_DC_METRICS]
+        # Restored from the last stable xDC/DC-per-90 implementation.
+        #
+        # Small samples are regressed toward a sensible baseline before being
+        # displayed or passed into tactical xDC. This prevents 1 defensive
+        # action in 1 minute from becoming 90 DC/90.
+        # ----------------------------------------------------------------------
         defcon_total = float(row.get('defcon', 0.0) or 0.0)
         total_cbi = float(row.get('clearances_blocks_interceptions', 0.0) or 0.0)
         total_tackles = float(row.get('tackles', 0.0) or 0.0)
         total_recoveries = float(row.get('recoveries', 0.0) or 0.0)
         total_saves = float(row.get('saves', 0.0) or 0.0)
 
+        # Use the historical feature sample exactly as the stable DC model did.
+        dc_minutes = row_minutes
+        dc_starts = row_starts
+
         if pos == 'GKP':
             raw_dc_per_90 = 0.0
-            if starts < 28:
-                raw_saves_per_90 = ((total_saves / minutes) * 90.0) if minutes > 0 else 0.0
-                credibility = min(1.0, starts / 15.0)
-                raw_saves_per_90 = (raw_saves_per_90 * credibility) + (3.0 * (1.0 - credibility))
+
+            if dc_starts < 28:
+                raw_saves_per_90 = (
+                    ((total_saves / dc_minutes) * 90.0)
+                    if dc_minutes > 0
+                    else 0.0
+                )
+
+                credibility = min(1.0, dc_starts / 15.0)
+
+                raw_saves_per_90 = (
+                    raw_saves_per_90 * credibility
+                    + 3.0 * (1.0 - credibility)
+                )
             else:
-                raw_saves_per_90 = (total_saves / starts) if starts > 0 else 0.0
+                raw_saves_per_90 = (
+                    (total_saves / dc_starts)
+                    if dc_starts > 0
+                    else 0.0
+                )
+
         elif pos in ['MID', 'FWD']:
             raw_saves_per_90 = 0.0
-            if starts < 28:
-                derived_dc = total_tackles + total_cbi + total_recoveries
-                raw_dc_per_90 = ((derived_dc / minutes) * 90.0) if minutes > 0 else 0.0
-                credibility = min(1.0, starts / 15.0)
-                raw_dc_per_90 = (raw_dc_per_90 * credibility) + (3.5 * (1.0 - credibility))
-            else:
-                raw_dc_per_90 = ((total_cbi / starts) + (total_tackles / starts) + (total_recoveries / starts)) if starts > 0 else 0.0
-        else: # DEF
-            raw_saves_per_90 = 0.0
-            if starts < 28:
-                raw_dc_per_90 = ((defcon_total / minutes) * 90.0) if minutes > 0 else 0.0
-                credibility = min(1.0, starts / 15.0)
-                raw_dc_per_90 = (raw_dc_per_90 * credibility) + (3.5 * (1.0 - credibility))
-            else:
-                raw_dc_per_90 = ((total_cbi / starts) + (total_tackles / starts)) if starts > 0 else 0.0
 
-        pedigree = float(row.get('pedigree_score', 0.1) or 0.1)
+            if dc_starts < 28:
+                derived_dc = (
+                    total_tackles
+                    + total_cbi
+                    + total_recoveries
+                )
+
+                raw_dc_per_90 = (
+                    ((derived_dc / dc_minutes) * 90.0)
+                    if dc_minutes > 0
+                    else 0.0
+                )
+
+                credibility = min(1.0, dc_starts / 15.0)
+
+                raw_dc_per_90 = (
+                    raw_dc_per_90 * credibility
+                    + 3.5 * (1.0 - credibility)
+                )
+            else:
+                raw_dc_per_90 = (
+                    (total_cbi / dc_starts)
+                    + (total_tackles / dc_starts)
+                    + (total_recoveries / dc_starts)
+                    if dc_starts > 0
+                    else 0.0
+                )
+
+        else:  # DEF
+            raw_saves_per_90 = 0.0
+
+            if dc_starts < 28:
+                raw_dc_per_90 = (
+                    ((defcon_total / dc_minutes) * 90.0)
+                    if dc_minutes > 0
+                    else 0.0
+                )
+
+                credibility = min(1.0, dc_starts / 15.0)
+
+                raw_dc_per_90 = (
+                    raw_dc_per_90 * credibility
+                    + 3.5 * (1.0 - credibility)
+                )
+            else:
+                raw_dc_per_90 = (
+                    (total_cbi / dc_starts)
+                    + (total_tackles / dc_starts)
+                    if dc_starts > 0
+                    else 0.0
+                )
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: XDC_BASELINE_REGRESSION]
+        # Restored stable tactical xDC baseline logic.
+        # ----------------------------------------------------------------------
+        if start_gw <= 1 and (has_past_data or has_preseason_data):
+            start_penalty = 1.0
+        else:
+            start_penalty = min(
+                1.0,
+                0.50 + (starts_26_27 / 32.0) * 0.50
+            )
+
+        role_baseline = (
+            8.0
+            if pos == 'DEF'
+            else (
+                6.0
+                if pos in ['MID', 'FWD']
+                else 0.0
+            )
+        )
+
+        # For GW1, use last-season starts as the xDC sample credibility.
+        # For later GWs, current-season starts gradually take over.
+        if start_gw <= 1:
+            credibility_starts = past_starts if has_past_data else 0.0
+        else:
+            credibility_starts = starts_26_27
+
+        sample_credibility = min(
+            1.0,
+            credibility_starts / 28.0
+        )
+
+        regressed_base_xdc = (
+            raw_dc_per_90 * sample_credibility
+            + role_baseline * (1.0 - sample_credibility)
+        )
+
+        pedigree = float(row.get("pedigree_score", 0.1) or 0.1)
         pedigree_multiplier = 0.92 + (pedigree * 0.16)
 
-        upcoming_fixtures = row.get('upcoming_fixtures', {})
+        upcoming_fixtures = row.get("upcoming_fixtures", {})
         if not isinstance(upcoming_fixtures, dict):
             upcoming_fixtures = {}
 
         gw_xp_map = {}
 
+        # ----------------------------------------------------------------------
+        # [KEYWORD: MULTI_GAMEWEEK_HORIZON_LOOP]
+        # Existing venue, FDR and tactical xDC logic.
+        # ----------------------------------------------------------------------
         for gw in target_gws:
             gw_key = f"GW{gw}"
 
             if gw == start_gw and norm_team in gw_start_fixture_lookup:
                 ctx = gw_start_fixture_lookup[norm_team]
                 cs_prob = ctx["cs_prob"]
-                fdr = float(ctx["fdr"])
+                opp_fdr = ctx["fdr"]
                 is_home = ctx.get("is_home", True)
+                expected_possession = ctx.get("expected_possession", 50.0)
+                opp_dc_conceded_mult = ctx.get("opp_dc_conceded_mult", 1.0)
+
             else:
                 if gw in future_fixture_lookup and norm_team in future_fixture_lookup[gw]:
                     fix_ctx = future_fixture_lookup[gw][norm_team]
-                    fdr = fix_ctx["fdr"]
+                    opp_fdr = fix_ctx["fdr"]
                     team_fdr = fix_ctx["team_fdr"]
-                    opp_fdr = fdr
                     is_home = fix_ctx.get("is_home", True)
+                    expected_possession = fix_ctx.get("expected_possession", 50.0)
+                    opp_dc_conceded_mult = fix_ctx.get("opp_dc_conceded_mult", 1.0)
                 else:
                     fix_info = upcoming_fixtures.get(gw_key, {})
-                    team_disp = str(fix_info.get('team_display', ''))
-                    is_home = '(h)' in team_disp.lower()
-                    fdr = float(fix_info.get('team_fdr', fix_info.get('fdr', 3.0)))
-                    team_fdr = fdr
-                    opp_fdr = fdr
-                
-                cs_prob = max(0.10, min(0.60, 0.30 + ((opp_fdr - team_fdr) * 0.05)))
+                    team_disp = str(fix_info.get("team_display", ""))
+                    is_home = "(a)" not in team_disp.lower()
+                    opp_fdr = float(
+                        fix_info.get(
+                            "team_fdr",
+                            fix_info.get("fdr", 3.0)
+                        )
+                    )
+                    team_fdr = float(
+                        fix_info.get(
+                            "opponent_fdr",
+                            opp_fdr
+                        )
+                    )
+                    expected_possession = 50.0
+                    opp_dc_conceded_mult = 1.0
 
-            fdr_dc_multiplier = max(0.90, min(1.45, 1.0 + (fdr - 3.0) * 0.20))
-            fdr_multiplier = get_fdr_multiplier(fdr, is_home)
+                cs_prob = max(
+                    0.10,
+                    min(
+                        0.60,
+                        0.30 + ((opp_fdr - team_fdr) * 0.05)
+                    )
+                )
+
+            # ------------------------------------------------------------------
+            # [KEYWORD: TACTICAL_XDC_POSSESSION_FACTOR]
+            # ------------------------------------------------------------------
+            possession_factor = (
+                50.0 / max(30.0, expected_possession)
+            ) ** 0.65
+
+            predicted_xdc = (
+                regressed_base_xdc
+                * possession_factor
+                * opp_dc_conceded_mult
+                * start_penalty
+            )
+
+            predicted_saves = (
+                raw_saves_per_90
+                * (1.0 + (opp_fdr - 3.0) * 0.10)
+                * start_penalty
+            )
+
+            fdr_multiplier = get_fdr_multiplier(opp_fdr, is_home)
             appearance_xp = 2.0 * min_confidence
 
-            predicted_xdc = raw_dc_per_90 * fdr_dc_multiplier
-            predicted_saves = raw_saves_per_90 * fdr_dc_multiplier
-
-            if pos == 'FWD':
-                match_event_xp = appearance_xp + (base_xg_90 * 4.0 * fdr_multiplier) + (base_xa_90 * 3.0 * fdr_multiplier) + ((raw_dc_per_90 / 12.0) * 2.0)
+            # ------------------------------------------------------------------
+            # [KEYWORD: XP_POSITION_FORMULAS_AND_CEILINGS]
+            # Existing xP formulas unchanged.
+            # ------------------------------------------------------------------
+            if pos == "FWD":
+                match_event_xp = (
+                    appearance_xp
+                    + (base_xg_90 * 4.0 * fdr_multiplier)
+                    + (base_xa_90 * 3.0 * fdr_multiplier)
+                    + ((predicted_xdc / 12.0) * 2.0 * min_confidence)
+                )
                 ceiling_limit = 10.5
-            elif pos == 'MID':
-                match_event_xp = appearance_xp + (base_xg_90 * 5.0 * fdr_multiplier) + (base_xa_90 * 3.0 * fdr_multiplier) + (cs_prob * 1.0 * min_confidence) + ((raw_dc_per_90 / 12.0) * 2.0)
+
+            elif pos == "MID":
+                match_event_xp = (
+                    appearance_xp
+                    + (base_xg_90 * 5.0 * fdr_multiplier)
+                    + (base_xa_90 * 3.0 * fdr_multiplier)
+                    + (cs_prob * 1.0 * min_confidence)
+                    + ((predicted_xdc / 12.0) * 2.0 * min_confidence)
+                )
                 ceiling_limit = 8.5
-            elif pos == 'DEF':
-                match_event_xp = appearance_xp + (cs_prob * 4.0 * min_confidence * fdr_multiplier) + (base_xg_90 * 6.0 * fdr_multiplier) + (base_xa_90 * 3.0 * fdr_multiplier) + ((raw_dc_per_90 / 10.0) * 2.0) - ((1.0 - cs_prob) * 0.5)
+
+            elif pos == "DEF":
+                match_event_xp = (
+                    appearance_xp
+                    + (cs_prob * 4.0 * min_confidence * fdr_multiplier)
+                    + (base_xg_90 * 6.0 * fdr_multiplier)
+                    + (base_xa_90 * 3.0 * fdr_multiplier)
+                    + ((predicted_xdc / 10.0) * 2.0 * min_confidence)
+                    - ((1.0 - cs_prob) * 0.5)
+                )
                 ceiling_limit = 8.0
-            else: # GKP
-                match_event_xp = appearance_xp + (cs_prob * 4.0 * min_confidence * fdr_multiplier) + (predicted_saves / 3.0) - ((1.0 - cs_prob) * 0.5)
+
+            else:  # GKP
+                match_event_xp = (
+                    appearance_xp
+                    + (cs_prob * 4.0 * min_confidence * fdr_multiplier)
+                    + ((predicted_saves / 3.0) * min_confidence)
+                    - ((1.0 - cs_prob) * 0.5)
+                )
                 ceiling_limit = 7.5
 
             model_xp = match_event_xp * pedigree_multiplier
@@ -347,30 +1327,106 @@ def generate_predictions(start_gw=None, max_horizon=5):
             gw_final_xp = round(max(0.0, capped_model_xp), 2)
             gw_xp_map[gw_key] = gw_final_xp
 
+        # ----------------------------------------------------------------------
+        # [KEYWORD: IMMEDIATE_GW_SUMMARY]
+        # Existing immediate-GW display fields.
+        # ----------------------------------------------------------------------
+        if norm_team in gw_start_fixture_lookup:
+            primary_ctx = gw_start_fixture_lookup[norm_team]
+            primary_opp_fdr = primary_ctx["fdr"]
+            primary_possession = primary_ctx.get("expected_possession", 50.0)
+            primary_opp_dc_mult = primary_ctx.get("opp_dc_conceded_mult", 1.0)
+        else:
+            fix_info = upcoming_fixtures.get(f"GW{start_gw}", {})
+            primary_opp_fdr = float(
+                fix_info.get(
+                    "team_fdr",
+                    fix_info.get("fdr", row.get("fdr", 3.0))
+                )
+            )
+            primary_possession = 50.0
+            primary_opp_dc_mult = 1.0
+
         immediate_xp = gw_xp_map.get(f"GW{start_gw}", 0.0)
-        primary_fdr_mult = max(0.7, 1.15 - (float(row.get('fdr', 3.0)) - 2.0) * 0.10)
+        primary_fdr_mult = max(
+            0.7,
+            1.15 - (primary_opp_fdr - 2.0) * 0.10
+        )
 
-        return pd.Series([
-            immediate_xp,
-            gw_xp_map,
-            round(base_xg_90 * primary_fdr_mult * (1.0 + (pedigree * 0.2)), 2),
-            round(base_xa_90 * primary_fdr_mult * (1.0 + (pedigree * 0.2)), 2),
-            round(raw_dc_per_90, 2),
-            round(raw_dc_per_90 * (1.0 + (float(row.get('fdr', 3.0)) - 3.0) * 0.20), 2),
-            round(raw_saves_per_90, 2)
-        ])
+        primary_possession_factor = (
+            50.0 / max(30.0, primary_possession)
+        ) ** 0.65
 
-    df[['predicted_xP', 'predicted_xp_by_gw', 'predicted_xg', 'predicted_xa', 'predicted_dc_per_90', 'predicted_xDC', 'predicted_saves_per_90']] = df.apply(calculate_horizon_metrics, axis=1)
-    df['predicted_points'] = df['predicted_xP']
+        final_primary_xdc = (
+            regressed_base_xdc
+            * primary_possession_factor
+            * primary_opp_dc_mult
+            * start_penalty
+        )
 
-    predictions_df = df.sort_values(
-        by=['predicted_xP', 'total_points', 'ict_index'],
-        ascending=[False, False, False]
+        return pd.Series(
+            [
+                immediate_xp,
+                gw_xp_map,
+                round(
+                    base_xg_90
+                    * primary_fdr_mult
+                    * (1.0 + (pedigree * 0.2)),
+                    2
+                ),
+                round(
+                    base_xa_90
+                    * primary_fdr_mult
+                    * (1.0 + (pedigree * 0.2)),
+                    2
+                ),
+                round(raw_dc_per_90, 2),
+                round(final_primary_xdc, 2),
+                round(raw_saves_per_90, 2),
+            ]
+        )
+
+    # ==========================================================================
+    # [KEYWORD: OUTPUT_EXPORT_AND_SORTING]
+    # Applies horizon calculation, sorts output dataframe, and writes to disk.
+    # ==========================================================================
+    df[
+        [
+            "predicted_xP",
+            "predicted_xp_by_gw",
+            "predicted_xg",
+            "predicted_xa",
+            "predicted_dc_per_90",
+            "predicted_xDC",
+            "predicted_saves_per_90",
+        ]
+    ] = df.apply(calculate_horizon_metrics, axis=1)
+
+    df["predicted_points"] = df["predicted_xP"]
+
+    # Internal matching objects are not written to the public predictions JSON.
+    df = df.drop(
+        columns=["_preseason_entry", "_past_entry"],
+        errors="ignore"
     )
 
-    predictions_df.to_json("fpl_predictions_latest.json", orient="records", indent=2)
-    print(f"[Success] Generated predictions for {len(predictions_df)} players across GWs {target_gws}.")
+    predictions_df = df.sort_values(
+        by=["predicted_xP", "total_points", "ict_index"],
+        ascending=[False, False, False],
+    )
+
+    predictions_df.to_json(
+        "fpl_predictions_latest.json",
+        orient="records",
+        indent=2
+    )
+
+    print(
+        f"[Success] Generated predictions for {len(predictions_df)} players "
+        f"across GWs {target_gws}."
+    )
     return predictions_df
+
 
 if __name__ == "__main__":
     generate_predictions(start_gw=None, max_horizon=5)

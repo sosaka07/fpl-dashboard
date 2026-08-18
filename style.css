@@ -378,3 +378,300 @@ table.neo-table td {
     border-bottom: 1px solid #dfdfd7;
     vertical-align: middle;
 }
+
+/* ==========================================================================
+   UNIVERSAL RESPONSIVE OVERRIDES
+   Keeps the existing desktop design, while making tablets and phones usable.
+   ========================================================================== */
+
+/* Prevent accidental page-level horizontal overflow on every device. */
+html,
+body,
+.stApp,
+[data-testid="stAppViewContainer"] {
+    max-width: 100%;
+    overflow-x: hidden !important;
+}
+
+img,
+svg,
+canvas {
+    max-width: 100%;
+}
+
+/* Make buttons and inputs easier to tap. */
+button,
+[data-testid="stButton"] button,
+[data-testid="stBaseButton-primary"],
+[data-testid="stBaseButton-secondary"] {
+    min-height: 42px;
+}
+
+/* Tablets and smaller laptops */
+@media (max-width: 900px) {
+    .block-container,
+    [data-testid="stMainBlockContainer"] {
+        max-width: 100% !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+        padding-top: 1.25rem !important;
+    }
+
+    h1 {
+        font-size: clamp(1.65rem, 5vw, 2.25rem) !important;
+        line-height: 1.05 !important;
+    }
+
+    h2 {
+        font-size: clamp(1.25rem, 4vw, 1.7rem) !important;
+        line-height: 1.1 !important;
+    }
+
+    h3 {
+        font-size: clamp(1.05rem, 3.5vw, 1.35rem) !important;
+    }
+
+    [data-testid="stMetric"] {
+        padding: 12px 14px !important;
+        box-shadow: 3px 3px 0px var(--border-main) !important;
+    }
+
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricValue"] div {
+        font-size: 1.25rem !important;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 14px !important;
+        box-shadow: 4px 4px 0px var(--border-main) !important;
+        margin-bottom: 18px !important;
+    }
+
+    [data-testid="stExpander"] summary p,
+    [data-testid="stExpander"] summary span {
+        font-size: 1rem !important;
+        line-height: 1.25 !important;
+    }
+
+    [data-testid="stExpander"] summary code {
+        float: none !important;
+        display: inline-block !important;
+        margin-left: 6px !important;
+        font-size: 0.9rem !important;
+        padding: 3px 7px !important;
+    }
+
+    table.neo-table {
+        width: max-content;
+        min-width: 100%;
+        table-layout: auto;
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        padding: 8px 9px;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
+
+    table.neo-table th:first-child,
+    table.neo-table td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 4;
+        background-color: #ffffff;
+        box-shadow: 2px 0 0 #111111;
+    }
+
+    table.neo-table th:first-child {
+        background-color: #e0e0d8;
+        z-index: 12;
+    }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+    .block-container,
+    [data-testid="stMainBlockContainer"] {
+        padding-left: 0.65rem !important;
+        padding-right: 0.65rem !important;
+        padding-top: 0.8rem !important;
+        padding-bottom: 1.5rem !important;
+    }
+
+    p,
+    span,
+    label,
+    div,
+    [data-testid="stMarkdownContainer"] p {
+        line-height: 1.35;
+    }
+
+    h1 {
+        font-size: 1.55rem !important;
+        letter-spacing: -0.3px !important;
+    }
+
+    h2 {
+        font-size: 1.22rem !important;
+    }
+
+    h3 {
+        font-size: 1.05rem !important;
+    }
+
+    /* Streamlit columns naturally stack on phones; remove desktop-sized gaps. */
+    [data-testid="stHorizontalBlock"] {
+        gap: 0.65rem !important;
+    }
+
+    [data-testid="column"] {
+        min-width: 0 !important;
+    }
+
+    [data-testid="stMetric"] {
+        padding: 10px 11px !important;
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0px var(--border-main) !important;
+    }
+
+    [data-testid="stMetricLabel"],
+    [data-testid="stMetricLabel"] p {
+        font-size: 0.78rem !important;
+    }
+
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricValue"] div {
+        font-size: 1.1rem !important;
+        overflow-wrap: anywhere;
+    }
+
+    [data-testid="stMetricDelta"] {
+        margin-top: 5px !important;
+        padding: 2px 7px !important;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 10px !important;
+        border-width: 2px !important;
+        box-shadow: 3px 3px 0px var(--border-main) !important;
+        margin-bottom: 14px !important;
+    }
+
+    section[data-testid="stSidebar"] {
+        border-right-width: 2px !important;
+    }
+
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] h4,
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+    [data-testid="stSidebar"] label {
+        font-size: 0.92rem !important;
+    }
+
+    [data-baseweb="select"] > div {
+        min-height: 42px !important;
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0px var(--border-main) !important;
+    }
+
+    [data-testid="stExpander"] {
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0px var(--border-main) !important;
+        margin-bottom: 10px !important;
+    }
+
+    [data-testid="stExpander"] summary,
+    [data-testid="stExpander"] summary:focus,
+    [data-testid="stExpander"] summary:focus-visible,
+    [data-testid="stExpander"] summary:active,
+    [data-testid="stExpander"] details[open] > summary {
+        padding: 9px 9px !important;
+    }
+
+    [data-testid="stExpander"] summary p,
+    [data-testid="stExpander"] summary span {
+        font-size: 0.86rem !important;
+        line-height: 1.3 !important;
+    }
+
+    [data-testid="stExpander"] summary code {
+        font-size: 0.74rem !important;
+        padding: 2px 5px !important;
+        box-shadow: 1px 1px 0px var(--border-main) !important;
+    }
+
+    .fdr-badge {
+        padding: 2px 5px;
+        font-size: 0.70rem;
+        border-width: 1.5px;
+        box-shadow: 1px 1px 0px #111111;
+    }
+
+    hr {
+        margin: 16px 0 !important;
+        border-top-width: 2px !important;
+    }
+
+    /* Custom player table: compact, horizontally scrollable, first column sticky. */
+    table.neo-table {
+        width: max-content;
+        min-width: 720px;
+        margin-bottom: 8px;
+        border-width: 2px;
+        box-shadow: 2px 2px 0px #111111;
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        padding: 6px 7px;
+        font-size: 0.68rem;
+    }
+
+    /* Hide deep analytics on phone while preserving the key selection columns.
+       Visible: Player, Pos, Price, Team, Opponent, xP, xG, xA, xDC, DC/90,
+       Starts and Form. Desktop/tablet still show every column. */
+    table.neo-table th:nth-child(n+11),
+    table.neo-table td:nth-child(n+11) {
+        display: none;
+    }
+
+    table.neo-table th:nth-child(17),
+    table.neo-table td:nth-child(17),
+    table.neo-table th:nth-child(19),
+    table.neo-table td:nth-child(19) {
+        display: table-cell;
+    }
+}
+
+/* Very small phones: prioritise selection-critical information. */
+@media (max-width: 430px) {
+    table.neo-table {
+        min-width: 600px;
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        padding: 5px 6px;
+        font-size: 0.64rem;
+    }
+
+    /* Keep Player, Pos, Price, Team, Opponent, xP, Starts and Form. */
+    table.neo-table th:nth-child(7),
+    table.neo-table td:nth-child(7),
+    table.neo-table th:nth-child(8),
+    table.neo-table td:nth-child(8),
+    table.neo-table th:nth-child(9),
+    table.neo-table td:nth-child(9),
+    table.neo-table th:nth-child(10),
+    table.neo-table td:nth-child(10) {
+        display: none;
+    }
+
+    .fdr-badge {
+        font-size: 0.64rem;
+        padding: 2px 4px;
+    }
+}

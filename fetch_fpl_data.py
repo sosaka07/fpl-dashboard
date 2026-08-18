@@ -2,6 +2,7 @@ import json
 import os
 import pandas as pd
 import requests
+import time
 
 def fetch_fpl_data(output_file="fpl_features.json"):
     """
@@ -122,37 +123,69 @@ def fetch_fpl_data(output_file="fpl_features.json"):
             match_recoveries = 0
             match_saves = 0
 
-            try:
-                summary_resp = requests.get(summary_url, timeout=5)
-                if summary_resp.status_code == 200:
+            summary_data = {}
+            summary_ok = False
+
+            # Retry transient FPL API connection/time-out errors.
+            # This keeps the exact same endpoint and exact same fields.
+            for attempt in range(1, 4):
+                try:
+                    summary_resp = requests.get(
+                        summary_url,
+                        timeout=(10, 20)
+                    )
+                    summary_resp.raise_for_status()
                     summary_data = summary_resp.json()
-                    
-                    if cache_key not in existing_history_map:
-                        raw_history = summary_data.get("history_past", [])
-                        for season in raw_history:
-                            history_past.append({
-                                "season_name": season.get("season_name"),
-                                "total_points": season.get("total_points"),
-                                "starts": season.get("starts"),
-                                "minutes": season.get("minutes"),
-                                "goals_scored": season.get("goals_scored"),
-                                "assists": season.get("assists"),
-                                "expected_goals": safe_float(season.get("expected_goals")),
-                                "expected_assists": safe_float(season.get("expected_assists")),
-                                "clean_sheets": season.get("clean_sheets")
-                            })
-                        fetched_history_count += 1
+                    summary_ok = True
+                    break
 
-                    fixture_history = summary_data.get("history", [])
-                    for match in fixture_history:
-                        match_tackles += safe_float(match.get("tackles", 0))
-                        match_cbi += safe_float(match.get("clearances_blocks_interceptions", 0))
-                        match_recoveries += safe_float(match.get("recoveries", 0))
-                        match_saves += safe_float(match.get("saves", 0))
+                except requests.RequestException as e:
+                    if attempt < 3:
+                        wait_seconds = 1.5 * attempt
+                        print(
+                            f"⚠️ Summary fetch retry {attempt}/3 for {web_name}: {e}"
+                        )
+                        time.sleep(wait_seconds)
+                    else:
+                        print(
+                            f"⚠️ Could not fetch summary for {web_name} after 3 attempts: {e}"
+                        )
 
-            except Exception as e:
-                print(f"⚠️ Error fetching summary for {web_name}: {e}")
-                pass
+                except ValueError as e:
+                    if attempt < 3:
+                        wait_seconds = 1.5 * attempt
+                        print(
+                            f"⚠️ Invalid JSON retry {attempt}/3 for {web_name}: {e}"
+                        )
+                        time.sleep(wait_seconds)
+                    else:
+                        print(
+                            f"⚠️ Could not parse summary for {web_name} after 3 attempts: {e}"
+                        )
+
+            if summary_ok:
+                if cache_key not in existing_history_map:
+                    raw_history = summary_data.get("history_past", [])
+                    for season in raw_history:
+                        history_past.append({
+                            "season_name": season.get("season_name"),
+                            "total_points": season.get("total_points"),
+                            "starts": season.get("starts"),
+                            "minutes": season.get("minutes"),
+                            "goals_scored": season.get("goals_scored"),
+                            "assists": season.get("assists"),
+                            "expected_goals": safe_float(season.get("expected_goals")),
+                            "expected_assists": safe_float(season.get("expected_assists")),
+                            "clean_sheets": season.get("clean_sheets")
+                        })
+                    fetched_history_count += 1
+
+                fixture_history = summary_data.get("history", [])
+                for match in fixture_history:
+                    match_tackles += safe_float(match.get("tackles", 0))
+                    match_cbi += safe_float(match.get("clearances_blocks_interceptions", 0))
+                    match_recoveries += safe_float(match.get("recoveries", 0))
+                    match_saves += safe_float(match.get("saves", 0))
 
             minutes_played = p.get("minutes", 0)
             starts_count = p.get("starts", 0)

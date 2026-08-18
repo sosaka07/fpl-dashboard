@@ -440,6 +440,7 @@ if not player_filtered_df.empty:
     <!DOCTYPE html>
     <html>
     <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
             {css_styles}
             table.neo-table th {{
@@ -766,6 +767,8 @@ if not player_df.empty and 'now_cost_m' in player_df.columns and 'predicted_xP' 
         )
         fig.update_traces(textposition='top center')
         fig.update_layout(
+            autosize=True,
+            margin=dict(l=20, r=20, t=55, b=35),
             paper_bgcolor="#f7f7f2",
             plot_bgcolor="#f7f7f2",
             font=dict(family="Space Grotesk, sans-serif", color="#111111"),
