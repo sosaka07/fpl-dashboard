@@ -248,6 +248,13 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                 "form": safe_float(p.get("form")),
                 "ict_index": safe_float(p.get("ict_index")),
                 "selected_by_percent": safe_float(p.get("selected_by_percent")),
+
+                # LIVE PLAYER AVAILABILITY (official FPL bootstrap fields)
+                "status": p.get("status", "a"),
+                "chance_of_playing_this_round": p.get("chance_of_playing_this_round"),
+                "chance_of_playing_next_round": p.get("chance_of_playing_next_round"),
+                "news": p.get("news", ""),
+                "news_added": p.get("news_added"),
                 "expected_goal_involvements": safe_float(p.get("expected_goal_involvements")),
                 "xGI_per_90": safe_float(p.get("expected_goal_involvements_per_90")),
                 "expected_goals_per_90": safe_float(p.get("expected_goals_per_90", 0.15)),

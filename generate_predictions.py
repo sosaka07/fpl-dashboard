@@ -243,6 +243,69 @@ def blend_rate_metric(
 
 
 # ==============================================================================
+# [KEYWORD: LIVE_PLAYER_AVAILABILITY]
+# ==============================================================================
+def get_player_availability(row):
+    """Return immediate-GW availability multiplier, label and chance percentage."""
+    status = str(row.get("status", "a") or "a").strip().lower()
+    chance = row.get("chance_of_playing_next_round")
+    if chance is None or pd.isna(chance):
+        chance = row.get("chance_of_playing_this_round")
+
+    chance_pct = None
+    if chance is not None and not pd.isna(chance):
+        try:
+            chance_pct = max(0.0, min(100.0, float(chance)))
+        except (TypeError, ValueError):
+            chance_pct = None
+
+    if chance_pct == 0.0:
+        return 0.0, "OUT", 0.0
+
+    if status in {"i", "s", "u", "n"} and chance_pct is None:
+        return 0.0, "OUT", 0.0
+
+    if chance_pct is not None:
+        mult = chance_pct / 100.0
+        if chance_pct >= 100:
+            label = "AVAILABLE"
+        elif chance_pct >= 75:
+            label = "75%"
+        elif chance_pct >= 50:
+            label = "50%"
+        elif chance_pct > 0:
+            label = "25%"
+        else:
+            label = "OUT"
+        return mult, label, chance_pct
+
+    if status == "d":
+        return 0.75, "DOUBT", 75.0
+
+    return 1.0, "AVAILABLE", 100.0
+
+
+def get_historical_starts_from_row(row):
+    """Historical starts used only for generic replacement opportunity."""
+    past_entry = row.get("_past_entry")
+    if isinstance(past_entry, dict):
+        try:
+            val = float(past_entry.get("starts", 0.0) or 0.0)
+            if val > 0:
+                return val
+        except (TypeError, ValueError):
+            pass
+
+    hist = get_history_25_26_entry(row)
+    if isinstance(hist, dict):
+        try:
+            return max(0.0, float(hist.get("starts", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            pass
+    return 0.0
+
+
+# ==============================================================================
 # [KEYWORD: HISTORICAL_PEDIGREE]
 # Logic for computing player historical track record and multi-season baseline.
 # ==============================================================================
@@ -797,6 +860,20 @@ def generate_predictions(start_gw=None, max_horizon=None):
     print(f"[Data Matching] Pre-season players matched: {preseason_match_count}/{len(df)}")
     print(f"[Data Matching] 25/26 players matched: {past_match_count}/{len(df)}")
 
+    # Generic team+position absence pressure from confirmed-out regulars.
+    unavailable_regulars = {}
+    for _, availability_row in df.iterrows():
+        availability_mult, _, _ = get_player_availability(availability_row)
+        if availability_mult > 0.0:
+            continue
+        if get_historical_starts_from_row(availability_row) < 10.0:
+            continue
+        key = (
+            normalize_team_name(availability_row.get("team_name", "")),
+            str(availability_row.get("position", "MID")).upper(),
+        )
+        unavailable_regulars[key] = unavailable_regulars.get(key, 0) + 1
+
     # ==========================================================================
     # Existing fixture / historical match loading.
     # ==========================================================================
@@ -1039,6 +1116,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
         row_minutes = float(row.get("minutes", 0.0) or 0.0)
         row_total_points = float(row.get("total_points", 0.0) or 0.0)
         row_starts = float(row.get("starts", 0.0) or 0.0)
+
+        # Near-term availability applies only to the immediate upcoming GW.
+        current_availability_mult, availability_label, availability_chance = (
+            get_player_availability(row)
+        )
 
         past_player_data = row.get("_past_entry")
         if not isinstance(past_player_data, dict):
@@ -1328,6 +1410,25 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 prior_role_confidence * (1.0 - live_role_weight)
                 + live_role_confidence * live_role_weight
             )
+
+        min_confidence = max(0.0, min(1.0, min_confidence))
+
+        # Generic replacement opportunity: no player-specific replacement mapping.
+        absence_count = unavailable_regulars.get((norm_team, pos), 0)
+        if current_availability_mult > 0.0 and absence_count > 0:
+            current_role_evidence = min(1.0, starts_26_27 / 3.0) if start_gw > 1 else 0.0
+            historical_deputy_evidence = min(1.0, past_starts / 8.0)
+            replacement_evidence = max(
+                preseason_minutes_confidence,
+                current_role_evidence,
+                historical_deputy_evidence,
+            )
+            if replacement_evidence >= 0.20:
+                opportunity_floor = min(
+                    0.85,
+                    0.35 + (0.35 * replacement_evidence) + (0.10 * min(2, absence_count)),
+                )
+                min_confidence = max(min_confidence, opportunity_floor)
 
         min_confidence = max(0.0, min(1.0, min_confidence))
 
@@ -1728,6 +1829,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 ceiling_limit,
             )
 
+            if gw == start_gw:
+                capped_model_xp *= current_availability_mult
+
             gw_final_xp = round(max(0.0, capped_model_xp), 2)
             gw_xp_map[gw_key] = gw_final_xp
 
@@ -1775,17 +1879,19 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 round(
                     base_xg_90
                     * primary_fdr_mult
-                    * (1.0 + (pedigree * 0.2)),
+                    * (1.0 + (pedigree * 0.2))
+                    * current_availability_mult,
                     2
                 ),
                 round(
                     base_xa_90
                     * primary_fdr_mult
-                    * (1.0 + (pedigree * 0.2)),
+                    * (1.0 + (pedigree * 0.2))
+                    * current_availability_mult,
                     2
                 ),
                 round(raw_dc_per_90, 2),
-                round(final_primary_xdc, 2),
+                round(final_primary_xdc * current_availability_mult, 2),
                 round(raw_saves_per_90, 2),
             ]
         )
@@ -1807,6 +1913,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
     ] = df.apply(calculate_horizon_metrics, axis=1)
 
     df["predicted_points"] = df["predicted_xP"]
+
+    availability_values = df.apply(get_player_availability, axis=1)
+    df["availability_multiplier"] = availability_values.apply(lambda x: x[0])
+    df["availability_label"] = availability_values.apply(lambda x: x[1])
+    df["availability_chance"] = availability_values.apply(lambda x: x[2])
 
     # Internal matching objects are not written to the public predictions JSON.
     df = df.drop(

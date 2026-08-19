@@ -30,6 +30,44 @@ def safe_num(value, default=0.0):
     except (TypeError, ValueError):
         return default
 
+def format_player_name_with_availability(row):
+    """
+    Adds a compact injury/availability badge directly beside the player name.
+
+    Colour logic:
+      - confirmed OUT / 0% -> red
+      - doubtful / 25-75% -> yellow
+      - fully available -> normal player name
+
+    The tooltip contains official FPL news when available.
+    """
+    name = str(row.get('web_name', 'Player'))
+    label = str(row.get('availability_label', 'AVAILABLE') or 'AVAILABLE').strip().upper()
+    chance = safe_num(row.get('availability_chance', 100.0), 100.0)
+    news = str(row.get('news', '') or '').strip()
+
+    tooltip = (
+        news.replace('&', '&amp;')
+            .replace('"', '&quot;')
+            .replace('<', '&lt;')
+            .replace('>', '&gt;')
+    )
+
+    if label == 'OUT' or chance <= 0:
+        badge = '<span class="availability-badge availability-out">OUT · 0%</span>'
+    elif chance < 100 or label in {'DOUBT', '25%', '50%', '75%'}:
+        chance_text = f"{int(round(chance))}%"
+        badge = f'<span class="availability-badge availability-doubt">{chance_text}</span>'
+    else:
+        return name
+
+    title_attr = f' title="{tooltip}"' if tooltip else ''
+    return (
+        f'<span class="player-name-wrap"{title_attr}>'
+        f'<span>{name}</span>{badge}</span>'
+    )
+
+
 def get_player_key(df):
     """
     Returns the safest available unique player identifier.
@@ -257,18 +295,19 @@ desired_cols = [
     'predicted_dc_per_90', 'clearances_blocks_interceptions', 'tackles',                    
     'defcon', 'expected_goals_per_90', 'expected_assists_per_90', 'minutes',
     'starts', 'avg_mins', 'form', 'points_per_match', 'total_points', 
-    'selected_by_percent', 'event_points', 'expected_goal_involvements', 'ict_index'
+    'selected_by_percent', 'event_points', 'expected_goal_involvements', 'ict_index',
+    'availability_label', 'availability_chance', 'news', 'status'
 ]
 
 if not player_df.empty:
     for col in desired_cols:
         if col not in player_df.columns:
-            if col in ['web_name', 'position', 'team_venue', 'opponent_team']:
+            if col in ['web_name', 'position', 'team_venue', 'opponent_team', 'availability_label', 'news', 'status']:
                 player_df[col] = "N/A"
             else:
                 player_df[col] = 0.0
         else:
-            if col not in ['web_name', 'position', 'team_venue', 'opponent_team']:
+            if col not in ['web_name', 'position', 'team_venue', 'opponent_team', 'availability_label', 'news', 'status']:
                 player_df[col] = pd.to_numeric(player_df[col], errors='coerce').fillna(0.0)
 
 # --- Home/Away & Opponent Mapping ---
@@ -429,13 +468,28 @@ if not player_filtered_df.empty:
 
     display_df['opponent_team'] = player_filtered_df.apply(format_opponent_badge, axis=1)
 
+    # Surface current injury/doubt information directly in the Player column so
+    # a 0.00 xP is immediately understandable without horizontal scrolling.
+    display_df['web_name'] = player_filtered_df.apply(
+        format_player_name_with_availability,
+        axis=1,
+    )
+
     display_df.columns = [
         'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent', 
         'Predicted xP', 'xG', 'xA', 'xDC', 'DC/90', 
         'CBI', 'Tackles', 'Defcon', 
         'xG/90', 'xA/90', 'Mins', 'Starts', 'Avg Mins', 'Form', 'PPM', 'Total Pts', 
-        'Selected %', 'GW Pts', 'xGI', 'ICT Index'
+        'Selected %', 'GW Pts', 'xGI', 'ICT Index', 'Status', 'Chance %',
+        'News', 'Raw Status'
     ]
+
+    # News/status are used to build the player badge/tooltips but do not need
+    # their own wide table columns.
+    display_df = display_df.drop(
+        columns=['News', 'Raw Status'],
+        errors='ignore',
+    )
 
     html_table = display_df.to_html(escape=False, index=False, classes="neo-table")
 
@@ -466,6 +520,35 @@ if not player_filtered_df.empty:
                 display: inline-block;
                 margin-left: 6px;
                 font-size: 0.85em;
+            }}
+
+            /* Injury / availability badges shown directly beside player names. */
+            .player-name-wrap {{
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                white-space: nowrap;
+            }}
+
+            .availability-badge {{
+                display: inline-block;
+                padding: 2px 6px;
+                border: 1.5px solid #111111;
+                border-radius: 999px;
+                font-size: 0.70em;
+                font-weight: 900;
+                line-height: 1.2;
+                box-shadow: 1px 1px 0 #111111;
+            }}
+
+            .availability-out {{
+                background: #ff4b4b;
+                color: #ffffff;
+            }}
+
+            .availability-doubt {{
+                background: #ffd84d;
+                color: #111111;
             }}
         </style>
     </head>

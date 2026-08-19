@@ -143,6 +143,37 @@ st.markdown("""
     color: #00ff87 !important;
 }
 
+/* Captain / Vice-Captain markers */
+.captain-marker,
+.vice-marker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    margin-right: 5px;
+    font-size: 0.72rem;
+    font-weight: 900;
+    line-height: 1;
+    vertical-align: middle;
+    box-sizing: border-box;
+}
+
+/* Keep the letter itself clearly visible on every screen size. */
+.captain-marker {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 2px solid #111111;
+}
+
+.vice-marker {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 2px solid #111111;
+}
+
 /* Bench Dugout Box */
 .fpl-bench-container {
     background-color: #e2e2dc;
@@ -487,6 +518,11 @@ def load_all_players(raw_data, target_gws):
         p_copy['gw_xp_map'] = gw_xp_map
         p_copy['predicted_points'] = round(total_horizon_xp, 2)
         p_copy['now_cost'] = extract_cost(p)
+        p_copy['status'] = p.get('status', 'a')
+        p_copy['availability_multiplier'] = float(p.get('availability_multiplier', 1.0) or 0.0)
+        p_copy['availability_label'] = p.get('availability_label', 'AVAILABLE')
+        p_copy['availability_chance'] = p.get('availability_chance', 100.0)
+        p_copy['news'] = p.get('news', '')
         players.append(p_copy)
 
     return players
@@ -532,10 +568,28 @@ def solve_optimal_squad(players, locked_player_ids=None):
     lower_bounds = np.zeros(n)
     upper_bounds = np.ones(n)
     locked_set = set(locked_player_ids)
-    
+
+    represented_gws = sorted({
+        int(str(gw).upper().replace("GW", ""))
+        for p in players
+        for gw in (p.get('gw_xp_map', {}) or {}).keys()
+        if str(gw).upper().startswith("GW")
+        and str(gw).upper().replace("GW", "").isdigit()
+    })
+    single_gw_mode = len(represented_gws) == 1
+
     for i, p in enumerate(players):
+        # Safety backstop: confirmed-out players cannot enter a one-GW squad.
+        # Multi-GW planning does not assume the current injury lasts forever.
+        if (
+            single_gw_mode
+            and float(p.get('availability_multiplier', 1.0) or 0.0) <= 0.0
+        ):
+            upper_bounds[i] = 0.0
+
         if p.get('id') in locked_set or p.get('web_name') in locked_set:
-            lower_bounds[i] = 1.0
+            if upper_bounds[i] > 0.0:
+                lower_bounds[i] = 1.0
 
     bounds = Bounds(lower_bounds, upper_bounds)
     res = milp(c=-adjusted_objective, integrality=integrality, bounds=bounds, constraints=constraints)
@@ -1460,11 +1514,161 @@ def render_chip_planner(current_squad, full_player_pool, target_gws, all_availab
     )
 
 
+# -----------------------------------------------------------------------------
+# MANUAL STARTING-XI EDITING
+# -----------------------------------------------------------------------------
+VALID_FPL_FORMATIONS = {
+    (3, 5, 2), (3, 4, 3), (4, 5, 1), (4, 4, 2),
+    (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3),
+}
+
+
+def lineup_player_key(player):
+    """Stable key for session-state XI/bench swaps."""
+    for key in ['id', 'element', 'player_id', 'code']:
+        value = player.get(key)
+        if value is not None and str(value).strip() != '':
+            return f"id:{value}"
+
+    return (
+        f"name_team:"
+        f"{str(player.get('web_name', '')).strip().lower()}|"
+        f"{str(player.get('team_name', '')).strip().lower()}"
+    )
+
+
+def lineup_formation(starting_xi):
+    """Return DEF-MID-FWD formation string if XI is legal, else None."""
+    if len(starting_xi) != 11:
+        return None
+
+    gkp = sum(1 for p in starting_xi if p.get('element_type') == 1)
+    defs = sum(1 for p in starting_xi if p.get('element_type') == 2)
+    mids = sum(1 for p in starting_xi if p.get('element_type') == 3)
+    fwds = sum(1 for p in starting_xi if p.get('element_type') == 4)
+
+    if gkp != 1:
+        return None
+
+    shape = (defs, mids, fwds)
+    if shape not in VALID_FPL_FORMATIONS:
+        return None
+
+    return f"{defs}-{mids}-{fwds}"
+
+
+def lineup_horizon_xp(starting_xi):
+    """Total xP of the active XI across the selected optimization horizon."""
+    return round(
+        sum(float(p.get('predicted_points', 0.0) or 0.0) for p in starting_xi),
+        2,
+    )
+
+
+def player_swap_label(player):
+    """Readable unique label for manual XI/bench selectors."""
+    pos = POS_MAP.get(player.get('element_type'), 'MID')
+    return (
+        f"{player.get('web_name', 'Player')} "
+        f"({pos} · {player.get('team_name', 'N/A')} · "
+        f"{float(player.get('predicted_points', 0.0) or 0.0):.1f} xP)"
+    )
+
+
+# -----------------------------------------------------------------------------
+# CAPTAIN / VICE-CAPTAIN PLANNER
+# -----------------------------------------------------------------------------
+def suggested_captaincy(starting_xi, gw):
+    """Suggest captain and vice-captain from the active XI for one GW."""
+    ranked = sorted(
+        starting_xi,
+        key=lambda p: (
+            player_gw_xp(p, gw),
+            float(p.get('predicted_points', 0.0) or 0.0),
+        ),
+        reverse=True,
+    )
+    if not ranked:
+        return None, None
+    return ranked[0], (ranked[1] if len(ranked) > 1 else None)
+
+
+def resolve_captaincy_for_gw(starting_xi, gw, saved_choices):
+    """Use valid manual captaincy if saved; otherwise use model suggestions."""
+    suggested_c, suggested_vc = suggested_captaincy(starting_xi, gw)
+    by_key = {lineup_player_key(p): p for p in starting_xi}
+    saved = (saved_choices or {}).get(str(gw), {})
+
+    captain = by_key.get(saved.get('captain_key')) or suggested_c
+    vice = by_key.get(saved.get('vice_key'))
+
+    if vice is None or (
+        captain is not None
+        and lineup_player_key(vice) == lineup_player_key(captain)
+    ):
+        candidates = [
+            p for p in starting_xi
+            if captain is None
+            or lineup_player_key(p) != lineup_player_key(captain)
+        ]
+        candidates = sorted(
+            candidates,
+            key=lambda p: player_gw_xp(p, gw),
+            reverse=True,
+        )
+        vice = candidates[0] if candidates else None
+
+    is_manual = saved.get('captain_key') in by_key
+    return captain, vice, is_manual
+
+
+def captaincy_horizon_summary(starting_xi, target_gws, saved_choices):
+    """
+    Build per-GW captaincy rows and the total captain bonus.
+    Normal captaincy doubles points, so one extra copy of captain xP is added.
+    """
+    rows = []
+    bonus = 0.0
+
+    for gw in target_gws:
+        captain, vice, is_manual = resolve_captaincy_for_gw(
+            starting_xi, gw, saved_choices
+        )
+        captain_xp = player_gw_xp(captain, gw) if captain else 0.0
+        vice_xp = player_gw_xp(vice, gw) if vice else 0.0
+        bonus += captain_xp
+
+        rows.append({
+            'GW': f'GW{gw}',
+            'Captain': captain.get('web_name', 'N/A') if captain else 'N/A',
+            'Captain xP': round(captain_xp, 2),
+            'Vice Captain': vice.get('web_name', 'N/A') if vice else 'N/A',
+            'VC xP': round(vice_xp, 2),
+            'Captain Bonus': round(captain_xp, 2),
+            'Source': 'Manual' if is_manual else 'Suggested',
+        })
+
+    return rows, round(bonus, 2)
+
+
 # Card HTML Generator
-def generate_card_html(p, target_gws, is_bench=False):
+def generate_card_html(
+    p,
+    target_gws,
+    is_bench=False,
+    captain_key=None,
+    vice_key=None,
+):
     pos_str = POS_MAP.get(p.get('element_type'), 'MID')
     cost_val = p['now_cost'] / 10.0 if p['now_cost'] > 20 else p['now_cost']
     card_class = "player-card-bench" if is_bench else "player-card"
+
+    p_key = lineup_player_key(p)
+    captain_marker = ""
+    if not is_bench and captain_key and p_key == captain_key:
+        captain_marker = '<span class="captain-marker">C</span>'
+    elif not is_bench and vice_key and p_key == vice_key:
+        captain_marker = '<span class="vice-marker">VC</span>'
     
     gw_map = p.get('gw_xp_map', {})
     visible_gws = list(target_gws[:5])
@@ -1475,7 +1679,7 @@ def generate_card_html(p, target_gws, is_bench=False):
     
     return f"""
     <div class="{card_class}">
-        <div class="player-name">{p['web_name']}</div>
+        <div class="player-name">{captain_marker}{p['web_name']}</div>
         <div class="player-pos-team">{pos_str} • {p.get('team_name', 'N/A')}</div>
         <div class="gw-breakdown-box">{gw_breakdown_str}</div>
         <div class="player-badge">
@@ -1486,7 +1690,13 @@ def generate_card_html(p, target_gws, is_bench=False):
     """
 
 # Render Pitch Visualizer
-def render_pitch_visualizer(starting_xi, bench, target_gws):
+def render_pitch_visualizer(
+    starting_xi,
+    bench,
+    target_gws,
+    captain_key=None,
+    vice_key=None,
+):
     if not starting_xi:
         return
 
@@ -1497,10 +1707,22 @@ def render_pitch_visualizer(starting_xi, bench, target_gws):
 
     st.subheader("FC Pitch Visualizer")
     
-    gkp_html = "".join([generate_card_html(p, target_gws) for p in gkp])
-    defs_html = "".join([generate_card_html(p, target_gws) for p in defs])
-    mids_html = "".join([generate_card_html(p, target_gws) for p in mids])
-    fwds_html = "".join([generate_card_html(p, target_gws) for p in fwds])
+    gkp_html = "".join([
+        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
+        for p in gkp
+    ])
+    defs_html = "".join([
+        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
+        for p in defs
+    ])
+    mids_html = "".join([
+        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
+        for p in mids
+    ])
+    fwds_html = "".join([
+        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
+        for p in fwds
+    ])
 
     pitch_html = f"""
     <div class="fpl-pitch-container">
@@ -1594,6 +1816,9 @@ if "squad_data" not in st.session_state or st.session_state.get("active_gw_key")
     st.session_state.pop('chip_plan', None)
     st.session_state.pop('chip_opportunities', None)
     st.session_state.pop('chip_plan_range', None)
+    st.session_state.pop('custom_starting_xi', None)
+    st.session_state.pop('custom_bench', None)
+    st.session_state.pop('custom_lineup_active', None)
 
 st.divider()
 
@@ -1659,6 +1884,9 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
             st.error(err)
         else:
             st.session_state.squad_data = result
+            st.session_state.pop('custom_starting_xi', None)
+            st.session_state.pop('custom_bench', None)
+            st.session_state.pop('custom_lineup_active', None)
             st.session_state.pop('chip_plan', None)
             st.session_state.pop('chip_opportunities', None)
             st.session_state.pop('chip_plan_range', None)
@@ -1666,26 +1894,341 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
 
 st.divider()
 
-# --- DISPLAY METRICS & VISUALIZER ---
+# --- DISPLAY METRICS, MANUAL XI EDITOR, CAPTAINCY & VISUALIZER ---
 squad_data = st.session_state.get("squad_data")
 
 if squad_data:
-    st.subheader(f"🏆 Optimal Squad Summary ({gw_range_label})")
+    model_optimal_xi = squad_data.get("starting_xi", [])
+    model_optimal_bench = squad_data.get("bench", [])
 
-    mcol1, mcol2, mcol3 = st.columns(3)
-    mcol1.metric("Selected Formation", squad_data.get("formation", "N/A"))
-    mcol2.metric(f"Total xP ({gw_range_label})", f"{squad_data.get('total_xp', 0)} xP")
-    mcol3.metric("Total Team Cost", f"£{squad_data.get('squad_cost', 0)}M")
+    if (
+        'custom_starting_xi' not in st.session_state
+        or 'custom_bench' not in st.session_state
+    ):
+        st.session_state.custom_starting_xi = list(model_optimal_xi)
+        st.session_state.custom_bench = list(model_optimal_bench)
+        st.session_state.custom_lineup_active = False
+
+    if 'captaincy_choices' not in st.session_state:
+        st.session_state.captaincy_choices = {}
+
+    active_xi = list(st.session_state.custom_starting_xi)
+    active_bench = list(st.session_state.custom_bench)
+
+    model_keys = {
+        lineup_player_key(p)
+        for p in (model_optimal_xi + model_optimal_bench)
+    }
+    active_keys = {
+        lineup_player_key(p)
+        for p in (active_xi + active_bench)
+    }
+
+    # If the optimized 15-man squad changed, reset stale manual XI/captaincy.
+    if model_keys != active_keys:
+        active_xi = list(model_optimal_xi)
+        active_bench = list(model_optimal_bench)
+        st.session_state.custom_starting_xi = active_xi
+        st.session_state.custom_bench = active_bench
+        st.session_state.custom_lineup_active = False
+        st.session_state.captaincy_choices = {}
+
+    active_formation = (
+        lineup_formation(active_xi)
+        or squad_data.get("formation", "N/A")
+    )
+    active_xi_xp = lineup_horizon_xp(active_xi)
+    model_xi_xp = lineup_horizon_xp(model_optimal_xi)
+    active_bench_xp = round(
+        sum(
+            float(p.get('predicted_points', 0.0) or 0.0)
+            for p in active_bench
+        ),
+        2,
+    )
+
+    captaincy_rows, captain_bonus_xp = captaincy_horizon_summary(
+        active_xi,
+        target_gws,
+        st.session_state.captaincy_choices,
+    )
+    captain_adjusted_xp = round(
+        active_xi_xp + captain_bonus_xp,
+        2,
+    )
+
+    custom_active = bool(
+        st.session_state.get('custom_lineup_active', False)
+    )
+
+    st.subheader(
+        f"🏆 {'Custom' if custom_active else 'Optimal'} Squad Summary "
+        f"({gw_range_label})"
+    )
+
+    mcol1, mcol2, mcol3, mcol4 = st.columns(4)
+    mcol1.metric("Selected Formation", active_formation)
+    mcol2.metric(
+        f"Base XI xP ({gw_range_label})",
+        f"{active_xi_xp:.2f} xP",
+        delta=(
+            f"{active_xi_xp - model_xi_xp:+.2f} vs optimal"
+            if custom_active
+            else None
+        ),
+    )
+    mcol3.metric(
+        "Captain-Adjusted xP",
+        f"{captain_adjusted_xp:.2f} xP",
+        delta=f"+{captain_bonus_xp:.2f} captain bonus",
+    )
+    mcol4.metric(
+        "Total Team Cost",
+        f"£{squad_data.get('squad_cost', 0)}M",
+    )
+
+    if custom_active:
+        st.caption(
+            f"✏️ Custom XI active · Model-optimal XI: **{model_xi_xp:.2f} xP** · "
+            f"Current bench: **{active_bench_xp:.2f} xP**."
+        )
+    else:
+        st.caption(
+            f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
+        )
+
+    # -------------------------------------------------------------------------
+    # MANUAL XI / BENCH SWAP CONTROLS
+    # -------------------------------------------------------------------------
+    edit_card = st.container(border=True)
+    edit_card.subheader("🔄 Edit Starting XI")
+    edit_card.caption(
+        "The optimizer remains the recommended default. You can manually promote "
+        "a bench player and bench one starter. Formation and XI xP recalculate "
+        "immediately; illegal FPL formations are rejected."
+    )
+
+    starter_options = {
+        player_swap_label(p): lineup_player_key(p)
+        for p in active_xi
+    }
+    bench_options = {
+        player_swap_label(p): lineup_player_key(p)
+        for p in active_bench
+    }
+
+    ecol1, ecol2 = edit_card.columns(2)
+
+    with ecol1:
+        starter_label = st.selectbox(
+            "Starter to bench:",
+            options=list(starter_options.keys()),
+            key="manual_starter_to_bench",
+        )
+
+    with ecol2:
+        bench_label = st.selectbox(
+            "Bench player to start:",
+            options=list(bench_options.keys()),
+            key="manual_bench_to_start",
+        )
+
+    bcol1, bcol2 = edit_card.columns(2)
+
+    if bcol1.button(
+        "🔁 Make Swap",
+        type="primary",
+        key="manual_lineup_swap",
+        use_container_width=True,
+    ):
+        starter_key = starter_options[starter_label]
+        incoming_key = bench_options[bench_label]
+
+        starter = next(
+            (p for p in active_xi if lineup_player_key(p) == starter_key),
+            None,
+        )
+        incoming = next(
+            (p for p in active_bench if lineup_player_key(p) == incoming_key),
+            None,
+        )
+
+        if starter is None or incoming is None:
+            st.error("Could not resolve the selected players. Please try again.")
+        else:
+            proposed_xi = [
+                incoming if lineup_player_key(p) == starter_key else p
+                for p in active_xi
+            ]
+            proposed_bench = [
+                starter if lineup_player_key(p) == incoming_key else p
+                for p in active_bench
+            ]
+
+            if lineup_formation(proposed_xi) is None:
+                st.error(
+                    "⚠️ That swap creates an invalid FPL formation."
+                )
+            else:
+                st.session_state.custom_starting_xi = proposed_xi
+                st.session_state.custom_bench = proposed_bench
+                st.session_state.custom_lineup_active = True
+                st.session_state.captaincy_choices = {}
+
+                st.session_state.pop('chip_plan', None)
+                st.session_state.pop('chip_opportunities', None)
+                st.session_state.pop('chip_plan_range', None)
+                st.rerun()
+
+    if bcol2.button(
+        "♻️ Reset to Optimal XI",
+        key="reset_manual_lineup",
+        use_container_width=True,
+    ):
+        st.session_state.custom_starting_xi = list(model_optimal_xi)
+        st.session_state.custom_bench = list(model_optimal_bench)
+        st.session_state.custom_lineup_active = False
+        st.session_state.captaincy_choices = {}
+
+        st.session_state.pop('chip_plan', None)
+        st.session_state.pop('chip_opportunities', None)
+        st.session_state.pop('chip_plan_range', None)
+        st.rerun()
+
+    # -------------------------------------------------------------------------
+    # CAPTAIN / VICE-CAPTAIN
+    # -------------------------------------------------------------------------
+    captain_card = st.container(border=True)
+    captain_card.subheader("©️ Captain & Vice-Captain")
+    captain_card.caption(
+        "The model suggests the highest-xP starter as captain and the next-best "
+        "starter as vice-captain for every selected GW. You can override any week. "
+        "Captain xP is doubled in the projected total; vice-captain is fallback only."
+    )
+
+    captain_gw = captain_card.selectbox(
+        "Captaincy Gameweek:",
+        options=target_gws,
+        format_func=lambda x: f"Gameweek {x}",
+        key="captaincy_display_gw",
+    )
+
+    suggested_c, suggested_vc = suggested_captaincy(active_xi, captain_gw)
+    saved_choice = st.session_state.captaincy_choices.get(str(captain_gw), {})
+
+    ordered_xi = sorted(
+        active_xi,
+        key=lambda p: player_gw_xp(p, captain_gw),
+        reverse=True,
+    )
+
+    captain_options = {
+        player_swap_label(p): lineup_player_key(p)
+        for p in ordered_xi
+    }
+    captain_labels = list(captain_options.keys())
+
+    default_c_key = saved_choice.get(
+        'captain_key',
+        lineup_player_key(suggested_c) if suggested_c else None,
+    )
+    default_vc_key = saved_choice.get(
+        'vice_key',
+        lineup_player_key(suggested_vc) if suggested_vc else None,
+    )
+
+    def _option_index(target_key):
+        for idx, label in enumerate(captain_labels):
+            if captain_options[label] == target_key:
+                return idx
+        return 0
+
+    ccol1, ccol2 = captain_card.columns(2)
+
+    with ccol1:
+        selected_c_label = st.selectbox(
+            "Captain:",
+            options=captain_labels,
+            index=_option_index(default_c_key),
+            key=f"captain_select_{captain_gw}",
+        )
+
+    with ccol2:
+        selected_vc_label = st.selectbox(
+            "Vice Captain:",
+            options=captain_labels,
+            index=_option_index(default_vc_key),
+            key=f"vice_select_{captain_gw}",
+        )
+
+    selected_c_key = captain_options[selected_c_label]
+    selected_vc_key = captain_options[selected_vc_label]
+
+    cap_btn1, cap_btn2 = captain_card.columns(2)
+
+    if cap_btn1.button(
+        "✅ Save Captaincy",
+        type="primary",
+        key=f"save_captaincy_{captain_gw}",
+        use_container_width=True,
+    ):
+        if selected_c_key == selected_vc_key:
+            st.error("Captain and vice-captain must be different players.")
+        else:
+            st.session_state.captaincy_choices[str(captain_gw)] = {
+                'captain_key': selected_c_key,
+                'vice_key': selected_vc_key,
+            }
+            st.rerun()
+
+    if cap_btn2.button(
+        "🤖 Use Model Suggestion",
+        key=f"use_suggested_captaincy_{captain_gw}",
+        use_container_width=True,
+    ):
+        st.session_state.captaincy_choices.pop(str(captain_gw), None)
+        st.rerun()
+
+    # Recalculate summary using any saved overrides.
+    captaincy_rows, captain_bonus_xp = captaincy_horizon_summary(
+        active_xi,
+        target_gws,
+        st.session_state.captaincy_choices,
+    )
+    captain_adjusted_xp = round(active_xi_xp + captain_bonus_xp, 2)
+
+    captain_card.markdown("##### Captaincy Plan")
+    captain_card.dataframe(
+        pd.DataFrame(captaincy_rows),
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    display_captain, display_vice, _ = resolve_captaincy_for_gw(
+        active_xi,
+        captain_gw,
+        st.session_state.captaincy_choices,
+    )
+
+    display_c_key = (
+        lineup_player_key(display_captain) if display_captain else None
+    )
+    display_vc_key = (
+        lineup_player_key(display_vice) if display_vice else None
+    )
 
     st.divider()
 
     render_pitch_visualizer(
-        squad_data.get("starting_xi", []),
-        squad_data.get("bench", []),
+        active_xi,
+        active_bench,
         target_gws,
+        captain_key=display_c_key,
+        vice_key=display_vc_key,
     )
 
-    current_squad = squad_data.get("starting_xi", []) + squad_data.get("bench", [])
+    current_squad = active_xi + active_bench
+
     render_chip_planner(
         current_squad=current_squad,
         full_player_pool=all_players_full,

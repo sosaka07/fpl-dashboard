@@ -66,11 +66,60 @@ def extract_team_info(p, dynamic_team_map):
 
     return str_team_id, "N/A"
 
+def player_identity(p, idx=None):
+    """Stable identity: prefer ID, otherwise name + team."""
+    for key in ['id', 'element', 'player_id', 'code']:
+        value = p.get(key)
+        if value is not None and str(value).strip() != "":
+            return f"id:{value}"
+
+    name = str(p.get('web_name') or p.get('name') or 'Player').strip().lower()
+    team = str(p.get('team_name') or p.get('club') or p.get('team') or '').strip().lower()
+    return f"name_team:{name}|{team}" if (name or team) else f"idx:{idx}"
+
+
+def is_confirmed_unavailable(p):
+    """Hard safety check for current-GW squad generation."""
+    try:
+        if float(p.get('availability_multiplier', 1.0) or 0.0) <= 0.0:
+            return True
+    except (TypeError, ValueError):
+        pass
+
+    try:
+        chance = p.get('availability_chance')
+        if chance is not None and float(chance) <= 0.0:
+            return True
+    except (TypeError, ValueError):
+        pass
+
+    if str(p.get('availability_label', '') or '').strip().upper() == 'OUT':
+        return True
+
+    status = str(p.get('status', '') or '').strip().lower()
+    raw_chance = p.get('chance_of_playing_next_round')
+    if raw_chance is None:
+        raw_chance = p.get('chance_of_playing_this_round')
+
+    try:
+        if raw_chance is not None and float(raw_chance) <= 0.0:
+            return True
+    except (TypeError, ValueError):
+        pass
+
+    if status in {'i', 's', 'u', 'n'} and raw_chance is None:
+        return True
+
+    return False
+
+
 def fallback_budget_squad(players, max_budget=1000):
-    gkps = sorted([p for p in players if p['element_type'] == 1], key=lambda x: x['predicted_points'], reverse=True)
-    defs = sorted([p for p in players if p['element_type'] == 2], key=lambda x: x['predicted_points'], reverse=True)
-    mids = sorted([p for p in players if p['element_type'] == 3], key=lambda x: x['predicted_points'], reverse=True)
-    fwds = sorted([p for p in players if p['element_type'] == 4], key=lambda x: x['predicted_points'], reverse=True)
+    available_players = [p for p in players if not is_confirmed_unavailable(p)]
+
+    gkps = sorted([p for p in available_players if p['element_type'] == 1], key=lambda x: x['predicted_points'], reverse=True)
+    defs = sorted([p for p in available_players if p['element_type'] == 2], key=lambda x: x['predicted_points'], reverse=True)
+    mids = sorted([p for p in available_players if p['element_type'] == 3], key=lambda x: x['predicted_points'], reverse=True)
+    fwds = sorted([p for p in available_players if p['element_type'] == 4], key=lambda x: x['predicted_points'], reverse=True)
 
     squad = gkps[:2] + defs[:5] + mids[:5] + fwds[:3]
     
@@ -78,7 +127,7 @@ def fallback_budget_squad(players, max_budget=1000):
         squad.sort(key=lambda x: (x['now_cost'], x['predicted_points']), reverse=True)
         swapped = False
         for i, p in enumerate(squad):
-            pos_pool = sorted([x for x in players if x['element_type'] == p['element_type'] and x not in squad], key=lambda x: x['now_cost'])
+            pos_pool = sorted([x for x in available_players if x['element_type'] == p['element_type'] and x not in squad], key=lambda x: x['now_cost'])
             if pos_pool and pos_pool[0]['now_cost'] < p['now_cost']:
                 squad[i] = pos_pool[0]
                 swapped = True
@@ -113,9 +162,8 @@ def build_optimal_squad():
         if pos_id is None:
             continue
             
-        # Deduplicate players safely using strict string identifiers
-        raw_p_id = p.get('id') or p.get('web_name') or p.get('name') or p.get('code') or f"idx_{idx}"
-        p_id = str(raw_p_id)
+        # Stable deduplication. Never rely on web_name alone.
+        p_id = player_identity(p, idx)
         if p_id in seen_ids:
             continue
         seen_ids.add(p_id)
@@ -129,6 +177,14 @@ def build_optimal_squad():
         p_copy['team_name'] = team_name
         p_copy['predicted_points'] = extract_xp(p)
         p_copy['now_cost'] = extract_cost(p)
+
+        # Preserve availability metadata from generate_predictions.py.
+        p_copy['status'] = p.get('status', 'a')
+        p_copy['availability_multiplier'] = p.get('availability_multiplier', 1.0)
+        p_copy['availability_label'] = p.get('availability_label', 'AVAILABLE')
+        p_copy['availability_chance'] = p.get('availability_chance', 100.0)
+        p_copy['news'] = p.get('news', '')
+
         players.append(p_copy)
 
     gkps = [p for p in players if p['element_type'] == 1]
@@ -172,9 +228,22 @@ def build_optimal_squad():
 
     constraints = LinearConstraint(A, lb, ub)
     integrality = np.ones(n)
-    bounds = Bounds(0, 1)
 
-    res = milp(c=-adjusted_objective, integrality=integrality, bounds=bounds, constraints=constraints)
+    # Current-GW safety: confirmed-out players cannot be selected.
+    lower_bounds = np.zeros(n)
+    upper_bounds = np.ones(n)
+    for i, p in enumerate(players):
+        if is_confirmed_unavailable(p):
+            upper_bounds[i] = 0.0
+
+    bounds = Bounds(lower_bounds, upper_bounds)
+
+    res = milp(
+        c=-adjusted_objective,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints
+    )
 
     if res.success:
         squad_indices = np.where(res.x > 0.5)[0]

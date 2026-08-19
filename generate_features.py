@@ -12,12 +12,9 @@ def generate_features(df):
         print("[Phase 1 CRITICAL FAILURE] Input DataFrame is empty.")
         return pd.DataFrame()
 
-    preserved_fields = [
-        'web_name', 'team_name', 'position', 
-        'now_cost', 'total_points', 'event_points',
-        'form', 'selected_by_percent', 'ict_index', 
-        'expected_goal_involvements'
-    ]
+    # Keep every upstream field from fetch_fpl_data.py.
+    # Feature engineering should ADD derived values without stripping:
+    # history, fixtures/FDR, defensive data, or live availability/injury fields.
 
     # Convert numeric fields that FPL returns as strings (ict_index, form, xG, xA)
     for col in ['ict_index', 'form', 'expected_goals', 'expected_assists', 'expected_goal_involvements']:
