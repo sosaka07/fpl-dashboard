@@ -230,6 +230,38 @@ st.markdown("""
 }
 
 @media (max-width: 640px) {
+    /* Captaincy QoL:
+       C/VC is a true overlay in the card corner and is NOT inside the player
+       name line, so it cannot push/truncate the name on mobile. */
+    .player-card {
+        position: relative;
+        padding-top: 20px !important;
+    }
+
+    .player-card .captain-marker,
+    .player-card .vice-marker {
+        position: absolute;
+        top: 3px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 5;
+        margin: 0;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        font-size: 0.58rem;
+        line-height: 1;
+        box-shadow: none;
+    }
+
+    .player-card .player-name {
+        padding: 0 !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        width: 100%;
+    }
+
     .fpl-pitch-container {
         padding: 12px 5px;
         gap: 14px;
@@ -338,6 +370,21 @@ st.markdown("""
 }
 
 @media (max-width: 380px) {
+    .player-card {
+        padding-top: 18px !important;
+    }
+
+    .player-card .captain-marker,
+    .player-card .vice-marker {
+        top: 2px;
+        left: 50%;
+        transform: translateX(-50%);
+        min-width: 16px;
+        height: 16px;
+        padding: 0 3px;
+        font-size: 0.50rem;
+    }
+
     .fpl-pitch-container,
     .fpl-bench-container {
         padding-left: 3px;
@@ -1677,17 +1724,22 @@ def generate_card_html(
     if len(target_gws) > len(visible_gws):
         gw_breakdown_str += f" | +{len(target_gws) - len(visible_gws)} GWs"
     
-    return f"""
-    <div class="{card_class}">
-        <div class="player-name">{captain_marker}{p['web_name']}</div>
-        <div class="player-pos-team">{pos_str} • {p.get('team_name', 'N/A')}</div>
-        <div class="gw-breakdown-box">{gw_breakdown_str}</div>
-        <div class="player-badge">
-            <span class="badge-cost">£{cost_val:.1f}M</span>
-            <span class="badge-xp">{p['predicted_points']:.1f} xP</span>
-        </div>
-    </div>
-    """
+    # Keep the card HTML flush-left with no blank indented line after the outer
+    # div. Streamlit/Markdown can interpret 4+ leading spaces as a code block.
+    # That was why non-C/VC players started showing literal <div> text while the
+    # captain/vice cards still rendered.
+    return (
+        f'<div class="{card_class}">'
+        f'{captain_marker}'
+        f'<div class="player-name">{p["web_name"]}</div>'
+        f'<div class="player-pos-team">{pos_str} • {p.get("team_name", "N/A")}</div>'
+        f'<div class="gw-breakdown-box">{gw_breakdown_str}</div>'
+        f'<div class="player-badge">'
+        f'<span class="badge-cost">£{cost_val:.1f}M</span>'
+        f'<span class="badge-xp">{p["predicted_points"]:.1f} xP</span>'
+        f'</div>'
+        f'</div>'
+    )
 
 # Render Pitch Visualizer
 def render_pitch_visualizer(
