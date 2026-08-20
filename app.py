@@ -291,8 +291,9 @@ if not player_df.empty:
 
 desired_cols = [
     'web_name', 'position', 'now_cost_m', 'team_venue', 'opponent_team', 
-    'predicted_xP', 'predicted_xg', 'predicted_xa', 'predicted_xDC',          
-    'predicted_dc_per_90', 'clearances_blocks_interceptions', 'tackles',                    
+    'predicted_xP', 'predicted_xg', 'predicted_xa', 'predicted_xDC',
+    'predicted_dc_per_90',
+    'clearances_blocks_interceptions', 'tackles',
     'defcon', 'expected_goals_per_90', 'expected_assists_per_90', 'minutes',
     'starts', 'avg_mins', 'form', 'points_per_match', 'total_points', 
     'selected_by_percent', 'event_points', 'expected_goal_involvements', 'ict_index',
@@ -477,8 +478,8 @@ if not player_filtered_df.empty:
 
     display_df.columns = [
         'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent', 
-        'Predicted xP', 'xG', 'xA', 'xDC', 'DC/90', 
-        'CBI', 'Tackles', 'Defcon', 
+        'Predicted xP', 'xG', 'xA', 'xDC', 'DC/90',
+        'CBI', 'Tackles', 'Defcon',
         'xG/90', 'xA/90', 'Mins', 'Starts', 'Avg Mins', 'Form', 'PPM', 'Total Pts', 
         'Selected %', 'GW Pts', 'xGI', 'ICT Index', 'Status', 'Chance %',
         'News', 'Raw Status'

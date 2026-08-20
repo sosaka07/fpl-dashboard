@@ -386,6 +386,36 @@ def get_fdr_multiplier(fdr, is_home):
 
 
 # ==============================================================================
+# [KEYWORD: DEFCON_THRESHOLD_EXPECTATION]
+# Convert expected defensive contributions into expected FPL points using the
+# actual threshold rule instead of awarding fractional points linearly.
+# ==============================================================================
+def expected_defcon_points(predicted_xdc, threshold):
+    """
+    Expected FPL DefCon points = 2 * P(DC >= threshold).
+
+    A Poisson count model is used around the projected xDC mean. This preserves
+    the real FPL scoring rule:
+      - DEF: 2 points only when DC >= 10
+      - MID/FWD: 2 points only when DC >= 12
+
+    It avoids the old inflation where e.g. 9 projected DC was treated as
+    9/12 * 2 = 1.5 expected points even though 9 itself earns zero.
+    """
+    try:
+        lam = max(0.0, float(predicted_xdc))
+        threshold = int(threshold)
+    except (TypeError, ValueError):
+        return 0.0
+
+    if lam <= 0.0 or threshold <= 0:
+        return 0.0
+
+    hit_probability = float(poisson.sf(threshold - 1, lam))
+    return 2.0 * max(0.0, min(1.0, hit_probability))
+
+
+# ==============================================================================
 # [KEYWORD: PLAYER_LOOKUP]
 # Builds robust player lookup tables.
 #
@@ -1685,6 +1715,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
         else:
             form_multiplier = 1.0
 
+        # Immediate-GW audit values populated inside the horizon loop.
+        immediate_dc_xp = 0.0
+
         # ----------------------------------------------------------------------
         # [KEYWORD: MULTI_GAMEWEEK_HORIZON_LOOP]
         # Existing venue, FDR and tactical xDC logic.
@@ -1692,40 +1725,88 @@ def generate_predictions(start_gw=None, max_horizon=None):
         for gw in target_gws:
             gw_key = f"GW{gw}"
 
+            # ------------------------------------------------------------------
+            # [KEYWORD: PLAYER_FDR_SOURCE_OF_TRUTH]
+            #
+            # fpl_features.json already stores the correct PLAYER fixture
+            # difficulty in upcoming_fixtures[GWx]["team_fdr"].
+            #
+            # This is authoritative for FDR/venue because the locked fixture
+            # score model does not necessarily export home_fdr/away_fdr.
+            # We still use the fixture model for market-derived CS probability,
+            # xG environment and possession where available.
+            # ------------------------------------------------------------------
+            player_fix = upcoming_fixtures.get(gw_key, {})
+            player_team_display = str(player_fix.get("team_display", ""))
+
+            player_fdr = float(
+                player_fix.get(
+                    "team_fdr",
+                    player_fix.get("fdr", row.get("team_fdr", row.get("fdr", 3.0)))
+                )
+            )
+            player_team_fdr = float(
+                player_fix.get(
+                    "opponent_fdr",
+                    row.get("opponent_fdr", 3.0) or 3.0
+                )
+            )
+
+            if "(h)" in player_team_display.lower():
+                player_is_home = True
+            elif "(a)" in player_team_display.lower():
+                player_is_home = False
+            else:
+                player_is_home = None
+
             if gw == start_gw and norm_team in gw_start_fixture_lookup:
                 ctx = gw_start_fixture_lookup[norm_team]
                 cs_prob = ctx["cs_prob"]
-                opp_fdr = ctx["fdr"]
-                is_home = ctx.get("is_home", True)
+
+                # Correct player FDR/venue from fpl_features, not fixture JSON
+                # fallback values.
+                opp_fdr = player_fdr
+                is_home = (
+                    player_is_home
+                    if player_is_home is not None
+                    else ctx.get("is_home", True)
+                )
+
                 expected_possession = ctx.get("expected_possession", 50.0)
-                opp_dc_conceded_mult = ctx.get("opp_dc_conceded_mult", 1.0)
+                opp_dc_conceded_mult = max(
+                    0.85,
+                    min(1.20, 1.0 + (opp_fdr - 3.0) * 0.05)
+                )
 
             else:
                 if gw in future_fixture_lookup and norm_team in future_fixture_lookup[gw]:
                     fix_ctx = future_fixture_lookup[gw][norm_team]
-                    opp_fdr = fix_ctx["fdr"]
-                    team_fdr = fix_ctx["team_fdr"]
-                    is_home = fix_ctx.get("is_home", True)
-                    expected_possession = fix_ctx.get("expected_possession", 50.0)
-                    opp_dc_conceded_mult = fix_ctx.get("opp_dc_conceded_mult", 1.0)
-                else:
-                    fix_info = upcoming_fixtures.get(gw_key, {})
-                    team_disp = str(fix_info.get("team_display", ""))
-                    is_home = "(a)" not in team_disp.lower()
-                    opp_fdr = float(
-                        fix_info.get(
-                            "team_fdr",
-                            fix_info.get("fdr", 3.0)
-                        )
+
+                    opp_fdr = player_fdr
+                    team_fdr = player_team_fdr
+                    is_home = (
+                        player_is_home
+                        if player_is_home is not None
+                        else fix_ctx.get("is_home", True)
                     )
-                    team_fdr = float(
-                        fix_info.get(
-                            "opponent_fdr",
-                            opp_fdr
-                        )
+                    expected_possession = fix_ctx.get("expected_possession", 50.0)
+                    opp_dc_conceded_mult = max(
+                        0.85,
+                        min(1.20, 1.0 + (opp_fdr - 3.0) * 0.05)
+                    )
+                else:
+                    opp_fdr = player_fdr
+                    team_fdr = player_team_fdr
+                    is_home = (
+                        player_is_home
+                        if player_is_home is not None
+                        else True
                     )
                     expected_possession = 50.0
-                    opp_dc_conceded_mult = 1.0
+                    opp_dc_conceded_mult = max(
+                        0.85,
+                        min(1.20, 1.0 + (opp_fdr - 3.0) * 0.05)
+                    )
 
                 cs_prob = max(
                     0.10,
@@ -1758,6 +1839,24 @@ def generate_predictions(start_gw=None, max_horizon=None):
             fdr_multiplier = get_fdr_multiplier(opp_fdr, is_home)
             appearance_xp = 2.0 * min_confidence
 
+            if pos in {"MID", "FWD"}:
+                raw_dc_expected_xp = (
+                    expected_defcon_points(predicted_xdc, 12)
+                    * min_confidence
+                    * dc_data_confidence
+                )
+            elif pos == "DEF":
+                raw_dc_expected_xp = (
+                    expected_defcon_points(predicted_xdc, 10)
+                    * min_confidence
+                    * dc_data_confidence
+                )
+            else:
+                raw_dc_expected_xp = 0.0
+
+            if gw == start_gw:
+                immediate_dc_xp = raw_dc_expected_xp
+
             # ------------------------------------------------------------------
             # [KEYWORD: XP_POSITION_FORMULAS_AND_CEILINGS]
             # Existing xP formulas unchanged.
@@ -1767,12 +1866,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     appearance_xp
                     + (base_xg_90 * 4.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
-                    + (
-                        (predicted_xdc / 12.0)
-                        * 2.0
-                        * min_confidence
-                        * dc_data_confidence
-                    )
+                    + raw_dc_expected_xp
                 )
                 ceiling_limit = 10.5
 
@@ -1782,12 +1876,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     + (base_xg_90 * 5.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
                     + (cs_prob * 1.0 * min_confidence)
-                    + (
-                        (predicted_xdc / 12.0)
-                        * 2.0
-                        * min_confidence
-                        * dc_data_confidence
-                    )
+                    + raw_dc_expected_xp
                 )
                 ceiling_limit = 8.5
 
@@ -1797,12 +1886,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     + (cs_prob * 4.0 * min_confidence * fdr_multiplier)
                     + (base_xg_90 * 6.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
-                    + (
-                        (predicted_xdc / 10.0)
-                        * 2.0
-                        * min_confidence
-                        * dc_data_confidence
-                    )
+                    + raw_dc_expected_xp
                     - ((1.0 - cs_prob) * 0.5)
                 )
                 ceiling_limit = 8.0
@@ -1839,26 +1923,45 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # [KEYWORD: IMMEDIATE_GW_SUMMARY]
         # Existing immediate-GW display fields.
         # ----------------------------------------------------------------------
-        if norm_team in gw_start_fixture_lookup:
-            primary_ctx = gw_start_fixture_lookup[norm_team]
-            primary_opp_fdr = primary_ctx["fdr"]
-            primary_possession = primary_ctx.get("expected_possession", 50.0)
-            primary_opp_dc_mult = primary_ctx.get("opp_dc_conceded_mult", 1.0)
-        else:
-            fix_info = upcoming_fixtures.get(f"GW{start_gw}", {})
-            primary_opp_fdr = float(
-                fix_info.get(
-                    "team_fdr",
-                    fix_info.get("fdr", row.get("fdr", 3.0))
+        primary_fix_info = upcoming_fixtures.get(f"GW{start_gw}", {})
+        primary_team_display = str(primary_fix_info.get("team_display", ""))
+
+        primary_opp_fdr = float(
+            primary_fix_info.get(
+                "team_fdr",
+                primary_fix_info.get(
+                    "fdr",
+                    row.get("team_fdr", row.get("fdr", 3.0))
                 )
             )
+        )
+
+        if "(h)" in primary_team_display.lower():
+            primary_is_home = True
+        elif "(a)" in primary_team_display.lower():
+            primary_is_home = False
+        elif norm_team in gw_start_fixture_lookup:
+            primary_is_home = gw_start_fixture_lookup[norm_team].get("is_home", True)
+        else:
+            primary_is_home = True
+
+        if norm_team in gw_start_fixture_lookup:
+            primary_ctx = gw_start_fixture_lookup[norm_team]
+            primary_possession = primary_ctx.get("expected_possession", 50.0)
+        else:
             primary_possession = 50.0
-            primary_opp_dc_mult = 1.0
+
+        primary_opp_dc_mult = max(
+            0.85,
+            min(1.20, 1.0 + (primary_opp_fdr - 3.0) * 0.05)
+        )
 
         immediate_xp = gw_xp_map.get(f"GW{start_gw}", 0.0)
-        primary_fdr_mult = max(
-            0.7,
-            1.15 - (primary_opp_fdr - 2.0) * 0.10
+
+        # SAME FDR treatment used by the xP formula.
+        primary_fdr_mult = get_fdr_multiplier(
+            primary_opp_fdr,
+            primary_is_home,
         )
 
         primary_possession_factor = (
@@ -1879,19 +1982,28 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 round(
                     base_xg_90
                     * primary_fdr_mult
-                    * (1.0 + (pedigree * 0.2))
+                    * pedigree_multiplier
+                    * form_multiplier
                     * current_availability_mult,
                     2
                 ),
                 round(
                     base_xa_90
                     * primary_fdr_mult
-                    * (1.0 + (pedigree * 0.2))
+                    * pedigree_multiplier
+                    * form_multiplier
                     * current_availability_mult,
                     2
                 ),
                 round(raw_dc_per_90, 2),
                 round(final_primary_xdc * current_availability_mult, 2),
+                round(
+                    immediate_dc_xp
+                    * pedigree_multiplier
+                    * form_multiplier
+                    * current_availability_mult,
+                    2
+                ),
                 round(raw_saves_per_90, 2),
             ]
         )
@@ -1908,6 +2020,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "predicted_xa",
             "predicted_dc_per_90",
             "predicted_xDC",
+            "predicted_dc_xP",
             "predicted_saves_per_90",
         ]
     ] = df.apply(calculate_horizon_metrics, axis=1)
