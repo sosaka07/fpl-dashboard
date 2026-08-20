@@ -31,6 +31,19 @@ def extract_xp(p):
                 pass
     return 0.0
 
+
+def extract_optimizer_xp(p):
+    """Decision-only xP with backwards-compatible fallback to raw xP."""
+    for key in ['optimizer_xP', 'optimizer_points']:
+        if key in p and p[key] is not None:
+            try:
+                val = float(p[key])
+                if val >= 0:
+                    return val
+            except (ValueError, TypeError):
+                pass
+    return extract_xp(p)
+
 def extract_cost(p):
     cost = p.get('now_cost') or p.get('cost') or p.get('price') or 0
     try:
@@ -116,15 +129,15 @@ def is_confirmed_unavailable(p):
 def fallback_budget_squad(players, max_budget=1000):
     available_players = [p for p in players if not is_confirmed_unavailable(p)]
 
-    gkps = sorted([p for p in available_players if p['element_type'] == 1], key=lambda x: x['predicted_points'], reverse=True)
-    defs = sorted([p for p in available_players if p['element_type'] == 2], key=lambda x: x['predicted_points'], reverse=True)
-    mids = sorted([p for p in available_players if p['element_type'] == 3], key=lambda x: x['predicted_points'], reverse=True)
-    fwds = sorted([p for p in available_players if p['element_type'] == 4], key=lambda x: x['predicted_points'], reverse=True)
+    gkps = sorted([p for p in available_players if p['element_type'] == 1], key=lambda x: x.get('optimizer_points', x['predicted_points']), reverse=True)
+    defs = sorted([p for p in available_players if p['element_type'] == 2], key=lambda x: x.get('optimizer_points', x['predicted_points']), reverse=True)
+    mids = sorted([p for p in available_players if p['element_type'] == 3], key=lambda x: x.get('optimizer_points', x['predicted_points']), reverse=True)
+    fwds = sorted([p for p in available_players if p['element_type'] == 4], key=lambda x: x.get('optimizer_points', x['predicted_points']), reverse=True)
 
     squad = gkps[:2] + defs[:5] + mids[:5] + fwds[:3]
     
     while sum(p['now_cost'] for p in squad) > max_budget:
-        squad.sort(key=lambda x: (x['now_cost'], x['predicted_points']), reverse=True)
+        squad.sort(key=lambda x: (x['now_cost'], x.get('optimizer_points', x['predicted_points'])), reverse=True)
         swapped = False
         for i, p in enumerate(squad):
             pos_pool = sorted([x for x in available_players if x['element_type'] == p['element_type'] and x not in squad], key=lambda x: x['now_cost'])
@@ -155,7 +168,7 @@ def solve_current_gw_joint(players, budget=1000):
     total_vars = 2 * n  # squad_i + starter_i
 
     xp = np.array(
-        [float(p.get('predicted_points', 0.0) or 0.0) for p in players],
+        [float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) for p in players],
         dtype=float,
     )
     cost = np.array(
@@ -303,7 +316,7 @@ def solve_current_gw_joint(players, budget=1000):
         ),
         "starting_xi": starting_xi,
         "bench": bench,
-        "optimization_method": "joint_squad_xi_v2",
+        "optimization_method": "joint_squad_xi_risk_adjusted_v3",
     }
 
 
@@ -351,6 +364,10 @@ def build_optimal_squad():
         p_copy['team_id'] = team_id
         p_copy['team_name'] = team_name
         p_copy['predicted_points'] = extract_xp(p)
+        p_copy['optimizer_points'] = extract_optimizer_xp(p)
+        p_copy['team_defensive_reliability'] = float(
+            p.get('team_defensive_reliability', 1.0) or 1.0
+        )
         p_copy['now_cost'] = extract_cost(p)
 
         p_copy['status'] = p.get('status', 'a')
@@ -448,7 +465,7 @@ def build_optimal_squad():
 
             current_xi = [starting_gkp] + top_defs + top_mids + top_fwds
             current_xp = sum(
-                p['predicted_points'] for p in current_xi
+                p.get('optimizer_points', p['predicted_points']) for p in current_xi
             )
 
             if current_xp > max_xi_xp:

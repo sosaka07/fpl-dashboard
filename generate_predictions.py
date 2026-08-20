@@ -859,6 +859,309 @@ def get_dc_data_confidence(
     return 0.35
 
 
+
+# ==============================================================================
+# [KEYWORD: TEAM_DEFENSIVE_RELIABILITY]
+# Decision-only uncertainty model for DEF/GKP.
+# Raw/display xP is intentionally left unchanged.
+# ==============================================================================
+def build_team_defensive_reliability(df, start_gw):
+    """
+    Estimate how trustworthy a team's defensive projection is.
+
+    This is generic and data-driven:
+    - more meaningful 25/26 PL evidence among current DEF/GKP -> more confidence;
+    - whole-squad 25/26 PL evidence adds a smaller supporting signal;
+    - live 26/27 matches progressively remove the remaining uncertainty.
+
+    A team with very little recent PL evidence starts around 0.65.
+    A well-established PL defensive group sits near 0.95.
+    After ~8 live matches, reliability converges toward 1.00.
+    """
+    if df is None or df.empty:
+        return {}
+
+    evidence = {}
+
+    for _, r in df.iterrows():
+        team = normalize_team_name(r.get("team_name", ""))
+        if not team:
+            continue
+
+        pos = str(r.get("position", "MID")).upper()
+        bucket = evidence.setdefault(
+            team,
+            {"def_gkp_credits": 0.0, "squad_credits": 0.0, "live_matches": 0},
+        )
+
+        past_entry = r.get("_past_entry")
+        if not isinstance(past_entry, dict):
+            past_entry = {}
+
+        hist_25_26 = get_history_25_26_entry(r)
+        past_minutes = past_entry.get("minutes")
+        if past_minutes is None and isinstance(hist_25_26, dict):
+            past_minutes = hist_25_26.get("minutes")
+
+        try:
+            past_minutes = max(0.0, float(past_minutes or 0.0))
+        except (TypeError, ValueError):
+            past_minutes = 0.0
+
+        credit = min(1.0, past_minutes / 900.0)
+        bucket["squad_credits"] += credit
+        if pos in {"DEF", "GKP"}:
+            bucket["def_gkp_credits"] += credit
+
+        if start_gw > 1:
+            history = r.get("current_season_history", [])
+            if isinstance(history, list):
+                played = 0
+                for m in history:
+                    if not isinstance(m, dict):
+                        continue
+                    try:
+                        mins = float(m.get("minutes", 0.0) or 0.0)
+                    except (TypeError, ValueError):
+                        mins = 0.0
+                    if mins > 0:
+                        played += 1
+                bucket["live_matches"] = max(bucket["live_matches"], played)
+
+    result = {}
+    for team, info in evidence.items():
+        def_evidence = min(1.0, info["def_gkp_credits"] / 4.0)
+        squad_evidence = min(1.0, info["squad_credits"] / 10.0)
+
+        pre_live = 0.65 + (0.22 * def_evidence) + (0.08 * squad_evidence)
+        pre_live = max(0.65, min(0.95, pre_live))
+
+        live_share = min(1.0, float(info["live_matches"]) / 8.0)
+        reliability = pre_live + ((1.0 - pre_live) * live_share)
+
+        result[team] = max(0.65, min(1.0, reliability))
+
+    return result
+
+
+def risk_adjust_defensive_xp(raw_xp, appearance_floor, reliability, position):
+    """
+    Shrink only DEF/GKP decision value toward their appearance floor.
+    MID/FWD values and all raw/display xP remain unchanged.
+    """
+    try:
+        raw_xp = max(0.0, float(raw_xp or 0.0))
+        appearance_floor = max(0.0, float(appearance_floor or 0.0))
+        reliability = max(0.0, min(1.0, float(reliability or 1.0)))
+    except (TypeError, ValueError):
+        return max(0.0, float(raw_xp or 0.0))
+
+    if str(position or "").upper() not in {"DEF", "GKP"}:
+        return raw_xp
+
+    upside = max(0.0, raw_xp - appearance_floor)
+    return appearance_floor + (reliability * upside)
+
+
+
+# ==============================================================================
+# [KEYWORD: TEAM_HISTORICAL_DEFENSIVE_QUALITY]
+# Builds a real long-term team defensive prior from last-season match evidence.
+#
+# IMPORTANT:
+# - This is team-level evidence, not a club-name/big-six bonus.
+# - The prior is trusted only when the current squad has meaningful 25/26 PL
+#   evidence. That prevents a promoted club's Championship record from being
+#   treated as Premier League defensive evidence.
+# - Immediate-GW calibrated market CS probabilities remain authoritative.
+# ==============================================================================
+def build_team_historical_defensive_quality(team_venue_stats, team_defensive_reliability):
+    """
+    Return one defensive prior per team.
+
+    Inputs already collected from the local team match files:
+      home/away goals conceded
+      home/away clean-sheet rates
+      match counts
+
+    The resulting quality index is league-relative:
+      ~1.00 = elite historical PL defence
+      ~0.50 = league-average-ish
+      ~0.00 = very weak / little trustworthy PL evidence
+
+    Reliability controls how far we move away from league average.
+    """
+    if not team_venue_stats:
+        return {}
+
+    valid = []
+    for team, stats in team_venue_stats.items():
+        matches = int(stats.get("matches", 0) or 0)
+        gc_pg = float(stats.get("gc_per_match", 0.0) or 0.0)
+        cs_rate = float(stats.get("cs_rate", 0.0) or 0.0)
+        reliability = float(team_defensive_reliability.get(team, 0.65) or 0.65)
+
+        # Require both a meaningful historical schedule and credible PL squad
+        # continuity before treating the match file as a PL defensive prior.
+        if matches >= 20 and reliability >= 0.78 and gc_pg > 0:
+            valid.append((team, gc_pg, cs_rate))
+
+    if valid:
+        league_gc = float(np.mean([x[1] for x in valid]))
+        league_cs = float(np.mean([x[2] for x in valid]))
+    else:
+        # Conservative PL-like fallback only if no usable team sample exists.
+        league_gc = 1.45
+        league_cs = 0.27
+
+    raw_scores = {}
+    for team, stats in team_venue_stats.items():
+        matches = int(stats.get("matches", 0) or 0)
+        gc_pg = float(stats.get("gc_per_match", league_gc) or league_gc)
+        cs_rate = float(stats.get("cs_rate", league_cs) or league_cs)
+        reliability = max(
+            0.65,
+            min(1.0, float(team_defensive_reliability.get(team, 0.65) or 0.65)),
+        )
+
+        trustworthy = matches >= 20 and reliability >= 0.78 and gc_pg > 0
+
+        if trustworthy:
+            # Clean sheets are the most direct FPL defensive signal.
+            cs_relative = cs_rate / max(league_cs, 0.05)
+            gc_relative = league_gc / max(gc_pg, 0.35)
+            raw = (0.60 * cs_relative) + (0.40 * gc_relative)
+        else:
+            # Unknown/promoted/new-look teams are not called "bad"; they are
+            # simply regressed to a cautious below-average PL prior until live
+            # evidence arrives.
+            raw = 0.88
+
+        raw_scores[team] = raw
+
+    # Convert the established-team range to a stable 0-1 quality index.
+    established_scores = [
+        raw_scores[t]
+        for t, stats in team_venue_stats.items()
+        if int(stats.get("matches", 0) or 0) >= 20
+        and float(team_defensive_reliability.get(t, 0.65) or 0.65) >= 0.78
+    ]
+
+    if established_scores:
+        lo = float(np.percentile(established_scores, 10))
+        hi = float(np.percentile(established_scores, 90))
+    else:
+        lo, hi = 0.75, 1.25
+
+    if hi <= lo:
+        hi = lo + 0.01
+
+    result = {}
+    for team, stats in team_venue_stats.items():
+        reliability = max(
+            0.65,
+            min(1.0, float(team_defensive_reliability.get(team, 0.65) or 0.65)),
+        )
+        matches = int(stats.get("matches", 0) or 0)
+        trustworthy = matches >= 20 and reliability >= 0.78
+
+        if trustworthy:
+            quality = (raw_scores[team] - lo) / (hi - lo)
+            quality = max(0.10, min(1.00, quality))
+        else:
+            quality = 0.35
+
+        # Reliability shrinks the quality estimate toward neutral.
+        quality = 0.50 + ((quality - 0.50) * reliability)
+
+        result[team] = {
+            "quality_index": max(0.10, min(1.00, quality)),
+            "cs_rate": max(0.05, min(0.65, float(stats.get("cs_rate", league_cs) or league_cs))),
+            "home_cs_rate": max(0.05, min(0.70, float(stats.get("home_cs_rate", league_cs) or league_cs))),
+            "away_cs_rate": max(0.04, min(0.65, float(stats.get("away_cs_rate", league_cs) or league_cs))),
+            "gc_per_match": max(0.45, min(2.80, float(stats.get("gc_per_match", league_gc) or league_gc))),
+            "home_gc_per_match": max(0.40, min(2.80, float(stats.get("home_gc_per_match", league_gc) or league_gc))),
+            "away_gc_per_match": max(0.45, min(3.00, float(stats.get("away_gc_per_match", league_gc) or league_gc))),
+            "reliability": reliability,
+            "matches": matches,
+        }
+
+    return result
+
+
+def blend_future_clean_sheet_probability(
+    heuristic_cs_prob,
+    team_defensive_prior,
+    is_home,
+    opponent_fdr,
+):
+    """
+    Blend future-GW fixture difficulty with real historical team defence.
+
+    The calibrated immediate fixture is never passed through this function.
+    """
+    if not isinstance(team_defensive_prior, dict):
+        return max(0.05, min(0.70, float(heuristic_cs_prob)))
+
+    historical_cs = float(
+        team_defensive_prior.get(
+            "home_cs_rate" if is_home else "away_cs_rate",
+            team_defensive_prior.get("cs_rate", heuristic_cs_prob),
+        )
+        or heuristic_cs_prob
+    )
+    reliability = max(
+        0.65,
+        min(1.0, float(team_defensive_prior.get("reliability", 0.65) or 0.65)),
+    )
+
+    # Historical defence is a strong long-horizon prior, while opponent FDR
+    # remains the fixture-specific signal.
+    hist_weight = 0.55 * reliability
+    fixture_weight = 1.0 - hist_weight
+
+    blended = (
+        hist_weight * historical_cs
+        + fixture_weight * float(heuristic_cs_prob)
+    )
+
+    # Small universal opponent-quality refinement.
+    opp_adjust = 1.0 + ((float(opponent_fdr) - 3.0) * 0.04)
+    blended *= opp_adjust
+
+    return max(0.05, min(0.70, blended))
+
+
+def expected_future_goals_conceded(team_defensive_prior, is_home, opponent_fdr):
+    """
+    Expected goals conceded for uncalibrated future fixtures.
+
+    Uses historical team defence plus opponent difficulty. This replaces the old
+    generic (1-CS)*0.5 deduction approximation for DEF/GKP.
+    """
+    if not isinstance(team_defensive_prior, dict):
+        return None
+
+    base_gc = float(
+        team_defensive_prior.get(
+            "home_gc_per_match" if is_home else "away_gc_per_match",
+            team_defensive_prior.get("gc_per_match", 1.45),
+        )
+        or 1.45
+    )
+
+    # Harder opponent (higher FDR) -> more expected goals conceded.
+    opp_mult = {
+        1: 0.76,
+        2: 0.88,
+        3: 1.00,
+        4: 1.16,
+        5: 1.34,
+    }.get(int(round(max(1.0, min(5.0, float(opponent_fdr))))), 1.0)
+
+    return max(0.35, min(3.20, base_gc * opp_mult))
+
+
 # ==============================================================================
 # [KEYWORD: HISTORICAL_RATE_FALLBACK]
 # If the separate 25/26 archive is unavailable for a player, derive the
@@ -1030,6 +1333,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
     print(f"[Data Matching] Pre-season players matched: {preseason_match_count}/{len(df)}")
     print(f"[Data Matching] 25/26 players matched: {past_match_count}/{len(df)}")
 
+    # Decision-only team defensive uncertainty. Raw player xP is untouched.
+    team_defensive_reliability = build_team_defensive_reliability(df, start_gw)
+
     # Generic team+position absence pressure from confirmed-out regulars.
     unavailable_regulars = {}
     for _, availability_row in df.iterrows():
@@ -1110,12 +1416,61 @@ def generate_predictions(start_gw=None, max_horizon=None):
         a_att = np.mean(away_goals_scored) if away_goals_scored else fallback_xg
         a_def = np.mean(away_goals_conceded) if away_goals_conceded else fallback_xg
 
+        all_gc = home_goals_conceded + away_goals_conceded
+        all_matches_count = len(all_gc)
+
+        home_cs_rate = (
+            sum(1 for x in home_goals_conceded if float(x) == 0.0)
+            / len(home_goals_conceded)
+            if home_goals_conceded
+            else 0.27
+        )
+        away_cs_rate = (
+            sum(1 for x in away_goals_conceded if float(x) == 0.0)
+            / len(away_goals_conceded)
+            if away_goals_conceded
+            else 0.23
+        )
+        cs_rate = (
+            sum(1 for x in all_gc if float(x) == 0.0) / all_matches_count
+            if all_matches_count
+            else 0.25
+        )
+
+        gc_per_match = (
+            float(np.mean(all_gc))
+            if all_gc
+            else float((h_def + a_def) / 2.0)
+        )
+
         team_venue_stats[norm_t] = {
             "home_att": max(0.4, h_att),
             "home_def": max(0.4, h_def),
             "away_att": max(0.4, a_att),
-            "away_def": max(0.4, a_def)
+            "away_def": max(0.4, a_def),
+            "matches": all_matches_count,
+            "cs_rate": cs_rate,
+            "home_cs_rate": home_cs_rate,
+            "away_cs_rate": away_cs_rate,
+            "gc_per_match": gc_per_match,
+            "home_gc_per_match": (
+                float(np.mean(home_goals_conceded))
+                if home_goals_conceded
+                else gc_per_match
+            ),
+            "away_gc_per_match": (
+                float(np.mean(away_goals_conceded))
+                if away_goals_conceded
+                else gc_per_match
+            ),
         }
+
+    # Real long-term team defensive prior. This is used only for future
+    # uncalibrated fixtures; GW1 market-calibrated CS remains authoritative.
+    team_historical_defensive_quality = build_team_historical_defensive_quality(
+        team_venue_stats,
+        team_defensive_reliability,
+    )
 
     # ==========================================================================
     # [KEYWORD: HEAD_TO_HEAD_LOOKUP]
@@ -1330,6 +1685,23 @@ def generate_predictions(start_gw=None, max_horizon=None):
         pos = str(row.get("position", "MID")).upper()
         team_name = str(row.get("team_name", ""))
         norm_team = normalize_team_name(team_name)
+        defensive_reliability = float(
+            team_defensive_reliability.get(norm_team, 0.65)
+        )
+        historical_defensive_prior = team_historical_defensive_quality.get(
+            norm_team,
+            {
+                "quality_index": 0.35,
+                "cs_rate": 0.25,
+                "home_cs_rate": 0.27,
+                "away_cs_rate": 0.23,
+                "gc_per_match": 1.45,
+                "home_gc_per_match": 1.35,
+                "away_gc_per_match": 1.55,
+                "reliability": defensive_reliability,
+                "matches": 0,
+            },
+        )
 
         row_minutes = float(row.get("minutes", 0.0) or 0.0)
         row_total_points = float(row.get("total_points", 0.0) or 0.0)
@@ -1474,10 +1846,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # No data in any stream -> keep the existing zero-output behavior.
         # ----------------------------------------------------------------------
         if not has_past_data and not has_preseason_data and not has_current_data:
+            zero_map = {f"GW{gw}": 0.0 for gw in target_gws}
             return pd.Series(
                 [
                     0.0,
-                    {f"GW{gw}": 0.0 for gw in target_gws},
+                    zero_map,
                     0.0,
                     0.0,
                     0.0,
@@ -1490,6 +1863,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     0.0,
                     0.0,
                     0.0,
+                    0.0,
+                    zero_map.copy(),
+                    round(defensive_reliability, 3),
+                    3.0,
+                    {f"GW{gw}": 3.0 for gw in target_gws},
+                    0.35,
+                    25.0,
+                    1.45,
                 ]
             )
 
@@ -1869,6 +2250,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
             upcoming_fixtures = {}
 
         gw_xp_map = {}
+        optimizer_gw_xp_map = {}
+        defensive_team_strength_by_gw = {}
 
         # ----------------------------------------------------------------------
         # [KEYWORD: LIVE_FORM_ADJUSTMENT]
@@ -1991,6 +2374,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 )
             )
 
+            # Structural quality of the PLAYER'S OWN TEAM.
+            # This is exported for decision-making only; raw xP is unchanged.
+            own_team_strength = max(1.0, min(5.0, float(player_team_fdr)))
+            defensive_team_strength_by_gw[gw_key] = round(own_team_strength, 2)
+
             if "(h)" in player_team_display.lower():
                 player_is_home = True
             elif "(a)" in player_team_display.lower():
@@ -2058,12 +2446,19 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         min(1.20, 1.0 + (opp_fdr - 3.0) * 0.05)
                     )
 
-                cs_prob = max(
+                heuristic_cs_prob = max(
                     0.10,
                     min(
                         0.60,
                         0.30 + ((opp_fdr - team_fdr) * 0.05)
                     )
+                )
+
+                cs_prob = blend_future_clean_sheet_probability(
+                    heuristic_cs_prob,
+                    historical_defensive_prior,
+                    is_home,
+                    opp_fdr,
                 )
 
             # Smooth attacking projections within an FDR tier using official
@@ -2080,6 +2475,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if calibrated_fixture:
                 cs_prob = max(0.0, min(1.0, cs_prob))
             else:
+                # Future CS already blends fixture FDR with historical team
+                # defensive quality. Apply only the small official-strength
+                # refinement when real official team strength is available.
                 cs_strength_mult = get_opponent_strength_multiplier(
                     player_fix,
                     side="attack",
@@ -2133,9 +2531,18 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     * min_confidence
                 )
             else:
-                # Backwards-compatible future-GW approximation when only FDR is
-                # available. This is deliberately small.
-                goals_conceded_penalty = (1.0 - cs_prob) * 0.5
+                future_opp_xg = expected_future_goals_conceded(
+                    historical_defensive_prior,
+                    is_home,
+                    opp_fdr,
+                )
+                if future_opp_xg is not None:
+                    goals_conceded_penalty = (
+                        expected_goals_conceded_penalty(future_opp_xg)
+                        * min_confidence
+                    )
+                else:
+                    goals_conceded_penalty = (1.0 - cs_prob) * 0.5
 
             # Expected disciplinary deduction from live official history.
             discipline_penalty = 0.0
@@ -2254,6 +2661,17 @@ def generate_predictions(start_gw=None, max_horizon=None):
             gw_final_xp = round(max(0.0, capped_model_xp), 2)
             gw_xp_map[gw_key] = gw_final_xp
 
+            optimizer_xp = risk_adjust_defensive_xp(
+                gw_final_xp,
+                appearance_xp
+                * pedigree_multiplier
+                * form_multiplier
+                * (current_availability_mult if gw == start_gw else 1.0),
+                defensive_reliability,
+                pos,
+            )
+            optimizer_gw_xp_map[gw_key] = round(max(0.0, optimizer_xp), 2)
+
         # ----------------------------------------------------------------------
         # [KEYWORD: IMMEDIATE_GW_SUMMARY]
         # Existing immediate-GW display fields.
@@ -2292,6 +2710,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
         )
 
         immediate_xp = gw_xp_map.get(f"GW{start_gw}", 0.0)
+        immediate_optimizer_xp = optimizer_gw_xp_map.get(
+            f"GW{start_gw}",
+            immediate_xp,
+        )
 
         # SAME fixture treatment used by the xP formula.
         primary_base_fdr_mult = (
@@ -2364,6 +2786,17 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 round(immediate_fixture_cs_prob * 100.0, 2),
                 round(immediate_fixture_team_xg, 3),
                 round(immediate_fixture_opponent_xg, 3),
+                round(immediate_optimizer_xp, 2),
+                optimizer_gw_xp_map,
+                round(defensive_reliability, 3),
+                round(
+                    defensive_team_strength_by_gw.get(f"GW{start_gw}", 3.0),
+                    2,
+                ),
+                defensive_team_strength_by_gw,
+                round(float(historical_defensive_prior.get("quality_index", 0.35)), 3),
+                round(float(historical_defensive_prior.get("cs_rate", 0.25)) * 100.0, 2),
+                round(float(historical_defensive_prior.get("gc_per_match", 1.45)), 3),
             ]
         )
 
@@ -2387,6 +2820,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "fixture_cs_prob",
             "fixture_team_xg",
             "fixture_opponent_xg",
+            "optimizer_xP",
+            "optimizer_xp_by_gw",
+            "team_defensive_reliability",
+            "team_defensive_strength",
+            "defensive_team_strength_by_gw",
+            "team_defensive_quality_index",
+            "historical_team_cs_rate",
+            "historical_team_gc_per_match",
         ]
     ] = df.apply(calculate_horizon_metrics, axis=1)
 

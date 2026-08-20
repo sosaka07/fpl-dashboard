@@ -1,3 +1,4 @@
+# LOCKED_DEFENSIVE_CONSTRAINT_FIX_V8
 import json
 import re
 import itertools
@@ -5,6 +6,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.sparse import csr_matrix, vstack as sparse_vstack
 
 # Premier League season boundary. The actual selectable range is detected
 # dynamically from predicted_xp_by_gw in fpl_predictions_latest.json.
@@ -458,11 +460,18 @@ def normalize_position(p):
     }
     return mapping.get(pos_str, None)
 
-def extract_gw_xp_map(p, target_gws):
+def extract_gw_xp_map(p, target_gws, optimizer=False):
     """
-    Extracts individual predicted xP for every GW in target_gws.
+    Extract individual predicted xP for every GW.
+
+    Raw predicted_xp_by_gw is kept for UI/display.
+    optimizer_xp_by_gw is used only for squad/lineup decisions when available.
     """
-    by_gw_dict = p.get('predicted_xp_by_gw', {}) or {}
+    by_gw_dict = (
+        p.get('optimizer_xp_by_gw')
+        if optimizer
+        else p.get('predicted_xp_by_gw')
+    ) or p.get('predicted_xp_by_gw', {}) or {}
     gw_xp_map = {}
     
     for gw in target_gws:
@@ -553,8 +562,10 @@ def load_all_players(raw_data, target_gws):
         seen_ids.add(p_id)
 
         team_id, team_name = extract_team_info(p, dynamic_team_map)
-        gw_xp_map = extract_gw_xp_map(p, target_gws)
+        gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=False)
+        optimizer_gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=True)
         total_horizon_xp = sum(gw_xp_map.values())
+        optimizer_horizon_xp = sum(optimizer_gw_xp_map.values())
         
         p_copy = dict(p)
         p_copy['id'] = p_id
@@ -563,7 +574,27 @@ def load_all_players(raw_data, target_gws):
         p_copy['team_id'] = team_id
         p_copy['team_name'] = team_name
         p_copy['gw_xp_map'] = gw_xp_map
+        p_copy['optimizer_gw_xp_map'] = optimizer_gw_xp_map
         p_copy['predicted_points'] = round(total_horizon_xp, 2)
+        p_copy['optimizer_points'] = round(optimizer_horizon_xp, 2)
+        p_copy['team_defensive_reliability'] = float(
+            p.get('team_defensive_reliability', 1.0) or 1.0
+        )
+        p_copy['team_defensive_strength'] = float(
+            p.get('team_defensive_strength', 3.0) or 3.0
+        )
+        p_copy['defensive_team_strength_by_gw'] = (
+            p.get('defensive_team_strength_by_gw', {}) or {}
+        )
+        p_copy['team_defensive_quality_index'] = float(
+            p.get('team_defensive_quality_index', 0.35) or 0.35
+        )
+        p_copy['historical_team_cs_rate'] = float(
+            p.get('historical_team_cs_rate', 25.0) or 25.0
+        )
+        p_copy['historical_team_gc_per_match'] = float(
+            p.get('historical_team_gc_per_match', 1.45) or 1.45
+        )
         p_copy['now_cost'] = extract_cost(p)
         p_copy['status'] = p.get('status', 'a')
         p_copy['availability_multiplier'] = float(p.get('availability_multiplier', 1.0) or 0.0)
@@ -577,14 +608,28 @@ def load_all_players(raw_data, target_gws):
 
 def horizon_weights(target_gws):
     """
-    Dynamic uncertainty discount for farther-out Gameweeks.
+    Opening-squad horizon weighting.
 
-    Short horizons remain close to equal weighting. Long horizons receive a
-    stronger discount because an FPL squad is not static for 10-19 weeks:
-    free transfers, injuries, prices, roles and live form will change.
+    The Team page is an OPENING-SQUAD builder, not a transfer planner.
+    Therefore, when the user explicitly selects GW1-GW19, later fixtures must
+    still carry meaningful authority.
 
-    Weights are normalized to mean 1.0, preserving the approximate displayed
-    horizon-xP scale while changing the relative importance of near/far GWs.
+    Instead of setting an aggressive per-week decay, define how much the LAST
+    selected GW should matter relative to the FIRST selected GW:
+
+      1 GW      -> 100%
+      2-3 GWs   -> ~96%
+      4-5 GWs   -> ~92%
+      6-10 GWs  -> ~84%
+      11-19 GWs -> ~75%
+      20+ GWs   -> ~70%
+
+    The per-GW decay is derived from that endpoint retention. Weights are then
+    normalized to mean 1.0 so the objective scale remains stable.
+
+    Example:
+      GW1-GW19: GW19 retains ~75% of GW1's weight, rather than collapsing to
+      roughly one-sixth of GW1 under the previous aggressive decay.
     """
     gws = list(target_gws or [])
     if not gws:
@@ -592,20 +637,180 @@ def horizon_weights(target_gws):
 
     horizon_len = len(gws)
 
-    # Universal horizon-dependent decay.
-    # ~0.967 for five GWs, ~0.944 for ten GWs, ~0.904 for nineteen GWs.
-    decay = max(
-        0.90,
-        min(0.98, 0.985 - (0.0045 * max(0, horizon_len - 1)))
-    )
+    if horizon_len <= 1:
+        return {f"GW{gws[0]}": 1.0}
+    elif horizon_len <= 3:
+        terminal_retention = 0.96
+    elif horizon_len <= 5:
+        terminal_retention = 0.92
+    elif horizon_len <= 10:
+        terminal_retention = 0.84
+    elif horizon_len <= 19:
+        terminal_retention = 0.75
+    else:
+        terminal_retention = 0.70
 
-    raw = [(gw, decay ** i) for i, gw in enumerate(gws)]
+    per_gw_decay = terminal_retention ** (1.0 / float(horizon_len - 1))
+
+    raw = [
+        (gw, per_gw_decay ** i)
+        for i, gw in enumerate(gws)
+    ]
+
     mean_w = sum(w for _, w in raw) / len(raw)
-
     if mean_w <= 0:
         return {f"GW{gw}": 1.0 for gw in gws}
 
-    return {f"GW{gw}": w / mean_w for gw, w in raw}
+    return {
+        f"GW{gw}": w / mean_w
+        for gw, w in raw
+    }
+
+
+
+def get_player_team_strength_for_gw(player, gw):
+    """
+    Structural strength of the player's OWN team on the 1-5 FDR scale.
+
+    generate_predictions.py exports this explicitly because the feature file's
+    player-perspective FDR naming is intentionally non-obvious.
+    """
+    key = f"GW{gw}"
+    strength_map = player.get('defensive_team_strength_by_gw', {}) or {}
+
+    value = (
+        strength_map.get(key)
+        if isinstance(strength_map, dict)
+        else None
+    )
+
+    if value is None:
+        value = player.get('team_defensive_strength', 3.0)
+
+    try:
+        return max(1.0, min(5.0, float(value)))
+    except (TypeError, ValueError):
+        return 3.0
+
+
+def defensive_horizon_scale(target_gws):
+    """
+    How much structural defensive ceiling should influence squad selection.
+
+    One fixture should still be driven mainly by that fixture.
+    As the horizon grows, repeatable team defensive quality matters more.
+
+      1 GW   -> 0.00
+      5 GWs -> ~0.33
+      10 GWs-> ~0.75
+      13+    -> 1.00
+    """
+    horizon_len = max(1, len(list(target_gws or [])))
+    return max(0.0, min(1.0, (horizon_len - 1) / 12.0))
+
+
+def defensive_quality_multiplier(player, gw, target_gws):
+    """
+    Decision-only long-horizon team-quality adjustment.
+
+    For GKP/DEF:
+      historical clean sheets + goals conceded carry the strongest structural
+      importance because those positions receive 4 CS points.
+
+    For MID:
+      the same signal is applied at one-quarter strength because midfielders
+      receive 1 clean-sheet point.
+
+    FWD:
+      no defensive-quality bonus is applied because forwards receive no clean-
+      sheet points. Their team quality already reaches them through attacking xG,
+      FDR and fixture context in generate_predictions.py.
+
+    No club names are hardcoded.
+    """
+    pos = player.get('element_type')
+    if pos not in (1, 2, 3):
+        return 1.0
+
+    scale = defensive_horizon_scale(target_gws)
+
+    try:
+        quality = float(player.get('team_defensive_quality_index', 0.50) or 0.50)
+    except (TypeError, ValueError):
+        quality = 0.50
+    quality = max(0.0, min(1.0, quality))
+
+    try:
+        reliability = float(player.get('team_defensive_reliability', 0.80) or 0.80)
+    except (TypeError, ValueError):
+        reliability = 0.80
+    reliability = max(0.65, min(1.0, reliability))
+
+    # Convert quality around neutral 0.50 into a modest structural multiplier.
+    # At a full long horizon:
+    #   elite defence (~1.0) -> about +7%
+    #   average (~0.5)       -> neutral
+    #   weak (~0.1)          -> about -6%
+    adjustment = (quality - 0.50) * 0.14 * scale
+
+    # Low-evidence teams receive a small additional uncertainty discount.
+    adjustment += (reliability - 0.85) * 0.05 * scale
+
+    # MID gets only one CS point versus four for DEF/GKP.
+    if pos == 3:
+        adjustment *= 0.25
+
+    return max(0.90, min(1.08, 1.0 + adjustment))
+
+
+def team_defensive_profile(players, team_id, target_gws):
+    """
+    Team structural profile used by defensive-correlation control.
+    Returns historical defensive quality (0-1) and evidence reliability.
+    """
+    defenders = [
+        p for p in players
+        if str(p.get('team_id')) == str(team_id)
+        and p.get('element_type') in (1, 2)
+    ]
+
+    if not defenders:
+        return 0.50, 1.0
+
+    quality_values = []
+    reliability_values = []
+
+    for p in defenders:
+        try:
+            quality_values.append(
+                max(
+                    0.0,
+                    min(
+                        1.0,
+                        float(p.get('team_defensive_quality_index', 0.50) or 0.50),
+                    ),
+                )
+            )
+        except (TypeError, ValueError):
+            quality_values.append(0.50)
+
+        try:
+            reliability_values.append(
+                max(
+                    0.65,
+                    min(
+                        1.0,
+                        float(p.get('team_defensive_reliability', 1.0) or 1.0),
+                    ),
+                )
+            )
+        except (TypeError, ValueError):
+            reliability_values.append(1.0)
+
+    avg_quality = sum(quality_values) / len(quality_values)
+    avg_reliability = sum(reliability_values) / len(reliability_values)
+
+    return avg_quality, avg_reliability
 
 
 def bench_insurance_weight(player):
@@ -649,14 +854,14 @@ def value_above_replacement(players):
 
         # Use a lower-quartile viable baseline rather than the absolute minimum,
         # which is often a non-playing player.
-        pts = sorted(float(p.get('predicted_points', 0.0) or 0.0) for p in group)
+        pts = sorted(float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) for p in group)
         idx = max(0, min(len(pts) - 1, int(round((len(pts) - 1) * 0.30))))
         replacement_by_pos[pos] = pts[idx]
 
     vals = []
     for p in players:
         base = replacement_by_pos.get(p.get('element_type'), 0.0)
-        vals.append(max(0.0, float(p.get('predicted_points', 0.0) or 0.0) - base))
+        vals.append(max(0.0, float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) - base))
     return np.array(vals, dtype=float)
 
 
@@ -686,23 +891,50 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     #   starter_(gw,i) for gw in g for i in n ]
     total_vars = n + (g * n)
 
+    # Raw xP is retained for display/reporting.
     xp_by_gw = np.zeros((g, n), dtype=float)
+    # Decision-only xP includes defensive reliability shrinkage.
+    optimizer_xp_by_gw = np.zeros((g, n), dtype=float)
+
     for gi, gw in enumerate(target_gws):
         key = f"GW{gw}"
         for i, p in enumerate(players):
-            local_map = p.get('gw_xp_map', {}) or {}
-            raw_map = p.get('predicted_xp_by_gw', {}) or {}
-            val = (
-                local_map.get(key)
-                if isinstance(local_map, dict) and key in local_map
-                else raw_map.get(key)
-                if isinstance(raw_map, dict) and key in raw_map
+            raw_local = p.get('gw_xp_map', {}) or {}
+            raw_source = p.get('predicted_xp_by_gw', {}) or {}
+            opt_local = p.get('optimizer_gw_xp_map', {}) or {}
+            opt_source = p.get('optimizer_xp_by_gw', {}) or {}
+
+            raw_val = (
+                raw_local.get(key)
+                if isinstance(raw_local, dict) and key in raw_local
+                else raw_source.get(key)
+                if isinstance(raw_source, dict) and key in raw_source
                 else p.get('predicted_points', 0.0)
             )
+            opt_val = (
+                opt_local.get(key)
+                if isinstance(opt_local, dict) and key in opt_local
+                else opt_source.get(key)
+                if isinstance(opt_source, dict) and key in opt_source
+                else raw_val
+            )
+
             try:
-                xp_by_gw[gi, i] = max(0.0, float(val))
+                xp_by_gw[gi, i] = max(0.0, float(raw_val))
             except (TypeError, ValueError):
                 xp_by_gw[gi, i] = 0.0
+
+            try:
+                optimizer_base = max(0.0, float(opt_val))
+            except (TypeError, ValueError):
+                optimizer_base = xp_by_gw[gi, i]
+
+            # Raw/display xP stays untouched. This multiplier only affects the
+            # squad/XI decision layer and becomes meaningful on longer horizons.
+            optimizer_xp_by_gw[gi, i] = (
+                optimizer_base
+                * defensive_quality_multiplier(p, gw, target_gws)
+            )
 
     weights = horizon_weights(target_gws)
     weighted_xi_coeff = np.zeros(total_vars, dtype=float)
@@ -726,7 +958,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         start = n + gi * n
 
         for i, p in enumerate(players):
-            xp_val = xp_by_gw[gi, i]
+            xp_val = optimizer_xp_by_gw[gi, i]
             bench_w = bench_insurance_weight(p)
 
             weighted_xi_coeff[i] += xp_val * gw_w * bench_w
@@ -745,7 +977,11 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     ubs = []
 
     def add_row(coeff, lb, ub):
-        rows.append(coeff)
+        # The joint squad + weekly-XI model is extremely sparse: most
+        # constraints touch only a handful of the thousands of binary variables.
+        # Convert each row immediately so GW1-19 does not retain thousands of
+        # dense all-zero arrays in memory.
+        rows.append(csr_matrix(np.asarray(coeff, dtype=float).reshape(1, -1)))
         lbs.append(lb)
         ubs.append(ub)
 
@@ -773,6 +1009,80 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         mask = np.array([1.0 if str(p.get('team_id')) == team else 0.0 for p in players])
         coeff = np.zeros(total_vars); coeff[squad_slice] = mask
         add_row(coeff, 0, 3)
+
+    # --------------------------------------------------------------
+    # DEFENSIVE CORRELATION CONTROL
+    #
+    # One cheap defender from a weak/uncertain defence can be a rational
+    # enabler. Two defensive slots tied to the same low-ceiling defence is a
+    # different risk, especially across a multi-GW planning horizon.
+    #
+    # This is generic: no promoted team or club name is hardcoded.
+    # --------------------------------------------------------------
+    horizon_len = len(target_gws)
+
+    if horizon_len >= 4:
+        for team in teams:
+            avg_strength, avg_reliability = team_defensive_profile(
+                players,
+                team,
+                target_gws,
+            )
+
+            # Short/medium horizons: only restrict clearly weak AND uncertain
+            # defensive environments. Long horizons: structural weakness itself
+            # is enough to avoid a defensive double-up.
+            if horizon_len >= 8:
+                low_ceiling_defence = (
+                    avg_strength <= 0.38
+                    or (
+                        avg_strength < 0.48
+                        and avg_reliability < 0.82
+                    )
+                )
+            else:
+                low_ceiling_defence = (
+                    avg_strength <= 0.32
+                    and avg_reliability < 0.85
+                )
+
+            if not low_ceiling_defence:
+                continue
+
+            defensive_mask = np.array([
+                1.0
+                if (
+                    str(p.get('team_id')) == team
+                    and p.get('element_type') in (1, 2)
+                )
+                else 0.0
+                for p in players
+            ])
+
+            # At most one GKP/DEF from a low-ceiling defence by default.
+            #
+            # IMPORTANT: manual locks are explicit user requirements. If the user
+            # locks two defensive assets from the same team (e.g. GK + DEF), this
+            # diversification safeguard must NOT make the MILP infeasible.
+            locked_set_preview = set(locked_player_ids or [])
+            locked_defensive_count = sum(
+                1
+                for p in players
+                if (
+                    str(p.get('team_id')) == team
+                    and p.get('element_type') in (1, 2)
+                    and (
+                        p.get('id') in locked_set_preview
+                        or p.get('web_name') in locked_set_preview
+                    )
+                )
+            )
+
+            defensive_cap = max(1, locked_defensive_count)
+
+            coeff = np.zeros(total_vars)
+            coeff[squad_slice] = defensive_mask
+            add_row(coeff, 0, defensive_cap)
 
     # Lock players into squad.
     locked_set = set(locked_player_ids or [])
@@ -823,7 +1133,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             coeff[i] = -1.0
             add_row(coeff, -np.inf, 0.0)
 
-    A = np.vstack(rows)
+    # Keep the joint MILP sparse. This preserves the exact optimization model
+    # while substantially reducing the dense matrix build/memory cost on long
+    # horizons such as GW1-GW19.
+    A = sparse_vstack(rows, format="csr")
     constraints = LinearConstraint(A, np.array(lbs), np.array(ubs))
     bounds = Bounds(lower_bounds, upper_bounds)
     integrality = np.ones(total_vars)
@@ -836,7 +1149,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     )
 
     if not res.success or res.x is None:
-        return None, "Selected combination exceeds budget or legal squad constraints."
+        return None, (
+            "No legal squad could be found for the selected locks and horizon. "
+            "Check budget, position limits, max-3-per-team, and player availability."
+        )
 
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
@@ -854,7 +1170,16 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     outfield_bench = [p for p in bench if p.get('element_type') != 1]
     outfield_bench = sorted(
         outfield_bench,
-        key=lambda p: float((p.get('gw_xp_map', {}) or {}).get(f"GW{first_gw}", 0.0) or 0.0),
+        key=lambda p: (
+            float(
+                (
+                    p.get('optimizer_gw_xp_map', p.get('gw_xp_map', {}))
+                    or {}
+                ).get(f"GW{first_gw}", 0.0)
+                or 0.0
+            )
+            * defensive_quality_multiplier(p, first_gw, target_gws)
+        ),
         reverse=True,
     )
     bench = backup_gk[:1] + outfield_bench[:3]
@@ -882,7 +1207,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "bench": bench,
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
-        "optimization_method": "joint_squad_weekly_xi_v2",
+        "optimization_method": "joint_squad_weekly_xi_historical_defence_v6",
         "horizon_weights": {
             str(gw): round(weights.get(f"GW{gw}", 1.0), 4)
             for gw in target_gws
@@ -938,7 +1263,7 @@ def detect_available_gameweeks(raw_data):
     for p in player_iterable:
         if not isinstance(p, dict):
             continue
-        gw_map = p.get('predicted_xp_by_gw', {}) or {}
+        gw_map = p.get('optimizer_xp_by_gw') or p.get('predicted_xp_by_gw', {}) or {}
         if not isinstance(gw_map, dict):
             continue
         for key in gw_map.keys():
