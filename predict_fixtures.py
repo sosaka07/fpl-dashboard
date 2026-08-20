@@ -401,6 +401,19 @@ def normalize_market_record(item):
             0.0,
         ),
 
+        "market_total_line": safe_float(
+            item.get("market_total_line"),
+            None,
+        ),
+
+        "market_total_method": str(
+            item.get("market_total_method", "") or ""
+        ),
+
+        "market_lambda_method": str(
+            item.get("market_lambda_method", "") or ""
+        ),
+
         "p_home_win": safe_float(
             item.get("p_home_win"),
             0.0,
@@ -674,8 +687,12 @@ def market_1x2_probability_dict(market):
 
 def get_totals_signal(market):
     """
-    Read Over/Under prices and determine whether the market leans
-    toward a higher or lower goal environment.
+    Read the bookmaker's MAIN Over/Under pair and return its de-vigged
+    directional probabilities.
+
+    If multiple total lines are present, prefer a complete Over/Under pair
+    with prices closest to an even market rather than blindly taking the
+    first line returned by the API.
     """
 
     if not isinstance(market, dict):
@@ -685,72 +702,54 @@ def get_totals_signal(market):
             "under_prob": 0.5,
         }
 
-    lines = market.get(
-        "totals_lines",
-        [],
-    )
-
+    lines = market.get("totals_lines", [])
     if not isinstance(lines, list):
         lines = []
 
-    point = None
-    over_price = None
-    under_price = None
+    grouped = {}
 
     for item in lines:
-
         if not isinstance(item, dict):
             continue
 
-        p = safe_float(
-            item.get("point"),
-            None,
-        )
-
-        price = safe_float(
-            item.get("price"),
-            None,
-        )
-
-        name = str(
-            item.get("name", "")
-        ).lower()
+        point = safe_float(item.get("point"), None)
+        price = safe_float(item.get("price"), None)
+        name = str(item.get("name", "")).strip().lower()
 
         if (
-            p is None
+            point is None
             or price is None
             or price <= 1.0
+            or name not in {"over", "under"}
         ):
             continue
 
-        if point is None:
-            point = p
+        grouped.setdefault(point, {})[name] = price
 
-        if abs(p - point) > 1e-9:
+    candidates = []
+
+    for point, prices in grouped.items():
+        if "over" not in prices or "under" not in prices:
             continue
 
-        if name == "over":
-            over_price = price
+        # Main lines are usually the pair closest to even money.
+        balance = abs(math.log(prices["over"] / prices["under"]))
+        candidates.append((balance, point, prices))
 
-        elif name == "under":
-            under_price = price
-
-    if (
-        over_price is None
-        or under_price is None
-    ):
+    if not candidates:
         return {
-            "point": point,
+            "point": None,
             "over_prob": 0.5,
             "under_prob": 0.5,
         }
 
-    raw = [
-        1.0 / over_price,
-        1.0 / under_price,
-    ]
+    candidates.sort(key=lambda x: x[0])
+    _, point, prices = candidates[0]
 
-    probs = normalize_probs(raw)
+    probs = normalize_probs([
+        1.0 / prices["over"],
+        1.0 / prices["under"],
+    ])
 
     return {
         "point": point,
@@ -852,12 +851,16 @@ def calibrate_market_xg(
     market,
 ):
     """
-    Apply only secondary market constraints after the football-model
-    xG and fixture market xG have already been blended.
+    Apply only SECONDARY market constraints after the football-model xG and
+    fixture market xG have already been blended.
 
-    market_lam_h/market_lam_a are the main market xG signal.
-    market_total_xg, totals and spread are therefore used gently here
-    to avoid counting the same market information multiple times.
+    New market_odds.json records produced by the upgraded odds_calibration.py
+    already infer total xG from the Asian total and split home/away lambdas by
+    fitting 1X2 + Asian handicap. In that case we deliberately DO NOT apply
+    the same total/spread information again here.
+
+    Older market files remain backwards-compatible and still receive the
+    previous gentle totals/spread refinement.
     """
 
     if not isinstance(market, dict) or not market:
@@ -865,28 +868,46 @@ def calibrate_market_xg(
 
     market_total = safe_float(market.get("market_total_xg"), 0.0)
 
+    # blend_xg_evidence already anchors the final total to market xG.
     if market_total > 0:
-        # blend_xg_evidence already anchors the final total to market xG.
-        # Do not apply the same market total a second time.
         pass
 
-    totals = get_totals_signal(market)
-    over_edge = totals["over_prob"] - totals["under_prob"]
-    if abs(over_edge) > 0.01:
-        total_multiplier = clamp(1.0 + over_edge * 0.04, 0.985, 1.015)
-        lam_h *= total_multiplier
-        lam_a *= total_multiplier
+    total_method = str(market.get("market_total_method", "") or "").lower()
+    lambda_method = str(market.get("market_lambda_method", "") or "").lower()
 
-    spread_target = market_spread_point(market)
-    if spread_target is not None:
-        current_difference = lam_h - lam_a
-        correction = clamp((spread_target - current_difference) * 0.03, -0.08, 0.08)
-        total = max(lam_h + lam_a, 0.20)
-        lam_h = max(0.05, lam_h + correction / 2.0)
-        lam_a = max(0.05, lam_a - correction / 2.0)
-        new_total = lam_h + lam_a
-        lam_h *= total / new_total
-        lam_a *= total / new_total
+    total_already_fitted = total_method.startswith("asian_total_fit")
+    spread_already_fitted = lambda_method.startswith("joint_1x2_spread_fit")
+
+    # Backwards compatibility for old market_odds.json files only.
+    if not total_already_fitted:
+        totals = get_totals_signal(market)
+        over_edge = totals["over_prob"] - totals["under_prob"]
+        if abs(over_edge) > 0.01:
+            total_multiplier = clamp(
+                1.0 + over_edge * 0.04,
+                0.985,
+                1.015,
+            )
+            lam_h *= total_multiplier
+            lam_a *= total_multiplier
+
+    # Backwards compatibility for old lambdas that did not already use spread.
+    if not spread_already_fitted:
+        spread_target = market_spread_point(market)
+        if spread_target is not None:
+            current_difference = lam_h - lam_a
+            correction = clamp(
+                (spread_target - current_difference) * 0.03,
+                -0.08,
+                0.08,
+            )
+            total = max(lam_h + lam_a, 0.20)
+            lam_h = max(0.05, lam_h + correction / 2.0)
+            lam_a = max(0.05, lam_a - correction / 2.0)
+            new_total = lam_h + lam_a
+            if new_total > 0:
+                lam_h *= total / new_total
+                lam_a *= total / new_total
 
     return max(0.05, lam_h), max(0.05, lam_a)
 
@@ -3738,14 +3759,28 @@ def predict_team_match_outcomes():
                     ),
 
                 "home_cs_prob":
-                    analytic_outcome[
-                        "home_cs_prob"
-                    ],
+                    round(
+                        sum(
+                            p
+                            for (hg, ag), p
+                            in calibrated_matrix.items()
+                            if ag == 0
+                        )
+                        * 100.0,
+                        2,
+                    ),
 
                 "away_cs_prob":
-                    analytic_outcome[
-                        "away_cs_prob"
-                    ],
+                    round(
+                        sum(
+                            p
+                            for (hg, ag), p
+                            in calibrated_matrix.items()
+                            if hg == 0
+                        )
+                        * 100.0,
+                        2,
+                    ),
             }
 
             # ------------------------------------------------
@@ -3957,6 +3992,27 @@ def predict_team_match_outcomes():
                                 0.0,
                             ),
                             3,
+                        ),
+
+                    "market_total_line":
+                        (
+                            market.get("market_total_line")
+                            if market
+                            else None
+                        ),
+
+                    "market_total_method":
+                        (
+                            market.get("market_total_method", "")
+                            if market
+                            else ""
+                        ),
+
+                    "market_lambda_method":
+                        (
+                            market.get("market_lambda_method", "")
+                            if market
+                            else ""
                         ),
 
                     "market_home_win_prob":

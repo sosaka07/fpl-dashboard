@@ -70,7 +70,7 @@ def format_player_name_with_availability(row):
 
 def get_player_key(df):
     """
-    Returns the safest available unique player identifier.
+    Returns a Series containing the safest available unique player identifier.
 
     Priority:
     1. FPL player ID
@@ -79,6 +79,7 @@ def get_player_key(df):
     4. web_name + team fallback
 
     Player names are NOT assumed to be unique.
+    Always returns a pandas Series.
     """
     id_candidates = ['id', 'element', 'player_id']
 
@@ -86,7 +87,24 @@ def get_player_key(df):
         if col in df.columns:
             values = pd.to_numeric(df[col], errors='coerce')
             if values.notna().any():
-                return col
+                key = values.astype("Int64").astype(str)
+
+                missing = values.isna()
+                if missing.any() and 'web_name' in df.columns:
+                    name = df['web_name'].astype(str).str.strip().str.lower()
+
+                    if 'team_name' in df.columns:
+                        team = df['team_name'].astype(str).str.strip().str.lower()
+                        fallback = name + '|' + team
+                    elif 'team' in df.columns:
+                        team = df['team'].astype(str).str.strip().str.lower()
+                        fallback = name + '|' + team
+                    else:
+                        fallback = name
+
+                    key = key.where(~missing, fallback)
+
+                return key
 
     if 'web_name' in df.columns:
         name = df['web_name'].astype(str).str.strip().str.lower()
@@ -102,6 +120,7 @@ def get_player_key(df):
         return name
 
     return pd.Series(range(len(df)), index=df.index).astype(str)
+
 
 def prob_to_odds(prob_pct: float) -> str:
     """Converts a percentage probability into formatted decimal odds."""
@@ -376,10 +395,46 @@ else:
 if not fixture_df.empty:
     next_fix = fixture_df.iloc[0]
     score_pred = next_fix.get('final_predicted_score') or next_fix.get('most_likely_score') or '1-1'
-    score_conf = safe_num(next_fix.get('final_confidence', next_fix.get('most_likely_prob', 0.0)))
-    likely_label = f"Consensus Score: {score_pred} ({score_conf:.1f}% Score Confidence)"
-    
-    col2.metric("Featured Match", f"{next_fix.get('home_team', 'Home')} vs {next_fix.get('away_team', 'Away')}", likely_label)
+    score_prob = safe_num(next_fix.get('final_confidence', next_fix.get('most_likely_prob', 0.0)))
+
+    home_prob = safe_num(next_fix.get('home_win_prob'))
+    draw_prob = safe_num(next_fix.get('draw_prob'))
+    away_prob = safe_num(next_fix.get('away_win_prob'))
+    raw_featured = [
+        (str(next_fix.get('home_team', 'Home')), home_prob, "home"),
+        ("Draw", draw_prob, "draw"),
+        (str(next_fix.get('away_team', 'Away')), away_prob, "away"),
+    ]
+    outcome_label, outcome_prob, outcome_side = max(
+        raw_featured,
+        key=lambda x: x[1],
+    )
+
+    try:
+        featured_h, featured_a = [
+            int(part.strip()) for part in str(score_pred).split("-", 1)
+        ]
+        featured_score_is_draw = (featured_h == featured_a)
+    except Exception:
+        featured_score_is_draw = False
+
+    if featured_score_is_draw and outcome_side == "home":
+        outcome_label = f"{next_fix.get('home_team', 'Home')} or Draw"
+        outcome_prob = min(100.0, home_prob + draw_prob)
+    elif featured_score_is_draw and outcome_side == "away":
+        outcome_label = f"{next_fix.get('away_team', 'Away')} or Draw"
+        outcome_prob = min(100.0, away_prob + draw_prob)
+
+    likely_label = (
+        f"{score_pred} · Exact score {score_prob:.1f}% · "
+        f"{outcome_label} {outcome_prob:.1f}%"
+    )
+
+    col2.metric(
+        "Featured Match",
+        f"{next_fix.get('home_team', 'Home')} vs {next_fix.get('away_team', 'Away')}",
+        likely_label,
+    )
 else:
     col2.metric("Match Outcome Model", "Pending Data")
 
@@ -634,6 +689,10 @@ st.divider()
 # --- Weekly Fixture Predictions with Robust Fuzzy H2H Integration ---
 fixture_card = st.container(border=True)
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
+fixture_card.caption(
+    "Final probabilities below come directly from `fpl_fixture_predictions.json`. "
+    "Monte Carlo is diagnostic only and is not averaged back into the final prediction."
+)
 
 def normalize_team_name(name: str) -> str:
     """Normalizes team strings and handles common EPL team name aliases."""
@@ -641,7 +700,7 @@ def normalize_team_name(name: str) -> str:
         return ""
     clean = str(name).strip().lower()
     clean = re.sub(r'\b(fc|afc|club)\b', '', clean).strip()
-    
+
     aliases = {
         "spurs": "tottenham",
         "tottenham hotspur": "tottenham",
@@ -660,24 +719,23 @@ def get_h2h_match_data(home_team, away_team, hist_df):
     """Searches historical matches with alias resolution and bidirectional substring checks."""
     if hist_df.empty or 'home_team' not in hist_df.columns or 'away_team' not in hist_df.columns:
         return None
-    
+
     h_norm = normalize_team_name(home_team)
     a_norm = normalize_team_name(away_team)
 
     def is_match(row_h, row_a, target_h, target_a):
         rh = normalize_team_name(row_h)
         ra = normalize_team_name(row_a)
-        
         match_h = (target_h in rh) or (rh in target_h)
         match_a = (target_a in ra) or (ra in target_a)
         return match_h and match_a
 
     mask = hist_df.apply(
-        lambda r: is_match(r['home_team'], r['away_team'], h_norm, a_norm) or 
+        lambda r: is_match(r['home_team'], r['away_team'], h_norm, a_norm) or
                   is_match(r['home_team'], r['away_team'], a_norm, h_norm),
         axis=1
     )
-    
+
     matches = hist_df[mask]
     return matches if not matches.empty else None
 
@@ -689,40 +747,100 @@ if not fixture_df.empty:
         h2h_matches = get_h2h_match_data(home, away, historical_df)
         has_h2h = h2h_matches is not None and not h2h_matches.empty
 
+        # Final calibrated values from predict_fixtures.py.
+        # These are the authoritative probabilities used downstream.
+        final_hw = safe_num(row.get("home_win_prob"))
+        final_dr = safe_num(row.get("draw_prob"))
+        final_aw = safe_num(row.get("away_win_prob"))
+        final_h_cs = safe_num(row.get("home_cs_prob"))
+        final_a_cs = safe_num(row.get("away_cs_prob"))
+
+        display_score = str(
+            row.get("final_predicted_score")
+            or row.get("most_likely_score")
+            or "1-1"
+        )
+        exact_score_prob = safe_num(
+            row.get("final_confidence", row.get("most_likely_prob", 0.0))
+        )
+
+        # Context-aware result lean:
+        # If the representative exact score is a draw but one team narrowly has
+        # the highest aggregate W/D/L probability, present the more intuitive
+        # double-chance interpretation (team or draw) rather than a seemingly
+        # contradictory single-team win label.
+        try:
+            score_home, score_away = [
+                int(part.strip()) for part in display_score.split("-", 1)
+            ]
+            score_is_draw = (score_home == score_away)
+        except Exception:
+            score_is_draw = False
+
+        raw_outcomes = [
+            (f"{home} Win", final_hw, "home"),
+            ("Draw", final_dr, "draw"),
+            (f"{away} Win", final_aw, "away"),
+        ]
+        raw_outcome_label, raw_outcome_confidence, raw_outcome_side = max(
+            raw_outcomes,
+            key=lambda x: x[1],
+        )
+
+        if score_is_draw and raw_outcome_side == "home":
+            predicted_outcome_label = f"{home} or Draw"
+            outcome_confidence = min(100.0, final_hw + final_dr)
+            outcome_type_label = "Double-Chance Probability"
+        elif score_is_draw and raw_outcome_side == "away":
+            predicted_outcome_label = f"{away} or Draw"
+            outcome_confidence = min(100.0, final_aw + final_dr)
+            outcome_type_label = "Double-Chance Probability"
+        else:
+            predicted_outcome_label = raw_outcome_label
+            outcome_confidence = raw_outcome_confidence
+            outcome_type_label = "Outcome Confidence"
+
+        # Monte Carlo diagnostic only.
         sim_hw = safe_num(row.get("sim_home_win_prob"))
         sim_dr = safe_num(row.get("sim_draw_prob"))
         sim_aw = safe_num(row.get("sim_away_win_prob"))
-        
-        ana_hw = safe_num(row.get("home_win_prob"))
-        ana_dr = safe_num(row.get("draw_prob"))
-        ana_aw = safe_num(row.get("away_win_prob"))
-
         sim_h_cs = safe_num(row.get("sim_home_cs_prob"))
         sim_a_cs = safe_num(row.get("sim_away_cs_prob"))
-        ana_h_cs = safe_num(row.get("home_cs_prob"))
-        ana_a_cs = safe_num(row.get("away_cs_prob"))
 
-        display_score = str(row.get("final_predicted_score") or row.get("most_likely_score") or '1-1')
-        display_score_confidence = safe_num(row.get("final_confidence", row.get("most_likely_prob", 0.0)))
+        # Pre-final analytic distribution diagnostic.
+        analytic_score = str(
+            row.get("analytic_most_likely_score")
+            or row.get("most_likely_score")
+            or display_score
+        )
+        analytic_score_prob = safe_num(
+            row.get("analytic_most_likely_prob", row.get("most_likely_prob", 0.0))
+        )
+        analytic_hw = safe_num(row.get("analytic_home_win_prob", final_hw))
+        analytic_dr = safe_num(row.get("analytic_draw_prob", final_dr))
+        analytic_aw = safe_num(row.get("analytic_away_win_prob", final_aw))
+        analytic_h_cs = safe_num(row.get("analytic_home_cs_prob", final_h_cs))
+        analytic_a_cs = safe_num(row.get("analytic_away_cs_prob", final_a_cs))
 
         parsed_h2h_list = []
+        h2h_home_wins = 0
+        h2h_draws = 0
+        h2h_away_wins = 0
+
         if has_h2h:
-            h2h_home_wins = 0
-            h2h_draws = 0
-            h2h_away_wins = 0
-            
             h_norm = normalize_team_name(home)
             for _, h_row in h2h_matches.iterrows():
                 row_h_raw = str(h_row.get('home_team', ''))
                 row_a_raw = str(h_row.get('away_team', ''))
                 r_h_norm = normalize_team_name(row_h_raw)
                 h_team_is_home = (h_norm in r_h_norm) or (r_h_norm in h_norm)
-                
+
                 h_goals = int(safe_num(h_row.get('home_score', h_row.get('team_h_score', 0))))
                 a_goals = int(safe_num(h_row.get('away_score', h_row.get('team_a_score', 0))))
-                
-                date_str = str(h_row.get('date', h_row.get('match_date', h_row.get('season', 'Past Match'))))
-                
+                date_str = str(
+                    h_row.get('date', h_row.get('match_date', h_row.get('season', 'Past Match')))
+                )
+
                 parsed_h2h_list.append({
                     'home_team': row_h_raw,
                     'away_team': row_a_raw,
@@ -730,38 +848,67 @@ if not fixture_df.empty:
                     'away_score': a_goals,
                     'date': date_str
                 })
-                
+
                 if h_team_is_home:
-                    if h_goals > a_goals: h2h_home_wins += 1
-                    elif h_goals == a_goals: h2h_draws += 1
-                    else: h2h_away_wins += 1
+                    if h_goals > a_goals:
+                        h2h_home_wins += 1
+                    elif h_goals == a_goals:
+                        h2h_draws += 1
+                    else:
+                        h2h_away_wins += 1
                 else:
-                    if a_goals > h_goals: h2h_home_wins += 1
-                    elif a_goals == h_goals: h2h_draws += 1
-                    else: h2h_away_wins += 1
+                    if a_goals > h_goals:
+                        h2h_home_wins += 1
+                    elif a_goals == h_goals:
+                        h2h_draws += 1
+                    else:
+                        h2h_away_wins += 1
 
-            total_h2h = len(h2h_matches)
-            final_home_win = safe_num(row.get("home_win_prob"), (sim_hw + ana_hw) / 2.0)
-            final_draw = safe_num(row.get("draw_prob"), (sim_dr + ana_dr) / 2.0)
-            final_away_win = safe_num(row.get("away_win_prob"), (sim_aw + ana_aw) / 2.0)
-            consensus_label = f"Pure Simulation + Analytic Model + H2H Blended xG (N={total_h2h})"
-        else:
-            final_home_win = (sim_hw * 0.5) + (ana_hw * 0.5)
-            final_draw = (sim_dr * 0.5) + (ana_dr * 0.5)
-            final_away_win = (sim_aw * 0.5) + (ana_aw * 0.5)
-            consensus_label = "Pure Simulation + Analytic Model (No H2H History)"
-
-        final_home_cs = (sim_h_cs + ana_h_cs) / 2.0
-        final_away_cs = (sim_a_cs + ana_a_cs) / 2.0
-
-        summary = f"⚽ **{home}** vs **{away}**  —  Score: **{display_score}** (Score Confidence: {display_score_confidence:.1f}%)"
+        summary = (
+            f"⚽ **{home}** vs **{away}** — Score: **{display_score}** "
+            f"(Exact Score Probability: {exact_score_prob:.1f}% · "
+            f"{outcome_type_label}: {outcome_confidence:.1f}%)"
+        )
 
         with fixture_card.expander(summary):
+            # FINAL values first: this is what downstream FPL logic should use.
+            st.markdown("### 🎯 Final Calibrated Prediction")
+            st.caption(
+                "Direct output from `predict_fixtures.py`. "
+                "These values already include the model/market calibration."
+            )
+
+            fcol1, fcol2, fcol3, fcol4 = st.columns(4)
+            fcol1.metric("Predicted Score", display_score)
+            fcol2.metric("Exact Score Probability", f"{exact_score_prob:.1f}%")
+            fcol3.metric("Result Lean", predicted_outcome_label)
+            fcol4.metric(outcome_type_label, f"{outcome_confidence:.1f}%")
+
+            st.write(
+                f"**{home} Win**: {final_hw:.1f}% *(Odds: {prob_to_odds(final_hw)})*  ·  "
+                f"**Draw**: {final_dr:.1f}% *(Odds: {prob_to_odds(final_dr)})*  ·  "
+                f"**{away} Win**: {final_aw:.1f}% *(Odds: {prob_to_odds(final_aw)})*"
+            )
+            st.write(
+                f"**{home} CS**: {final_h_cs:.1f}% *(Odds: {prob_to_odds(final_h_cs)})*  ·  "
+                f"**{away} CS**: {final_a_cs:.1f}% *(Odds: {prob_to_odds(final_a_cs)})*"
+            )
+            st.caption(
+                f"Expected goals: {safe_num(row.get('predicted_home_xg')):.2f} "
+                f"— {safe_num(row.get('predicted_away_xg')):.2f}"
+            )
+
+            st.markdown("---")
             col_a, col_b = st.columns(2)
 
             with col_a:
-                sim_n_val = int(safe_num(row.get('sim_n'), 1000))
-                st.markdown(f"**Simulation** (player-xG blended, N={sim_n_val} runs)")
+                sim_n_val = int(safe_num(row.get('sim_n'), 10000))
+                st.markdown(f"**Monte Carlo Diagnostic** (N={sim_n_val} runs)")
+                st.caption(
+                    "Diagnostic only. It samples the same final xG environment "
+                    "and is not averaged back into the final prediction."
+                )
+
                 sim_scorelines = [
                     ("1st", row.get("sim_top1_score"), safe_num(row.get("sim_top1_prob"))),
                     ("2nd", row.get("sim_top2_score"), safe_num(row.get("sim_top2_prob"))),
@@ -769,10 +916,16 @@ if not fixture_df.empty:
                 ]
                 for rank, score, prob in sim_scorelines:
                     if score:
-                        st.write(f"{rank} most common score: **{score}** — {prob:.1f}% confidence")
-                st.caption(f"All other scorelines combined: {safe_num(row.get('sim_other_prob')):.1f}%")
+                        st.write(
+                            f"{rank} most common score: **{score}** — "
+                            f"{prob:.1f}% simulated frequency"
+                        )
+                st.caption(
+                    f"All other scorelines combined: "
+                    f"{safe_num(row.get('sim_other_prob')):.1f}%"
+                )
 
-                st.markdown("**Simulated Match Outcome & Implied Odds**")
+                st.markdown("**Simulated Outcome Check**")
                 st.write(
                     f"**{home} Win**: {sim_hw:.1f}% *(Odds: {prob_to_odds(sim_hw)})*  ·  "
                     f"**Draw**: {sim_dr:.1f}% *(Odds: {prob_to_odds(sim_dr)})*  ·  "
@@ -784,8 +937,15 @@ if not fixture_df.empty:
                 )
 
                 st.markdown("---")
-                st.markdown(f"📜 **Historical Head-to-Head Records** (N={len(parsed_h2h_list)})")
+                st.markdown(
+                    f"📜 **Historical Head-to-Head Records** "
+                    f"(N={len(parsed_h2h_list)})"
+                )
                 if parsed_h2h_list:
+                    st.caption(
+                        "H2H is historical context only on this page. "
+                        "Any small H2H xG adjustment has already been applied upstream."
+                    )
                     st.write(
                         f"**{home}** Wins: {h2h_home_wins}  ·  "
                         f"Draws: {h2h_draws}  ·  "
@@ -793,43 +953,66 @@ if not fixture_df.empty:
                     )
                     for item in parsed_h2h_list:
                         st.caption(
-                            f"• `{item['date']}` — **{item['home_team']}** {item['home_score']} - {item['away_score']} **{item['away_team']}**"
+                            f"• `{item['date']}` — **{item['home_team']}** "
+                            f"{item['home_score']} - {item['away_score']} "
+                            f"**{item['away_team']}**"
                         )
                 else:
-                    st.caption("No past head-to-head records found in `fpl_historical_matches.json`.")
+                    st.caption(
+                        "No past head-to-head records found in "
+                        "`fpl_historical_matches.json`."
+                    )
 
             with col_b:
-                st.markdown("**Analytic Model & Implied Odds** (deterministic Poisson grid)")
-                st.write(
-                    f"Most likely score: **{row.get('most_likely_score', 'N/A')}** "
-                    f"— {safe_num(row.get('most_likely_prob')):.1f}% confidence"
-                )
-                st.write(
-                    f"**{home} Win**: {ana_hw:.1f}% *(Odds: {prob_to_odds(ana_hw)})*  ·  "
-                    f"**Draw**: {ana_dr:.1f}% *(Odds: {prob_to_odds(ana_dr)})*  ·  "
-                    f"**{away} Win**: {ana_aw:.1f}% *(Odds: {prob_to_odds(ana_aw)})*"
-                )
-                st.write(
-                    f"**{home} CS**: {ana_h_cs:.1f}% *(Odds: {prob_to_odds(ana_h_cs)})*  ·  "
-                    f"**{away} CS**: {ana_a_cs:.1f}% *(Odds: {prob_to_odds(ana_a_cs)})*"
+                st.markdown(
+                    "**Analytic Distribution Diagnostic** "
+                    "(deterministic Dixon-Coles/Poisson grid)"
                 )
                 st.caption(
-                    f"Expected goals: {safe_num(row.get('predicted_home_xg')):.2f} "
-                    f"— {safe_num(row.get('predicted_away_xg')):.2f}"
+                    "Pre-final distribution diagnostic. "
+                    "Use the Final Calibrated Prediction above for downstream FPL logic."
+                )
+
+                st.write(
+                    f"Modal analytic score: **{analytic_score}** — "
+                    f"{analytic_score_prob:.1f}% probability"
+                )
+                st.write(
+                    f"**{home} Win**: {analytic_hw:.1f}% *(Odds: {prob_to_odds(analytic_hw)})*  ·  "
+                    f"**Draw**: {analytic_dr:.1f}% *(Odds: {prob_to_odds(analytic_dr)})*  ·  "
+                    f"**{away} Win**: {analytic_aw:.1f}% *(Odds: {prob_to_odds(analytic_aw)})*"
+                )
+                st.write(
+                    f"**{home} CS**: {analytic_h_cs:.1f}% *(Odds: {prob_to_odds(analytic_h_cs)})*  ·  "
+                    f"**{away} CS**: {analytic_a_cs:.1f}% *(Odds: {prob_to_odds(analytic_a_cs)})*"
                 )
 
                 st.markdown("---")
-                st.markdown(f"🎯 **Final Consensus Prediction & Odds** ({consensus_label})")
+                st.markdown("**How to read the confidence values**")
 
-                st.write(f"Predicted score: **{display_score}**  (Score Confidence: {display_score_confidence:.1f}%)")
+                if outcome_type_label == "Double-Chance Probability":
+                    st.write(
+                        f"• **Double-Chance Probability ({outcome_confidence:.1f}%)** = "
+                        f"combined probability of **{predicted_outcome_label}**."
+                    )
+                    st.write(
+                        f"• The highest individual 1X2 outcome is still "
+                        f"**{raw_outcome_label} ({raw_outcome_confidence:.1f}%)**."
+                    )
+                else:
+                    st.write(
+                        f"• **Outcome Confidence ({outcome_confidence:.1f}%)** = probability "
+                        f"of the most likely result category ({predicted_outcome_label})."
+                    )
+
                 st.write(
-                    f"**{home} Win**: {final_home_win:.1f}% *(Odds: {prob_to_odds(final_home_win)})*  ·  "
-                    f"**Draw**: {final_draw:.1f}% *(Odds: {prob_to_odds(final_draw)})*  ·  "
-                    f"**{away} Win**: {final_away_win:.1f}% *(Odds: {prob_to_odds(final_away_win)})*"
+                    f"• **Exact Score Probability ({exact_score_prob:.1f}%)** = probability "
+                    f"assigned to the displayed scoreline **{display_score}**."
                 )
-                st.write(
-                    f"**{home} CS**: {final_home_cs:.1f}% *(Odds: {prob_to_odds(final_home_cs)})*  ·  "
-                    f"**{away} CS**: {final_away_cs:.1f}% *(Odds: {prob_to_odds(final_away_cs)})*"
+                st.caption(
+                    "Exact-score probabilities are naturally much lower than "
+                    "win/draw/loss probabilities because many scorelines can "
+                    "produce the same match outcome."
                 )
 else:
     fixture_card.info("No fixture predictions available yet.")

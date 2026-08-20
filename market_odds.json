@@ -2,421 +2,3651 @@
   {
     "home_team": "Arsenal",
     "away_team": "Coventry City",
-    "market_lam_h": 2.318,
-    "market_lam_a": 0.332,
-    "market_total_xg": 2.65,
-    "p_home_win": 81.3,
-    "p_draw": 12.4,
-    "p_away_win": 6.3,
-    "raw_h2h_odds": {
-      "Arsenal": 1.17,
-      "Coventry City": 15.05,
-      "Draw": 7.65
-    },
-    "totals_lines": [
+    "market_lam_h": 2.544,
+    "market_lam_a": 0.551,
+    "market_total_xg": 3.114,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 81.2,
+    "p_draw": 12.6,
+    "p_away_win": 6.2,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.025,
+    "market_lam_h_std": 0.03,
+    "market_lam_a_std": 0.042,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 3.0,
-        "price": 1.96
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.8111827333961035,
+        "p_draw": 0.12747157239081625,
+        "p_away": 0.06134569421308032,
+        "total_xg": 3.0896198428099324,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.5607235071637953,
+        "lam_a": 0.5288963356461371,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Arsenal": 1.21,
+          "Coventry City": 16.0,
+          "Draw": 7.7
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.65
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.44
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Arsenal",
+            "point": -1.5,
+            "price": 1.64
+          },
+          {
+            "name": "Coventry City",
+            "point": 1.5,
+            "price": 2.46
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 3.0,
-        "price": 1.88
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Arsenal",
-        "point": -2.0,
-        "price": 1.94
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.8206811653672549,
+        "p_draw": 0.11694706606483381,
+        "p_away": 0.062371768567911365,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.14,
+          "Coventry City": 15.0,
+          "Draw": 8.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Coventry City",
-        "point": 2.0,
-        "price": 1.91
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.8062774458282341,
+        "p_draw": 0.13476351594557626,
+        "p_away": 0.05895903822618962,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.17,
+          "Coventry City": 16.0,
+          "Draw": 7.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.8103727714748785,
+        "p_draw": 0.12641815235008103,
+        "p_away": 0.06320907617504051,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.17,
+          "Coventry City": 15.0,
+          "Draw": 7.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.7991182143841279,
+        "p_draw": 0.12896114632130062,
+        "p_away": 0.0719206392945715,
+        "total_xg": 3.100603160073744,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.5270129664450347,
+        "lam_a": 0.5735901936287093,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Arsenal": 1.17,
+          "Coventry City": 13.0,
+          "Draw": 7.25
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.54
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.3
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.8161950225654754,
+        "p_draw": 0.12300257045048033,
+        "p_away": 0.06080240698404425,
+        "total_xg": 3.1272955896259216,
+        "total_line": 3.0,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.600075036747589,
+        "lam_a": 0.5272205528783327,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Arsenal": 1.18,
+          "Coventry City": 15.84,
+          "Draw": 7.83
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 3.0,
+            "price": 1.97
+          },
+          {
+            "name": "Under",
+            "point": 3.0,
+            "price": 1.9
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Arsenal",
+            "point": -2.0,
+            "price": 1.96
+          },
+          {
+            "name": "Coventry City",
+            "point": 2.0,
+            "price": 1.92
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.8164441456152147,
+        "p_draw": 0.12736528671597347,
+        "p_away": 0.05619056766881183,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.17,
+          "Coventry City": 17.0,
+          "Draw": 7.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.8255966764169741,
+        "p_draw": 0.12182585103226082,
+        "p_away": 0.052577472550765184,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.21,
+          "Coventry City": 19.0,
+          "Draw": 8.2
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.8255966764169741,
+        "p_draw": 0.12182585103226082,
+        "p_away": 0.052577472550765184,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.21,
+          "Coventry City": 19.0,
+          "Draw": 8.2
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.7859733978234583,
+        "p_draw": 0.14268440145102781,
+        "p_away": 0.07134220072551391,
+        "total_xg": 3.155339020562744,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.5262883802493734,
+        "lam_a": 0.6290506403133707,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Arsenal": 1.18,
+          "Coventry City": 13.0,
+          "Draw": 6.5
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.53
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.4
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.8012162051113485,
+        "p_draw": 0.12605801627085214,
+        "p_away": 0.07272577861779932,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.18,
+          "Coventry City": 13.0,
+          "Draw": 7.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.8012162051113485,
+        "p_draw": 0.12605801627085214,
+        "p_away": 0.07272577861779932,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Arsenal": 1.18,
+          "Coventry City": 13.0,
+          "Draw": 7.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Hull City",
     "away_team": "Manchester United",
-    "market_lam_h": 0.603,
-    "market_lam_a": 2.047,
-    "market_total_xg": 2.65,
-    "p_home_win": 12.4,
-    "p_draw": 20.7,
-    "p_away_win": 66.9,
-    "raw_h2h_odds": {
-      "Hull City": 7.6,
-      "Manchester United": 1.41,
-      "Draw": 4.56
-    },
-    "totals_lines": [
+    "market_lam_h": 0.809,
+    "market_lam_a": 2.184,
+    "market_total_xg": 2.988,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 11.3,
+    "p_draw": 19.6,
+    "p_away_win": 69.1,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.013,
+    "market_lam_h_std": 0.021,
+    "market_lam_a_std": 0.024,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 2.75,
-        "price": 1.91
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.11165032808368565,
+        "p_draw": 0.19152492926636136,
+        "p_away": 0.696824742649953,
+        "total_xg": 2.9792532179095956,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 0.776636086901891,
+        "lam_a": 2.2026171310077047,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Hull City": 8.8,
+          "Manchester United": 1.41,
+          "Draw": 5.13
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.72
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.3
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Hull City",
+            "point": 1.5,
+            "price": 1.83
+          },
+          {
+            "name": "Manchester United",
+            "point": -1.5,
+            "price": 2.13
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 2.75,
-        "price": 1.93
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Hull City",
-        "point": 1.25,
-        "price": 1.93
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.11062590975254732,
+        "p_draw": 0.19796215429403205,
+        "p_away": 0.6914119359534208,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 8.5,
+          "Manchester United": 1.36,
+          "Draw": 4.75
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Manchester United",
-        "point": -1.25,
-        "price": 1.92
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.10631423910805633,
+        "p_draw": 0.19527105142296058,
+        "p_away": 0.6984147094689832,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 9.0,
+          "Manchester United": 1.37,
+          "Draw": 4.9
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.11908871246116672,
+        "p_draw": 0.19054193993786675,
+        "p_away": 0.6903693476009666,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 8.0,
+          "Manchester United": 1.38,
+          "Draw": 5.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.12277258811523666,
+        "p_draw": 0.20017269801397283,
+        "p_away": 0.6770547138707904,
+        "total_xg": 2.971073447811379,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 0.8200752993547725,
+        "lam_a": 2.1509981484566065,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Hull City": 7.5,
+          "Manchester United": 1.36,
+          "Draw": 4.6
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.62
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.15
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.11395945271611098,
+        "p_draw": 0.1965858583514175,
+        "p_away": 0.6894546889324714,
+        "total_xg": 3.003993067640138,
+        "total_line": 2.75,
+        "total_method": "asian_total_fit",
+        "lam_h": 0.7978983466898226,
+        "lam_a": 2.2060947209503152,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Hull City": 8.47,
+          "Manchester United": 1.4,
+          "Draw": 4.91
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.75,
+            "price": 1.85
+          },
+          {
+            "name": "Under",
+            "point": 2.75,
+            "price": 2.04
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Hull City",
+            "point": 1.25,
+            "price": 2.06
+          },
+          {
+            "name": "Manchester United",
+            "point": -1.25,
+            "price": 1.85
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.10618363522798252,
+        "p_draw": 0.19113054341036856,
+        "p_away": 0.702685821361649,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 9.0,
+          "Manchester United": 1.36,
+          "Draw": 5.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.10167799195673276,
+        "p_draw": 0.1916239079184579,
+        "p_away": 0.7066981001248094,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 9.8,
+          "Manchester United": 1.41,
+          "Draw": 5.2
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.10167799195673276,
+        "p_draw": 0.1916239079184579,
+        "p_away": 0.7066981001248094,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 9.8,
+          "Manchester United": 1.41,
+          "Draw": 5.2
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.12277258811523666,
+        "p_draw": 0.20017269801397283,
+        "p_away": 0.6770547138707904,
+        "total_xg": 2.996043826666479,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 0.8305985368909109,
+        "lam_a": 2.165445289775568,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Hull City": 7.5,
+          "Manchester United": 1.36,
+          "Draw": 4.6
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.62
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.2
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.1262683201803833,
+        "p_draw": 0.19729425028184894,
+        "p_away": 0.6764374295377678,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 7.5,
+          "Manchester United": 1.4,
+          "Draw": 4.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.1262683201803833,
+        "p_draw": 0.19729425028184894,
+        "p_away": 0.6764374295377678,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Hull City": 7.5,
+          "Manchester United": 1.4,
+          "Draw": 4.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Everton",
     "away_team": "Crystal Palace",
-    "market_lam_h": 1.539,
-    "market_lam_a": 1.125,
-    "market_total_xg": 2.66,
-    "p_home_win": 43.9,
-    "p_draw": 27.8,
-    "p_away_win": 28.3,
-    "raw_h2h_odds": {
-      "Crystal Palace": 3.36,
-      "Everton": 2.17,
-      "Draw": 3.42
-    },
-    "totals_lines": [
+    "market_lam_h": 1.491,
+    "market_lam_a": 1.17,
+    "market_total_xg": 2.661,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 43.6,
+    "p_draw": 27.9,
+    "p_away_win": 28.4,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.02,
+    "market_lam_h_std": 0.012,
+    "market_lam_a_std": 0.008,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 2.5,
-        "price": 1.93
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.43640094621939746,
+        "p_draw": 0.2801892438794995,
+        "p_away": 0.2834098099011029,
+        "total_xg": 2.663790496425248,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.494145604500654,
+        "lam_a": 1.169644891924594,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.48,
+          "Everton": 2.26,
+          "Draw": 3.52
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.98
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.96
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Crystal Palace",
+            "point": 0.0,
+            "price": 2.47
+          },
+          {
+            "name": "Everton",
+            "point": 0.0,
+            "price": 1.64
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 2.5,
-        "price": 1.91
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Crystal Palace",
-        "point": 0.25,
-        "price": 1.97
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.43421052631578944,
+        "p_draw": 0.28289473684210525,
+        "p_away": 0.28289473684210525,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.3,
+          "Everton": 2.15,
+          "Draw": 3.3
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Everton",
-        "point": -0.25,
-        "price": 1.88
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.44155844155844154,
+        "p_draw": 0.2792207792207792,
+        "p_away": 0.2792207792207792,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.4,
+          "Everton": 2.15,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.4340701219512196,
+        "p_draw": 0.28086890243902446,
+        "p_away": 0.28506097560975613,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.35,
+          "Everton": 2.2,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.4361833952912019,
+        "p_draw": 0.27757125154894674,
+        "p_away": 0.2862453531598513,
+        "total_xg": 2.6960524914813835,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.5078766084409043,
+        "lam_a": 1.1881758830404792,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.2,
+          "Everton": 2.1,
+          "Draw": 3.3
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.83
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.87
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.43616494266046557,
+        "p_draw": 0.2790450065435832,
+        "p_away": 0.2847900507959511,
+        "total_xg": 2.658462892809214,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.4886571190193012,
+        "lam_a": 1.169805773789913,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.4,
+          "Everton": 2.22,
+          "Draw": 3.47
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.96
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.93
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Crystal Palace",
+            "point": 0.25,
+            "price": 1.99
+          },
+          {
+            "name": "Everton",
+            "point": -0.25,
+            "price": 1.92
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4358974358974359,
+        "p_draw": 0.28205128205128205,
+        "p_away": 0.28205128205128205,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.4,
+          "Everton": 2.2,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4381479653007969,
+        "p_draw": 0.27893363424783124,
+        "p_away": 0.2829184004513717,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.5,
+          "Everton": 2.26,
+          "Draw": 3.55
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4381479653007969,
+        "p_draw": 0.27893363424783124,
+        "p_away": 0.2829184004513717,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.5,
+          "Everton": 2.26,
+          "Draw": 3.55
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.4304635761589404,
+        "p_draw": 0.2847682119205298,
+        "p_away": 0.2847682119205298,
+        "total_xg": 2.6418429276693094,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.4742538129174534,
+        "lam_a": 1.167589114751856,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.25,
+          "Everton": 2.15,
+          "Draw": 3.25
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.91
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.85
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4359404280501035,
+        "p_draw": 0.27566821185521256,
+        "p_away": 0.2883913600946839,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.25,
+          "Everton": 2.15,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.43785365853658537,
+        "p_draw": 0.27687804878048783,
+        "p_away": 0.28526829268292686,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Crystal Palace": 3.3,
+          "Everton": 2.15,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Ipswich Town",
     "away_team": "Sunderland",
-    "market_lam_h": 1.319,
-    "market_lam_a": 1.355,
-    "market_total_xg": 2.67,
-    "p_home_win": 34.9,
-    "p_draw": 28.9,
-    "p_away_win": 36.2,
-    "raw_h2h_odds": {
-      "Ipswich Town": 2.73,
-      "Sunderland": 2.63,
-      "Draw": 3.3
-    },
-    "totals_lines": [
+    "market_lam_h": 1.295,
+    "market_lam_a": 1.337,
+    "market_total_xg": 2.632,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 35.0,
+    "p_draw": 28.7,
+    "p_away_win": 36.3,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.025,
+    "market_lam_h_std": 0.007,
+    "market_lam_a_std": 0.02,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 2.5,
-        "price": 1.92
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.34779591205525023,
+        "p_draw": 0.29034290003432395,
+        "p_away": 0.36186118791042576,
+        "total_xg": 2.622930485022395,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.297347713457068,
+        "lam_a": 1.325582771565327,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.83,
+          "Sunderland": 2.72,
+          "Draw": 3.39
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 2.02
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.92
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Ipswich Town",
+            "point": 0.0,
+            "price": 2.0
+          },
+          {
+            "name": "Sunderland",
+            "point": 0.0,
+            "price": 1.94
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 2.5,
-        "price": 1.92
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Ipswich Town",
-        "point": 0.0,
-        "price": 1.96
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3560609204465286,
+        "p_draw": 0.28376976387102126,
+        "p_away": 0.36016931568245003,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.63,
+          "Sunderland": 2.6,
+          "Draw": 3.3
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Sunderland",
-        "point": -0.0,
-        "price": 1.88
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3573160873080033,
+        "p_draw": 0.27849636216653195,
+        "p_away": 0.3641875505254648,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.65,
+          "Sunderland": 2.6,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.34830230010952895,
+        "p_draw": 0.2902519167579408,
+        "p_away": 0.36144578313253006,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.75,
+          "Sunderland": 2.65,
+          "Draw": 3.3
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3477795612627073,
+        "p_draw": 0.2835741037988229,
+        "p_away": 0.36864633493846977,
+        "total_xg": 2.6522089064509085,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.304105066979938,
+        "lam_a": 1.3481038394709703,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.65,
+          "Sunderland": 2.5,
+          "Draw": 3.25
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.87
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.83
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3484782201112431,
+        "p_draw": 0.2953565402162365,
+        "p_away": 0.3561652396725204,
+        "total_xg": 2.5863998986987533,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.285228069915466,
+        "lam_a": 1.3011718287832874,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.78,
+          "Sunderland": 2.72,
+          "Draw": 3.28
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 2.03
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.86
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Ipswich Town",
+            "point": 0.0,
+            "price": 1.97
+          },
+          {
+            "name": "Sunderland",
+            "point": -0.0,
+            "price": 1.93
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.35451770209729216,
+        "p_draw": 0.28152876343020267,
+        "p_away": 0.36395353447250534,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.7,
+          "Sunderland": 2.63,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.3500325887302246,
+        "p_draw": 0.29238016235112874,
+        "p_away": 0.3575872489186467,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.84,
+          "Sunderland": 2.78,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.3500325887302246,
+        "p_draw": 0.29238016235112874,
+        "p_away": 0.3575872489186467,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.84,
+          "Sunderland": 2.78,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3420265070542967,
+        "p_draw": 0.28858486532706284,
+        "p_away": 0.36938862761864044,
+        "total_xg": 2.6418429276693094,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.2922392382702068,
+        "lam_a": 1.3496036893991026,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.7,
+          "Sunderland": 2.5,
+          "Draw": 3.2
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.91
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.85
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.3500611995104039,
+        "p_draw": 0.2864137086903305,
+        "p_away": 0.36352509179926557,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.7,
+          "Sunderland": 2.6,
+          "Draw": 3.3
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.3530351437699681,
+        "p_draw": 0.2803514376996806,
+        "p_away": 0.36661341853035145,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Ipswich Town": 2.7,
+          "Sunderland": 2.6,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Nottingham Forest",
     "away_team": "Leeds United",
-    "market_lam_h": 1.485,
-    "market_lam_a": 1.173,
-    "market_total_xg": 2.66,
-    "p_home_win": 41.6,
-    "p_draw": 28.5,
-    "p_away_win": 29.9,
-    "raw_h2h_odds": {
-      "Leeds United": 3.19,
-      "Nottingham Forest": 2.29,
-      "Draw": 3.35
-    },
-    "totals_lines": [
+    "market_lam_h": 1.438,
+    "market_lam_a": 1.206,
+    "market_total_xg": 2.653,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 41.4,
+    "p_draw": 28.3,
+    "p_away_win": 30.3,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.019,
+    "market_lam_h_std": 0.012,
+    "market_lam_a_std": 0.013,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 2.5,
-        "price": 1.93
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4156612643413655,
+        "p_draw": 0.2830796541635162,
+        "p_away": 0.30125908149511815,
+        "total_xg": 2.6535371655931947,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.4475836928651418,
+        "lam_a": 1.205953472728053,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Leeds United": 3.27,
+          "Nottingham Forest": 2.37,
+          "Draw": 3.48
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.99
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.95
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Leeds United",
+            "point": 0.0,
+            "price": 2.32
+          },
+          {
+            "name": "Nottingham Forest",
+            "point": 0.0,
+            "price": 1.71
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 2.5,
-        "price": 1.9
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Leeds United",
-        "point": 0.25,
-        "price": 1.88
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.41354540790148797,
+        "p_draw": 0.2863006670087225,
+        "p_away": 0.30015392508978966,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.1,
+          "Nottingham Forest": 2.25,
+          "Draw": 3.25
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Nottingham Forest",
-        "point": -0.25,
-        "price": 1.97
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.41002004008016035,
+        "p_draw": 0.28577154308617236,
+        "p_away": 0.30420841683366734,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.1,
+          "Nottingham Forest": 2.3,
+          "Draw": 3.3
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.4155189136760427,
+        "p_draw": 0.281086323957323,
+        "p_away": 0.3033947623666343,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.15,
+          "Nottingham Forest": 2.3,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.40907658367475574,
+        "p_draw": 0.2789158525055153,
+        "p_away": 0.312007563819729,
+        "total_xg": 2.6522089064509085,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.4289009517425018,
+        "lam_a": 1.2233079547084067,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Leeds United": 2.95,
+          "Nottingham Forest": 2.25,
+          "Draw": 3.3
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.87
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.83
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.4189435336976321,
+        "p_draw": 0.2805100182149363,
+        "p_away": 0.3005464480874317,
+        "total_xg": 2.658462892809214,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.452893576763319,
+        "lam_a": 1.2055693160458951,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Leeds United": 3.22,
+          "Nottingham Forest": 2.31,
+          "Draw": 3.45
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.96
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.93
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Leeds United",
+            "point": 0.25,
+            "price": 1.91
+          },
+          {
+            "name": "Nottingham Forest",
+            "point": -0.25,
+            "price": 2.0
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.41349548842683415,
+        "p_draw": 0.2797175362887407,
+        "p_away": 0.3067869752844253,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.1,
+          "Nottingham Forest": 2.3,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4144241119483316,
+        "p_draw": 0.28417653390742736,
+        "p_away": 0.3013993541442412,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.3,
+          "Nottingham Forest": 2.4,
+          "Draw": 3.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4144241119483316,
+        "p_draw": 0.28417653390742736,
+        "p_away": 0.3013993541442412,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.3,
+          "Nottingham Forest": 2.4,
+          "Draw": 3.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.41354540790148797,
+        "p_draw": 0.2863006670087225,
+        "p_away": 0.30015392508978966,
+        "total_xg": 2.610203368554727,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.4238035239752262,
+        "lam_a": 1.1863998445795008,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Leeds United": 3.1,
+          "Nottingham Forest": 2.25,
+          "Draw": 3.25
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.95
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 1.83
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4093097913322633,
+        "p_draw": 0.27688603531300165,
+        "p_away": 0.31380417335473515,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.0,
+          "Nottingham Forest": 2.3,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.4093097913322633,
+        "p_draw": 0.27688603531300165,
+        "p_away": 0.31380417335473515,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Leeds United": 3.0,
+          "Nottingham Forest": 2.3,
+          "Draw": 3.4
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Brentford",
     "away_team": "Tottenham Hotspur",
-    "market_lam_h": 1.391,
-    "market_lam_a": 1.259,
-    "market_total_xg": 2.65,
-    "p_home_win": 39.4,
-    "p_draw": 26.2,
-    "p_away_win": 34.4,
-    "raw_h2h_odds": {
-      "Brentford": 2.42,
-      "Tottenham Hotspur": 2.77,
-      "Draw": 3.64
-    },
-    "totals_lines": [
+    "market_lam_h": 1.535,
+    "market_lam_a": 1.435,
+    "market_total_xg": 2.97,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 39.1,
+    "p_draw": 26.6,
+    "p_away_win": 34.3,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.025,
+    "market_lam_h_std": 0.012,
+    "market_lam_a_std": 0.013,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 2.75,
-        "price": 1.85
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.3893475797312611,
+        "p_draw": 0.2662295612757001,
+        "p_away": 0.34442285899303865,
+        "total_xg": 2.952528991093141,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.5250826235036525,
+        "lam_a": 1.4274463675894884,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Brentford": 2.53,
+          "Tottenham Hotspur": 2.86,
+          "Draw": 3.7
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.74
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.27
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Brentford",
+            "point": 0.0,
+            "price": 1.87
+          },
+          {
+            "name": "Tottenham Hotspur",
+            "point": 0.0,
+            "price": 2.08
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 2.75,
-        "price": 1.99
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Brentford",
-        "point": 0.0,
-        "price": 1.8
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3928571428571429,
+        "p_draw": 0.2671428571428572,
+        "p_away": 0.3400000000000001,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.38,
+          "Tottenham Hotspur": 2.75,
+          "Draw": 3.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Tottenham Hotspur",
-        "point": -0.0,
-        "price": 2.07
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.39622641509433965,
+        "p_draw": 0.2641509433962264,
+        "p_away": 0.33962264150943394,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.4,
+          "Tottenham Hotspur": 2.8,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.3888834331729352,
+        "p_draw": 0.26465678090935874,
+        "p_away": 0.346459785917706,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.45,
+          "Tottenham Hotspur": 2.75,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.38737446197991393,
+        "p_draw": 0.27116212338593976,
+        "p_away": 0.3414634146341463,
+        "total_xg": 2.971073447811379,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.536302979765151,
+        "lam_a": 1.434770468046228,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Brentford": 2.38,
+          "Tottenham Hotspur": 2.7,
+          "Draw": 3.4
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.62
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.15
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3901979264844487,
+        "p_draw": 0.26295947219604143,
+        "p_away": 0.3468426013195099,
+        "total_xg": 2.9686081213161986,
+        "total_line": 2.75,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.5334683827890228,
+        "lam_a": 1.4351397385271758,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Brentford": 2.48,
+          "Tottenham Hotspur": 2.79,
+          "Draw": 3.68
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.75,
+            "price": 1.88
+          },
+          {
+            "name": "Under",
+            "point": 2.75,
+            "price": 2.0
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Brentford",
+            "point": 0.0,
+            "price": 1.84
+          },
+          {
+            "name": "Tottenham Hotspur",
+            "point": -0.0,
+            "price": 2.08
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.39622641509433965,
+        "p_draw": 0.2641509433962264,
+        "p_away": 0.33962264150943394,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.4,
+          "Tottenham Hotspur": 2.8,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.3939865215137377,
+        "p_draw": 0.26127527216174184,
+        "p_away": 0.34473820632452046,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.52,
+          "Tottenham Hotspur": 2.88,
+          "Draw": 3.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.3939865215137377,
+        "p_draw": 0.26127527216174184,
+        "p_away": 0.34473820632452046,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.52,
+          "Tottenham Hotspur": 2.88,
+          "Draw": 3.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.3853904282115869,
+        "p_draw": 0.27204030226700254,
+        "p_away": 0.34256926952141054,
+        "total_xg": 3.020569887255894,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.5578632235783947,
+        "lam_a": 1.4627066636774995,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Brentford": 2.4,
+          "Tottenham Hotspur": 2.7,
+          "Draw": 3.4
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.62
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.25
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.3908629441624366,
+        "p_draw": 0.26802030456852793,
+        "p_away": 0.34111675126903557,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.4,
+          "Tottenham Hotspur": 2.75,
+          "Draw": 3.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.38596491228070173,
+        "p_draw": 0.27017543859649124,
+        "p_away": 0.34385964912280703,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Brentford": 2.45,
+          "Tottenham Hotspur": 2.75,
+          "Draw": 3.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Brighton and Hove Albion",
     "away_team": "Aston Villa",
-    "market_lam_h": 1.462,
-    "market_lam_a": 1.188,
-    "market_total_xg": 2.65,
-    "p_home_win": 41.9,
+    "market_lam_h": 1.628,
+    "market_lam_a": 1.358,
+    "market_total_xg": 2.982,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 43.1,
     "p_draw": 26.4,
-    "p_away_win": 31.6,
-    "raw_h2h_odds": {
-      "Aston Villa": 3.01,
-      "Brighton and Hove Albion": 2.27,
-      "Draw": 3.6
-    },
-    "totals_lines": [
+    "p_away_win": 30.6,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.014,
+    "market_lam_h_std": 0.02,
+    "market_lam_a_std": 0.02,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 3.0,
-        "price": 2.01
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4358329712906052,
+        "p_draw": 0.2647802459991311,
+        "p_away": 0.29938678271026375,
+        "total_xg": 2.9635080984553577,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.6340649021750318,
+        "lam_a": 1.329443196280326,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Aston Villa": 3.29,
+          "Brighton and Hove Albion": 2.26,
+          "Draw": 3.72
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.73
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.28
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Aston Villa",
+            "point": 0.0,
+            "price": 2.4
+          },
+          {
+            "name": "Brighton and Hove Albion",
+            "point": 0.0,
+            "price": 1.67
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 3.0,
-        "price": 1.83
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Aston Villa",
-        "point": 0.25,
-        "price": 1.87
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.42767047694126925,
+        "p_draw": 0.2688214426487978,
+        "p_away": 0.30350808040993305,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.1,
+          "Brighton and Hove Albion": 2.2,
+          "Draw": 3.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Brighton and Hove Albion",
-        "point": -0.25,
-        "price": 1.98
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.4308880308880309,
+        "p_draw": 0.2633204633204634,
+        "p_away": 0.3057915057915058,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.1,
+          "Brighton and Hove Albion": 2.2,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.4324479266195299,
+        "p_draw": 0.26065354481177144,
+        "p_away": 0.30689852856869865,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.1,
+          "Brighton and Hove Albion": 2.2,
+          "Draw": 3.65
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.41568296795952775,
+        "p_draw": 0.26897133220910624,
+        "p_away": 0.3153456998313659,
+        "total_xg": 2.971073447811379,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.5967353533425885,
+        "lam_a": 1.3743380944687906,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Aston Villa": 2.9,
+          "Brighton and Hove Albion": 2.2,
+          "Draw": 3.4
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.62
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.15
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.4378618940517777,
+        "p_draw": 0.2643920179930133,
+        "p_away": 0.2977460879552089,
+        "total_xg": 2.993806013159137,
+        "total_line": 2.75,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.651813694360764,
+        "lam_a": 1.341992318798373,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Aston Villa": 3.25,
+          "Brighton and Hove Albion": 2.21,
+          "Draw": 3.66
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.75,
+            "price": 1.86
+          },
+          {
+            "name": "Under",
+            "point": 2.75,
+            "price": 2.03
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Aston Villa",
+            "point": 0.25,
+            "price": 1.98
+          },
+          {
+            "name": "Brighton and Hove Albion",
+            "point": -0.25,
+            "price": 1.93
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.4308880308880309,
+        "p_draw": 0.2633204633204634,
+        "p_away": 0.3057915057915058,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.1,
+          "Brighton and Hove Albion": 2.2,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.43234727813758095,
+        "p_draw": 0.2616838788727463,
+        "p_away": 0.30596884298967264,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.25,
+          "Brighton and Hove Albion": 2.3,
+          "Draw": 3.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.43234727813758095,
+        "p_draw": 0.2616838788727463,
+        "p_away": 0.30596884298967264,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.25,
+          "Brighton and Hove Albion": 2.3,
+          "Draw": 3.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.4200988467874794,
+        "p_draw": 0.27182866556836904,
+        "p_away": 0.3080724876441515,
+        "total_xg": 2.996043826666479,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.6222326743371964,
+        "lam_a": 1.3738111523292826,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Aston Villa": 3.0,
+          "Brighton and Hove Albion": 2.2,
+          "Draw": 3.4
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.62
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.2
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.417910447761194,
+        "p_draw": 0.26865671641791045,
+        "p_away": 0.3134328358208955,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.0,
+          "Brighton and Hove Albion": 2.25,
+          "Draw": 3.5
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.42105263157894735,
+        "p_draw": 0.2631578947368421,
+        "p_away": 0.3157894736842105,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Aston Villa": 3.0,
+          "Brighton and Hove Albion": 2.25,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Manchester City",
     "away_team": "Bournemouth",
-    "market_lam_h": 1.981,
-    "market_lam_a": 0.669,
-    "market_total_xg": 2.65,
-    "p_home_win": 65.4,
-    "p_draw": 18.8,
-    "p_away_win": 15.9,
-    "raw_h2h_odds": {
-      "Bournemouth": 5.97,
-      "Manchester City": 1.45,
-      "Draw": 5.05
-    },
-    "totals_lines": [
+    "market_lam_h": 2.325,
+    "market_lam_a": 1.12,
+    "market_total_xg": 3.457,
+    "market_total_line": 3.375,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 64.7,
+    "p_draw": 19.3,
+    "p_away_win": 16.0,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.023,
+    "market_lam_h_std": 0.026,
+    "market_lam_a_std": 0.011,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 3.25,
-        "price": 1.85
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.6466769885493339,
+        "p_draw": 0.19349390208562742,
+        "p_away": 0.1598291093650386,
+        "total_xg": 3.4710550248409815,
+        "total_line": 3.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.356899438071548,
+        "lam_a": 1.1141555867694337,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Bournemouth": 6.15,
+          "Manchester City": 1.52,
+          "Draw": 5.08
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 3.5,
+            "price": 2.15
+          },
+          {
+            "name": "Under",
+            "point": 3.5,
+            "price": 1.81
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Bournemouth",
+            "point": 1.5,
+            "price": 1.73
+          },
+          {
+            "name": "Manchester City",
+            "point": -1.5,
+            "price": 2.29
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 3.25,
-        "price": 1.99
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Bournemouth",
-        "point": 1.25,
-        "price": 1.92
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.6480218281036835,
+        "p_draw": 0.19645293315143245,
+        "p_away": 0.15552523874488403,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 6.0,
+          "Manchester City": 1.44,
+          "Draw": 4.75
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Manchester City",
-        "point": -1.25,
-        "price": 1.93
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.6525285481239804,
+        "p_draw": 0.19303969548667751,
+        "p_away": 0.154431756389342,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 6.0,
+          "Manchester City": 1.42,
+          "Draw": 4.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.648228176318064,
+        "p_draw": 0.19187554019014694,
+        "p_away": 0.1598962834917891,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 6.0,
+          "Manchester City": 1.48,
+          "Draw": 5.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.6336036205921177,
+        "p_draw": 0.19140109372053557,
+        "p_away": 0.1749952856873468,
+        "total_xg": 3.447086833495207,
+        "total_line": 3.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.3049882359952307,
+        "lam_a": 1.1420985974999764,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Bournemouth": 5.25,
+          "Manchester City": 1.45,
+          "Draw": 4.8
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 3.5,
+            "price": 2.05
+          },
+          {
+            "name": "Under",
+            "point": 3.5,
+            "price": 1.69
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.6433592999493476,
+        "p_draw": 0.19223883464621944,
+        "p_away": 0.16440186540443294,
+        "total_xg": 3.4666373052605497,
+        "total_line": 3.25,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.3446588763065073,
+        "lam_a": 1.1219784289540424,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Bournemouth": 5.87,
+          "Manchester City": 1.5,
+          "Draw": 5.02
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 3.25,
+            "price": 1.9
+          },
+          {
+            "name": "Under",
+            "point": 3.25,
+            "price": 1.99
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Bournemouth",
+            "point": 1.25,
+            "price": 1.88
+          },
+          {
+            "name": "Manchester City",
+            "point": -1.25,
+            "price": 2.04
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.6497725795971409,
+        "p_draw": 0.19103313840155944,
+        "p_away": 0.1591942820012995,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 6.0,
+          "Manchester City": 1.47,
+          "Draw": 5.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.649746192893401,
+        "p_draw": 0.1949238578680203,
+        "p_away": 0.15532994923857868,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 6.4,
+          "Manchester City": 1.53,
+          "Draw": 5.1
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.649746192893401,
+        "p_draw": 0.1949238578680203,
+        "p_away": 0.15532994923857868,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 6.4,
+          "Manchester City": 1.53,
+          "Draw": 5.1
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.6349764079911655,
+        "p_draw": 0.19877522337114747,
+        "p_away": 0.16624836863768697,
+        "total_xg": 3.4125283720823707,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 2.2947857847074458,
+        "lam_a": 1.117742587374925,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Bournemouth": 5.5,
+          "Manchester City": 1.44,
+          "Draw": 4.6
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.4
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.75
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.6389405204460966,
+        "p_draw": 0.18912639405204462,
+        "p_away": 0.17193308550185873,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 5.5,
+          "Manchester City": 1.48,
+          "Draw": 5.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.6389405204460966,
+        "p_draw": 0.18912639405204462,
+        "p_away": 0.17193308550185873,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Bournemouth": 5.5,
+          "Manchester City": 1.48,
+          "Draw": 5.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Newcastle United",
     "away_team": "Liverpool",
-    "market_lam_h": 1.013,
-    "market_lam_a": 1.637,
-    "market_total_xg": 2.65,
-    "p_home_win": 26.2,
-    "p_draw": 24.1,
-    "p_away_win": 49.8,
-    "raw_h2h_odds": {
-      "Liverpool": 1.91,
-      "Newcastle United": 3.63,
-      "Draw": 3.95
-    },
-    "totals_lines": [
+    "market_lam_h": 1.393,
+    "market_lam_a": 1.959,
+    "market_total_xg": 3.359,
+    "market_total_line": 3.375,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 25.8,
+    "p_draw": 24.3,
+    "p_away_win": 49.9,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair Sportsbook",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral"
+    ],
+    "market_total_xg_std": 0.065,
+    "market_lam_h_std": 0.028,
+    "market_lam_a_std": 0.041,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 3.25,
-        "price": 1.95
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.2577337526745895,
+        "p_draw": 0.24249825990564824,
+        "p_away": 0.49976798741976225,
+        "total_xg": 3.364855931336654,
+        "total_line": 3.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.392107497687792,
+        "lam_a": 1.9727484336488619,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Liverpool": 1.97,
+          "Newcastle United": 3.82,
+          "Draw": 4.06
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 3.5,
+            "price": 2.27
+          },
+          {
+            "name": "Under",
+            "point": 3.5,
+            "price": 1.74
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Liverpool",
+            "point": 0.0,
+            "price": 1.5
+          },
+          {
+            "name": "Newcastle United",
+            "point": 0.0,
+            "price": 2.88
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 3.25,
-        "price": 1.88
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Liverpool",
-        "point": -0.5,
-        "price": 1.92
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.24832214765100674,
+        "p_draw": 0.24832214765100674,
+        "p_away": 0.5033557046979865,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.85,
+          "Newcastle United": 3.75,
+          "Draw": 3.75
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Newcastle United",
-        "point": 0.5,
-        "price": 1.93
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.24530831099195707,
+        "p_draw": 0.24530831099195707,
+        "p_away": 0.5093833780160857,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.83,
+          "Newcastle United": 3.8,
+          "Draw": 3.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.26613112205234524,
+        "p_draw": 0.24254988338947914,
+        "p_away": 0.4913189945581758,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.95,
+          "Newcastle United": 3.6,
+          "Draw": 3.95
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.26932989690721654,
+        "p_draw": 0.24097938144329897,
+        "p_away": 0.4896907216494845,
+        "total_xg": 3.3926311016741404,
+        "total_line": 3.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.4337587752466996,
+        "lam_a": 1.9588723264274408,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Liverpool": 1.87,
+          "Newcastle United": 3.4,
+          "Draw": 3.8
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 3.5,
+            "price": 2.1
+          },
+          {
+            "name": "Under",
+            "point": 3.5,
+            "price": 1.65
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.2585663296656068,
+        "p_draw": 0.24171739590293562,
+        "p_away": 0.49971627443145766,
+        "total_xg": 3.352902059479342,
+        "total_line": 3.25,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.3937282764962033,
+        "lam_a": 1.9591737829831388,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Liverpool": 1.93,
+          "Newcastle United": 3.73,
+          "Draw": 3.99
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 3.25,
+            "price": 2.0
+          },
+          {
+            "name": "Under",
+            "point": 3.25,
+            "price": 1.88
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Liverpool",
+            "point": -0.5,
+            "price": 1.94
+          },
+          {
+            "name": "Newcastle United",
+            "point": 0.5,
+            "price": 1.96
+          }
+        ]
+      },
+      {
+        "key": "betfair_sb_uk",
+        "title": "Betfair Sportsbook",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.24675324675324678,
+        "p_draw": 0.24675324675324678,
+        "p_away": 0.5064935064935064,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.9,
+          "Newcastle United": 3.9,
+          "Draw": 3.9
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.24811083123425692,
+        "p_draw": 0.24811083123425692,
+        "p_away": 0.5037783375314862,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.97,
+          "Newcastle United": 4.0,
+          "Draw": 4.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.24811083123425692,
+        "p_draw": 0.24811083123425692,
+        "p_away": 0.5037783375314862,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.97,
+          "Newcastle United": 4.0,
+          "Draw": 4.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.2664170612634438,
+        "p_draw": 0.24538413537422452,
+        "p_away": 0.48819880336233157,
+        "total_xg": 3.2236615664710726,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.353309641201776,
+        "lam_a": 1.8703519252692966,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Liverpool": 1.91,
+          "Newcastle United": 3.5,
+          "Draw": 3.8
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.5
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.5
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.2681039447163835,
+        "p_draw": 0.24060610423265189,
+        "p_away": 0.4912899510509645,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.91,
+          "Newcastle United": 3.5,
+          "Draw": 3.9
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.26972639011473964,
+        "p_draw": 0.23601059135039718,
+        "p_away": 0.4942630185348632,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Liverpool": 1.91,
+          "Newcastle United": 3.5,
+          "Draw": 4.0
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   },
   {
     "home_team": "Fulham",
     "away_team": "Chelsea",
-    "market_lam_h": 1.082,
-    "market_lam_a": 1.568,
-    "market_total_xg": 2.65,
-    "p_home_win": 28.3,
-    "p_draw": 25.0,
-    "p_away_win": 46.6,
-    "raw_h2h_odds": {
-      "Chelsea": 2.04,
-      "Fulham": 3.36,
-      "Draw": 3.8
-    },
-    "totals_lines": [
+    "market_lam_h": 1.241,
+    "market_lam_a": 1.776,
+    "market_total_xg": 3.015,
+    "market_total_line": 2.5,
+    "market_total_method": "multi_bookmaker_median",
+    "market_lambda_method": "multi_bookmaker_median",
+    "p_home_win": 25.5,
+    "p_draw": 25.2,
+    "p_away_win": 49.4,
+    "bookmaker_count": 12,
+    "bookmakers_used": [
+      "1xBet",
+      "Sky Bet",
+      "FanDuel",
+      "DraftKings",
+      "BetMGM",
+      "Pinnacle",
+      "Betfair",
+      "Betfair",
+      "William Hill",
+      "Ladbrokes",
+      "Coral",
+      "Unibet (UK)"
+    ],
+    "market_total_xg_std": 0.007,
+    "market_lam_h_std": 0.014,
+    "market_lam_a_std": 0.018,
+    "bookmaker_breakdown": [
       {
-        "name": "Over",
-        "point": 3.0,
-        "price": 2.01
+        "key": "onexbet",
+        "title": "1xBet",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.2512690355329949,
+        "p_draw": 0.2512690355329949,
+        "p_away": 0.49746192893401014,
+        "total_xg": 3.0107541281547126,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.2253375536584157,
+        "lam_a": 1.7854165744962969,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Chelsea": 1.98,
+          "Fulham": 3.92,
+          "Draw": 3.92
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.7
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.34
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Chelsea",
+            "point": 0.0,
+            "price": 1.49
+          },
+          {
+            "name": "Fulham",
+            "point": 0.0,
+            "price": 2.89
+          }
+        ]
       },
       {
-        "name": "Under",
-        "point": 3.0,
-        "price": 1.83
-      }
-    ],
-    "spreads_lines": [
-      {
-        "name": "Chelsea",
-        "point": -0.5,
-        "price": 2.05
+        "key": "skybet",
+        "title": "Sky Bet",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.24333211545487757,
+        "p_draw": 0.2568505663134819,
+        "p_away": 0.4998173182316404,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.85,
+          "Fulham": 3.8,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       },
       {
-        "name": "Fulham",
-        "point": 0.5,
-        "price": 1.82
+        "key": "fanduel",
+        "title": "FanDuel",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.2389371162396782,
+        "p_draw": 0.2518526360364175,
+        "p_away": 0.5092102477239042,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.83,
+          "Fulham": 3.9,
+          "Draw": 3.7
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "draftkings",
+        "title": "DraftKings",
+        "last_update": "2026-08-20T19:15:54Z",
+        "p_home": 0.263607257203842,
+        "p_draw": 0.2497331910352187,
+        "p_away": 0.4866595517609391,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.95,
+          "Fulham": 3.6,
+          "Draw": 3.8
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betmgm",
+        "title": "BetMGM",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.26092896174863384,
+        "p_draw": 0.26092896174863384,
+        "p_away": 0.4781420765027322,
+        "total_xg": 3.0027900261914366,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.2576825590050569,
+        "lam_a": 1.7451074671863798,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Chelsea": 1.91,
+          "Fulham": 3.5,
+          "Draw": 3.5
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.61
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.2
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "pinnacle",
+        "title": "Pinnacle",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.2535780552630259,
+        "p_draw": 0.24583521388094876,
+        "p_away": 0.5005867308560252,
+        "total_xg": 3.0190348526228425,
+        "total_line": 2.75,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.2284044764569018,
+        "lam_a": 1.7906303761659408,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Chelsea": 1.93,
+          "Fulham": 3.81,
+          "Draw": 3.93
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.75,
+            "price": 1.84
+          },
+          {
+            "name": "Under",
+            "point": 2.75,
+            "price": 2.06
+          }
+        ],
+        "spreads_lines": [
+          {
+            "name": "Chelsea",
+            "point": -0.5,
+            "price": 1.93
+          },
+          {
+            "name": "Fulham",
+            "point": 0.5,
+            "price": 1.97
+          }
+        ]
+      },
+      {
+        "key": "betfair_ex_uk",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.24733404319565183,
+        "p_draw": 0.25046485386901446,
+        "p_away": 0.5022011029353336,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.97,
+          "Fulham": 4.0,
+          "Draw": 3.95
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "betfair_ex_eu",
+        "title": "Betfair",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.24733404319565183,
+        "p_draw": 0.25046485386901446,
+        "p_away": 0.5022011029353336,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.97,
+          "Fulham": 4.0,
+          "Draw": 3.95
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "williamhill",
+        "title": "William Hill",
+        "last_update": "2026-08-20T19:16:20Z",
+        "p_home": 0.2574123989218329,
+        "p_draw": 0.2574123989218329,
+        "p_away": 0.4851752021563342,
+        "total_xg": 3.020569887255894,
+        "total_line": 2.5,
+        "total_method": "asian_total_fit",
+        "lam_h": 1.2533702853407704,
+        "lam_a": 1.7671996019151237,
+        "lambda_method": "joint_1x2_spread_fit",
+        "raw_h2h_odds": {
+          "Chelsea": 1.91,
+          "Fulham": 3.6,
+          "Draw": 3.6
+        },
+        "totals_lines": [
+          {
+            "name": "Over",
+            "point": 2.5,
+            "price": 1.62
+          },
+          {
+            "name": "Under",
+            "point": 2.5,
+            "price": 2.25
+          }
+        ],
+        "spreads_lines": []
+      },
+      {
+        "key": "ladbrokes_uk",
+        "title": "Ladbrokes",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.25999999999999995,
+        "p_draw": 0.25999999999999995,
+        "p_away": 0.48,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.95,
+          "Fulham": 3.6,
+          "Draw": 3.6
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "coral",
+        "title": "Coral",
+        "last_update": "2026-08-20T19:14:24Z",
+        "p_home": 0.256578947368421,
+        "p_draw": 0.256578947368421,
+        "p_away": 0.48684210526315796,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.95,
+          "Fulham": 3.7,
+          "Draw": 3.7
+        },
+        "totals_lines": [],
+        "spreads_lines": []
+      },
+      {
+        "key": "unibet_uk",
+        "title": "Unibet (UK)",
+        "last_update": "2026-08-20T19:16:19Z",
+        "p_home": 0.25616295326242766,
+        "p_draw": 0.25274744721892867,
+        "p_away": 0.49108959951864384,
+        "total_xg": null,
+        "total_line": null,
+        "total_method": "fallback_league_average",
+        "lam_h": null,
+        "lam_a": null,
+        "lambda_method": null,
+        "raw_h2h_odds": {
+          "Chelsea": 1.93,
+          "Fulham": 3.7,
+          "Draw": 3.75
+        },
+        "totals_lines": [],
+        "spreads_lines": []
       }
     ],
+    "raw_h2h_odds": {},
+    "totals_lines": [],
+    "spreads_lines": [],
     "btts_odds": {},
-    "bookmaker_used": "Pinnacle",
-    "last_update": "2026-08-15T15:13:05Z"
+    "bookmaker_used": "Multi-bookmaker consensus",
+    "last_update": "2026-08-20T19:16:20Z",
+    "consensus_quality": "strong",
+    "regional_anchor_usage": {
+      "eu_1xbet": true,
+      "uk_skybet": true,
+      "us_fanduel": true,
+      "us_draftkings": true,
+      "us_betmgm": true
+    }
   }
 ]

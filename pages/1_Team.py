@@ -574,60 +574,215 @@ def load_all_players(raw_data, target_gws):
 
     return players
 
-def solve_optimal_squad(players, locked_player_ids=None):
+
+def horizon_weights(target_gws):
+    """
+    Dynamic uncertainty discount for farther-out Gameweeks.
+
+    Short horizons remain close to equal weighting. Long horizons receive a
+    stronger discount because an FPL squad is not static for 10-19 weeks:
+    free transfers, injuries, prices, roles and live form will change.
+
+    Weights are normalized to mean 1.0, preserving the approximate displayed
+    horizon-xP scale while changing the relative importance of near/far GWs.
+    """
+    gws = list(target_gws or [])
+    if not gws:
+        return {}
+
+    horizon_len = len(gws)
+
+    # Universal horizon-dependent decay.
+    # ~0.967 for five GWs, ~0.944 for ten GWs, ~0.904 for nineteen GWs.
+    decay = max(
+        0.90,
+        min(0.98, 0.985 - (0.0045 * max(0, horizon_len - 1)))
+    )
+
+    raw = [(gw, decay ** i) for i, gw in enumerate(gws)]
+    mean_w = sum(w for _, w in raw) / len(raw)
+
+    if mean_w <= 0:
+        return {f"GW{gw}": 1.0 for gw in gws}
+
+    return {f"GW{gw}": w / mean_w for gw, w in raw}
+
+
+def bench_insurance_weight(player):
+    """
+    Small generic insurance value for a player while he is BENCHED.
+
+    Starting xP is worth 100%.
+    Bench xP is worth only a small fraction because bench players mainly provide
+    autosub/rotation cover rather than direct weekly points.
+
+    Backup goalkeepers receive less insurance value than outfield substitutes.
+    """
+    try:
+        availability = float(player.get('availability_multiplier', 1.0) or 0.0)
+    except (TypeError, ValueError):
+        availability = 1.0
+
+    availability = max(0.0, min(1.0, availability))
+    pos = player.get('element_type')
+
+    base = 0.04 if pos == 1 else 0.10
+    return base * availability
+
+
+def value_above_replacement(players):
+    """
+    Compute a light positional Value Above Replacement (VAR) tie-breaker.
+    The primary objective remains usable XI xP; VAR only helps allocate budget
+    more efficiently between near-equal solutions.
+    """
+    by_pos = {1: [], 2: [], 3: [], 4: []}
+    for p in players:
+        if p.get('element_type') in by_pos:
+            by_pos[p['element_type']].append(p)
+
+    replacement_by_pos = {}
+    for pos, group in by_pos.items():
+        if not group:
+            replacement_by_pos[pos] = 0.0
+            continue
+
+        # Use a lower-quartile viable baseline rather than the absolute minimum,
+        # which is often a non-playing player.
+        pts = sorted(float(p.get('predicted_points', 0.0) or 0.0) for p in group)
+        idx = max(0, min(len(pts) - 1, int(round((len(pts) - 1) * 0.30))))
+        replacement_by_pos[pos] = pts[idx]
+
+    vals = []
+    for p in players:
+        base = replacement_by_pos.get(p.get('element_type'), 0.0)
+        vals.append(max(0.0, float(p.get('predicted_points', 0.0) or 0.0) - base))
+    return np.array(vals, dtype=float)
+
+
+def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000):
+    """
+    Joint MILP:
+      - chooses the legal 15-player squad;
+      - chooses a legal XI for every selected GW;
+      - maximizes weighted usable XI xP;
+      - gives bench players only a small insurance value;
+      - uses VAR and cost only as tiny tie-breakers.
+
+    Returns a dict compatible with the existing Team page structure.
+    """
     if locked_player_ids is None:
         locked_player_ids = []
 
+    target_gws = list(target_gws or [])
+    if not players or not target_gws:
+        return None, "No players/Gameweeks available for optimization."
+
     n = len(players)
-    if n == 0:
-        return None, "No players available for the selected Gameweek horizon."
+    g = len(target_gws)
 
-    xp = np.array([p['predicted_points'] for p in players])
-    cost = np.array([p['now_cost'] for p in players])
+    # Variables:
+    # [ squad_i for i in n,
+    #   starter_(gw,i) for gw in g for i in n ]
+    total_vars = n + (g * n)
 
-    # Tie-breaking cost penalty
-    adjusted_objective = xp - (cost * 0.001)
+    xp_by_gw = np.zeros((g, n), dtype=float)
+    for gi, gw in enumerate(target_gws):
+        key = f"GW{gw}"
+        for i, p in enumerate(players):
+            local_map = p.get('gw_xp_map', {}) or {}
+            raw_map = p.get('predicted_xp_by_gw', {}) or {}
+            val = (
+                local_map.get(key)
+                if isinstance(local_map, dict) and key in local_map
+                else raw_map.get(key)
+                if isinstance(raw_map, dict) and key in raw_map
+                else p.get('predicted_points', 0.0)
+            )
+            try:
+                xp_by_gw[gi, i] = max(0.0, float(val))
+            except (TypeError, ValueError):
+                xp_by_gw[gi, i] = 0.0
 
-    is_gkp = np.array([1 if p['element_type'] == 1 else 0 for p in players])
-    is_def = np.array([1 if p['element_type'] == 2 else 0 for p in players])
-    is_mid = np.array([1 if p['element_type'] == 3 else 0 for p in players])
-    is_fwd = np.array([1 if p['element_type'] == 4 else 0 for p in players])
+    weights = horizon_weights(target_gws)
+    weighted_xi_coeff = np.zeros(total_vars, dtype=float)
 
-    teams = sorted(list(set(p['team_id'] for p in players)))
-    team_constraints = [np.array([1 if p['team_id'] == t else 0 for p in players]) for t in teams]
+    # ------------------------------------------------------------------
+    # ROLE-AWARE OBJECTIVE
+    #
+    # Per player/per GW:
+    #   benched -> only bench_weight × xP contributes
+    #   starter -> full xP contributes
+    #
+    # Linear form:
+    #   Squad_i   += bench_weight × xP
+    #   Starter_i += (1 - bench_weight) × xP
+    #
+    # This means an expensive player is worth keeping on the bench only when
+    # he genuinely rotates into the optimal XI often enough over the horizon.
+    # ------------------------------------------------------------------
+    for gi, gw in enumerate(target_gws):
+        gw_w = weights.get(f"GW{gw}", 1.0)
+        start = n + gi * n
 
-    A = np.vstack([
-        np.ones(n),
-        is_gkp,
-        is_def,
-        is_mid,
-        is_fwd,
-        cost,
-        *team_constraints
-    ])
+        for i, p in enumerate(players):
+            xp_val = xp_by_gw[gi, i]
+            bench_w = bench_insurance_weight(p)
 
-    lb = np.array([15, 2, 5, 5, 3, 0] + [0] * len(teams))
-    ub = np.array([15, 2, 5, 5, 3, 1000] + [3] * len(teams))
+            weighted_xi_coeff[i] += xp_val * gw_w * bench_w
+            weighted_xi_coeff[start + i] += (
+                xp_val * gw_w * (1.0 - bench_w)
+            )
 
-    constraints = LinearConstraint(A, lb, ub)
-    integrality = np.ones(n)
-    
-    lower_bounds = np.zeros(n)
-    upper_bounds = np.ones(n)
-    locked_set = set(locked_player_ids)
+    # Tiny tie-breakers.
+    var = value_above_replacement(players)
+    cost = np.array([float(p.get('now_cost', 0) or 0) for p in players], dtype=float)
+    weighted_xi_coeff[:n] += var * 0.003
+    weighted_xi_coeff[:n] -= cost * 0.00015
 
-    represented_gws = sorted({
-        int(str(gw).upper().replace("GW", ""))
-        for p in players
-        for gw in (p.get('gw_xp_map', {}) or {}).keys()
-        if str(gw).upper().startswith("GW")
-        and str(gw).upper().replace("GW", "").isdigit()
-    })
+    rows = []
+    lbs = []
+    ubs = []
+
+    def add_row(coeff, lb, ub):
+        rows.append(coeff)
+        lbs.append(lb)
+        ubs.append(ub)
+
+    # Squad constraints.
+    squad_slice = slice(0, n)
+    pos_masks = {
+        1: np.array([1.0 if p.get('element_type') == 1 else 0.0 for p in players]),
+        2: np.array([1.0 if p.get('element_type') == 2 else 0.0 for p in players]),
+        3: np.array([1.0 if p.get('element_type') == 3 else 0.0 for p in players]),
+        4: np.array([1.0 if p.get('element_type') == 4 else 0.0 for p in players]),
+    }
+
+    coeff = np.zeros(total_vars); coeff[squad_slice] = 1.0
+    add_row(coeff, 15, 15)
+
+    for pos, required in [(1,2),(2,5),(3,5),(4,3)]:
+        coeff = np.zeros(total_vars); coeff[squad_slice] = pos_masks[pos]
+        add_row(coeff, required, required)
+
+    coeff = np.zeros(total_vars); coeff[squad_slice] = cost
+    add_row(coeff, 0, budget)
+
+    teams = sorted(set(str(p.get('team_id')) for p in players))
+    for team in teams:
+        mask = np.array([1.0 if str(p.get('team_id')) == team else 0.0 for p in players])
+        coeff = np.zeros(total_vars); coeff[squad_slice] = mask
+        add_row(coeff, 0, 3)
+
+    # Lock players into squad.
+    locked_set = set(locked_player_ids or [])
+    lower_bounds = np.zeros(total_vars, dtype=float)
+    upper_bounds = np.ones(total_vars, dtype=float)
+
+    represented_gws = target_gws
     single_gw_mode = len(represented_gws) == 1
 
     for i, p in enumerate(players):
-        # Safety backstop: confirmed-out players cannot enter a one-GW squad.
-        # Multi-GW planning does not assume the current injury lasts forever.
         if (
             single_gw_mode
             and float(p.get('availability_multiplier', 1.0) or 0.0) <= 0.0
@@ -638,52 +793,129 @@ def solve_optimal_squad(players, locked_player_ids=None):
             if upper_bounds[i] > 0.0:
                 lower_bounds[i] = 1.0
 
+    # GW-specific XI constraints.
+    for gi, gw in enumerate(target_gws):
+        start = n + gi * n
+        end = start + n
+
+        # Exactly 11 starters.
+        coeff = np.zeros(total_vars); coeff[start:end] = 1.0
+        add_row(coeff, 11, 11)
+
+        # Exactly 1 GK.
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[1]
+        add_row(coeff, 1, 1)
+
+        # Legal formation bounds.
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[2]
+        add_row(coeff, 3, 5)
+
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[3]
+        add_row(coeff, 2, 5)
+
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[4]
+        add_row(coeff, 1, 3)
+
+        # Starter_i <= Squad_i
+        for i in range(n):
+            coeff = np.zeros(total_vars)
+            coeff[start + i] = 1.0
+            coeff[i] = -1.0
+            add_row(coeff, -np.inf, 0.0)
+
+    A = np.vstack(rows)
+    constraints = LinearConstraint(A, np.array(lbs), np.array(ubs))
     bounds = Bounds(lower_bounds, upper_bounds)
-    res = milp(c=-adjusted_objective, integrality=integrality, bounds=bounds, constraints=constraints)
+    integrality = np.ones(total_vars)
+
+    res = milp(
+        c=-weighted_xi_coeff,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints,
+    )
 
     if not res.success or res.x is None:
-        return None, "Selected combination exceeds budget (£100M) or team/position limits."
+        return None, "Selected combination exceeds budget or legal squad constraints."
 
-    squad_indices = np.where(res.x > 0.5)[0]
-    squad = [players[i] for i in squad_indices]
+    squad_idx = np.where(res.x[:n] > 0.5)[0]
+    squad = [players[i] for i in squad_idx]
 
-    # Valid FPL formations including 5-2-3
-    valid_formations = [(3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1), (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3)]
-    s_gkps = [p for p in squad if p['element_type'] == 1]
-    s_defs = [p for p in squad if p['element_type'] == 2]
-    s_mids = [p for p in squad if p['element_type'] == 3]
-    s_fwds = [p for p in squad if p['element_type'] == 4]
+    # Preserve existing UI shape using the first selected GW as displayed XI.
+    first_gw = target_gws[0]
+    first_start = n
+    first_xi_idx = np.where(res.x[first_start:first_start+n] > 0.5)[0]
+    first_xi = [players[i] for i in first_xi_idx]
 
-    starting_gkp = max(s_gkps, key=lambda x: x['predicted_points'])
-    bench_gkp = [g for g in s_gkps if g != starting_gkp][0]
+    bench = [p for p in squad if p not in first_xi]
 
-    max_xi_xp = -1
-    best_xi, best_bench, best_formation_str = [], [], ""
+    # Order bench: backup GK first, then outfield by first-GW xP.
+    backup_gk = [p for p in bench if p.get('element_type') == 1]
+    outfield_bench = [p for p in bench if p.get('element_type') != 1]
+    outfield_bench = sorted(
+        outfield_bench,
+        key=lambda p: float((p.get('gw_xp_map', {}) or {}).get(f"GW{first_gw}", 0.0) or 0.0),
+        reverse=True,
+    )
+    bench = backup_gk[:1] + outfield_bench[:3]
 
-    for d_count, m_count, f_count in valid_formations:
-        top_defs = sorted(s_defs, key=lambda x: x['predicted_points'], reverse=True)[:d_count]
-        top_mids = sorted(s_mids, key=lambda x: x['predicted_points'], reverse=True)[:m_count]
-        top_fwds = sorted(s_fwds, key=lambda x: x['predicted_points'], reverse=True)[:f_count]
+    d = sum(1 for p in first_xi if p.get('element_type') == 2)
+    m = sum(1 for p in first_xi if p.get('element_type') == 3)
+    f = sum(1 for p in first_xi if p.get('element_type') == 4)
+    formation = f"{d}-{m}-{f}"
 
-        current_xi = [starting_gkp] + top_defs + top_mids + top_fwds
-        current_xp = sum(p['predicted_points'] for p in current_xi)
-
-        if current_xp > max_xi_xp:
-            max_xi_xp = current_xp
-            best_xi = current_xi
-            best_formation_str = f"{d_count}-{m_count}-{f_count}"
-            
-            rem_squad = [p for p in squad if p not in current_xi and p != bench_gkp]
-            rem_squad = sorted(rem_squad, key=lambda x: x['predicted_points'], reverse=True)
-            best_bench = [bench_gkp] + rem_squad[:3]
+    # Real, unweighted horizon XI xP for display.
+    horizon_xp = 0.0
+    weekly_xi = {}
+    for gi, gw in enumerate(target_gws):
+        start = n + gi * n
+        xi_idx = np.where(res.x[start:start+n] > 0.5)[0]
+        xi = [players[i] for i in xi_idx]
+        weekly_xi[f"GW{gw}"] = [p.get('id') for p in xi]
+        horizon_xp += sum(xp_by_gw[gi, i] for i in xi_idx)
 
     return {
-        "formation": best_formation_str,
-        "total_xp": round(max_xi_xp, 2),
-        "squad_cost": round(sum(p['now_cost'] for p in squad) / 10.0, 1),
-        "starting_xi": best_xi,
-        "bench": best_bench
+        "formation": formation,
+        "total_xp": round(horizon_xp, 2),
+        "squad_cost": round(sum(float(p.get('now_cost', 0) or 0) for p in squad) / 10.0, 1),
+        "starting_xi": first_xi,
+        "bench": bench,
+        "squad": squad,
+        "weekly_xi_ids": weekly_xi,
+        "optimization_method": "joint_squad_weekly_xi_v2",
+        "horizon_weights": {
+            str(gw): round(weights.get(f"GW{gw}", 1.0), 4)
+            for gw in target_gws
+        },
     }, None
+
+
+def solve_optimal_squad(players, locked_player_ids=None):
+    """
+    Backwards-compatible wrapper used throughout the Team page/chip planner.
+    Uses the new joint squad + weekly-XI optimizer whenever the active horizon
+    can be inferred from gw_xp_map.
+    """
+    if locked_player_ids is None:
+        locked_player_ids = []
+
+    represented_gws = sorted({
+        int(str(gw).upper().replace("GW", ""))
+        for p in players
+        for gw in (p.get('gw_xp_map', {}) or {}).keys()
+        if str(gw).upper().startswith("GW")
+        and str(gw).upper().replace("GW", "").isdigit()
+    })
+
+    if not represented_gws:
+        return None, "No Gameweeks found in player prediction maps."
+
+    return solve_joint_squad_and_xi(
+        players,
+        represented_gws,
+        locked_player_ids=locked_player_ids,
+        budget=1000,
+    )
 
 # -----------------------------------------------------------------------------
 # GAMEWEEK / CHIP-PLANNER HELPERS
@@ -824,6 +1056,110 @@ def chip_strength_score(chip, gain):
     return round(min(10.0, gain / denominators.get(chip, 1.0)), 1)
 
 
+
+def solve_chip_squad_fast(players, budget=1000):
+    """
+    Lightweight MILP used ONLY inside chip opportunity scanning.
+
+    Why this exists:
+    The main Team page now uses a joint squad + weekly-XI MILP, which is more
+    accurate but far more expensive. The chip planner may solve dozens of
+    hypothetical FH/WC squads in one click, so using the full joint optimizer
+    there can make the planner appear to run forever.
+
+    This fast solver restores the previous chip-planner complexity:
+      - chooses a legal 15-man squad from horizon predicted_points;
+      - budget / position / max-3-team constraints are preserved;
+      - confirmed-out players are excluded only for one-GW pools;
+      - choose_best_weekly_xi() still selects the best legal XI afterward.
+
+    It does NOT replace the main displayed-team optimizer.
+    """
+    if not players:
+        return None, "No players available."
+
+    n = len(players)
+    xp = np.array(
+        [float(p.get('predicted_points', 0.0) or 0.0) for p in players],
+        dtype=float,
+    )
+    cost = np.array(
+        [float(p.get('now_cost', 0.0) or 0.0) for p in players],
+        dtype=float,
+    )
+
+    # Tiny cost tie-breaker only.
+    objective = xp - (cost * 0.001)
+
+    is_gkp = np.array([1.0 if p.get('element_type') == 1 else 0.0 for p in players])
+    is_def = np.array([1.0 if p.get('element_type') == 2 else 0.0 for p in players])
+    is_mid = np.array([1.0 if p.get('element_type') == 3 else 0.0 for p in players])
+    is_fwd = np.array([1.0 if p.get('element_type') == 4 else 0.0 for p in players])
+
+    teams = sorted(set(str(p.get('team_id')) for p in players))
+    team_constraints = [
+        np.array(
+            [1.0 if str(p.get('team_id')) == t else 0.0 for p in players]
+        )
+        for t in teams
+    ]
+
+    A = np.vstack([
+        np.ones(n),
+        is_gkp,
+        is_def,
+        is_mid,
+        is_fwd,
+        cost,
+        *team_constraints,
+    ])
+
+    lb = np.array([15, 2, 5, 5, 3, 0] + [0] * len(teams), dtype=float)
+    ub = np.array([15, 2, 5, 5, 3, budget] + [3] * len(teams), dtype=float)
+
+    lower_bounds = np.zeros(n)
+    upper_bounds = np.ones(n)
+
+    represented_gws = sorted({
+        int(str(gw).upper().replace("GW", ""))
+        for p in players
+        for gw in (p.get('gw_xp_map', {}) or {}).keys()
+        if str(gw).upper().startswith("GW")
+        and str(gw).upper().replace("GW", "").isdigit()
+    })
+    single_gw_mode = len(represented_gws) == 1
+
+    if single_gw_mode:
+        for i, p in enumerate(players):
+            try:
+                if float(p.get('availability_multiplier', 1.0) or 0.0) <= 0.0:
+                    upper_bounds[i] = 0.0
+            except (TypeError, ValueError):
+                pass
+
+    res = milp(
+        c=-objective,
+        integrality=np.ones(n),
+        bounds=Bounds(lower_bounds, upper_bounds),
+        constraints=LinearConstraint(A, lb, ub),
+    )
+
+    if not res.success or res.x is None:
+        return None, "Fast chip MILP could not find a legal squad."
+
+    squad_indices = np.where(res.x > 0.5)[0]
+    squad = [players[i] for i in squad_indices]
+
+    return {
+        "squad": squad,
+        "squad_cost": round(
+            sum(float(p.get('now_cost', 0.0) or 0.0) for p in squad) / 10.0,
+            1,
+        ),
+        "optimization_method": "fast_chip_scan",
+    }, None
+
+
 def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, all_available_gws=None):
     """
     Evaluate every chip in every selected Gameweek using the GENERATED squad.
@@ -884,9 +1220,9 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
         # --------------------------- Free Hit --------------------------
         if gw != 1:
             one_week_pool = players_for_horizon(full_player_pool, [gw])
-            fh_result, _ = solve_optimal_squad(one_week_pool, [])
+            fh_result, _ = solve_chip_squad_fast(one_week_pool, budget=1000)
             if fh_result:
-                fh_squad = fh_result.get('starting_xi', []) + fh_result.get('bench', [])
+                fh_squad = fh_result.get('squad', [])
                 _, _, _, fh_xi_xp = choose_best_weekly_xi(fh_squad, gw)
                 fh_gain = max(0.0, fh_xi_xp - current_xi_xp)
                 # Store the actual one-week squad and best XI so the dashboard
@@ -916,14 +1252,20 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
             wc_window = [gw]
 
         wc_pool = players_for_horizon(full_player_pool, wc_window)
-        wc_result, _ = solve_optimal_squad(wc_pool, [])
+        wc_result, _ = solve_chip_squad_fast(wc_pool, budget=1000)
         if wc_result:
-            wc_squad = wc_result.get('starting_xi', []) + wc_result.get('bench', [])
+            wc_squad = wc_result.get('squad', [])
             current_window_xp = evaluate_squad_xi_over_window(current_squad, wc_window)
             wc_window_xp = evaluate_squad_xi_over_window(wc_squad, wc_window)
             wc_gain = max(0.0, wc_window_xp - current_window_xp)
-            # Store the actual optimized five-GW Wildcard squad. The squad is
-            # optimized for the full rolling window, not merely the activation GW.
+
+            # The fast chip scan chooses the 15-man WC squad. The existing
+            # weekly-XI selector still determines the legal activation-GW XI.
+            wc_best_xi, wc_bench, wc_formation, _ = choose_best_weekly_xi(
+                wc_squad,
+                gw,
+            )
+
             opportunities.append({
                 'gw': gw,
                 'chip': 'Wildcard',
@@ -934,9 +1276,9 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
                     f"GW{wc_window[0]}-GW{wc_window[-1]}"
                 ),
                 'recommended_squad': wc_squad,
-                'recommended_xi': wc_result.get('starting_xi', []),
-                'recommended_bench': wc_result.get('bench', []),
-                'recommended_formation': wc_result.get('formation', ''),
+                'recommended_xi': wc_best_xi,
+                'recommended_bench': wc_bench,
+                'recommended_formation': wc_formation,
                 'comparison_window': wc_window,
             })
 

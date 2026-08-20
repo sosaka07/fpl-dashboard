@@ -369,6 +369,112 @@ def normalize_team_name(name: str) -> str:
 
 
 # ==============================================================================
+# [KEYWORD: LIVE_MATCH_HISTORY_PROFILE]
+# Recency-weighted profile from official current-season element-summary history.
+# ==============================================================================
+def build_live_history_profile(history):
+    empty = {
+        "matches": 0,
+        "minutes": 0.0,
+        "recent_minutes": 0.0,
+        "recent_xg90": 0.0,
+        "recent_xa90": 0.0,
+        "recent_bps90": 0.0,
+        "recent_bonus90": 0.0,
+        "recent_yellow90": 0.0,
+        "recent_red90": 0.0,
+        "recent_xgc90": 0.0,
+        "recent_saves90": 0.0,
+    }
+    if not isinstance(history, list) or not history:
+        return empty
+
+    valid = []
+    for m in history:
+        if not isinstance(m, dict):
+            continue
+        try:
+            rnd = int(m.get("round", 0) or 0)
+        except (TypeError, ValueError):
+            rnd = 0
+        try:
+            mins = max(0.0, float(m.get("minutes", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            mins = 0.0
+        if mins > 0:
+            valid.append((rnd, mins, m))
+
+    if not valid:
+        return empty
+
+    valid.sort(key=lambda x: x[0])
+    recent = valid[-5:]
+    weights = np.arange(1.0, len(recent) + 1.0)
+
+    weighted_minutes = sum(
+        w * mins for w, (_, mins, _) in zip(weights, recent)
+    )
+    recent_minutes = weighted_minutes / max(float(weights.sum()), 1.0)
+
+    def weighted_per90(field):
+        num = 0.0
+        den = 0.0
+        for w, (_, mins, m) in zip(weights, recent):
+            try:
+                value = max(0.0, float(m.get(field, 0.0) or 0.0))
+            except (TypeError, ValueError):
+                value = 0.0
+            num += w * value
+            den += w * mins
+        return (num / den) * 90.0 if den > 0 else 0.0
+
+    return {
+        "matches": len(valid),
+        "minutes": sum(x[1] for x in valid),
+        "recent_minutes": max(0.0, min(90.0, recent_minutes)),
+        "recent_xg90": weighted_per90("expected_goals"),
+        "recent_xa90": weighted_per90("expected_assists"),
+        "recent_bps90": weighted_per90("bps"),
+        "recent_bonus90": weighted_per90("bonus"),
+        "recent_yellow90": weighted_per90("yellow_cards"),
+        "recent_red90": weighted_per90("red_cards"),
+        "recent_xgc90": weighted_per90("expected_goals_conceded"),
+        "recent_saves90": weighted_per90("saves"),
+    }
+
+
+def get_opponent_strength_multiplier(fixture_info, side="defence"):
+    """
+    Small continuous adjustment within an FDR tier using official FPL team
+    strength ratings. FDR stays the primary fixture signal.
+    """
+    if not isinstance(fixture_info, dict):
+        return 1.0
+
+    strength_key = (
+        "opponent_defence_strength"
+        if side == "defence"
+        else "opponent_attack_strength"
+    )
+    avg_key = (
+        "league_avg_defence_strength"
+        if side == "defence"
+        else "league_avg_attack_strength"
+    )
+
+    try:
+        opp = float(fixture_info.get(strength_key) or 0.0)
+        avg = float(fixture_info.get(avg_key) or 0.0)
+    except (TypeError, ValueError):
+        return 1.0
+
+    if opp <= 0.0 or avg <= 0.0:
+        return 1.0
+
+    return max(0.92, min(1.08, avg / opp))
+
+
+# ==============================================================================
 # [KEYWORD: FDR_MULTIPLIERS]
 # Difficulty tier table and home/away multiplier adjustments for event points.
 # ==============================================================================
@@ -413,6 +519,40 @@ def expected_defcon_points(predicted_xdc, threshold):
 
     hit_probability = float(poisson.sf(threshold - 1, lam))
     return 2.0 * max(0.0, min(1.0, hit_probability))
+
+
+def expected_goals_conceded_penalty(opponent_xg, max_goals=10):
+    """
+    Expected FPL DEF/GKP goals-conceded deduction from a Poisson goal model.
+
+    FPL scoring:
+      0-1 goals conceded -> 0 points deducted
+      2-3 goals conceded -> -1
+      4-5 goals conceded -> -2
+      etc.
+
+    Returns a positive expected deduction magnitude, which is subtracted
+    from projected points.
+    """
+    try:
+        lam = max(0.0, float(opponent_xg))
+    except (TypeError, ValueError):
+        return 0.0
+
+    if lam <= 0.0:
+        return 0.0
+
+    expected_deduction = 0.0
+    for goals in range(0, int(max_goals) + 1):
+        deduction = goals // 2
+        expected_deduction += deduction * float(poisson.pmf(goals, lam))
+
+    # Tiny tail protection beyond max_goals.
+    tail_prob = max(0.0, 1.0 - float(poisson.cdf(max_goals, lam)))
+    if tail_prob > 0.0:
+        expected_deduction += tail_prob * ((max_goals + 1) // 2)
+
+    return max(0.0, expected_deduction)
 
 
 # ==============================================================================
@@ -1047,9 +1187,54 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 #   Coventry players -> use Arsenal's home_fdr = 5
                 #
                 # The existing direction below is therefore intentional.
+                # IMPORTANT:
+                # predict_fixtures.py now exports CLEAN-SHEET probabilities from
+                # its final market-calibrated Dixon-Coles score matrix. Use those
+                # values directly rather than recomputing CS as exp(-opponent_xG).
+                #
+                # Fallback to the Poisson probability only for backwards
+                # compatibility with older fixture files.
+                home_cs_raw = f.get("home_cs_prob")
+                away_cs_raw = f.get("away_cs_prob")
+
+                try:
+                    home_cs_prob = float(home_cs_raw) / 100.0
+                except (TypeError, ValueError):
+                    home_cs_prob = float(poisson.pmf(0, a_xg))
+
+                try:
+                    away_cs_prob = float(away_cs_raw) / 100.0
+                except (TypeError, ValueError):
+                    away_cs_prob = float(poisson.pmf(0, h_xg))
+
+                home_cs_prob = max(0.0, min(1.0, home_cs_prob))
+                away_cs_prob = max(0.0, min(1.0, away_cs_prob))
+
+                # Fixture attack context compares the calibrated team xG with
+                # that club's own venue scoring baseline. This lets the player
+                # model react to the new market-informed fixture xG without
+                # replacing long-run player quality.
+                home_attack_context = max(
+                    0.72,
+                    min(
+                        1.35,
+                        h_xg / max(float(h_stats.get("home_att", 1.35)), 0.50),
+                    ),
+                )
+                away_attack_context = max(
+                    0.72,
+                    min(
+                        1.35,
+                        a_xg / max(float(a_stats.get("away_att", 1.10)), 0.50),
+                    ),
+                )
+
                 gw_start_fixture_lookup[norm_h] = {
-                    "cs_prob": float(poisson.pmf(0, a_xg)),
+                    "cs_prob": home_cs_prob,
                     "expected_xg": h_xg,
+                    "opponent_xg": a_xg,
+                    "attack_context": home_attack_context,
+                    "calibrated_fixture": True,
                     "fdr": float(f.get("away_fdr", 3.0)),
                     "is_home": True,
                     "expected_possession": h_possession,
@@ -1060,8 +1245,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 }
 
                 gw_start_fixture_lookup[norm_a] = {
-                    "cs_prob": float(poisson.pmf(0, h_xg)),
+                    "cs_prob": away_cs_prob,
                     "expected_xg": a_xg,
+                    "opponent_xg": h_xg,
+                    "attack_context": away_attack_context,
+                    "calibrated_fixture": True,
                     "fdr": float(f.get("home_fdr", 3.0)),
                     "is_home": False,
                     "expected_possession": a_possession,
@@ -1146,6 +1334,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
         row_minutes = float(row.get("minutes", 0.0) or 0.0)
         row_total_points = float(row.get("total_points", 0.0) or 0.0)
         row_starts = float(row.get("starts", 0.0) or 0.0)
+
+        live_history = row.get("current_season_history", [])
+        history_profile = build_live_history_profile(live_history)
 
         # Near-term availability applies only to the immediate upcoming GW.
         current_availability_mult, availability_label, availability_chance = (
@@ -1292,6 +1483,13 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     0.0,
                     0.0,
                     0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
                 ]
             )
 
@@ -1307,6 +1505,24 @@ def generate_predictions(start_gw=None, max_horizon=None):
             0.0,
             float(row.get("expected_assists_per_90", 0.0) or 0.0)
         )
+
+        # Recent xG/xA adds recency without allowing early-season noise to take
+        # over. Even with a full recent sample it is at most 35% of the LIVE rate.
+        if has_current_data and history_profile["matches"] > 0:
+            recent_rate_weight = min(
+                0.35,
+                0.35
+                * min(1.0, history_profile["matches"] / 5.0)
+                * min(1.0, history_profile["minutes"] / 360.0),
+            )
+            current_xg_90 = (
+                current_xg_90 * (1.0 - recent_rate_weight)
+                + history_profile["recent_xg90"] * recent_rate_weight
+            )
+            current_xa_90 = (
+                current_xa_90 * (1.0 - recent_rate_weight)
+                + history_profile["recent_xa90"] * recent_rate_weight
+            )
 
         # ----------------------------------------------------------------------
         # [KEYWORD: DYNAMIC_RATE_BLENDING]
@@ -1461,6 +1677,26 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 min_confidence = max(min_confidence, opportunity_floor)
 
         min_confidence = max(0.0, min(1.0, min_confidence))
+
+        # Expected minutes: live match minutes gradually refine the role prior.
+        # Early GWs remain strongly regressed to historical/preseason role.
+        prior_expected_minutes = 90.0 * min_confidence
+        expected_minutes = prior_expected_minutes
+        if has_current_data and history_profile["matches"] > 0:
+            minutes_reliability = min(
+                0.70,
+                0.70
+                * min(1.0, history_profile["matches"] / 5.0)
+                * min(1.0, history_profile["minutes"] / 360.0),
+            )
+            expected_minutes = (
+                prior_expected_minutes * (1.0 - minutes_reliability)
+                + history_profile["recent_minutes"] * minutes_reliability
+            )
+            min_confidence = max(
+                0.0,
+                min(1.0, expected_minutes / 90.0)
+            )
 
         base_xg_90 = blended_xg_90 * min_confidence
         base_xa_90 = blended_xa_90 * min_confidence
@@ -1717,6 +1953,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         # Immediate-GW audit values populated inside the horizon loop.
         immediate_dc_xp = 0.0
+        immediate_fixture_cs_prob = 0.0
+        immediate_fixture_team_xg = 0.0
+        immediate_fixture_opponent_xg = 0.0
 
         # ----------------------------------------------------------------------
         # [KEYWORD: MULTI_GAMEWEEK_HORIZON_LOOP]
@@ -1759,9 +1998,20 @@ def generate_predictions(start_gw=None, max_horizon=None):
             else:
                 player_is_home = None
 
+            calibrated_fixture = False
+            fixture_team_xg = None
+            fixture_opponent_xg = None
+            fixture_attack_context = 1.0
+
             if gw == start_gw and norm_team in gw_start_fixture_lookup:
                 ctx = gw_start_fixture_lookup[norm_team]
-                cs_prob = ctx["cs_prob"]
+
+                # Authoritative final fixture-model CS probability.
+                cs_prob = float(ctx["cs_prob"])
+                calibrated_fixture = bool(ctx.get("calibrated_fixture", False))
+                fixture_team_xg = ctx.get("expected_xg")
+                fixture_opponent_xg = ctx.get("opponent_xg")
+                fixture_attack_context = float(ctx.get("attack_context", 1.0) or 1.0)
 
                 # Correct player FDR/venue from fpl_features, not fixture JSON
                 # fallback values.
@@ -1816,6 +2066,26 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     )
                 )
 
+            # Smooth attacking projections within an FDR tier using official
+            # FPL strength metadata when available.
+            attack_strength_mult = get_opponent_strength_multiplier(
+                player_fix,
+                side="defence",
+            )
+
+            # A calibrated fixture CS probability already incorporates the
+            # market/model score distribution. Do NOT apply FDR/team-strength
+            # again to that probability. For future GWs without a fixture-model
+            # record, retain the previous small strength refinement.
+            if calibrated_fixture:
+                cs_prob = max(0.0, min(1.0, cs_prob))
+            else:
+                cs_strength_mult = get_opponent_strength_multiplier(
+                    player_fix,
+                    side="attack",
+                )
+                cs_prob = max(0.05, min(0.70, cs_prob * cs_strength_mult))
+
             # ------------------------------------------------------------------
             # [KEYWORD: TACTICAL_XDC_POSSESSION_FACTOR]
             # ------------------------------------------------------------------
@@ -1836,8 +2106,54 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 * start_penalty
             )
 
-            fdr_multiplier = get_fdr_multiplier(opp_fdr, is_home)
+            base_fdr_multiplier = (
+                get_fdr_multiplier(opp_fdr, is_home)
+                * attack_strength_mult
+            )
+
+            if calibrated_fixture:
+                # 60% player-perspective FDR + 40% calibrated team-xG context.
+                # This avoids replacing the player's long-run rate with team xG,
+                # while ensuring the upgraded fixture model actually influences
+                # player goal/assist expectation.
+                fdr_multiplier = (
+                    0.60 * base_fdr_multiplier
+                    + 0.40 * fixture_attack_context
+                )
+            else:
+                fdr_multiplier = base_fdr_multiplier
+
             appearance_xp = 2.0 * min_confidence
+
+            # FPL DEF/GKP conceded-goal deductions are driven directly by the
+            # opponent's calibrated xG when available.
+            if calibrated_fixture and fixture_opponent_xg is not None:
+                goals_conceded_penalty = (
+                    expected_goals_conceded_penalty(fixture_opponent_xg)
+                    * min_confidence
+                )
+            else:
+                # Backwards-compatible future-GW approximation when only FDR is
+                # available. This is deliberately small.
+                goals_conceded_penalty = (1.0 - cs_prob) * 0.5
+
+            # Expected disciplinary deduction from live official history.
+            discipline_penalty = 0.0
+            if has_current_data and history_profile["matches"] > 0:
+                discipline_reliability = min(
+                    0.50,
+                    0.50
+                    * min(1.0, history_profile["matches"] / 6.0)
+                    * min(1.0, history_profile["minutes"] / 450.0),
+                )
+                discipline_penalty = (
+                    (
+                        history_profile["recent_yellow90"]
+                        + 3.0 * history_profile["recent_red90"]
+                    )
+                    * min_confidence
+                    * discipline_reliability
+                )
 
             if pos in {"MID", "FWD"}:
                 raw_dc_expected_xp = (
@@ -1867,6 +2183,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     + (base_xg_90 * 4.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
                     + raw_dc_expected_xp
+                    - discipline_penalty
                 )
                 ceiling_limit = 10.5
 
@@ -1877,26 +2194,39 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     + (base_xa_90 * 3.0 * fdr_multiplier)
                     + (cs_prob * 1.0 * min_confidence)
                     + raw_dc_expected_xp
+                    - discipline_penalty
                 )
                 ceiling_limit = 8.5
 
             elif pos == "DEF":
                 match_event_xp = (
                     appearance_xp
-                    + (cs_prob * 4.0 * min_confidence * fdr_multiplier)
+                    + (
+                        cs_prob
+                        * 4.0
+                        * min_confidence
+                        * (1.0 if calibrated_fixture else fdr_multiplier)
+                    )
                     + (base_xg_90 * 6.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
                     + raw_dc_expected_xp
-                    - ((1.0 - cs_prob) * 0.5)
+                    - discipline_penalty
+                    - goals_conceded_penalty
                 )
                 ceiling_limit = 8.0
 
             else:  # GKP
                 match_event_xp = (
                     appearance_xp
-                    + (cs_prob * 4.0 * min_confidence * fdr_multiplier)
+                    + (
+                        cs_prob
+                        * 4.0
+                        * min_confidence
+                        * (1.0 if calibrated_fixture else fdr_multiplier)
+                    )
                     + ((predicted_saves / 3.0) * min_confidence)
-                    - ((1.0 - cs_prob) * 0.5)
+                    - discipline_penalty
+                    - goals_conceded_penalty
                 )
                 ceiling_limit = 7.5
 
@@ -1915,6 +2245,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             if gw == start_gw:
                 capped_model_xp *= current_availability_mult
+
+            if gw == start_gw:
+                immediate_fixture_cs_prob = float(cs_prob)
+                immediate_fixture_team_xg = float(fixture_team_xg or 0.0)
+                immediate_fixture_opponent_xg = float(fixture_opponent_xg or 0.0)
 
             gw_final_xp = round(max(0.0, capped_model_xp), 2)
             gw_xp_map[gw_key] = gw_final_xp
@@ -1958,11 +2293,29 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         immediate_xp = gw_xp_map.get(f"GW{start_gw}", 0.0)
 
-        # SAME FDR treatment used by the xP formula.
-        primary_fdr_mult = get_fdr_multiplier(
-            primary_opp_fdr,
-            primary_is_home,
+        # SAME fixture treatment used by the xP formula.
+        primary_base_fdr_mult = (
+            get_fdr_multiplier(
+                primary_opp_fdr,
+                primary_is_home,
+            )
+            * get_opponent_strength_multiplier(
+                primary_fix_info,
+                side="defence",
+            )
         )
+
+        if norm_team in gw_start_fixture_lookup:
+            primary_attack_context = float(
+                gw_start_fixture_lookup[norm_team].get("attack_context", 1.0)
+                or 1.0
+            )
+            primary_fdr_mult = (
+                0.60 * primary_base_fdr_mult
+                + 0.40 * primary_attack_context
+            )
+        else:
+            primary_fdr_mult = primary_base_fdr_mult
 
         primary_possession_factor = (
             50.0 / max(30.0, primary_possession)
@@ -2005,6 +2358,12 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     2
                 ),
                 round(raw_saves_per_90, 2),
+                round(expected_minutes, 1),
+                round(history_profile["recent_xg90"], 3),
+                round(history_profile["recent_xa90"], 3),
+                round(immediate_fixture_cs_prob * 100.0, 2),
+                round(immediate_fixture_team_xg, 3),
+                round(immediate_fixture_opponent_xg, 3),
             ]
         )
 
@@ -2022,6 +2381,12 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "predicted_xDC",
             "predicted_dc_xP",
             "predicted_saves_per_90",
+            "expected_minutes",
+            "recent_xg_per_90",
+            "recent_xa_per_90",
+            "fixture_cs_prob",
+            "fixture_team_xg",
+            "fixture_opponent_xg",
         ]
     ] = df.apply(calculate_horizon_metrics, axis=1)
 
