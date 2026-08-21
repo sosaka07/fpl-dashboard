@@ -1,4 +1,4 @@
-# LOCKED_DEFENSIVE_CONSTRAINT_FIX_V8
+# CHIP_STRATEGY_TOTAL_ONLY_FIX_V18
 import json
 import re
 import itertools
@@ -865,12 +865,13 @@ def value_above_replacement(players):
     return np.array(vals, dtype=float)
 
 
-def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000):
+def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None):
     """
     Joint MILP:
       - chooses the legal 15-player squad;
       - chooses a legal XI for every selected GW;
       - maximizes weighted usable XI xP;
+      - optimizes one captain per selected GW as part of the MILP;
       - gives bench players only a small insurance value;
       - uses VAR and cost only as tiny tie-breakers.
 
@@ -878,6 +879,11 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     """
     if locked_player_ids is None:
         locked_player_ids = []
+    chip_schedule = {
+        int(gw): str(chip)
+        for gw, chip in (chip_schedule or {}).items()
+        if chip
+    }
 
     target_gws = list(target_gws or [])
     if not players or not target_gws:
@@ -888,8 +894,15 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
     # Variables:
     # [ squad_i for i in n,
-    #   starter_(gw,i) for gw in g for i in n ]
-    total_vars = n + (g * n)
+    #   starter_(gw,i) for gw in g for i in n,
+    #   captain_(gw,i) for gw in g for i in n ]
+    #
+    # Captain variables matter because ordinary FPL captaincy adds one extra
+    # copy of the captain's points. Without them the solver can prefer a squad
+    # with a fractionally higher base XI but a lower final captain-adjusted xP.
+    starter_offset = n
+    captain_offset = n + (g * n)
+    total_vars = n + (2 * g * n)
 
     # Raw xP is retained for display/reporting.
     xp_by_gw = np.zeros((g, n), dtype=float)
@@ -940,30 +953,47 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     weighted_xi_coeff = np.zeros(total_vars, dtype=float)
 
     # ------------------------------------------------------------------
-    # ROLE-AWARE OBJECTIVE
+    # ROLE + CAPTAIN-AWARE OBJECTIVE
     #
     # Per player/per GW:
-    #   benched -> only bench_weight × xP contributes
-    #   starter -> full xP contributes
+    #   benched  -> only bench_weight × xP contributes
+    #   starter  -> full xP contributes
+    #   captain  -> one ADDITIONAL copy of xP contributes
     #
     # Linear form:
     #   Squad_i   += bench_weight × xP
     #   Starter_i += (1 - bench_weight) × xP
+    #   Captain_i += 1.0 × xP
     #
-    # This means an expensive player is worth keeping on the bench only when
-    # he genuinely rotates into the optimal XI often enough over the horizon.
+    # This makes the optimized squad maximize actual normal-captain FPL
+    # expectation rather than base XI points alone.
     # ------------------------------------------------------------------
     for gi, gw in enumerate(target_gws):
         gw_w = weights.get(f"GW{gw}", 1.0)
-        start = n + gi * n
+        start = starter_offset + gi * n
+        captain_start = captain_offset + gi * n
+        planned_chip = chip_schedule.get(gw)
 
         for i, p in enumerate(players):
             xp_val = optimizer_xp_by_gw[gi, i]
             bench_w = bench_insurance_weight(p)
 
-            weighted_xi_coeff[i] += xp_val * gw_w * bench_w
-            weighted_xi_coeff[start + i] += (
-                xp_val * gw_w * (1.0 - bench_w)
+            if planned_chip == 'Bench Boost':
+                # Bench Boost scores all 15 players. The squad variable therefore
+                # receives the full xP and the starter variable needs no extra
+                # contribution for this GW.
+                weighted_xi_coeff[i] += xp_val * gw_w
+            else:
+                weighted_xi_coeff[i] += xp_val * gw_w * bench_w
+                weighted_xi_coeff[start + i] += (
+                    xp_val * gw_w * (1.0 - bench_w)
+                )
+
+            # Normal captaincy = one extra copy. Triple Captain = two extra
+            # copies on top of the starter's normal points.
+            captain_multiplier = 2.0 if planned_chip == 'Triple Captain' else 1.0
+            weighted_xi_coeff[captain_start + i] += (
+                xp_val * gw_w * captain_multiplier
             )
 
     # Tiny tie-breakers.
@@ -1103,10 +1133,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             if upper_bounds[i] > 0.0:
                 lower_bounds[i] = 1.0
 
-    # GW-specific XI constraints.
+    # GW-specific XI + captain constraints.
     for gi, gw in enumerate(target_gws):
-        start = n + gi * n
+        start = starter_offset + gi * n
         end = start + n
+        captain_start = captain_offset + gi * n
+        captain_end = captain_start + n
 
         # Exactly 11 starters.
         coeff = np.zeros(total_vars); coeff[start:end] = 1.0
@@ -1126,11 +1158,21 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[4]
         add_row(coeff, 1, 3)
 
-        # Starter_i <= Squad_i
+        # Exactly one captain each GW.
+        coeff = np.zeros(total_vars); coeff[captain_start:captain_end] = 1.0
+        add_row(coeff, 1, 1)
+
         for i in range(n):
+            # Starter_i <= Squad_i
             coeff = np.zeros(total_vars)
             coeff[start + i] = 1.0
             coeff[i] = -1.0
+            add_row(coeff, -np.inf, 0.0)
+
+            # Captain_i <= Starter_i
+            coeff = np.zeros(total_vars)
+            coeff[captain_start + i] = 1.0
+            coeff[start + i] = -1.0
             add_row(coeff, -np.inf, 0.0)
 
     # Keep the joint MILP sparse. This preserves the exact optimization model
@@ -1159,7 +1201,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
     # Preserve existing UI shape using the first selected GW as displayed XI.
     first_gw = target_gws[0]
-    first_start = n
+    first_start = starter_offset
     first_xi_idx = np.where(res.x[first_start:first_start+n] > 0.5)[0]
     first_xi = [players[i] for i in first_xi_idx]
 
@@ -1189,25 +1231,55 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     f = sum(1 for p in first_xi if p.get('element_type') == 4)
     formation = f"{d}-{m}-{f}"
 
-    # Real, unweighted horizon XI xP for display.
+    # Real, unweighted horizon XI + captain xP for audit/display.
     horizon_xp = 0.0
+    horizon_captain_bonus_xp = 0.0
     weekly_xi = {}
+    weekly_captain = {}
+
     for gi, gw in enumerate(target_gws):
-        start = n + gi * n
+        start = starter_offset + gi * n
+        captain_start = captain_offset + gi * n
+
         xi_idx = np.where(res.x[start:start+n] > 0.5)[0]
+        captain_idx = np.where(res.x[captain_start:captain_start+n] > 0.5)[0]
+
         xi = [players[i] for i in xi_idx]
         weekly_xi[f"GW{gw}"] = [p.get('id') for p in xi]
+
         horizon_xp += sum(xp_by_gw[gi, i] for i in xi_idx)
+
+        planned_chip = chip_schedule.get(gw)
+
+        if planned_chip == 'Bench Boost':
+            squad_set = set(squad_idx.tolist())
+            bench_idx = [i for i in squad_set if i not in set(xi_idx.tolist())]
+            horizon_xp += sum(xp_by_gw[gi, i] for i in bench_idx)
+
+        if len(captain_idx) > 0:
+            ci = int(captain_idx[0])
+            weekly_captain[f"GW{gw}"] = players[ci].get('id')
+            captain_copies = 2.0 if planned_chip == 'Triple Captain' else 1.0
+            horizon_captain_bonus_xp += xp_by_gw[gi, ci] * captain_copies
 
     return {
         "formation": formation,
         "total_xp": round(horizon_xp, 2),
+        "captain_bonus_xp": round(horizon_captain_bonus_xp, 2),
+        "captain_adjusted_total_xp": round(
+            horizon_xp + horizon_captain_bonus_xp,
+            2,
+        ),
         "squad_cost": round(sum(float(p.get('now_cost', 0) or 0) for p in squad) / 10.0, 1),
         "starting_xi": first_xi,
         "bench": bench,
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
-        "optimization_method": "joint_squad_weekly_xi_historical_defence_v6",
+        "weekly_captain_ids": weekly_captain,
+        "optimization_method": "joint_squad_weekly_xi_chip_aware_v10",
+        "planned_chip_schedule": {
+            str(gw): chip for gw, chip in sorted(chip_schedule.items())
+        },
         "horizon_weights": {
             str(gw): round(weights.get(f"GW{gw}", 1.0), 4)
             for gw in target_gws
@@ -1215,7 +1287,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     }, None
 
 
-def solve_optimal_squad(players, locked_player_ids=None):
+def solve_optimal_squad(players, locked_player_ids=None, chip_schedule=None, target_gws_override=None):
     """
     Backwards-compatible wrapper used throughout the Team page/chip planner.
     Uses the new joint squad + weekly-XI optimizer whenever the active horizon
@@ -1224,13 +1296,16 @@ def solve_optimal_squad(players, locked_player_ids=None):
     if locked_player_ids is None:
         locked_player_ids = []
 
-    represented_gws = sorted({
-        int(str(gw).upper().replace("GW", ""))
-        for p in players
-        for gw in (p.get('gw_xp_map', {}) or {}).keys()
-        if str(gw).upper().startswith("GW")
-        and str(gw).upper().replace("GW", "").isdigit()
-    })
+    if target_gws_override is not None:
+        represented_gws = sorted(set(int(gw) for gw in target_gws_override))
+    else:
+        represented_gws = sorted({
+            int(str(gw).upper().replace("GW", ""))
+            for p in players
+            for gw in (p.get('gw_xp_map', {}) or {}).keys()
+            if str(gw).upper().startswith("GW")
+            and str(gw).upper().replace("GW", "").isdigit()
+        })
 
     if not represented_gws:
         return None, "No Gameweeks found in player prediction maps."
@@ -1240,7 +1315,200 @@ def solve_optimal_squad(players, locked_player_ids=None):
         represented_gws,
         locked_player_ids=locked_player_ids,
         budget=1000,
+        chip_schedule=chip_schedule,
     )
+
+
+def validate_manual_chip_schedule(chip_schedule, target_gws):
+    """Validate a user-entered chip schedule before changing the generated team."""
+    schedule = {
+        int(gw): str(chip)
+        for gw, chip in (chip_schedule or {}).items()
+        if chip
+    }
+    target = set(int(gw) for gw in target_gws)
+
+    seen_weeks = set()
+    chip_half_seen = set()
+
+    for gw, chip in sorted(schedule.items()):
+        if gw not in target:
+            return False, f"GW{gw} is outside the selected optimization horizon."
+
+        if gw in seen_weeks:
+            return False, f"Only one chip can be played in GW{gw}."
+        seen_weeks.add(gw)
+
+        if chip == 'Free Hit' and gw == 1:
+            return False, "Free Hit cannot be used in GW1."
+
+        half = 1 if gw <= 19 else 2
+        key = (half, chip)
+        if key in chip_half_seen:
+            return False, (
+                f"{chip} can only be planned once in "
+                f"{'GW1-19' if half == 1 else 'GW20-38'}."
+            )
+        chip_half_seen.add(key)
+
+    return True, None
+
+
+def solve_planned_chip_strategy(
+    full_player_pool,
+    target_gws,
+    locked_player_ids=None,
+    chip_schedule=None,
+):
+    """
+    Generate the CURRENT permanent squad around a user-declared chip plan.
+
+    Key semantics:
+      Bench Boost -> all 15 current-squad players matter at full xP that GW.
+      Free Hit     -> current permanent squad is ignored for that GW; a separate
+                      temporary one-week squad is generated.
+      Triple Capt. -> captain receives two extra copies of xP (3x total).
+      Wildcard     -> current opening squad only needs to survive until the WC;
+                      a new permanent squad is generated from the WC onward.
+
+    This makes a plan such as:
+      GW1 BB, GW2 FH, GW3 TC, GW4 WC
+    optimize the opening squad for GW1 + GW3 only, with BB/TC scoring applied,
+    while separately producing the GW2 FH squad and GW4+ Wildcard squad.
+    """
+    locked_player_ids = list(locked_player_ids or [])
+    target_gws = sorted(set(int(gw) for gw in target_gws))
+    chip_schedule = {
+        int(gw): str(chip)
+        for gw, chip in (chip_schedule or {}).items()
+        if chip
+    }
+
+    ok, err = validate_manual_chip_schedule(chip_schedule, target_gws)
+    if not ok:
+        return None, err
+
+    if not target_gws:
+        return None, "Select at least one Gameweek."
+
+    start_gw = target_gws[0]
+    wildcard_gws = sorted(
+        gw for gw, chip in chip_schedule.items()
+        if chip == 'Wildcard'
+    )
+    first_wc = wildcard_gws[0] if wildcard_gws else None
+
+    free_hit_gws = {
+        gw for gw, chip in chip_schedule.items()
+        if chip == 'Free Hit'
+    }
+
+    # Opening/current permanent squad stops mattering once Wildcard activates.
+    if first_wc is None:
+        opening_window = list(target_gws)
+    elif first_wc > start_gw:
+        opening_window = [gw for gw in target_gws if gw < first_wc]
+    else:
+        # Wildcard in the first selected GW means the generated squad IS the
+        # wildcard squad; there is no pre-WC permanent squad to optimize.
+        opening_window = [gw for gw in target_gws if gw >= first_wc]
+
+    opening_effective_gws = [
+        gw for gw in opening_window
+        if gw not in free_hit_gws
+    ]
+
+    # If every opening GW is a Free Hit (rare), retain the first legal week so a
+    # valid permanent squad can still be shown, but it carries no special chip.
+    if not opening_effective_gws:
+        fallback = opening_window[0] if opening_window else start_gw
+        opening_effective_gws = [fallback]
+
+    opening_schedule = {
+        gw: chip
+        for gw, chip in chip_schedule.items()
+        if gw in opening_effective_gws and chip in {'Bench Boost', 'Triple Captain'}
+    }
+
+    opening_result, err = solve_joint_squad_and_xi(
+        full_player_pool,
+        opening_effective_gws,
+        locked_player_ids=locked_player_ids,
+        budget=1000,
+        chip_schedule=opening_schedule,
+    )
+    if err or not opening_result:
+        return None, err or "Could not generate the opening squad."
+
+    special_squads = []
+
+    # Temporary Free Hit squads are independent of permanent-squad locks.
+    for fh_gw in sorted(free_hit_gws):
+        if fh_gw not in target_gws:
+            continue
+
+        fh_result, fh_err = solve_joint_squad_and_xi(
+            full_player_pool,
+            [fh_gw],
+            locked_player_ids=[],
+            budget=1000,
+            chip_schedule={},
+        )
+        if fh_result and not fh_err:
+            special_squads.append({
+                'chip': 'Free Hit',
+                'gw': fh_gw,
+                'result': fh_result,
+                'comparison_window': [fh_gw],
+            })
+
+    # Generate the post-Wildcard permanent squad when the WC occurs after the
+    # opening week. If WC is at the start, opening_result already is that squad.
+    wildcard_result = None
+    if first_wc is not None and first_wc > start_gw:
+        wc_window = [gw for gw in target_gws if gw >= first_wc]
+        wc_effective_gws = [
+            gw for gw in wc_window
+            if gw not in free_hit_gws
+        ]
+        if not wc_effective_gws:
+            wc_effective_gws = [first_wc]
+
+        wc_schedule = {
+            gw: chip
+            for gw, chip in chip_schedule.items()
+            if gw in wc_effective_gws and chip in {'Bench Boost', 'Triple Captain'}
+        }
+
+        wildcard_result, wc_err = solve_joint_squad_and_xi(
+            full_player_pool,
+            wc_effective_gws,
+            locked_player_ids=[],
+            budget=1000,
+            chip_schedule=wc_schedule,
+        )
+        if wildcard_result and not wc_err:
+            special_squads.append({
+                'chip': 'Wildcard',
+                'gw': first_wc,
+                'result': wildcard_result,
+                'comparison_window': wc_effective_gws,
+            })
+
+    opening_result['planned_chip_schedule'] = {
+        str(gw): chip for gw, chip in sorted(chip_schedule.items())
+    }
+    opening_result['planned_effective_gws'] = opening_effective_gws
+    opening_result['planned_first_wildcard_gw'] = first_wc
+
+    return {
+        'opening_result': opening_result,
+        'special_squads': special_squads,
+        'chip_schedule': chip_schedule,
+        'opening_effective_gws': opening_effective_gws,
+        'wildcard_result': wildcard_result,
+    }, None
+
 
 # -----------------------------------------------------------------------------
 # GAMEWEEK / CHIP-PLANNER HELPERS
@@ -1957,12 +2225,28 @@ def render_chip_squad_details(item, current_squad):
         if key not in current_map
     ]
 
-    current_xi, current_bench, current_formation, current_xi_xp = (
-        choose_best_weekly_xi(current_squad, gw)
-    )
-    rec_xi, rec_bench, rec_formation, rec_xi_xp = (
-        choose_best_weekly_xi(recommended_squad, gw)
-    )
+    # Use one scoring definition everywhere in the chip planner:
+    # best XI xP + one normal captain bonus.
+    #
+    # Previously this detail expander showed BASE XI xP while the summary above
+    # showed captain-adjusted xP, so the same Free Hit appeared to have two
+    # different scores.
+    current_week = _normal_squad_week_score(current_squad, gw)
+    rec_week = _normal_squad_week_score(recommended_squad, gw)
+
+    current_xi = current_week.get('xi', [])
+    current_bench = current_week.get('bench', [])
+    current_formation = current_week.get('formation', '')
+    current_xi_xp = float(current_week.get('xi_xp', 0.0) or 0.0)
+    current_total_xp = float(current_week.get('normal_score', 0.0) or 0.0)
+    current_captain = current_week.get('captain')
+
+    rec_xi = rec_week.get('xi', [])
+    rec_bench = rec_week.get('bench', [])
+    rec_formation = rec_week.get('formation', '')
+    rec_xi_xp = float(rec_week.get('xi_xp', 0.0) or 0.0)
+    rec_total_xp = float(rec_week.get('normal_score', 0.0) or 0.0)
+    rec_captain = rec_week.get('captain')
 
     title = (
         f"🔎 GW{gw} {chip} — view recommended squad & changes"
@@ -1986,13 +2270,13 @@ def render_chip_squad_details(item, current_squad):
 
         c1, c2, c3, c4 = st.columns(4)
         c1.metric(
-            "Current XI xP",
-            f"{current_xi_xp:.1f}",
+            "Current total xP (incl. C)",
+            f"{current_total_xp:.2f}",
         )
         c2.metric(
-            f"{chip} XI xP",
-            f"{rec_xi_xp:.1f}",
-            delta=f"+{max(0.0, rec_xi_xp - current_xi_xp):.1f}",
+            f"{chip} total xP (incl. C)",
+            f"{rec_total_xp:.2f}",
+            delta=f"{rec_total_xp - current_total_xp:+.2f}",
         )
         c3.metric(
             "Suggested changes",
@@ -2001,6 +2285,22 @@ def render_chip_squad_details(item, current_squad):
         c4.metric(
             "Formation",
             rec_formation or item.get('recommended_formation', 'N/A'),
+        )
+
+        current_cap_name = (
+            _player_display_name(current_captain)
+            if current_captain
+            else 'N/A'
+        )
+        rec_cap_name = (
+            _player_display_name(rec_captain)
+            if rec_captain
+            else 'N/A'
+        )
+        st.caption(
+            f"Base XI: {current_xi_xp:.2f} → {rec_xi_xp:.2f} xP • "
+            f"Captain: {current_cap_name} → {rec_cap_name} • "
+            "Totals above include normal captaincy."
         )
 
         if players_in or players_out:
@@ -2084,14 +2384,710 @@ def render_chip_squad_details(item, current_squad):
             )
 
 
-def render_chip_planner(current_squad, full_player_pool, target_gws, all_available_gws):
-    """Streamlit UI for dynamic chip planning based on the generated squad."""
+
+
+def _player_by_id(players, player_id):
+    for p in players or []:
+        if str(p.get('id')) == str(player_id):
+            return p
+    return None
+
+
+def _planned_result_week_metrics(result, gw, squad_override=None):
+    """
+    Calculate human-readable before/after-chip scoring for one planned GW.
+
+    Returns NORMAL score (XI + normal captain bonus) and the score after the
+    scheduled chip in `result['planned_chip_schedule']`.
+    """
+    if not result:
+        return None
+
+    squad = list(squad_override or result.get('squad', []) or [])
+    if not squad:
+        return None
+
+    gw_key = f'GW{gw}'
+    planned_schedule = result.get('planned_chip_schedule', {}) or {}
+    planned_chip = planned_schedule.get(str(gw), planned_schedule.get(gw))
+
+    # Use the MILP's actual weekly XI where available.
+    xi_ids = (result.get('weekly_xi_ids', {}) or {}).get(gw_key, [])
+    xi = [
+        p for pid in xi_ids
+        for p in [_player_by_id(squad, pid)]
+        if p is not None
+    ]
+
+    if len(xi) != 11:
+        xi, _, _, _ = choose_best_weekly_xi(squad, gw)
+
+    if not xi:
+        return None
+
+    xi_xp = sum(player_gw_xp(p, gw) for p in xi)
+
+    captain_id = (result.get('weekly_captain_ids', {}) or {}).get(gw_key)
+    captain = _player_by_id(squad, captain_id)
+
+    if captain is None or captain not in xi:
+        captain = max(xi, key=lambda p: player_gw_xp(p, gw))
+
+    captain_xp = player_gw_xp(captain, gw)
+    normal_score = xi_xp + captain_xp
+
+    bench = [p for p in squad if p not in xi]
+    bench_xp = sum(player_gw_xp(p, gw) for p in bench)
+
+    chip_score = normal_score
+    chip_gain = 0.0
+
+    if planned_chip == 'Bench Boost':
+        chip_gain = bench_xp
+        chip_score = normal_score + bench_xp
+    elif planned_chip == 'Triple Captain':
+        # Normal captain already contributes one extra copy; TC adds one more.
+        chip_gain = captain_xp
+        chip_score = normal_score + captain_xp
+
+    return {
+        'gw': gw,
+        'chip': planned_chip,
+        'xi': xi,
+        'bench': bench,
+        'captain': captain,
+        'captain_xp': captain_xp,
+        'xi_xp': xi_xp,
+        'bench_xp': bench_xp,
+        'normal_score': normal_score,
+        'chip_score': chip_score,
+        'chip_gain': chip_gain,
+    }
+
+
+def _normal_squad_week_score(squad, gw):
+    """Best normal one-GW score for a fixed 15-man squad, including captain."""
+    xi, bench, formation, xi_xp = choose_best_weekly_xi(squad, gw)
+    if not xi:
+        return {
+            'xi': [], 'bench': [], 'formation': '',
+            'captain': None, 'xi_xp': 0.0,
+            'normal_score': 0.0,
+        }
+
+    captain = max(xi, key=lambda p: player_gw_xp(p, gw))
+    captain_xp = player_gw_xp(captain, gw)
+
+    return {
+        'xi': xi,
+        'bench': bench,
+        'formation': formation,
+        'captain': captain,
+        'xi_xp': xi_xp,
+        'normal_score': xi_xp + captain_xp,
+    }
+
+
+
+def render_chip_week_lineup_table(result, squad, gw, title, captain_id=None):
+    """Render the exact XI/bench for one chip GW directly under that chip."""
+    if not result or not squad:
+        return
+
+    gw_key = f'GW{gw}'
+    xi_ids = (result.get('weekly_xi_ids', {}) or {}).get(gw_key, [])
+    xi_id_set = {str(x) for x in xi_ids}
+
+    if not xi_id_set:
+        xi, bench, _, _ = choose_best_weekly_xi(squad, gw)
+        xi_id_set = {str(p.get('id')) for p in xi}
+    else:
+        xi = [p for p in squad if str(p.get('id')) in xi_id_set]
+        bench = [p for p in squad if str(p.get('id')) not in xi_id_set]
+
+    if captain_id is None:
+        captain_id = (result.get('weekly_captain_ids', {}) or {}).get(gw_key)
+
+    captain_id = str(captain_id) if captain_id is not None else None
+
+    rows = []
+    ordered_players = list(xi) + list(bench)
+    for p in ordered_players:
+        pid = str(p.get('id'))
+        role = 'XI' if pid in xi_id_set else 'Bench'
+        if captain_id is not None and pid == captain_id:
+            role = 'TC' if title.lower().find('triple captain') >= 0 else 'C'
+
+        rows.append({
+            'Role': role,
+            'Player': p.get('web_name', ''),
+            'Team': p.get('team_name', ''),
+            'Pos': POS_MAP.get(p.get('element_type'), 'MID'),
+            'Cost': f"£{float(p.get('now_cost', 0) or 0) / 10.0:.1f}M",
+            f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
+        })
+
+    st.markdown(f'###### {title}')
+    st.dataframe(
+        pd.DataFrame(rows),
+        hide_index=True,
+        use_container_width=True,
+    )
+
+
+
+def calculate_planned_strategy_total(strategy, target_gws):
+    """
+    Calculate the projected total FPL score across the selected horizon AFTER
+    following the user's planned chip strategy.
+
+    Per GW:
+      - normal week: best XI + normal captain
+      - Bench Boost: best XI + captain + all four bench players
+      - Triple Captain: best XI + two extra captain copies
+      - Free Hit: use the generated temporary FH squad for that GW
+      - Wildcard onward: use the generated post-WC permanent squad
+
+    Returns both the chip-strategy total and a no-chip baseline using the opening
+    permanent squad throughout the same selected horizon.
+    """
+    if not strategy or not target_gws:
+        return None
+
+    schedule = {
+        int(gw): str(chip)
+        for gw, chip in (strategy.get('chip_schedule', {}) or {}).items()
+    }
+
+    opening_result = strategy.get('opening_result') or {}
+    opening_squad = opening_result.get('squad', []) or []
+    wildcard_result = strategy.get('wildcard_result') or None
+
+    specials = strategy.get('special_squads', []) or []
+    special_lookup = {
+        (str(item.get('chip')), int(item.get('gw'))): item
+        for item in specials
+        if item.get('chip') and item.get('gw') is not None
+    }
+
+    first_wc = strategy.get('planned_first_wildcard_gw')
+    if first_wc is None:
+        first_wc = strategy.get('opening_result', {}).get(
+            'planned_first_wildcard_gw'
+        )
+    try:
+        first_wc = int(first_wc) if first_wc is not None else None
+    except (TypeError, ValueError):
+        first_wc = None
+
+    # If WC was selected in the first GW, opening_result itself is the WC squad.
+    if first_wc is not None and target_gws and first_wc == min(target_gws):
+        active_wc_result = opening_result
+    else:
+        active_wc_result = wildcard_result
+
+    baseline_total = 0.0
+    strategy_total = 0.0
+    weekly_rows = []
+
+    for gw in sorted(int(x) for x in target_gws):
+        chip = schedule.get(gw)
+
+        # Baseline = what the opening squad would score normally in this GW.
+        baseline_week = _normal_squad_week_score(opening_squad, gw)
+        baseline_score = float(baseline_week.get('normal_score', 0.0) or 0.0)
+        baseline_total += baseline_score
+
+        # Determine which squad actually exists in this GW after following plan.
+        if chip == 'Free Hit':
+            item = special_lookup.get(('Free Hit', gw))
+            result = (item or {}).get('result') or {}
+            squad = result.get('squad', []) or []
+        elif first_wc is not None and gw >= first_wc and active_wc_result:
+            result = active_wc_result
+            squad = result.get('squad', []) or []
+        else:
+            result = opening_result
+            squad = opening_squad
+
+        if not squad:
+            week_score = 0.0
+            captain_name = 'N/A'
+        elif chip in {'Bench Boost', 'Triple Captain'}:
+            # Make sure the requested chip is applied even when this GW belongs
+            # to the post-Wildcard squad.
+            result_for_week = dict(result)
+            schedule_for_result = dict(
+                result_for_week.get('planned_chip_schedule', {}) or {}
+            )
+            schedule_for_result[str(gw)] = chip
+            result_for_week['planned_chip_schedule'] = schedule_for_result
+
+            metrics = _planned_result_week_metrics(
+                result_for_week,
+                gw,
+                squad_override=squad,
+            )
+            week_score = float(metrics.get('chip_score', 0.0) or 0.0)
+            captain = metrics.get('captain')
+            captain_name = (
+                captain.get('web_name', 'N/A')
+                if isinstance(captain, dict)
+                else 'N/A'
+            )
+        else:
+            normal = _normal_squad_week_score(squad, gw)
+            week_score = float(normal.get('normal_score', 0.0) or 0.0)
+            captain = normal.get('captain')
+            captain_name = (
+                captain.get('web_name', 'N/A')
+                if isinstance(captain, dict)
+                else 'N/A'
+            )
+
+        strategy_total += week_score
+
+        weekly_rows.append({
+            'GW': f'GW{gw}',
+            'Chip': chip or '—',
+            'Projected score': round(week_score, 2),
+            'Baseline score': round(baseline_score, 2),
+            'Gain vs baseline': round(week_score - baseline_score, 2),
+            'Captain': captain_name,
+        })
+
+    return {
+        'baseline_total': round(baseline_total, 2),
+        'strategy_total': round(strategy_total, 2),
+        'strategy_gain': round(strategy_total - baseline_total, 2),
+        'average_per_gw': round(
+            strategy_total / max(len(target_gws), 1),
+            2,
+        ),
+        'weekly_rows': weekly_rows,
+    }
+
+
+def render_planned_strategy_total_summary(strategy, target_gws):
+    """Render a dashboard-style total after all planned chip decisions."""
+    totals = calculate_planned_strategy_total(strategy, target_gws)
+    if not totals:
+        return
+
+    st.markdown('### 🏆 Total points after following chip strategy')
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(
+        'No-chip baseline',
+        f"{totals['baseline_total']:.2f} xP",
+    )
+    c2.metric(
+        'After chip strategy',
+        f"{totals['strategy_total']:.2f} xP",
+        delta=f"{totals['strategy_gain']:+.2f} xP",
+    )
+    c3.metric(
+        'Average per GW',
+        f"{totals['average_per_gw']:.2f} xP",
+    )
+
+    c4.metric(
+        'Strategy gain',
+        f"{totals['strategy_gain']:+.2f} xP",
+    )
+
+    with st.expander('View projected score by Gameweek', expanded=False):
+        st.dataframe(
+            pd.DataFrame(totals['weekly_rows']),
+            hide_index=True,
+            use_container_width=True,
+        )
+
+
+def render_planned_chip_impact_summary(strategy, current_squad):
+    """
+    Keep the important output INSIDE the chip-planner area:
+      - which player is captained / triple-captained;
+      - score without the chip;
+      - score with the chip;
+      - expected gain;
+      - Bench Boost bench contribution;
+      - Free Hit / Wildcard squad score comparisons.
+    """
+    if not strategy:
+        return
+
+    schedule = strategy.get('chip_schedule', {}) or {}
+    opening_result = strategy.get('opening_result') or {}
+    opening_squad = opening_result.get('squad', []) or current_squad or []
+    specials = strategy.get('special_squads', []) or []
+
+    special_lookup = {
+        (str(item.get('chip')), int(item.get('gw'))): item
+        for item in specials
+        if item.get('chip') and item.get('gw') is not None
+    }
+
+    if not schedule:
+        return
+
+    st.markdown('#### 📊 Planned chip impact')
+    st.caption(
+        'These are projected FPL scores for the specific chip Gameweeks. '
+        'Triple Captain is shown as base XI → normal captain → Triple Captain; '
+        'other chips compare the normal-captain score with the chip-adjusted score.'
+    )
+
+    for gw, chip in sorted(schedule.items()):
+        gw = int(gw)
+
+        if chip in {'Bench Boost', 'Triple Captain'}:
+            metrics = _planned_result_week_metrics(
+                opening_result,
+                gw,
+                squad_override=opening_squad,
+            )
+            if not metrics:
+                continue
+
+            captain = metrics['captain']
+            captain_name = captain.get('web_name', 'Unknown') if captain else 'Unknown'
+
+            st.markdown(f'##### GW{gw} — {chip}')
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric(
+                'Without chip',
+                f"{metrics['normal_score']:.2f} xP",
+            )
+            c2.metric(
+                'With chip',
+                f"{metrics['chip_score']:.2f} xP",
+                delta=f"+{metrics['chip_gain']:.2f} xP",
+            )
+
+            if chip == 'Bench Boost':
+                c3.metric(
+                    'Bench contribution',
+                    f"{metrics['bench_xp']:.2f} xP",
+                )
+                c4.metric(
+                    'Captain',
+                    captain_name,
+                    delta=f"{metrics['captain_xp']:.2f} xP",
+                    delta_color='off',
+                )
+
+                bench_rows = []
+                for p in metrics['bench']:
+                    bench_rows.append({
+                        'Bench player': p.get('web_name', ''),
+                        'Position': POS_MAP.get(p.get('element_type'), 'MID'),
+                        'xP': round(player_gw_xp(p, gw), 2),
+                    })
+                if bench_rows:
+                    st.dataframe(
+                        pd.DataFrame(bench_rows),
+                        hide_index=True,
+                        use_container_width=True,
+                    )
+
+                render_chip_week_lineup_table(
+                    opening_result,
+                    opening_squad,
+                    gw,
+                    f"GW{gw} Bench Boost squad",
+                    captain_id=(opening_result.get('weekly_captain_ids', {}) or {}).get(
+                        f'GW{gw}'
+                    ),
+                )
+
+            else:  # Triple Captain
+                # Show the scoring ladder explicitly:
+                # base XI -> normal captain -> Triple Captain.
+                #
+                # xi_xp already includes the captain's ordinary single-player
+                # score as part of the XI. Normal captaincy adds one extra copy;
+                # Triple Captain adds two extra copies.
+                base_score = float(metrics['xi_xp'])
+                normal_captain_score = float(metrics['normal_score'])
+                triple_captain_score = float(metrics['chip_score'])
+
+                c1.metric(
+                    'Base XI (no captain bonus)',
+                    f"{base_score:.2f} xP",
+                )
+                c2.metric(
+                    'With Captain',
+                    f"{normal_captain_score:.2f} xP",
+                    delta=f"+{metrics['captain_xp']:.2f} xP",
+                )
+                c3.metric(
+                    'With Triple Captain',
+                    f"{triple_captain_score:.2f} xP",
+                    delta=f"+{metrics['captain_xp'] * 2.0:.2f} vs base",
+                )
+                c4.metric(
+                    'Triple Captain',
+                    captain_name,
+                    delta=f"{metrics['captain_xp']:.2f} xP × 3",
+                    delta_color='off',
+                )
+
+                st.caption(
+                    f"{captain_name}: base player xP {metrics['captain_xp']:.2f}. "
+                    f"Normal captain contribution = {metrics['captain_xp'] * 2:.2f} xP; "
+                    f"Triple Captain contribution = {metrics['captain_xp'] * 3:.2f} xP. "
+                    f"TC adds {metrics['captain_xp']:.2f} xP over normal captaincy."
+                )
+
+                # Keep the GW3 (or selected TC week) squad directly under the
+                # Triple Captain section so it cannot visually appear beneath a
+                # later Wildcard section.
+                render_chip_week_lineup_table(
+                    opening_result,
+                    opening_squad,
+                    gw,
+                    f"GW{gw} Triple Captain squad",
+                    captain_id=(opening_result.get('weekly_captain_ids', {}) or {}).get(
+                        f'GW{gw}'
+                    ),
+                )
+
+        elif chip in {'Free Hit', 'Wildcard'}:
+            item = special_lookup.get((chip, gw))
+            if not item:
+                continue
+
+            result = item.get('result') or {}
+            recommended_squad = result.get('squad', []) or []
+            rec_metrics = _planned_result_week_metrics(
+                result,
+                gw,
+                squad_override=recommended_squad,
+            )
+
+            # For FH/WC result there may be no chip entry in its own schedule.
+            # We only need its optimized normal one-week score.
+            rec_normal = _normal_squad_week_score(recommended_squad, gw)
+            before = _normal_squad_week_score(opening_squad, gw)
+
+            before_score = before.get('normal_score', 0.0)
+            after_score = rec_normal.get('normal_score', 0.0)
+            gain = after_score - before_score
+            captain = rec_normal.get('captain')
+            captain_name = captain.get('web_name', 'Unknown') if captain else 'Unknown'
+
+            st.markdown(f'##### GW{gw} — {chip}')
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric(
+                'Current squad score',
+                f"{before_score:.2f} xP",
+            )
+            c2.metric(
+                f'{chip} squad score',
+                f"{after_score:.2f} xP",
+                delta=f"{gain:+.2f} xP",
+            )
+            c3.metric(
+                'Captain',
+                captain_name,
+            )
+            c4.metric(
+                'Squad cost',
+                f"£{float(result.get('squad_cost', 0.0) or 0.0):.1f}M",
+            )
+
+
+
+def render_planned_special_squad(item, current_squad):
+    """Render a user-planned Free Hit or Wildcard squad generated by v10."""
+    result = item.get('result') or {}
+    chip = item.get('chip')
+    gw = item.get('gw')
+    squad = result.get('squad', []) or []
+    xi = result.get('starting_xi', []) or []
+    bench = result.get('bench', []) or []
+
+    if chip not in {'Free Hit', 'Wildcard'} or not gw or not squad:
+        return
+
+    payload = {
+        'chip': chip,
+        'gw': gw,
+        'recommended_squad': squad,
+        'recommended_xi': xi,
+        'recommended_bench': bench,
+        'recommended_formation': result.get('formation', ''),
+        'comparison_window': item.get('comparison_window', [gw]),
+    }
+    render_chip_squad_details(payload, current_squad)
+
+
+def render_chip_planner(
+    current_squad,
+    full_player_pool,
+    target_gws,
+    all_available_gws,
+    locked_player_ids=None,
+):
+    """Streamlit UI for both user-declared and model-recommended chip planning."""
     st.divider()
     st.subheader('🎴 Chip Strategy Planner')
     st.caption(
-        'Uses your generated 15-player squad and predicted xP. No Gameweek is '
-        'hardcoded: the selected planning horizon determines the opportunities.'
+        'Either declare the chip weeks you want to use and regenerate the squad '
+        'around that plan, or let the model analyse the best chip opportunities.'
     )
+
+    # ------------------------------------------------------------------
+    # USER-DECLARED CHIP PLAN
+    # ------------------------------------------------------------------
+    with st.expander('🎯 Plan my chip usage', expanded=False):
+        st.caption(
+            'Example: GW1 Bench Boost, GW2 Free Hit, GW3 Triple Captain, '
+            'GW4 Wildcard. The opening squad will be optimized around those '
+            'decisions rather than treating every Gameweek as a normal week.'
+        )
+
+        none_label = 'Not planned'
+        gw_labels = [none_label] + [f'GW{gw}' for gw in target_gws]
+
+        bb_choice = st.selectbox(
+            'Bench Boost',
+            gw_labels,
+            key='manual_chip_bb',
+        )
+
+        fh_labels = [none_label] + [
+            f'GW{gw}' for gw in target_gws if gw != 1
+        ]
+        fh_choice = st.selectbox(
+            'Free Hit',
+            fh_labels,
+            key='manual_chip_fh',
+        )
+
+        tc_choice = st.selectbox(
+            'Triple Captain',
+            gw_labels,
+            key='manual_chip_tc',
+        )
+
+        wc_choice = st.selectbox(
+            'Wildcard',
+            gw_labels,
+            key='manual_chip_wc',
+        )
+
+        choices = {
+            'Bench Boost': bb_choice,
+            'Free Hit': fh_choice,
+            'Triple Captain': tc_choice,
+            'Wildcard': wc_choice,
+        }
+
+        manual_schedule = {}
+        duplicate_gws = []
+        for chip, label in choices.items():
+            if label == none_label:
+                continue
+            gw = int(label.replace('GW', ''))
+            if gw in manual_schedule:
+                duplicate_gws.append(gw)
+            manual_schedule[gw] = chip
+
+        if duplicate_gws:
+            st.error(
+                'Only one chip can be used in a Gameweek. '
+                f"Conflict in: {', '.join(f'GW{x}' for x in sorted(set(duplicate_gws)))}"
+            )
+
+        if manual_schedule:
+            plan_text = ' → '.join(
+                f"GW{gw}: {chip}"
+                for gw, chip in sorted(manual_schedule.items())
+            )
+            st.info(f'Planned sequence: **{plan_text}**')
+
+        if st.button(
+            '🚀 Generate Team From My Chip Plan',
+            type='primary',
+            key='generate_from_manual_chip_plan',
+            disabled=bool(duplicate_gws),
+            use_container_width=True,
+        ):
+            with st.spinner('Optimizing opening squad and planned chip squads...'):
+                strategy, strategy_err = solve_planned_chip_strategy(
+                    full_player_pool,
+                    target_gws,
+                    locked_player_ids=locked_player_ids or [],
+                    chip_schedule=manual_schedule,
+                )
+
+                if strategy_err:
+                    st.error(strategy_err)
+                else:
+                    st.session_state.squad_data = strategy['opening_result']
+                    st.session_state['manual_chip_strategy'] = strategy
+                    st.session_state['manual_chip_strategy_signature'] = (
+                        target_gws[0],
+                        target_gws[-1],
+                        tuple(sorted(manual_schedule.items())),
+                    )
+
+                    # Manual lineup/captain overrides refer to the old squad.
+                    st.session_state.pop('custom_starting_xi', None)
+                    st.session_state.pop('custom_bench', None)
+                    st.session_state.pop('custom_lineup_active', None)
+                    st.session_state.pop('captaincy_choices', None)
+
+                    # The automatic recommendation is now stale.
+                    st.session_state.pop('chip_plan', None)
+                    st.session_state.pop('chip_opportunities', None)
+                    st.session_state.pop('chip_plan_range', None)
+
+                    st.success('Squad regenerated. Chip-by-chip score impact is shown below.')
+                    st.rerun()
+
+    saved_manual_strategy = st.session_state.get('manual_chip_strategy')
+    if saved_manual_strategy:
+        saved_schedule = saved_manual_strategy.get('chip_schedule', {})
+        if saved_schedule:
+            st.markdown('#### Active planned chip strategy')
+            st.write(
+                ' • '.join(
+                    f"**GW{gw}: {chip}**"
+                    for gw, chip in sorted(saved_schedule.items())
+                )
+            )
+
+            effective = saved_manual_strategy.get('opening_effective_gws', [])
+            if effective:
+                st.caption(
+                    'Opening permanent squad is optimized for: '
+                    + ', '.join(f'GW{gw}' for gw in effective)
+                    + '. Free Hit weeks are excluded from permanent-squad value; '
+                      'a Wildcard ends the opening-squad planning window.'
+                )
+
+            render_planned_chip_impact_summary(
+                saved_manual_strategy,
+                current_squad,
+            )
+
+            render_planned_strategy_total_summary(
+                saved_manual_strategy,
+                target_gws,
+            )
+
+            specials = saved_manual_strategy.get('special_squads', []) or []
+            if specials:
+                st.markdown('##### 🔄 Free Hit / Wildcard generated squads')
+                for item in specials:
+                    render_planned_special_squad(
+                        item,
+                        current_squad,
+                    )
 
     with st.expander('Chip availability / already-used chips', expanded=False):
         chip_options = ['Bench Boost', 'Triple Captain', 'Free Hit', 'Wildcard']
@@ -2271,21 +3267,26 @@ def lineup_formation(starting_xi):
     return f"{defs}-{mids}-{fwds}"
 
 
-def lineup_horizon_xp(starting_xi):
-    """Total xP of the active XI across the selected optimization horizon."""
+def lineup_horizon_xp(starting_xi, target_gws):
+    """Total xP of the active XI across exactly the selected horizon."""
     return round(
-        sum(float(p.get('predicted_points', 0.0) or 0.0) for p in starting_xi),
+        sum(
+            player_gw_xp(p, gw)
+            for p in starting_xi
+            for gw in target_gws
+        ),
         2,
     )
 
 
-def player_swap_label(player):
-    """Readable unique label for manual XI/bench selectors."""
+def player_swap_label(player, target_gws):
+    """Readable unique label using xP over exactly the selected horizon."""
     pos = POS_MAP.get(player.get('element_type'), 'MID')
+    horizon_xp = sum(player_gw_xp(player, gw) for gw in target_gws)
     return (
         f"{player.get('web_name', 'Player')} "
         f"({pos} · {player.get('team_name', 'N/A')} · "
-        f"{float(player.get('predicted_points', 0.0) or 0.0):.1f} xP)"
+        f"{horizon_xp:.1f} xP)"
     )
 
 
@@ -2298,7 +3299,8 @@ def suggested_captaincy(starting_xi, gw):
         starting_xi,
         key=lambda p: (
             player_gw_xp(p, gw),
-            float(p.get('predicted_points', 0.0) or 0.0),
+            -float(p.get('now_cost', 0.0) or 0.0),
+            str(p.get('web_name', '')),
         ),
         reverse=True,
     )
@@ -2395,6 +3397,11 @@ def generate_card_html(
     # div. Streamlit/Markdown can interpret 4+ leading spaces as a code block.
     # That was why non-C/VC players started showing literal <div> text while the
     # captain/vice cards still rendered.
+    selected_horizon_xp = sum(
+        player_gw_xp(p, gw)
+        for gw in target_gws
+    )
+
     return (
         f'<div class="{card_class}">'
         f'{captain_marker}'
@@ -2403,7 +3410,7 @@ def generate_card_html(
         f'<div class="gw-breakdown-box">{gw_breakdown_str}</div>'
         f'<div class="player-badge">'
         f'<span class="badge-cost">£{cost_val:.1f}M</span>'
-        f'<span class="badge-xp">{p["predicted_points"]:.1f} xP</span>'
+        f'<span class="badge-xp">{selected_horizon_xp:.1f} xP</span>'
         f'</div>'
         f'</div>'
     )
@@ -2535,6 +3542,8 @@ if "squad_data" not in st.session_state or st.session_state.get("active_gw_key")
     st.session_state.pop('chip_plan', None)
     st.session_state.pop('chip_opportunities', None)
     st.session_state.pop('chip_plan_range', None)
+    st.session_state.pop('manual_chip_strategy', None)
+    st.session_state.pop('manual_chip_strategy_signature', None)
     st.session_state.pop('custom_starting_xi', None)
     st.session_state.pop('custom_bench', None)
     st.session_state.pop('custom_lineup_active', None)
@@ -2609,6 +3618,8 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
             st.session_state.pop('chip_plan', None)
             st.session_state.pop('chip_opportunities', None)
             st.session_state.pop('chip_plan_range', None)
+            st.session_state.pop('manual_chip_strategy', None)
+            st.session_state.pop('manual_chip_strategy_signature', None)
             st.success(f"Squad optimized successfully for {gw_range_label}!")
 
 st.divider()
@@ -2656,12 +3667,13 @@ if squad_data:
         lineup_formation(active_xi)
         or squad_data.get("formation", "N/A")
     )
-    active_xi_xp = lineup_horizon_xp(active_xi)
-    model_xi_xp = lineup_horizon_xp(model_optimal_xi)
+    active_xi_xp = lineup_horizon_xp(active_xi, target_gws)
+    model_xi_xp = lineup_horizon_xp(model_optimal_xi, target_gws)
     active_bench_xp = round(
         sum(
-            float(p.get('predicted_points', 0.0) or 0.0)
+            player_gw_xp(p, gw)
             for p in active_bench
+            for gw in target_gws
         ),
         2,
     )
@@ -2728,11 +3740,11 @@ if squad_data:
     )
 
     starter_options = {
-        player_swap_label(p): lineup_player_key(p)
+        player_swap_label(p, target_gws): lineup_player_key(p)
         for p in active_xi
     }
     bench_options = {
-        player_swap_label(p): lineup_player_key(p)
+        player_swap_label(p, target_gws): lineup_player_key(p)
         for p in active_bench
     }
 
@@ -2842,7 +3854,7 @@ if squad_data:
     )
 
     captain_options = {
-        player_swap_label(p): lineup_player_key(p)
+        player_swap_label(p, target_gws): lineup_player_key(p)
         for p in ordered_xi
     }
     captain_labels = list(captain_options.keys())
@@ -2953,4 +3965,5 @@ if squad_data:
         full_player_pool=all_players_full,
         target_gws=target_gws,
         all_available_gws=available_gws,
+        locked_player_ids=chosen_ids,
     )
