@@ -1,6 +1,7 @@
 # MODEL_HISTORY_PAGE_V1
 import json
 import os
+import unicodedata
 from collections import Counter
 
 import numpy as np
@@ -70,7 +71,7 @@ def render_neo_table(
 
     classes = "neo-table unified-page-table"
     if compact:
-        classes += " unified-page-table-compact"
+        classes += " unified-page-table-compact history-compact-table"
 
     table_html = display_df.to_html(
         index=show_index,
@@ -80,12 +81,43 @@ def render_neo_table(
         na_rep="—",
     )
 
+    if compact:
+        # IMPORTANT: keep this HTML flush-left. Indented triple-quoted HTML can
+        # be interpreted by Markdown as a code block, which is why the raw
+        # <div>/<table> tags were appearing on the History page.
+        st.markdown(
+            """<style>
+table.history-compact-table {
+    width: max-content !important;
+    min-width: 760px !important;
+    table-layout: auto !important;
+}
+table.history-compact-table th:first-child,
+table.history-compact-table td:first-child {
+    width: 44px !important;
+    min-width: 44px !important;
+    max-width: 44px !important;
+    text-align: center !important;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+}
+table.history-compact-table th:nth-child(2),
+table.history-compact-table td:nth-child(2) {
+    min-width: 150px !important;
+}
+</style>""",
+            unsafe_allow_html=True,
+        )
+
+    table_wrapper = (
+        '<div class="neo-table-scroll" '
+        f'style="--neo-table-max-height:{int(max_height)}px;">'
+        f'{table_html}'
+        '</div>'
+    )
+
     st.markdown(
-        (
-            '<div class="neo-table-scroll" '
-            f'style="--neo-table-max-height:{int(max_height)}px;">'
-            f"{table_html}</div>"
-        ),
+        table_wrapper,
         unsafe_allow_html=True,
     )
 
@@ -317,20 +349,69 @@ def optimize_best_possible_actual_team(actual_rows, budget=1000):
     }
 
 
+def _prediction_match_key(player):
+    """Stable fallback key for History joins when archived IDs do not line up."""
+    return (
+        _history_name_key(player.get("web_name")),
+        _history_name_key(player.get("team_name")),
+    )
+
+
+def build_historical_prediction_lookup(player_snapshot):
+    """
+    Build BOTH ID and name+team lookups from the frozen all-player snapshot.
+
+    The actual-history archive and prediction archive can come from different
+    pipeline stages. IDs are preferred, but name+team fallback prevents blank xP
+    cells when an old archive used a different/stale element ID.
+    """
+    by_id = {}
+    by_name_team = {}
+
+    for p in player_snapshot_rows(player_snapshot):
+        try:
+            xp = float(p.get("predicted_xp", 0) or 0)
+        except Exception:
+            xp = 0.0
+
+        pid = p.get("id")
+        if pid is not None:
+            by_id[str(pid)] = xp
+
+        key = _prediction_match_key(p)
+        if any(key):
+            by_name_team[key] = xp
+
+    return {
+        "by_id": by_id,
+        "by_name_team": by_name_team,
+    }
+
+
 def player_table(players, captain_id=None, predicted_lookup=None):
     predicted_lookup = predicted_lookup or {}
+    by_id = predicted_lookup.get("by_id", predicted_lookup)
+    by_name_team = predicted_lookup.get("by_name_team", {})
+
     rows = []
     for p in players:
         pid = str(p.get("id"))
+
+        pred_xp = None
+        if pid in by_id:
+            pred_xp = by_id[pid]
+        else:
+            pred_xp = by_name_team.get(_prediction_match_key(p))
+
         rows.append({
-            "Role": "C" if captain_id is not None and pid == str(captain_id) else "",
+            "C": "C" if captain_id is not None and pid == str(captain_id) else "",
             "Player": p.get("web_name", ""),
             "Pos": p.get("position", POS_MAP.get(p.get("element_type"), "MID")),
             "Team": p.get("team_name", ""),
             "Price": f"£{float(p.get('value', p.get('now_cost', 0)) or 0)/10.0:.1f}M",
             "Predicted xP": (
-                round(float(predicted_lookup[pid]), 2)
-                if pid in predicted_lookup else "—"
+                round(float(pred_xp), 2)
+                if pred_xp is not None else "—"
             ),
             "Actual pts": int(p.get("total_points", 0) or 0),
         })
@@ -512,6 +593,124 @@ def player_snapshot_rows(snapshot):
     return []
 
 
+def _history_name_key(value):
+    """Accent/punctuation-insensitive historical player-name key."""
+    value = unicodedata.normalize("NFD", str(value or ""))
+    value = "".join(ch for ch in value if unicodedata.category(ch) != "Mn")
+    return "".join(ch.lower() for ch in value if ch.isalnum())
+
+
+def recover_legacy_gw1_team_snapshot(player_snapshot):
+    """
+    Recover the known GW1 model recommendation when the Team snapshot file was
+    not yet being archived correctly.
+
+    This is HISTORY-ONLY recovery metadata, not prediction logic and not a
+    player-selection rule for future Gameweeks. The XI/bench and summary values
+    are the original GW1 recommendation supplied from the Team page:
+        formation 3-4-3
+        base XI 56.70 xP
+        captain-adjusted 62.87 xP
+        cost £100.0m
+
+    Player IDs/xP are resolved from the frozen GW1 all-player snapshot so the
+    recovered table remains linked to the archived prediction data.
+    """
+    rows = player_snapshot_rows(player_snapshot)
+    if not rows:
+        return None
+
+    by_name = {
+        _history_name_key(p.get("web_name")): p
+        for p in rows
+        if p.get("web_name")
+    }
+
+    xi_names = [
+        "Lammens",
+        "Gabriel",
+        "Calafiori",
+        "Tarkowski",
+        "Mbeumo",
+        "Schade",
+        "Tzolis",
+        "E.Le Fée",
+        "Haaland",
+        "João Pedro",
+        "Thiago",
+    ]
+    bench_names = [
+        "Dubravka",
+        "Keane",
+        "M.França",
+        "Ouattara",
+    ]
+
+    def resolve(names):
+        resolved = []
+        for name in names:
+            p = by_name.get(_history_name_key(name))
+            if p is None:
+                return None
+            resolved.append(p)
+        return resolved
+
+    xi_rows = resolve(xi_names)
+    bench_rows = resolve(bench_names)
+    if xi_rows is None or bench_rows is None:
+        return None
+
+    def compact_player(p):
+        pos_id = p.get("element_type")
+        try:
+            pos_id = int(pos_id)
+        except Exception:
+            pass
+
+        cost_raw = p.get("now_cost", p.get("value", 0))
+        try:
+            cost_raw = float(cost_raw or 0)
+        except Exception:
+            cost_raw = 0.0
+
+        return {
+            "id": p.get("id"),
+            "web_name": p.get("web_name", ""),
+            "team_name": p.get("team_name", ""),
+            "team_id": p.get("team_id", p.get("team")),
+            "element_type": pos_id,
+            "position": p.get("position", POS_MAP.get(pos_id, "MID")),
+            "now_cost": cost_raw,
+            "predicted_xp": round(float(p.get("predicted_xp", 0) or 0), 3),
+        }
+
+    xi = [compact_player(p) for p in xi_rows]
+    bench = [compact_player(p) for p in bench_rows]
+    squad = xi + bench
+
+    captain = next(
+        (p for p in xi if _history_name_key(p.get("web_name")) == _history_name_key("Haaland")),
+        None,
+    )
+
+    return {
+        "gw": 1,
+        "saved_at_utc": None,
+        "model_version": "legacy_gw1_recovered_from_player_snapshot",
+        "formation": "3-4-3",
+        "squad_cost": 100.0,
+        "base_xi_xp": 56.70,
+        "captain_id": captain.get("id") if captain else None,
+        "captain_name": captain.get("web_name") if captain else "Haaland",
+        "captain_xp": 6.17,
+        "captain_adjusted_xp": 62.87,
+        "starting_xi": xi,
+        "bench": bench,
+        "squad": squad,
+        "_recovered_legacy": True,
+    }
+
+
 st.markdown("## 📚 Model Prediction History")
 st.caption(
     "A permanent audit of what the model recommended before each deadline, "
@@ -559,16 +758,92 @@ player_snapshot, player_snapshot_kind = choose_history_snapshot(
     gw_complete,
 )
 
+# GW1 happened before the Team-page snapshot archive was reliably populated.
+# The all-player canonical snapshot DOES exist, so reconstruct the original
+# known GW1 recommendation from that frozen player data rather than displaying
+# "No Team-model snapshot".
+if snapshot is None and selected_gw == 1 and player_snapshot:
+    recovered = recover_legacy_gw1_team_snapshot(player_snapshot)
+    if recovered:
+        snapshot = recovered
+        team_snapshot_kind = "recovered legacy GW1"
+
+        # --------------------------------------------------------------
+        # PERMANENT BACKFILL — SAME IDEA AS FIXTURE/SCORELINE HISTORY
+        # --------------------------------------------------------------
+        # Do not rely on a one-off UI reconstruction forever. Write the recovered
+        # Team snapshot into fpl_prediction_history.json so every later History
+        # run reads GW1 exactly like GW2+.
+        try:
+            history_store = load_json("fpl_prediction_history.json", {})
+            gw_store = history_store.setdefault("1", {})
+
+            if "canonical" not in gw_store:
+                clean_snapshot = {
+                    k: v
+                    for k, v in recovered.items()
+                    if k != "_recovered_legacy"
+                }
+                gw_store["canonical"] = clean_snapshot
+
+            if "latest" not in gw_store:
+                gw_store["latest"] = gw_store["canonical"]
+
+            gw_store["run_count"] = max(
+                1,
+                int(gw_store.get("run_count", 0) or 0),
+            )
+
+            with open("fpl_prediction_history.json", "w", encoding="utf-8") as f:
+                json.dump(history_store, f, indent=2, ensure_ascii=False)
+
+            # Use the exact persisted structure immediately.
+            snapshot = gw_store["canonical"]
+            team_snapshot_kind = "canonical (GW1 backfilled)"
+        except Exception:
+            # History can still display the reconstructed snapshot even if the
+            # local deployment is temporarily read-only.
+            pass
+
 actual_rows = actual_rows_for_gw(actual_history, selected_gw)
+
+# Ensure all-player prediction history is treated as a permanent archive too.
+# This does NOT recalculate anything: it only preserves the already-frozen
+# canonical player snapshot in the existing JSON structure.
+if player_snapshot and selected_gw == 1:
+    try:
+        player_hist_store = load_json("player_prediction_history.json", {})
+        pstore = player_hist_store.setdefault("1", {})
+        if "canonical" not in pstore:
+            pstore["canonical"] = player_snapshot
+        if "latest" not in pstore:
+            pstore["latest"] = pstore["canonical"]
+
+        with open("player_prediction_history.json", "w", encoding="utf-8") as f:
+            json.dump(player_hist_store, f, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
 
 st.divider()
 
 if snapshot:
     st.markdown(f"### 🤖 Model prediction — GW{selected_gw}")
-    st.caption(
-        f"Snapshot: **{team_snapshot_kind}** — "
-        + ("Gameweek complete; showing frozen pre-deadline audit." if gw_complete else "Gameweek not complete; showing latest current model run.")
-    )
+    if snapshot.get("_recovered_legacy"):
+        st.caption(
+            "Snapshot: **recovered legacy GW1** — the Team snapshot archive was "
+            "missing for GW1, so History reconstructs the original recommendation "
+            "from the frozen GW1 all-player prediction snapshot and the recorded "
+            "Team-page summary."
+        )
+    else:
+        st.caption(
+            f"Snapshot: **{team_snapshot_kind}** — "
+            + (
+                "Gameweek complete; showing frozen pre-deadline audit."
+                if gw_complete
+                else "Gameweek not complete; showing latest current model run."
+            )
+        )
 
     predicted_lookup = {
         str(p.get("id")): float(p.get("predicted_xp", 0) or 0)
@@ -608,6 +883,45 @@ if snapshot:
             pd.DataFrame(comparison_rows),
             max_height=520,
         )
+
+        # --------------------------------------------------------------
+        # MODEL-PREDICTED BENCH
+        # --------------------------------------------------------------
+        # The archived Team snapshot contains all 15 players, not only the XI.
+        # Show the four bench players too so the GW audit represents the exact
+        # squad that was recommended before the deadline.
+        bench_players = snapshot.get("bench", []) or []
+        if bench_players:
+            actual_by_id = actual_lookup(actual_rows)
+            bench_rows = []
+
+            for p in bench_players:
+                pid = str(p.get("id"))
+                actual = actual_by_id.get(pid, {})
+                bench_rows.append({
+                    "Player": p.get("web_name", ""),
+                    "Pos": p.get(
+                        "position",
+                        POS_MAP.get(p.get("element_type"), "MID"),
+                    ),
+                    "Team": p.get("team_name", ""),
+                    "Predicted xP": round(
+                        float(p.get("predicted_xp", 0) or 0),
+                        2,
+                    ),
+                    "Actual points": int(
+                        float(actual.get("total_points", 0) or 0)
+                    ),
+                })
+
+            with st.expander(
+                "🪑 Predicted-team bench",
+                expanded=False,
+            ):
+                render_neo_table(
+                    pd.DataFrame(bench_rows),
+                    max_height=300,
+                )
     else:
         st.info(
             "Actual GW points are not archived yet. After this Gameweek has data "
@@ -741,19 +1055,30 @@ if actual_rows:
                 f"{gap:.0f} pts",
             )
 
+        # Predicted xP for hindsight players comes from the frozen all-player
+        # snapshot. It should not depend on whether a Team snapshot exists.
+        hindsight_predicted_lookup = build_historical_prediction_lookup(
+            player_snapshot
+        )
+
         st.markdown("#### Perfect-hindsight starting XI")
         best_cap_id = best["captain"].get("id") if best.get("captain") else None
         render_neo_table(
-            player_table(best["starting_xi"], captain_id=best_cap_id),
+            player_table(
+                best["starting_xi"],
+                captain_id=best_cap_id,
+                predicted_lookup=hindsight_predicted_lookup,
+            ),
             max_height=440,
-            compact=True,
         )
 
         with st.expander("Perfect-hindsight bench", expanded=False):
             render_neo_table(
-                player_table(best["bench"]),
+                player_table(
+                    best["bench"],
+                    predicted_lookup=hindsight_predicted_lookup,
+                ),
                 max_height=320,
-                compact=True,
             )
     else:
         st.warning("Could not solve a legal best-possible squad from the archived actual data.")
