@@ -373,6 +373,10 @@ desired_cols = [
     'expected_goals_per_90', 'expected_assists_per_90', 'current_dc_per_90',
     'minutes', 'starts',
 
+    # GOALKEEPER-SPECIFIC CURRENT-SEASON OUTPUT.
+    # These are only DISPLAYED when the Position filter is GKP.
+    'saves', 'clean_sheets',
+
     # CURRENT / SEASON FPL OUTPUT
     'event_points', 'total_points', 'form', 'points_per_match',
 
@@ -621,6 +625,9 @@ if not player_filtered_df.empty:
         '26/27 xG/90', '26/27 xA/90', '26/27 DC/90',
         'Mins', 'Starts',
 
+        # Goalkeeper-only context (hidden for every other position).
+        'Saves', 'Clean Sheets',
+
         # Current Gameweek and season output.
         'GW Pts', 'Total Pts', 'Form', 'PPM',
 
@@ -635,6 +642,39 @@ if not player_filtered_df.empty:
         columns=['News', 'Raw Status'],
         errors='ignore',
     )
+
+    # ----------------------------------------------------------------------
+    # POSITION-AWARE GOALKEEPER COLUMNS
+    # ----------------------------------------------------------------------
+    # Saves and clean sheets are far more useful when inspecting goalkeepers,
+    # while they add unnecessary width for DEF/MID/FWD/ALL tables.
+    #
+    # Therefore:
+    #   Position = GKP -> show Saves + Clean Sheets
+    #   everything else -> hide them
+    if str(selected_pos).upper() != "GKP":
+        display_df = display_df.drop(
+            columns=['Saves', 'Clean Sheets'],
+            errors='ignore',
+        )
+    else:
+        # Goalkeeper view should focus on goalkeeper-relevant information.
+        # Hide attacking and DefCon columns that are effectively always zero
+        # for keepers and only add horizontal clutter.
+        display_df = display_df.drop(
+            columns=[
+                'Pred xG',
+                'Pred xA',
+                'Pred xDC',
+                'Goals',
+                'Assists',
+                'DefCon',
+                '26/27 xG/90',
+                '26/27 xA/90',
+                '26/27 DC/90',
+            ],
+            errors='ignore',
+        )
 
     html_table = display_df.to_html(escape=False, index=False, classes="neo-table")
 
