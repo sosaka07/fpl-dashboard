@@ -3817,17 +3817,82 @@ if not all_players:
     st.error("🚫 No player data found for the selected Gameweek horizon.")
     st.stop()
 
-# Re-optimize squad when switching gameweeks or initialize session state.
+# -----------------------------------------------------------------------------
+# SQUAD OWNERSHIP MODE
+# -----------------------------------------------------------------------------
+# There are now two distinct states:
+#
+#   MODEL mode:
+#       The page is showing the optimizer's default squad. Changing the GW
+#       horizon is allowed to replace the 15-man squad with a new optimum.
+#
+#   USER mode:
+#       The user has explicitly generated/confirmed a squad from the selectors.
+#       That exact 15-man squad is THEIR squad and must survive page navigation
+#       and horizon changes. Changing GW2-GW6 -> GW2 only re-evaluates the same
+#       15 players for the new horizon (best XI, captain, xP, bench ordering etc.).
+#
+# This prevents the default model optimum from silently overwriting a squad the
+# user deliberately built.
 active_state_key = f"{start_gw}_{end_gw}"
-if "squad_data" not in st.session_state or st.session_state.get("active_gw_key") != active_state_key:
+team_squad_mode = st.session_state.get("team_squad_mode", "model")
+user_squad_ids = [
+    pid
+    for pid in (st.session_state.get("persisted_user_team_squad_ids", []) or [])
+    if pid is not None
+]
+
+horizon_changed = (
+    "squad_data" not in st.session_state
+    or st.session_state.get("active_gw_key") != active_state_key
+)
+
+if horizon_changed:
     st.session_state.active_gw_key = active_state_key
-    st.session_state.squad_data, _ = solve_optimal_squad(all_players, [])
-    archive_single_gw_model_prediction(
-        st.session_state.squad_data,
-        target_gws,
-        locked_player_ids=[],
-    )
-    # A horizon change invalidates the previously calculated chip plan.
+
+    if team_squad_mode == "user" and len(user_squad_ids) == 15:
+        # Lock all 15 user-owned players into the optimizer. The solver can still
+        # choose the best legal XI/captain/bench for the NEW horizon, but it cannot
+        # replace the squad itself.
+        st.session_state.squad_data, squad_err = solve_optimal_squad(
+            all_players,
+            user_squad_ids,
+        )
+
+        if squad_err or not st.session_state.squad_data:
+            # Do not silently discard the user's squad if fresh player data makes
+            # one of the stored IDs unavailable. Keep the previous squad visible
+            # and surface a warning instead.
+            st.warning(
+                "Your saved squad could not be fully re-evaluated for this horizon. "
+                "The previous squad has been kept instead of replacing it with the "
+                "model default."
+            )
+        else:
+            st.session_state["persisted_team_squad_ids"] = list(user_squad_ids)
+    else:
+        # No user-owned squad: normal model-following behaviour.
+        st.session_state["team_squad_mode"] = "model"
+        st.session_state.squad_data, _ = solve_optimal_squad(all_players, [])
+
+        new_horizon_squad = (
+            st.session_state.squad_data.get("squad", [])
+            if st.session_state.squad_data
+            else []
+        )
+        st.session_state["persisted_team_squad_ids"] = [
+            p.get("id")
+            for p in new_horizon_squad
+            if p.get("id") is not None
+        ]
+
+        archive_single_gw_model_prediction(
+            st.session_state.squad_data,
+            target_gws,
+            locked_player_ids=[],
+        )
+
+    # A horizon change invalidates lineup/chip calculations, regardless of mode.
     st.session_state.pop('chip_plan', None)
     st.session_state.pop('chip_opportunities', None)
     st.session_state.pop('chip_plan_range', None)
@@ -3873,10 +3938,20 @@ persisted_team_ids = {
     for pid in (st.session_state.get("persisted_team_squad_ids", []) or [])
 }
 
-# Backfill the persistence store from the currently displayed/visualised squad.
+# Keep selector defaults aligned with the currently displayed squad, while
+# preserving the distinction between MODEL-owned and USER-owned squads.
 existing_squad_data = st.session_state.get("squad_data") or {}
 existing_squad = existing_squad_data.get("squad", []) or []
-if existing_squad:
+
+if st.session_state.get("team_squad_mode", "model") == "user":
+    persisted_team_ids = {
+        str(pid)
+        for pid in (
+            st.session_state.get("persisted_user_team_squad_ids", []) or []
+        )
+        if pid is not None
+    }
+elif existing_squad:
     persisted_team_ids = {
         str(p.get("id"))
         for p in existing_squad
@@ -3919,25 +3994,48 @@ col1, col2, col3, col4 = selection_card.columns(4)
 
 # Explicit widget keys let us detect when Streamlit has cleaned a page widget.
 # If the key is absent, `default=` restores the persistent team automatically.
+# IMPORTANT: key each selector by the ACTIVE HORIZON.
+#
+# A fixed widget key lets Streamlit preserve the previous horizon's selected
+# values even when `default=` changes. That is exactly why GW2-GW6 remained in
+# the boxes after the visualiser had already switched to GW2.
+#
+# Horizon-scoped keys make each optimization horizon a genuinely separate
+# selector state. When the user changes GW2-GW6 -> GW2, Streamlit creates fresh
+# widgets whose defaults come from the newly optimized GW2 squad.
+selector_key_suffix = (
+    "user_squad"
+    if st.session_state.get("team_squad_mode", "model") == "user"
+    else str(active_state_key)
+)
+
 with col1:
     selected_gkps = st.multiselect(
-        "Goalkeepers", list(gkps_opts.keys()), default=default_gkps,
-        key="team_select_gkps",
+        "Goalkeepers",
+        list(gkps_opts.keys()),
+        default=default_gkps,
+        key=f"team_select_gkps_{selector_key_suffix}",
     )
 with col2:
     selected_defs = st.multiselect(
-        "Defenders", list(defs_opts.keys()), default=default_defs,
-        key="team_select_defs",
+        "Defenders",
+        list(defs_opts.keys()),
+        default=default_defs,
+        key=f"team_select_defs_{selector_key_suffix}",
     )
 with col3:
     selected_mids = st.multiselect(
-        "Midfielders", list(mids_opts.keys()), default=default_mids,
-        key="team_select_mids",
+        "Midfielders",
+        list(mids_opts.keys()),
+        default=default_mids,
+        key=f"team_select_mids_{selector_key_suffix}",
     )
 with col4:
     selected_fwds = st.multiselect(
-        "Forwards", list(fwds_opts.keys()), default=default_fwds,
-        key="team_select_fwds",
+        "Forwards",
+        list(fwds_opts.keys()),
+        default=default_fwds,
+        key=f"team_select_fwds_{selector_key_suffix}",
     )
 
 # Safely extract IDs for locked constraints
@@ -3957,6 +4055,36 @@ for label in selected_fwds:
 
 chosen_ids = list(set(chosen_ids))
 
+# Make the ownership state explicit. A manually generated squad remains fixed
+# across horizons until the user deliberately releases it back to the optimizer.
+if st.session_state.get("team_squad_mode", "model") == "user":
+    selection_card.success(
+        "🔒 **My squad is locked across horizons.** Changing the Gameweek range "
+        "will re-evaluate this same 15-player squad instead of replacing it."
+    )
+
+    if selection_card.button(
+        "🤖 Reset to Model-Optimal Squad for This Horizon",
+        key="reset_user_squad_to_model",
+        use_container_width=False,
+    ):
+        st.session_state["team_squad_mode"] = "model"
+        st.session_state.pop("persisted_user_team_squad_ids", None)
+        st.session_state.pop("persisted_team_squad_ids", None)
+
+        # Force the current horizon to be solved again in MODEL mode.
+        st.session_state.pop("active_gw_key", None)
+
+        for _key in (
+            "team_select_gkps_user_squad",
+            "team_select_defs_user_squad",
+            "team_select_mids_user_squad",
+            "team_select_fwds_user_squad",
+        ):
+            st.session_state.pop(_key, None)
+
+        st.rerun()
+
 if selection_card.button("🚀 Auto-Generate Team", type="primary"):
     with st.spinner("Optimizing squad with locked selections..."):
         result, err = solve_optimal_squad(all_players, chosen_ids)
@@ -3965,13 +4093,35 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
         else:
             st.session_state.squad_data = result
 
-            # Durable, non-widget team selection. This survives page navigation
-            # and is used to repopulate the Team selectors when returning here.
-            st.session_state["persisted_team_squad_ids"] = [
+            generated_squad_ids = [
                 p.get("id")
                 for p in (result.get("squad", []) or [])
                 if p.get("id") is not None
             ]
+
+            # The user explicitly pressed Auto-Generate using the visible squad
+            # selectors. From this point onward this 15-man squad belongs to the
+            # user and must NOT be replaced merely because the horizon changes or
+            # because they visit Transfers and return.
+            if len(generated_squad_ids) == 15:
+                st.session_state["team_squad_mode"] = "user"
+                st.session_state["persisted_user_team_squad_ids"] = list(
+                    generated_squad_ids
+                )
+                st.session_state["persisted_team_squad_ids"] = list(
+                    generated_squad_ids
+                )
+
+                # Re-seed the stable USER-mode selector widgets from this squad.
+                # The horizon-scoped MODEL widgets are left alone and become
+                # irrelevant while USER mode is active.
+                for _key in (
+                    "team_select_gkps_user_squad",
+                    "team_select_defs_user_squad",
+                    "team_select_mids_user_squad",
+                    "team_select_fwds_user_squad",
+                ):
+                    st.session_state.pop(_key, None)
 
             st.session_state.pop('custom_starting_xi', None)
             st.session_state.pop('custom_bench', None)
@@ -4128,6 +4278,18 @@ if squad_data:
         use_container_width=True,
     ):
         squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
+
+        # Exporting is an explicit user action: keep this exact squad as the
+        # user's persistent Team squad when they return from Transfers.
+        exported_ids = [
+            p.get("id")
+            for p in export_squad
+            if p.get("id") is not None
+        ]
+        if len(exported_ids) == 15:
+            st.session_state["team_squad_mode"] = "user"
+            st.session_state["persisted_user_team_squad_ids"] = list(exported_ids)
+            st.session_state["persisted_team_squad_ids"] = list(exported_ids)
 
         # Refresh the Transfers durable squad immediately. This ensures a new
         # Team export replaces any older transfer-page selection.

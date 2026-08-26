@@ -1080,6 +1080,21 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35):
     return best
 
 
+def route_projected_total(route):
+    """
+    Projected FPL points across the selected horizon AFTER transfer-hit costs.
+
+    This uses each Gameweek's projected squad score minus any hit deduction.
+    It is therefore the right quantity for comparing a no-hit route with a
+    hit-enabled route.
+    """
+    return sum(
+        float(step.get("gw_after", 0.0) or 0.0)
+        - float(step.get("hit_cost", 0.0) or 0.0)
+        for step in (route or [])
+    )
+
+
 def build_transfer_route(
     starting_squad,
     pool,
@@ -1087,68 +1102,126 @@ def build_transfer_route(
     starting_bank_m=0.0,
     starting_ft=1,
     saved_ft_cap=5,
+    max_hits_per_gw=0,
+    hit_cost_points=4.0,
+    free_transfer_min_gain=0.40,
+    paid_transfer_extra_margin=0.20,
 ):
     """
-    Stateful transfer route.
+    Stateful transfer route with optional paid transfers ("hits").
 
     Rules modelled:
-      - one new free transfer is earned each GW;
-      - unused FTs roll up to the selected saved-FT cap;
-      - this first version recommends AT MOST one transfer per GW;
-      - no hits are assumed;
-      - squad/bank persist from one GW to the next.
+      - one new FT is earned for the following Gameweek;
+      - unused FTs roll up to `saved_ft_cap`;
+      - multiple banked free transfers can be used in one GW;
+      - up to `max_hits_per_gw` extra paid transfers may be used in one GW;
+      - every paid transfer costs `hit_cost_points` FPL points;
+      - squad and bank persist from one GW to the next.
 
-    Using at most one transfer per GW makes the route conservative and guarantees
-    that it never invents a multi-transfer rebuild without a chip.
+    A paid transfer is only accepted when its remaining-horizon gain clears the
+    4-point hit cost plus a small safety margin.
     """
     squad = [dict(p) for p in starting_squad]
     bank_m = float(starting_bank_m)
-    ft_bank = max(1, int(starting_ft))
+    ft_bank = max(0, int(starting_ft))
+    max_hits_per_gw = max(0, int(max_hits_per_gw))
+    hit_cost_points = max(0.0, float(hit_cost_points))
     route = []
 
     for idx, gw in enumerate(target_gws):
         remaining = list(target_gws[idx:])
         before_score = sum(player_gw_xp(p, gw) for p in squad)
 
-        rec = best_one_transfer(
-            squad,
-            pool,
-            bank_m,
-            remaining,
-            min_gain=0.40,
-        )
+        transfers = []
+        hits_used = 0
+        gross_horizon_gain = 0.0
+        bank_before_gw = bank_m
 
-        if rec is not None and ft_bank >= 1:
+        free_slots_at_start = ft_bank
+        max_moves_this_gw = free_slots_at_start + max_hits_per_gw
+
+        for move_idx in range(max_moves_this_gw):
+            paid = move_idx >= free_slots_at_start
+
+            min_gain = (
+                hit_cost_points + paid_transfer_extra_margin
+                if paid
+                else free_transfer_min_gain
+            )
+
+            rec = best_one_transfer(
+                squad,
+                pool,
+                bank_m,
+                remaining,
+                min_gain=min_gain,
+            )
+
+            if rec is None:
+                break
+
+            if paid and hits_used >= max_hits_per_gw:
+                break
+
             out_p = rec["out"]
             in_p = rec["in"]
-            old_bank = bank_m
+
             bank_m = rec["new_bank"]
             squad = apply_transfer(squad, out_p, in_p)
-            ft_bank -= 1
 
-            action = "TRANSFER"
-            description = f"{out_p.get('web_name')} → {in_p.get('web_name')}"
-            gain = rec["gain"]
-        else:
-            action = "ROLL"
-            description = "Roll free transfer"
-            gain = 0.0
-            old_bank = bank_m
+            if paid:
+                hits_used += 1
+
+            gross_horizon_gain += float(rec["gain"])
+            transfers.append({
+                "out": out_p,
+                "in": in_p,
+                "gain": float(rec["gain"]),
+                "paid": paid,
+            })
+
+        free_transfers_used = min(len(transfers), free_slots_at_start)
+        ft_bank = max(0, ft_bank - free_transfers_used)
+
+        hit_cost = hits_used * hit_cost_points
+        net_horizon_gain = gross_horizon_gain - hit_cost
 
         after_score = sum(player_gw_xp(p, gw) for p in squad)
 
-        # One new FT is earned for the following GW; saved transfers roll.
+        if transfers:
+            names = [
+                f"{t['out'].get('web_name')} → {t['in'].get('web_name')}"
+                + (" (-4)" if t["paid"] else "")
+                for t in transfers
+            ]
+            action = (
+                "HIT"
+                if hits_used > 0
+                else ("TRANSFERS" if len(transfers) > 1 else "TRANSFER")
+            )
+            description = " | ".join(names)
+        else:
+            action = "ROLL"
+            description = "Roll free transfer"
+
         if idx < len(target_gws) - 1:
-            ft_bank = min(saved_ft_cap, ft_bank + 1)
+            ft_bank = min(int(saved_ft_cap), ft_bank + 1)
 
         route.append({
             "gw": gw,
             "action": action,
             "description": description,
-            "gain": gain,
+            "transfers": transfers,
+            "transfer_count": len(transfers),
+            "free_transfers_used": free_transfers_used,
+            "hits_used": hits_used,
+            "hit_cost": hit_cost,
+            "gross_gain": gross_horizon_gain,
+            "gain": net_horizon_gain,
             "gw_before": before_score,
             "gw_after": after_score,
-            "bank_before": old_bank,
+            "gw_after_net": after_score - hit_cost,
+            "bank_before": bank_before_gw,
             "bank_after": bank_m,
             "ft_for_next_gw": ft_bank,
             "squad": [dict(p) for p in squad],
@@ -1701,6 +1774,34 @@ with st.sidebar:
         ),
     )
 
+    st.markdown("### 🩹 Paid transfers / hits")
+    allow_hits = st.checkbox(
+        "Allow the route to take hits",
+        value=False,
+        help=(
+            "When enabled, the model may make extra transfers after all available "
+            "free transfers are used. Each extra transfer costs 4 FPL points."
+        ),
+        key="transfer_allow_hits",
+    )
+
+    max_hits_per_gw = st.number_input(
+        "Maximum hits in one Gameweek",
+        min_value=1,
+        max_value=5,
+        value=1,
+        step=1,
+        disabled=not allow_hits,
+        help=(
+            "For example, 2 allows up to two paid transfers (-8) in the same "
+            "Gameweek, but only if the projected remaining-horizon improvement "
+            "clears the hit cost."
+        ),
+        key="transfer_max_hits_per_gw",
+    )
+
+    effective_max_hits = int(max_hits_per_gw) if allow_hits else 0
+
 transfer_brief = build_transfer_brief(
     players,
     target_gws,
@@ -1960,9 +2061,10 @@ if selected_out_label != "Select a player...":
 st.divider()
 st.markdown("### 🧠 My Squad → Strategised Transfer Route")
 st.caption(
-    "Enter your current 15-player squad. The route keeps the squad state from one "
-    "Gameweek to the next, earns one new free transfer per week, rolls unused FTs, "
-    "and recommends at most one free transfer per Gameweek."
+    "Enter your current 15-player squad. The route keeps squad and bank state from "
+    "one Gameweek to the next, rolls unused free transfers, can use multiple banked "
+    "FTs in one week, and can optionally take paid -4 transfers when their projected "
+    "net value justifies the hit."
 )
 
 # --------------------------------------------------------------------------
@@ -2062,6 +2164,7 @@ def save_current_transfer_route():
         starting_bank_m=starting_itb,
         starting_ft=starting_ft,
         saved_ft_cap=saved_ft_cap,
+        max_hits_per_gw=effective_max_hits,
     )
     st.session_state["transfer_route"] = route
     st.session_state["transfer_route_signature"] = (
@@ -2070,6 +2173,7 @@ def save_current_transfer_route():
         float(starting_itb),
         int(starting_ft),
         int(saved_ft_cap),
+        int(effective_max_hits),
     )
     return True, None
 
@@ -2108,6 +2212,58 @@ if st.button(
     else:
         st.success("Transfer route generated.")
 
+# --------------------------------------------------------------------------
+# AUTOMATIC "WOULD A HIT HELP?" SHADOW ANALYSIS
+# --------------------------------------------------------------------------
+# Even with hits disabled, compare against a shadow route that may take ONE
+# paid transfer in a Gameweek. The comparison is made on NET projected FPL
+# points after every -4 deduction.
+shadow_hit_route = None
+shadow_hit_advantage = 0.0
+
+if len(my_squad) == 15 and effective_max_hits == 0:
+    no_hit_comparison_route = build_transfer_route(
+        my_squad,
+        players,
+        target_gws,
+        starting_bank_m=starting_itb,
+        starting_ft=starting_ft,
+        saved_ft_cap=saved_ft_cap,
+        max_hits_per_gw=0,
+    )
+
+    shadow_hit_route = build_transfer_route(
+        my_squad,
+        players,
+        target_gws,
+        starting_bank_m=starting_itb,
+        starting_ft=starting_ft,
+        saved_ft_cap=saved_ft_cap,
+        max_hits_per_gw=1,
+    )
+
+    shadow_hit_advantage = (
+        route_projected_total(shadow_hit_route)
+        - route_projected_total(no_hit_comparison_route)
+    )
+
+    hit_steps = [
+        step
+        for step in shadow_hit_route
+        if int(step.get("hits_used", 0) or 0) > 0
+    ]
+
+    if shadow_hit_advantage > 0.25 and hit_steps:
+        first_hit = hit_steps[0]
+        st.info(
+            "💡 **Optional hit identified:** allowing one paid transfer per "
+            f"Gameweek improves the projected NET horizon by "
+            f"**{shadow_hit_advantage:+.2f} xP** after hit deductions. "
+            f"First hit opportunity: **GW{first_hit['gw']} — "
+            f"{first_hit['description']}**. Enable **Allow the route to take hits** "
+            "in the sidebar to build the full hit-aware route."
+        )
+
 route = st.session_state.get("transfer_route")
 signature = st.session_state.get("transfer_route_signature")
 current_signature = (
@@ -2116,41 +2272,73 @@ current_signature = (
     float(starting_itb),
     int(starting_ft),
     int(saved_ft_cap),
+    int(effective_max_hits),
 )
 
 if route and signature == current_signature:
     st.markdown("### 🗺️ Recommended Transfer Route")
 
     route_rows = []
-    total_gain = 0.0
+    total_net_gain = 0.0
+    total_hits = 0
+    total_hit_cost = 0.0
 
     for step in route:
-        total_gain += float(step["gain"])
+        total_net_gain += float(step.get("gain", 0.0) or 0.0)
+        total_hits += int(step.get("hits_used", 0) or 0)
+        total_hit_cost += float(step.get("hit_cost", 0.0) or 0.0)
+
         route_rows.append({
             "GW": f"GW{step['gw']}",
             "Action": step["action"],
             "Recommendation": step["description"],
-            "Projected horizon gain": round(step["gain"], 2),
+            "Transfers": int(step.get("transfer_count", 0) or 0),
+            "Free used": int(step.get("free_transfers_used", 0) or 0),
+            "Hits": int(step.get("hits_used", 0) or 0),
+            "Hit cost": (
+                f"-{float(step.get('hit_cost', 0.0) or 0.0):.0f}"
+                if float(step.get("hit_cost", 0.0) or 0.0) > 0
+                else "0"
+            ),
+            "Projected net horizon gain": round(
+                float(step.get("gain", 0.0) or 0.0),
+                2,
+            ),
             "GW score before": round(step["gw_before"], 2),
             "GW score after": round(step["gw_after"], 2),
+            "GW score after hit": round(
+                float(step.get("gw_after_net", step["gw_after"]) or 0.0),
+                2,
+            ),
             "Bank after": f"£{step['bank_after']:.1f}M",
             "FT available next GW": step["ft_for_next_gw"],
         })
 
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Planned free transfers", sum(1 for s in route if s["action"] == "TRANSFER"))
-    c2.metric("Projected route gain", f"+{total_gain:.2f} xP")
-    c3.metric("Horizon", f"GW{target_gws[0]} - GW{target_gws[-1]}")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(
+        "Transfers planned",
+        sum(int(s.get("transfer_count", 0) or 0) for s in route),
+    )
+    c2.metric(
+        "Hits / deductions",
+        f"{total_hits} / -{total_hit_cost:.0f}",
+    )
+    c3.metric(
+        "Projected route gain",
+        f"{total_net_gain:+.2f} xP",
+    )
+    c4.metric("Horizon", f"GW{target_gws[0]} - GW{target_gws[-1]}")
 
     render_sortable_transfer_table(
         pd.DataFrame(route_rows),
-        height=520,
+        height=540,
     )
 
     st.caption(
-        "This first transfer-route version is intentionally conservative: no hits "
-        "and at most one recommended transfer per GW. If a week has no worthwhile "
-        "move, the free transfer is rolled and added to the bank for later."
+        "Transfer decisions are horizon-aware. A move may slightly reduce the "
+        "current Gameweek score if it creates a larger projected gain across the "
+        "selected future Gameweeks. Paid transfers must clear the 4-point hit cost "
+        "plus an additional safety margin; unused free transfers still roll."
     )
 
     with st.expander("View squad after each Gameweek", expanded=False):
