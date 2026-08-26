@@ -12,10 +12,37 @@ st.set_page_config(
 )
 
 # --- 2. Navigation Link & Helper Functions ---
-try:
-    st.page_link("pages/1_Team.py", label="View Optimal Gameweek Team", icon="⚽")
-except Exception:
-    pass
+nav_team, nav_transfers, nav_history = st.columns(3)
+
+with nav_team:
+    try:
+        st.page_link(
+            "pages/1_Team.py",
+            label="View Optimal Gameweek Team",
+            icon="⚽",
+        )
+    except Exception:
+        pass
+
+with nav_transfers:
+    try:
+        st.page_link(
+            "pages/2_Transfers.py",
+            label="Open Transfer Planner",
+            icon="🔁",
+        )
+    except Exception:
+        pass
+
+with nav_history:
+    try:
+        st.page_link(
+            "pages/3_History.py",
+            label="Model History",
+            icon="📚",
+        )
+    except Exception:
+        pass
 
 def format_fdr_badge(opponent: str, fdr: int) -> str:
     """Generates a color-coded FDR badge span."""
@@ -66,6 +93,31 @@ def format_player_name_with_availability(row):
         f'<span class="player-name-wrap"{title_attr}>'
         f'<span>{name}</span>{badge}</span>'
     )
+
+
+
+def availability_group(row):
+    """
+    UI-only availability grouping.
+
+    Uses the already-computed prediction availability fields so the app and
+    xP model always agree about whether a player is flagged.
+    """
+    label = str(
+        row.get("availability_label", "AVAILABLE") or "AVAILABLE"
+    ).strip().upper()
+    chance = safe_num(
+        row.get("availability_chance", 100.0),
+        100.0,
+    )
+
+    if label == "OUT" or chance <= 0:
+        return "OUT"
+
+    if chance < 100 or label not in {"AVAILABLE", "A"}:
+        return "FLAGGED"
+
+    return "AVAILABLE"
 
 
 def get_player_key(df):
@@ -309,13 +361,24 @@ if not player_df.empty:
             player_df['points_per_match'] = 0.0
 
 desired_cols = [
-    'web_name', 'position', 'now_cost_m', 'team_venue', 'opponent_team', 
+    'web_name', 'position', 'now_cost_m', 'team_venue', 'opponent_team',
+
+    # NEXT-FIXTURE MODEL OUTPUTS FIRST
     'predicted_xP', 'predicted_xg', 'predicted_xa', 'predicted_xDC',
-    'predicted_dc_per_90',
+
+    # ACTUAL CURRENT-SEASON TOTAL RETURNS
+    'goals_scored', 'assists', 'defcon',
+
+    # OBSERVED CURRENT-SEASON (26/27) RATES / ROLE
+    'expected_goals_per_90', 'expected_assists_per_90', 'current_dc_per_90',
+    'minutes', 'starts',
+
+    # CURRENT / SEASON FPL OUTPUT
+    'event_points', 'total_points', 'form', 'points_per_match',
+
+    # Supporting current/live context
     'clearances_blocks_interceptions', 'tackles',
-    'defcon', 'expected_goals_per_90', 'expected_assists_per_90', 'minutes',
-    'starts', 'avg_mins', 'form', 'points_per_match', 'total_points', 
-    'selected_by_percent', 'event_points', 'expected_goal_involvements', 'ict_index',
+    'selected_by_percent', 'expected_goal_involvements', 'ict_index',
     'availability_label', 'availability_chance', 'news', 'status'
 ]
 
@@ -460,6 +523,12 @@ if not player_df.empty and 'team_name' in player_df.columns:
 else:
     selected_team = "ALL"
 
+# Availability filter restored: ALL / AVAILABLE / FLAGGED / OUT.
+selected_availability = st.sidebar.selectbox(
+    "Availability",
+    ["ALL", "AVAILABLE", "FLAGGED", "OUT"],
+)
+
 if not player_df.empty and 'now_cost_m' in player_df.columns:
     min_cost = max(0.0, float(safe_num(player_df['now_cost_m'].min())))
     max_cost_val = max(min_cost + 0.5, float(safe_num(player_df['now_cost_m'].max())))
@@ -478,6 +547,14 @@ if selected_pos != "ALL" and not player_filtered_df.empty:
 
 if selected_team != "ALL" and not player_filtered_df.empty and 'team_name' in player_filtered_df.columns:
     player_filtered_df = player_filtered_df[player_filtered_df['team_name'].astype(str) == selected_team]
+
+if selected_availability != "ALL" and not player_filtered_df.empty:
+    player_filtered_df = player_filtered_df[
+        player_filtered_df.apply(
+            availability_group,
+            axis=1,
+        ) == selected_availability
+    ]
 
 if 'now_cost_m' in player_filtered_df.columns:
     player_filtered_df = player_filtered_df[player_filtered_df['now_cost_m'] <= selected_cost]
@@ -532,12 +609,24 @@ if not player_filtered_df.empty:
     )
 
     display_df.columns = [
-        'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent', 
-        'Predicted xP', 'xG', 'xA', 'xDC', 'DC/90',
-        'CBI', 'Tackles', 'Defcon',
-        'xG/90', 'xA/90', 'Mins', 'Starts', 'Avg Mins', 'Form', 'PPM', 'Total Pts', 
-        'Selected %', 'GW Pts', 'xGI', 'ICT Index', 'Status', 'Chance %',
-        'News', 'Raw Status'
+        'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent',
+
+        # Next-fixture forecasts.
+        'Pred xP', 'Pred xG', 'Pred xA', 'Pred xDC',
+
+        # Actual current-season totals.
+        'Goals', 'Assists', 'DefCon',
+
+        # Pure observed 26/27 rates / role.
+        '26/27 xG/90', '26/27 xA/90', '26/27 DC/90',
+        'Mins', 'Starts',
+
+        # Current Gameweek and season output.
+        'GW Pts', 'Total Pts', 'Form', 'PPM',
+
+        # Supporting live context.
+        'CBI', 'Tackles', 'Selected %', 'xGI', 'ICT Index',
+        'Status', 'Chance %', 'News', 'Raw Status'
     ]
 
     # News/status are used to build the player badge/tooltips but do not need

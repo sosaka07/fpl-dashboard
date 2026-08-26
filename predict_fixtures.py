@@ -43,6 +43,10 @@ MARKET_FILE = "market_odds.json"
 
 OUTPUT_FILE = "fpl_fixture_predictions.json"
 
+# Permanent audit file. The first prediction saved for a Gameweek/fixture is
+# preserved as the canonical pre-deadline model prediction.
+FIXTURE_HISTORY_FILE = "fixture_prediction_history.json"
+
 OVERRIDES_FILE = "gameweek_overrides.json"
 
 # None = automatically detect next FPL gameweek.
@@ -140,6 +144,35 @@ PROMOTED_DEFENSE_PENALTY = 1.20
 # The market is the anchor for the fixture total-goal environment.
 # Independent football evidence changes the team split, not the total.
 MARKET_TOTAL_ANCHOR = True
+
+
+# ------------------------------------------------------------
+# LIVE 26/27 TEAM PERFORMANCE
+# ------------------------------------------------------------
+# [KEYWORD: LIVE_TEAM_FORM_STREAM]
+#
+# The independent fixture model must learn from completed 26/27 league matches,
+# but one result must never erase the established prior. These weights are
+# intentionally bounded and grow only as the sample becomes meaningful.
+#
+# Approximate live authority:
+#   1 match  -> 8%
+#   5 matches -> 30%
+#   10 matches -> 50%
+#   20 matches -> 72%
+#
+# The market layer is NOT changed by this feature. This stream only updates the
+# independent football model before the existing market ensemble is applied.
+LIVE_TEAM_WEIGHT_MATCH_1 = 0.08
+LIVE_TEAM_WEIGHT_MATCH_5 = 0.30
+LIVE_TEAM_WEIGHT_MATCH_10 = 0.50
+LIVE_TEAM_WEIGHT_MATCH_20 = 0.72
+LIVE_TEAM_WEIGHT_MAX = 0.75
+
+# Extreme one-match scorelines are capped before blending. The influence still
+# grows naturally as more matches accumulate.
+LIVE_TEAM_FACTOR_MIN = 0.55
+LIVE_TEAM_FACTOR_MAX = 1.45
 
 
 # ============================================================
@@ -2792,6 +2825,331 @@ def apply_qualitative_calibration(
 # MAIN PREDICTION FUNCTION
 # ============================================================
 
+
+def _history_team_key(name):
+    """Stable fixture-history key without changing the model's team aliases."""
+    return " ".join(
+        str(name or "")
+        .lower()
+        .replace("&", "and")
+        .replace(".", "")
+        .replace("-", " ")
+        .split()
+    )
+
+
+def archive_fixture_predictions(df_output, history_file=FIXTURE_HISTORY_FILE):
+    """
+    Persist the model's first prediction for every fixture.
+
+    The live fpl_fixture_predictions.json is intentionally overwritten each run;
+    this history file is not. Later re-runs are stored for audit but do not
+    replace the canonical pre-deadline prediction.
+    """
+    if df_output is None or df_output.empty:
+        return 0
+
+    history = {}
+    if os.path.exists(history_file):
+        try:
+            with open(history_file, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                history = loaded
+        except Exception:
+            history = {}
+
+    saved = 0
+
+    for record in df_output.to_dict(orient="records"):
+        gw = record.get("event")
+        home = record.get("home_team")
+        away = record.get("away_team")
+
+        if gw is None or not home or not away:
+            continue
+
+        gw_key = str(int(gw))
+        fixture_key = f"{_history_team_key(home)}__{_history_team_key(away)}"
+
+        prediction_snapshot = {
+            "saved_at_utc": pd.Timestamp.now('UTC').isoformat(),
+            "event": int(gw),
+            "home_team": home,
+            "away_team": away,
+            "predicted_home_xg": record.get("predicted_home_xg"),
+            "predicted_away_xg": record.get("predicted_away_xg"),
+            "final_predicted_score": record.get("final_predicted_score"),
+            "final_confidence": record.get("final_confidence"),
+            "confidence_label": record.get("confidence_label"),
+            "home_win_prob": record.get("home_win_prob"),
+            "draw_prob": record.get("draw_prob"),
+            "away_win_prob": record.get("away_win_prob"),
+            "home_cs_prob": record.get("home_cs_prob"),
+            "away_cs_prob": record.get("away_cs_prob"),
+            "market_home_win_prob": record.get("market_home_win_prob"),
+            "market_draw_prob": record.get("market_draw_prob"),
+            "market_away_win_prob": record.get("market_away_win_prob"),
+            "market_lam_h": record.get("market_lam_h"),
+            "market_lam_a": record.get("market_lam_a"),
+            "market_total_xg": record.get("market_total_xg"),
+            "independent_lam_h": record.get("independent_lam_h"),
+            "independent_lam_a": record.get("independent_lam_a"),
+            "source_lam_h": record.get("source_lam_h"),
+            "source_lam_a": record.get("source_lam_a"),
+            "live_team_form_matches_used": record.get("live_team_form_matches_used"),
+            "live_home_matches": record.get("live_home_matches"),
+            "live_away_matches": record.get("live_away_matches"),
+            "live_home_weight": record.get("live_home_weight"),
+            "live_away_weight": record.get("live_away_weight"),
+            "live_home_attack_factor": record.get("live_home_attack_factor"),
+            "live_away_attack_factor": record.get("live_away_attack_factor"),
+            "live_home_defence_factor": record.get("live_home_defence_factor"),
+            "live_away_defence_factor": record.get("live_away_defence_factor"),
+            "h2h_matches": record.get("h2h_matches"),
+            "key_factor": record.get("key_factor"),
+        }
+
+        fixture_store = history.setdefault(gw_key, {}).setdefault(
+            fixture_key,
+            {
+                "home_team": home,
+                "away_team": away,
+            },
+        )
+
+        if "prediction" not in fixture_store:
+            fixture_store["prediction"] = prediction_snapshot
+            saved += 1
+        else:
+            # Preserve changed re-runs without touching canonical.
+            canonical = fixture_store.get("prediction", {})
+            signature_old = (
+                canonical.get("final_predicted_score"),
+                canonical.get("predicted_home_xg"),
+                canonical.get("predicted_away_xg"),
+            )
+            signature_new = (
+                prediction_snapshot.get("final_predicted_score"),
+                prediction_snapshot.get("predicted_home_xg"),
+                prediction_snapshot.get("predicted_away_xg"),
+            )
+            if signature_new != signature_old:
+                fixture_store.setdefault("prediction_reruns", []).append(
+                    prediction_snapshot
+                )
+
+    try:
+        with open(history_file, "w", encoding="utf-8") as f:
+            json.dump(history, f, indent=2, ensure_ascii=False)
+    except Exception as exc:
+        print(f"⚠️ Could not save fixture prediction history: {exc}")
+        return 0
+
+    return saved
+
+
+
+
+# ==============================================================================
+# [KEYWORD: LIVE_26_27_TEAM_FORM]
+# ==============================================================================
+def live_team_weight(matches_played):
+    """
+    Piecewise-linear authority for current-season team evidence.
+
+    This is universal: no club-specific or fixture-specific exceptions.
+    """
+    n = max(0.0, safe_float(matches_played, 0.0))
+
+    if n <= 0:
+        return 0.0
+    if n <= 1:
+        return LIVE_TEAM_WEIGHT_MATCH_1 * n
+    if n <= 5:
+        return LIVE_TEAM_WEIGHT_MATCH_1 + (
+            (n - 1.0) / 4.0
+        ) * (LIVE_TEAM_WEIGHT_MATCH_5 - LIVE_TEAM_WEIGHT_MATCH_1)
+    if n <= 10:
+        return LIVE_TEAM_WEIGHT_MATCH_5 + (
+            (n - 5.0) / 5.0
+        ) * (LIVE_TEAM_WEIGHT_MATCH_10 - LIVE_TEAM_WEIGHT_MATCH_5)
+    if n <= 20:
+        return LIVE_TEAM_WEIGHT_MATCH_10 + (
+            (n - 10.0) / 10.0
+        ) * (LIVE_TEAM_WEIGHT_MATCH_20 - LIVE_TEAM_WEIGHT_MATCH_10)
+
+    return min(
+        LIVE_TEAM_WEIGHT_MAX,
+        LIVE_TEAM_WEIGHT_MATCH_20 + 0.003 * (n - 20.0),
+    )
+
+
+def build_live_team_form_from_fpl_fixtures(fixtures, team_id_to_name, target_gw):
+    """
+    Build current-season GF/GA strength ratios using ONLY completed fixtures
+    strictly before the Gameweek being predicted.
+
+    Anti-leakage rule:
+        fixture.finished must be True
+        fixture.event must be < target_gw
+
+    Returned attack factor:
+        >1 means scoring above league average
+        <1 means scoring below league average
+
+    Returned defence factor is a CONCEDING factor:
+        >1 means conceding more than league average (weaker defence)
+        <1 means conceding less than league average (stronger defence)
+
+    Raw goals are noisy, especially in GW1, so factors are bounded and then
+    blended using live_team_weight().
+    """
+    team_rows = {}
+    completed_matches = []
+
+    for fixture in fixtures if isinstance(fixtures, list) else []:
+        if not isinstance(fixture, dict):
+            continue
+        # FPL can expose a final score before the top-level `finished` flag flips.
+        # Accept an official result when any of these completion signals is true:
+        #   1) finished == True
+        #   2) finished_provisional == True
+        #   3) match has started and official API minutes reached 90+
+        # Scores must still be present, and event < target_gw below prevents leakage.
+        finished = bool(fixture.get('finished', False))
+        finished_provisional = bool(fixture.get('finished_provisional', False))
+        started = bool(fixture.get('started', False))
+        api_minutes = safe_float(fixture.get('minutes'), 0.0)
+
+        event = fixture.get('event')
+        try:
+            event = int(event)
+        except (TypeError, ValueError):
+            continue
+
+        if event >= int(target_gw):
+            continue
+
+        hg = fixture.get('team_h_score')
+        ag = fixture.get('team_a_score')
+        if hg is None or ag is None:
+            continue
+
+        completion_signal = (
+            finished
+            or finished_provisional
+            or (started and api_minutes >= 90.0)
+        )
+        if not completion_signal:
+            continue
+
+        try:
+            hg = float(hg)
+            ag = float(ag)
+        except (TypeError, ValueError):
+            continue
+
+        home_name = team_id_to_name.get(fixture.get('team_h'), '')
+        away_name = team_id_to_name.get(fixture.get('team_a'), '')
+        home = canonical_team_key(home_name)
+        away = canonical_team_key(away_name)
+        if not home or not away:
+            continue
+
+        completed_matches.append((home, away, hg, ag))
+
+        for team in (home, away):
+            team_rows.setdefault(team, {
+                'matches': 0,
+                'gf': 0.0,
+                'ga': 0.0,
+                'wins': 0,
+                'draws': 0,
+                'losses': 0,
+                'clean_sheets': 0,
+            })
+
+        team_rows[home]['matches'] += 1
+        team_rows[away]['matches'] += 1
+        team_rows[home]['gf'] += hg
+        team_rows[home]['ga'] += ag
+        team_rows[away]['gf'] += ag
+        team_rows[away]['ga'] += hg
+
+        if ag == 0:
+            team_rows[home]['clean_sheets'] += 1
+        if hg == 0:
+            team_rows[away]['clean_sheets'] += 1
+
+        if hg > ag:
+            team_rows[home]['wins'] += 1
+            team_rows[away]['losses'] += 1
+        elif hg < ag:
+            team_rows[away]['wins'] += 1
+            team_rows[home]['losses'] += 1
+        else:
+            team_rows[home]['draws'] += 1
+            team_rows[away]['draws'] += 1
+
+    if not completed_matches:
+        return {}, {
+            'completed_matches_used': 0,
+            'league_goals_per_team_match': None,
+            'completion_policy': 'finished_or_provisional_or_90min',
+        }
+
+    total_goals = sum(hg + ag for _, _, hg, ag in completed_matches)
+    league_goals_per_team_match = total_goals / max(2.0 * len(completed_matches), 1.0)
+    league_goals_per_team_match = max(0.25, league_goals_per_team_match)
+
+    output = {}
+    for team, row in team_rows.items():
+        n = max(1, int(row['matches']))
+        gf_pg = row['gf'] / n
+        ga_pg = row['ga'] / n
+
+        attack_factor = clamp(
+            gf_pg / league_goals_per_team_match,
+            LIVE_TEAM_FACTOR_MIN,
+            LIVE_TEAM_FACTOR_MAX,
+        )
+        defence_factor = clamp(
+            ga_pg / league_goals_per_team_match,
+            LIVE_TEAM_FACTOR_MIN,
+            LIVE_TEAM_FACTOR_MAX,
+        )
+
+        output[team] = {
+            'matches': n,
+            'gf': row['gf'],
+            'ga': row['ga'],
+            'gf_per_match': gf_pg,
+            'ga_per_match': ga_pg,
+            'wins': row['wins'],
+            'draws': row['draws'],
+            'losses': row['losses'],
+            'clean_sheets': row['clean_sheets'],
+            'attack_factor': attack_factor,
+            'defence_factor': defence_factor,
+            'weight': live_team_weight(n),
+        }
+
+    return output, {
+        'completed_matches_used': len(completed_matches),
+        'league_goals_per_team_match': league_goals_per_team_match,
+        'completion_policy': 'finished_or_provisional_or_90min',
+    }
+
+
+def blend_live_team_factor(prior_factor, live_factor, weight):
+    """Bounded Bayesian-style interpolation between prior and live evidence."""
+    prior = max(0.05, safe_float(prior_factor, 1.0))
+    live = max(0.05, safe_float(live_factor, 1.0))
+    w = clamp(safe_float(weight, 0.0), 0.0, LIVE_TEAM_WEIGHT_MAX)
+    return (1.0 - w) * prior + w * live
+
+
 def predict_team_match_outcomes():
 
     data_dir = DATA_DIR
@@ -3142,6 +3500,23 @@ def predict_team_match_outcomes():
 
         fix_resp = fixture_response.json()
 
+        # ----------------------------------------------------
+        # LIVE 26/27 TEAM PERFORMANCE
+        # ----------------------------------------------------
+        # Only completed fixtures BEFORE target_gw are included.
+        # This guarantees that the match being predicted can never leak into its
+        # own inputs.
+        live_team_form, live_team_meta = build_live_team_form_from_fpl_fixtures(
+            fix_resp,
+            fpl_teams_map,
+            target_gw,
+        )
+
+        print(
+            f"[Live Team Form] {live_team_meta.get('completed_matches_used', 0)} "
+            f"completed prior-GW matches available for GW{target_gw}."
+        )
+
         gw_fixtures = [
 
             fixture
@@ -3385,6 +3760,58 @@ def predict_team_match_outcomes():
             )
 
             # ------------------------------------------------
+            # LIVE 26/27 TEAM FORM BLEND
+            # ------------------------------------------------
+            live_h = live_team_form.get(norm_h)
+            live_a = live_team_form.get(norm_a)
+
+            live_h_weight = safe_float(
+                live_h.get('weight', 0.0) if live_h else 0.0,
+                0.0,
+            )
+            live_a_weight = safe_float(
+                live_a.get('weight', 0.0) if live_a else 0.0,
+                0.0,
+            )
+
+            if live_h:
+                blended_attack_h = blend_live_team_factor(
+                    blended_attack_h,
+                    live_h.get('attack_factor', 1.0),
+                    live_h_weight,
+                )
+
+            if live_a:
+                blended_attack_a = blend_live_team_factor(
+                    blended_attack_a,
+                    live_a.get('attack_factor', 1.0),
+                    live_a_weight,
+                )
+
+            # Base historical defence is a conceding ratio (>1 = weaker).
+            # Blend it with the current-season conceding factor using the same
+            # bounded team-specific live authority.
+            effective_home_defense = a_stats.get('home_defense', 1.0)
+            effective_away_defense = a_stats.get('away_defense', 1.0)
+
+            # Correct home side base source after initialisation.
+            effective_home_defense = h_stats.get('home_defense', 1.0)
+
+            if live_h:
+                effective_home_defense = blend_live_team_factor(
+                    effective_home_defense,
+                    live_h.get('defence_factor', 1.0),
+                    live_h_weight,
+                )
+
+            if live_a:
+                effective_away_defense = blend_live_team_factor(
+                    effective_away_defense,
+                    live_a.get('defence_factor', 1.0),
+                    live_a_weight,
+                )
+
+            # ------------------------------------------------
             # INDEPENDENT EXPECTED GOALS
             # ------------------------------------------------
 
@@ -3399,9 +3826,7 @@ def predict_team_match_outcomes():
                     1.0
                     / max(
                         0.20,
-                        a_stats[
-                            "away_defense"
-                        ],
+                        effective_away_defense,
                     )
                 )
 
@@ -3419,9 +3844,7 @@ def predict_team_match_outcomes():
                     1.0
                     / max(
                         0.20,
-                        h_stats[
-                            "home_defense"
-                        ],
+                        effective_home_defense,
                     )
                 )
 
@@ -3952,6 +4375,48 @@ def predict_team_match_outcomes():
                         ),
 
                     # -------------------------------
+                    # LIVE 26/27 TEAM FORM DIAGNOSTICS
+                    # -------------------------------
+                    "live_team_form_matches_used":
+                        live_team_meta.get('completed_matches_used', 0),
+
+                    "live_home_matches":
+                        int(live_h.get('matches', 0)) if live_h else 0,
+
+                    "live_away_matches":
+                        int(live_a.get('matches', 0)) if live_a else 0,
+
+                    "live_home_weight":
+                        round(live_h_weight, 4),
+
+                    "live_away_weight":
+                        round(live_a_weight, 4),
+
+                    "live_home_attack_factor":
+                        round(safe_float(live_h.get('attack_factor', 1.0) if live_h else 1.0), 4),
+
+                    "live_away_attack_factor":
+                        round(safe_float(live_a.get('attack_factor', 1.0) if live_a else 1.0), 4),
+
+                    "live_home_defence_factor":
+                        round(safe_float(live_h.get('defence_factor', 1.0) if live_h else 1.0), 4),
+
+                    "live_away_defence_factor":
+                        round(safe_float(live_a.get('defence_factor', 1.0) if live_a else 1.0), 4),
+
+                    "live_home_gf_per_match":
+                        round(safe_float(live_h.get('gf_per_match', 0.0) if live_h else 0.0), 3),
+
+                    "live_home_ga_per_match":
+                        round(safe_float(live_h.get('ga_per_match', 0.0) if live_h else 0.0), 3),
+
+                    "live_away_gf_per_match":
+                        round(safe_float(live_a.get('gf_per_match', 0.0) if live_a else 0.0), 3),
+
+                    "live_away_ga_per_match":
+                        round(safe_float(live_a.get('ga_per_match', 0.0) if live_a else 0.0), 3),
+
+                    # -------------------------------
                     # MARKET DATA
                     # -------------------------------
 
@@ -4138,7 +4603,18 @@ def predict_team_match_outcomes():
         )
 
         # ----------------------------------------------------
-        # SAVE JSON
+        # ARCHIVE CANONICAL PRE-DEADLINE PREDICTIONS
+        # ----------------------------------------------------
+
+        archived_count = archive_fixture_predictions(df_output)
+        if archived_count:
+            print(
+                f"Archived {archived_count} new canonical fixture predictions "
+                f"to {FIXTURE_HISTORY_FILE}"
+            )
+
+        # ----------------------------------------------------
+        # SAVE LIVE JSON
         # ----------------------------------------------------
 
         df_output.to_json(

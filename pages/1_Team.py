@@ -1,5 +1,6 @@
-# CHIP_STRATEGY_TOTAL_ONLY_FIX_V18
+# PREDICTION_HISTORY_ARCHIVE_FIX_V19
 import json
+import os
 import re
 import itertools
 import numpy as np
@@ -28,6 +29,72 @@ def load_css(file_name="style.css"):
         pass
 
 load_css("style.css")
+
+
+def render_neo_table(
+    df,
+    *,
+    show_index=False,
+    max_height=520,
+    compact=False,
+    empty_message="No data available.",
+    target=None,
+):
+    """
+    Render a responsive table using the shared app.py `neo-table` design.
+
+    Why not st.dataframe?
+    Streamlit's interactive dataframe is largely canvas-rendered, so most of
+    the app's CSS cannot style its cells consistently. HTML tables let every
+    page use the exact same visual language as the main dashboard.
+
+    Mobile/tablet behavior:
+    - horizontal scrolling rather than dropping columns;
+    - sticky header;
+    - sticky first column;
+    - bounded vertical height for long audit/optimizer tables.
+    """
+    target = target or st
+
+    if df is None:
+        target.info(empty_message)
+        return
+
+    if not isinstance(df, pd.DataFrame):
+        df = pd.DataFrame(df)
+
+    if df.empty:
+        target.info(empty_message)
+        return
+
+    display_df = df.copy()
+
+    # Keep pandas' existing formatted strings/numbers; only normalize missing
+    # values so the HTML table never displays "nan".
+    display_df = display_df.where(pd.notna(display_df), "—")
+
+    classes = "neo-table unified-page-table"
+    if compact:
+        classes += " unified-page-table-compact"
+
+    table_html = display_df.to_html(
+        index=show_index,
+        border=0,
+        classes=classes,
+        escape=True,
+        na_rep="—",
+    )
+
+    target.markdown(
+        (
+            '<div class="neo-table-scroll" '
+            f'style="--neo-table-max-height:{int(max_height)}px;">'
+            f"{table_html}</div>"
+        ),
+        unsafe_allow_html=True,
+    )
+
+
 
 # Responsive & Scaled CSS for Pitch & Bench Visualizer
 st.markdown("""
@@ -519,9 +586,13 @@ def extract_team_info(p, dynamic_team_map):
 
     return str_team_id, "N/A"
 
-@st.cache_data
 def load_raw_data():
-    """Loads raw json dataset."""
+    """Load the latest prediction JSON on every Streamlit rerun.
+
+    Do not cache this no-argument loader: fpl_predictions_latest.json is
+    intentionally overwritten by the weekly pipeline, and a persistent cache
+    makes the Team page disagree with the main app.
+    """
     try:
         with open('fpl_predictions_latest.json', 'r', encoding='utf-8') as f:
             return json.load(f)
@@ -865,6 +936,96 @@ def value_above_replacement(players):
     return np.array(vals, dtype=float)
 
 
+
+# ==============================================================================
+# LIVE ROLE RELIABILITY — TEAM OPTIMIZER ONLY
+# ==============================================================================
+ROLE_RELIABLE_MINUTES_PER_COMPLETED_GW = 65.0
+ROLE_RELIABILITY_FLOOR = 0.68
+ROLE_START_SHARE = 0.65
+ROLE_MINUTES_SHARE = 0.35
+ROLE_EVIDENCE_DECAY_PER_FUTURE_GW = 0.25
+ROLE_EVIDENCE_MIN_FUTURE_WEIGHT = 0.10
+
+
+def live_role_reliability_multiplier(player, gw, target_gws):
+    """
+    Decision-only role reliability for the Team optimizer.
+
+    Why this exists:
+      Early in a season, a player can still carry an attractive model xP from
+      historical/preseason priors despite not playing in the live league data.
+      For FPL squad selection that is risky: a £5.0m player with 0 minutes in
+      GW1 should not automatically beat a similarly priced player who actually
+      started and played 65+ minutes.
+
+    Generic rule — NO player/team hardcoding:
+      - infer how many league rounds should have been completed before the first
+        optimized GW;
+      - treat 65 minutes per completed GW plus starts as strong role evidence;
+      - players meeting that evidence receive no penalty (1.00);
+      - weak/no live role evidence receives a bounded decision-only shrinkage;
+      - the evidence matters most for the immediate GW and fades over later GWs.
+
+    This never changes:
+      predicted_xP / displayed xP / prediction history / calibration.
+    It only changes who the optimizer prefers when choosing the legal squad/XI.
+    """
+    target_gws = list(target_gws or [])
+    if not target_gws:
+        return 1.0
+
+    first_gw = int(target_gws[0])
+
+    # No live-season evidence exists before GW1.
+    if first_gw <= 1:
+        return 1.0
+
+    # Approximate completed league opportunities before the optimization starts.
+    # For GW2 this is exactly one completed GW, which is the current use case.
+    completed_gws = max(1, first_gw - 1)
+
+    try:
+        live_minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        live_minutes = 0.0
+
+    try:
+        live_starts = max(0.0, float(player.get("starts", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        live_starts = 0.0
+
+    minute_target = ROLE_RELIABLE_MINUTES_PER_COMPLETED_GW * completed_gws
+    start_target = float(completed_gws)
+
+    minute_rate = min(1.0, live_minutes / max(minute_target, 1.0))
+    start_rate = min(1.0, live_starts / max(start_target, 1.0))
+
+    role_evidence = (
+        ROLE_START_SHARE * start_rate
+        + ROLE_MINUTES_SHARE * minute_rate
+    )
+
+    immediate_multiplier = (
+        ROLE_RELIABILITY_FLOOR
+        + (1.0 - ROLE_RELIABILITY_FLOOR) * role_evidence
+    )
+
+    # Current role evidence should strongly influence the next decision, but it
+    # should not permanently punish a player several GWs into the future.
+    future_distance = max(0, int(gw) - first_gw)
+    evidence_weight = max(
+        ROLE_EVIDENCE_MIN_FUTURE_WEIGHT,
+        1.0 - ROLE_EVIDENCE_DECAY_PER_FUTURE_GW * future_distance,
+    )
+
+    return (
+        1.0
+        - evidence_weight * (1.0 - immediate_multiplier)
+    )
+
+
+
 def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None):
     """
     Joint MILP:
@@ -947,6 +1108,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             optimizer_xp_by_gw[gi, i] = (
                 optimizer_base
                 * defensive_quality_multiplier(p, gw, target_gws)
+                * live_role_reliability_multiplier(p, gw, target_gws)
             )
 
     weights = horizon_weights(target_gws)
@@ -1276,7 +1438,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_chip_aware_v10",
+        "optimization_method": "joint_squad_weekly_xi_chip_aware_role_v11",
         "planned_chip_schedule": {
             str(gw): chip for gw, chip in sorted(chip_schedule.items())
         },
@@ -1317,6 +1479,120 @@ def solve_optimal_squad(players, locked_player_ids=None, chip_schedule=None, tar
         budget=1000,
         chip_schedule=chip_schedule,
     )
+
+
+
+def archive_single_gw_model_prediction(
+    squad_result,
+    target_gws,
+    locked_player_ids=None,
+    history_file="fpl_prediction_history.json",
+):
+    """
+    Persist the canonical model-generated single-GW squad before future pipeline
+    updates overwrite the live prediction files.
+
+    Only a clean, unlocked, one-Gameweek optimization is archived. Manually
+    locked teams and chip-generated variants are deliberately excluded so the
+    History page remains an audit of the MODEL's own recommendation.
+    """
+    gws = list(target_gws or [])
+    locked_player_ids = list(locked_player_ids or [])
+
+    if len(gws) != 1 or locked_player_ids or not squad_result:
+        return False
+
+    gw = int(gws[0])
+    squad = squad_result.get("squad", []) or []
+    xi = squad_result.get("starting_xi", []) or []
+    bench = squad_result.get("bench", []) or []
+
+    if len(squad) != 15 or len(xi) != 11:
+        return False
+
+    gw_key = f"GW{gw}"
+    captain_id = (squad_result.get("weekly_captain_ids", {}) or {}).get(gw_key)
+
+    if captain_id is None and xi:
+        captain = max(xi, key=lambda p: player_gw_xp(p, gw))
+        captain_id = captain.get("id")
+
+    def compact_player(p):
+        return {
+            "id": p.get("id"),
+            "web_name": p.get("web_name"),
+            "team_name": p.get("team_name"),
+            "team_id": p.get("team_id"),
+            "element_type": p.get("element_type"),
+            "position": POS_MAP.get(p.get("element_type"), "MID"),
+            "now_cost": p.get("now_cost"),
+            "predicted_xp": round(player_gw_xp(p, gw), 3),
+        }
+
+    xi_xp = round(sum(player_gw_xp(p, gw) for p in xi), 3)
+    captain = next(
+        (p for p in xi if str(p.get("id")) == str(captain_id)),
+        None,
+    )
+    captain_xp = round(player_gw_xp(captain, gw), 3) if captain else 0.0
+
+    snapshot = {
+        "gw": gw,
+        "saved_at_utc": pd.Timestamp.utcnow().isoformat(),
+        "model_version": squad_result.get("optimization_method", "unknown"),
+        "formation": squad_result.get("formation", ""),
+        "squad_cost": squad_result.get("squad_cost", 0.0),
+        "base_xi_xp": xi_xp,
+        "captain_id": captain_id,
+        "captain_name": captain.get("web_name") if captain else None,
+        "captain_xp": captain_xp,
+        "captain_adjusted_xp": round(xi_xp + captain_xp, 3),
+        "starting_xi": [compact_player(p) for p in xi],
+        "bench": [compact_player(p) for p in bench],
+        "squad": [compact_player(p) for p in squad],
+    }
+
+    history = {}
+    if os.path.exists(history_file):
+        try:
+            with open(history_file, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                history = loaded
+        except Exception:
+            history = {}
+
+    # Preserve the first canonical snapshot for permanent audit, but ALWAYS
+    # update `latest` while this GW remains the live prediction target. This is
+    # the same canonical/latest contract used by player_prediction_history.json.
+    gw_store = history.setdefault(str(gw), {})
+    if "canonical" not in gw_store:
+        gw_store["canonical"] = snapshot
+
+    previous_latest = gw_store.get("latest")
+    if isinstance(previous_latest, dict):
+        old_signature = (
+            [str(p.get("id")) for p in previous_latest.get("starting_xi", [])],
+            str(previous_latest.get("captain_id")),
+            round(float(previous_latest.get("captain_adjusted_xp", 0) or 0), 3),
+        )
+        new_signature = (
+            [str(p.get("id")) for p in snapshot.get("starting_xi", [])],
+            str(snapshot.get("captain_id")),
+            round(float(snapshot.get("captain_adjusted_xp", 0) or 0), 3),
+        )
+        if old_signature != new_signature:
+            gw_store.setdefault("reruns", []).append(previous_latest)
+
+    gw_store["latest"] = snapshot
+    gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
+
+    try:
+        with open(history_file, "w", encoding="utf-8") as f:
+            json.dump(history, f, indent=2, ensure_ascii=False)
+        return True
+    except Exception:
+        return False
 
 
 def validate_manual_chip_schedule(chip_schedule, target_gws):
@@ -2324,10 +2600,10 @@ def render_chip_squad_details(item, current_squad):
                             'Team': p.get('team_name', 'N/A'),
                             f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
                         })
-                    st.dataframe(
+                    render_neo_table(
                         pd.DataFrame(out_rows),
-                        use_container_width=True,
-                        hide_index=True,
+                        max_height=360,
+                        compact=True,
                     )
                 else:
                     st.success("No players need to leave.")
@@ -2349,10 +2625,10 @@ def render_chip_squad_details(item, current_squad):
                             'Team': p.get('team_name', 'N/A'),
                             f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
                         })
-                    st.dataframe(
+                    render_neo_table(
                         pd.DataFrame(in_rows),
-                        use_container_width=True,
-                        hide_index=True,
+                        max_height=360,
+                        compact=True,
                     )
                 else:
                     st.success("Current squad already matches the optimized squad.")
@@ -2364,10 +2640,10 @@ def render_chip_squad_details(item, current_squad):
             "XI",
         )
         if not xi_df.empty:
-            st.dataframe(
+            render_neo_table(
                 xi_df,
-                use_container_width=True,
-                hide_index=True,
+                max_height=420,
+                compact=True,
             )
 
         st.markdown("##### Recommended bench")
@@ -2377,10 +2653,10 @@ def render_chip_squad_details(item, current_squad):
             "Bench",
         )
         if not bench_df.empty:
-            st.dataframe(
+            render_neo_table(
                 bench_df,
-                use_container_width=True,
-                hide_index=True,
+                max_height=320,
+                compact=True,
             )
 
 
@@ -2528,10 +2804,10 @@ def render_chip_week_lineup_table(result, squad, gw, title, captain_id=None):
         })
 
     st.markdown(f'###### {title}')
-    st.dataframe(
+    render_neo_table(
         pd.DataFrame(rows),
-        hide_index=True,
-        use_container_width=True,
+        max_height=420,
+        compact=True,
     )
 
 
@@ -2697,10 +2973,10 @@ def render_planned_strategy_total_summary(strategy, target_gws):
     )
 
     with st.expander('View projected score by Gameweek', expanded=False):
-        st.dataframe(
+        render_neo_table(
             pd.DataFrame(totals['weekly_rows']),
-            hide_index=True,
-            use_container_width=True,
+            max_height=460,
+            compact=True,
         )
 
 
@@ -2786,10 +3062,10 @@ def render_planned_chip_impact_summary(strategy, current_squad):
                         'xP': round(player_gw_xp(p, gw), 2),
                     })
                 if bench_rows:
-                    st.dataframe(
+                    render_neo_table(
                         pd.DataFrame(bench_rows),
-                        hide_index=True,
-                        use_container_width=True,
+                        max_height=320,
+                        compact=True,
                     )
 
                 render_chip_week_lineup_table(
@@ -3201,7 +3477,11 @@ def render_chip_planner(
             'Expected Gain xP': round(float(item['gain']), 2),
             'Reason': item['detail'],
         })
-    st.dataframe(pd.DataFrame(plan_rows), hide_index=True, use_container_width=True)
+    render_neo_table(
+        pd.DataFrame(plan_rows),
+        max_height=520,
+        compact=True,
+    )
 
     if opportunities:
         st.markdown('#### Gameweek opportunity map')
@@ -3215,7 +3495,11 @@ def render_chip_planner(
         # Always show the opportunity map in true chronological order.
         pivot = pivot.sort_index()
         pivot.index = [f'GW{int(gw)}' for gw in pivot.index]
-        st.dataframe(pivot.round(1), use_container_width=True)
+        render_neo_table(
+            pivot.round(1).reset_index().rename(columns={"index": "Gameweek"}),
+            max_height=500,
+            compact=True,
+        )
 
     st.caption(
         'Long-range xP is naturally less certain than near-term xP. Re-run the '
@@ -3538,6 +3822,11 @@ active_state_key = f"{start_gw}_{end_gw}"
 if "squad_data" not in st.session_state or st.session_state.get("active_gw_key") != active_state_key:
     st.session_state.active_gw_key = active_state_key
     st.session_state.squad_data, _ = solve_optimal_squad(all_players, [])
+    archive_single_gw_model_prediction(
+        st.session_state.squad_data,
+        target_gws,
+        locked_player_ids=[],
+    )
     # A horizon change invalidates the previously calculated chip plan.
     st.session_state.pop('chip_plan', None)
     st.session_state.pop('chip_opportunities', None)
@@ -3572,21 +3861,84 @@ selected_search_labels = selection_card.multiselect(
     placeholder="Search and pick any player...",
 )
 
-default_gkps = [lbl for lbl in selected_search_labels if lbl in gkps_opts]
-default_defs = [lbl for lbl in selected_search_labels if lbl in defs_opts]
-default_mids = [lbl for lbl in selected_search_labels if lbl in mids_opts]
-default_fwds = [lbl for lbl in selected_search_labels if lbl in fwds_opts]
+# -------------------------------------------------------------------------
+# PERSISTED TEAM SELECTIONS
+# -------------------------------------------------------------------------
+# Streamlit removes page-widget state when a widget is no longer rendered on
+# another page. `squad_data`, however, is ordinary session state and survives.
+# Keep a separate non-widget copy of the generated 15-player IDs so the four
+# player selectors repopulate when the user returns to Team.
+persisted_team_ids = {
+    str(pid)
+    for pid in (st.session_state.get("persisted_team_squad_ids", []) or [])
+}
+
+# Backfill the persistence store from the currently displayed/visualised squad.
+existing_squad_data = st.session_state.get("squad_data") or {}
+existing_squad = existing_squad_data.get("squad", []) or []
+if existing_squad:
+    persisted_team_ids = {
+        str(p.get("id"))
+        for p in existing_squad
+        if p.get("id") is not None
+    }
+    st.session_state["persisted_team_squad_ids"] = list(persisted_team_ids)
+
+
+def _labels_for_ids(option_map, ids):
+    return [
+        label
+        for label, pid in option_map.items()
+        if str(pid) in ids
+    ]
+
+# Search selections are used when no generated squad exists yet. Once a squad
+# exists, the selectors mirror that complete 15-player team instead.
+default_gkps = (
+    _labels_for_ids(gkps_opts, persisted_team_ids)
+    if persisted_team_ids
+    else [lbl for lbl in selected_search_labels if lbl in gkps_opts]
+)
+default_defs = (
+    _labels_for_ids(defs_opts, persisted_team_ids)
+    if persisted_team_ids
+    else [lbl for lbl in selected_search_labels if lbl in defs_opts]
+)
+default_mids = (
+    _labels_for_ids(mids_opts, persisted_team_ids)
+    if persisted_team_ids
+    else [lbl for lbl in selected_search_labels if lbl in mids_opts]
+)
+default_fwds = (
+    _labels_for_ids(fwds_opts, persisted_team_ids)
+    if persisted_team_ids
+    else [lbl for lbl in selected_search_labels if lbl in fwds_opts]
+)
 
 col1, col2, col3, col4 = selection_card.columns(4)
 
+# Explicit widget keys let us detect when Streamlit has cleaned a page widget.
+# If the key is absent, `default=` restores the persistent team automatically.
 with col1:
-    selected_gkps = st.multiselect("Goalkeepers", list(gkps_opts.keys()), default=default_gkps)
+    selected_gkps = st.multiselect(
+        "Goalkeepers", list(gkps_opts.keys()), default=default_gkps,
+        key="team_select_gkps",
+    )
 with col2:
-    selected_defs = st.multiselect("Defenders", list(defs_opts.keys()), default=default_defs)
+    selected_defs = st.multiselect(
+        "Defenders", list(defs_opts.keys()), default=default_defs,
+        key="team_select_defs",
+    )
 with col3:
-    selected_mids = st.multiselect("Midfielders", list(mids_opts.keys()), default=default_mids)
+    selected_mids = st.multiselect(
+        "Midfielders", list(mids_opts.keys()), default=default_mids,
+        key="team_select_mids",
+    )
 with col4:
-    selected_fwds = st.multiselect("Forwards", list(fwds_opts.keys()), default=default_fwds)
+    selected_fwds = st.multiselect(
+        "Forwards", list(fwds_opts.keys()), default=default_fwds,
+        key="team_select_fwds",
+    )
 
 # Safely extract IDs for locked constraints
 chosen_ids = []
@@ -3612,6 +3964,15 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
             st.error(err)
         else:
             st.session_state.squad_data = result
+
+            # Durable, non-widget team selection. This survives page navigation
+            # and is used to repopulate the Team selectors when returning here.
+            st.session_state["persisted_team_squad_ids"] = [
+                p.get("id")
+                for p in (result.get("squad", []) or [])
+                if p.get("id") is not None
+            ]
+
             st.session_state.pop('custom_starting_xi', None)
             st.session_state.pop('custom_bench', None)
             st.session_state.pop('custom_lineup_active', None)
@@ -3620,7 +3981,20 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
             st.session_state.pop('chip_plan_range', None)
             st.session_state.pop('manual_chip_strategy', None)
             st.session_state.pop('manual_chip_strategy_signature', None)
-            st.success(f"Squad optimized successfully for {gw_range_label}!")
+
+            saved_to_history = archive_single_gw_model_prediction(
+                result,
+                target_gws,
+                locked_player_ids=chosen_ids,
+            )
+
+            if saved_to_history and len(target_gws) == 1 and not chosen_ids:
+                st.success(
+                    f"Squad optimized successfully for {gw_range_label}! "
+                    "Canonical model prediction saved to History."
+                )
+            else:
+                st.success(f"Squad optimized successfully for {gw_range_label}!")
 
 st.divider()
 
@@ -3727,6 +4101,71 @@ if squad_data:
         st.caption(
             f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
         )
+
+    # -------------------------------------------------------------------------
+    # TEAM -> TRANSFERS HANDOFF
+    # -------------------------------------------------------------------------
+    # Streamlit multipage apps share session_state, so the complete 15-player
+    # squad can be passed directly to the Transfers page without asking the user
+    # to select all 15 players again.
+    #
+    # We export stable IDs plus name/team fallbacks because fpl_predictions_latest
+    # is refreshed every pipeline run and object identity must never be relied on.
+    export_squad = list(active_xi) + list(active_bench)
+
+    transfer_handoff = st.container(border=True)
+    transfer_handoff.subheader("🔁 Analyse This Squad in Transfers")
+    transfer_handoff.caption(
+        "Send this exact 15-player squad to the Transfers page. "
+        "The squad will be pre-filled automatically and the transfer route will "
+        "be generated using the same Gameweek horizon."
+    )
+
+    if transfer_handoff.button(
+        "📤 Send Squad to Transfers",
+        type="primary",
+        key="send_squad_to_transfers",
+        use_container_width=True,
+    ):
+        squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
+
+        # Refresh the Transfers durable squad immediately. This ensures a new
+        # Team export replaces any older transfer-page selection.
+        st.session_state["persisted_transfer_squad_ids"] = [
+            p.get("id")
+            for p in export_squad
+            if p.get("id") is not None
+        ]
+
+        # Transfer page widgets may still contain the old squad if this page was
+        # visited earlier in the same session. Remove ONLY those widget keys so
+        # Transfers will repopulate them from the durable IDs above.
+        for _pos_id in (1, 2, 3, 4):
+            st.session_state.pop(f"transfer_team_pos_{_pos_id}", None)
+
+        st.session_state["team_to_transfers_payload"] = {
+            "player_ids": [
+                p.get("id")
+                for p in export_squad
+                if p.get("id") is not None
+            ],
+            "player_fallbacks": [
+                {
+                    "web_name": p.get("web_name", ""),
+                    "team_name": p.get("team_name", ""),
+                    "element_type": p.get("element_type"),
+                }
+                for p in export_squad
+            ],
+            "start_gw": int(target_gws[0]),
+            "end_gw": int(target_gws[-1]),
+            "bank_m": round(max(0.0, 100.0 - squad_cost_m), 1),
+            "starting_ft": 1,
+            "auto_build_route": True,
+            "source": "Team page",
+        }
+
+        st.switch_page("pages/2_Transfers.py")
 
     # -------------------------------------------------------------------------
     # MANUAL XI / BENCH SWAP CONTROLS
@@ -3929,10 +4368,11 @@ if squad_data:
     captain_adjusted_xp = round(active_xi_xp + captain_bonus_xp, 2)
 
     captain_card.markdown("##### Captaincy Plan")
-    captain_card.dataframe(
+    render_neo_table(
         pd.DataFrame(captaincy_rows),
-        use_container_width=True,
-        hide_index=True,
+        max_height=360,
+        compact=True,
+        target=captain_card,
     )
 
     display_captain, display_vice, _ = resolve_captaincy_for_gw(

@@ -3,6 +3,7 @@ import json
 import unicodedata
 import numpy as np
 import pandas as pd
+from datetime import datetime, timezone
 from scipy.stats import poisson
 
 
@@ -181,7 +182,9 @@ def blend_rate_metric(
         positional baseline by derive_preseason_rates().
 
     Live 26/27:
-      - current-season weight rises linearly to 100% at 900 minutes.
+      - current-season weight rises linearly to 100% at 720 minutes.
+        This gives official current-season xG/xA a little more authority early
+        without letting one match dominate.
     """
     minutes_26_27 = max(
         0.0,
@@ -191,7 +194,7 @@ def blend_rate_metric(
     if has_current:
         w_current = min(
             1.0,
-            minutes_26_27 / 900.0,
+            minutes_26_27 / 720.0,
         )
     else:
         w_current = 0.0
@@ -373,73 +376,152 @@ def normalize_team_name(name: str) -> str:
 # Recency-weighted profile from official current-season element-summary history.
 # ==============================================================================
 def build_live_history_profile(history):
+    """
+    Build two related live-season views from FPL element-summary history.
+
+    ROLE VIEW
+    ---------
+    Includes zero-minute rows from completed Gameweeks. A non-appearance is real
+    information about selection probability and must not disappear from the
+    sample.
+
+    RATE VIEW
+    ---------
+    xG/xA/BPS/etc are calculated only from minutes actually played. A zero-minute
+    row must never be used as attacking-rate evidence.
+
+    This separation is intentional:
+      role/minutes should learn FAST;
+      xG/xA ability should learn more slowly.
+    """
     empty = {
-        "matches": 0,
+        "opportunities": 0,
+        "matches": 0,          # appearances with >0 minutes (backward-compatible)
+        "starts": 0,
+        "appearances": 0,
         "minutes": 0.0,
         "recent_minutes": 0.0,
+        "start_rate": 0.0,
+        "appearance_rate": 0.0,
         "recent_xg90": 0.0,
         "recent_xa90": 0.0,
+
+        # Actual attacking returns are tracked separately from xG/xA.
+        # This lets the model distinguish "good process" from "good outcome".
+        "recent_goals90": 0.0,
+        "recent_assists90": 0.0,
+
         "recent_bps90": 0.0,
         "recent_bonus90": 0.0,
         "recent_yellow90": 0.0,
         "recent_red90": 0.0,
         "recent_xgc90": 0.0,
         "recent_saves90": 0.0,
+        "recent_defcon90": 0.0,
+        "recent_cbi90": 0.0,
+        "recent_tackles90": 0.0,
+        "recent_recoveries90": 0.0,
     }
+
     if not isinstance(history, list) or not history:
         return empty
 
-    valid = []
+    all_rows = []
+
     for m in history:
         if not isinstance(m, dict):
             continue
+
         try:
             rnd = int(m.get("round", 0) or 0)
         except (TypeError, ValueError):
             rnd = 0
+
+        # Only genuine Gameweek rows count as role opportunities.
+        if rnd <= 0:
+            continue
+
         try:
             mins = max(0.0, float(m.get("minutes", 0.0) or 0.0))
         except (TypeError, ValueError):
             mins = 0.0
-        if mins > 0:
-            valid.append((rnd, mins, m))
 
-    if not valid:
+        try:
+            starts = max(0, int(m.get("starts", 0) or 0))
+        except (TypeError, ValueError):
+            starts = 0
+
+        all_rows.append((rnd, mins, starts, m))
+
+    if not all_rows:
         return empty
 
-    valid.sort(key=lambda x: x[0])
-    recent = valid[-5:]
-    weights = np.arange(1.0, len(recent) + 1.0)
+    all_rows.sort(key=lambda x: x[0])
+
+    # Last five completed opportunities for role/minute recency.
+    recent_role = all_rows[-5:]
+    role_weights = np.arange(1.0, len(recent_role) + 1.0)
 
     weighted_minutes = sum(
-        w * mins for w, (_, mins, _) in zip(weights, recent)
+        w * mins
+        for w, (_, mins, _, _) in zip(role_weights, recent_role)
     )
-    recent_minutes = weighted_minutes / max(float(weights.sum()), 1.0)
+    recent_minutes = weighted_minutes / max(float(role_weights.sum()), 1.0)
+
+    opportunities = len(all_rows)
+    starts_total = sum(1 for _, _, starts, _ in all_rows if starts > 0)
+    appearances = sum(1 for _, mins, _, _ in all_rows if mins > 0)
+
+    # Played rows only for rate metrics.
+    played = [
+        (rnd, mins, m)
+        for rnd, mins, _, m in all_rows
+        if mins > 0
+    ]
+    recent_played = played[-5:]
+    rate_weights = np.arange(1.0, len(recent_played) + 1.0)
 
     def weighted_per90(field):
         num = 0.0
         den = 0.0
-        for w, (_, mins, m) in zip(weights, recent):
+
+        for w, (_, mins, m) in zip(rate_weights, recent_played):
             try:
                 value = max(0.0, float(m.get(field, 0.0) or 0.0))
             except (TypeError, ValueError):
                 value = 0.0
+
             num += w * value
             den += w * mins
+
         return (num / den) * 90.0 if den > 0 else 0.0
 
     return {
-        "matches": len(valid),
-        "minutes": sum(x[1] for x in valid),
+        "opportunities": opportunities,
+        "matches": len(played),
+        "starts": starts_total,
+        "appearances": appearances,
+        "minutes": sum(x[1] for x in played),
         "recent_minutes": max(0.0, min(90.0, recent_minutes)),
+        "start_rate": starts_total / opportunities,
+        "appearance_rate": appearances / opportunities,
         "recent_xg90": weighted_per90("expected_goals"),
         "recent_xa90": weighted_per90("expected_assists"),
+
+        # Realized attacking output. These are NOT substituted for xG/xA;
+        # they are used later only as a bounded finishing/creation signal.
+        "recent_goals90": weighted_per90("goals_scored"),
+        "recent_assists90": weighted_per90("assists"),
+
         "recent_bps90": weighted_per90("bps"),
         "recent_bonus90": weighted_per90("bonus"),
         "recent_yellow90": weighted_per90("yellow_cards"),
         "recent_red90": weighted_per90("red_cards"),
         "recent_xgc90": weighted_per90("expected_goals_conceded"),
         "recent_saves90": weighted_per90("saves"),
+        "recent_cbi90": weighted_per90("clearances_blocks_interceptions"),
+        "recent_tackles90": weighted_per90("tackles"),
+        "recent_recoveries90": weighted_per90("recoveries"),
     }
 
 
@@ -1197,7 +1279,595 @@ def derive_history_rate(history_entry, metric_name):
     return (float(total_metric) / minutes) * 90.0
 
 
+
+
+# ==============================================================================
+# [KEYWORD: PLAYER_MODEL_CALIBRATION_FEEDBACK]
+# STEP 7 — bounded population-level feedback
+# ==============================================================================
+MODEL_CALIBRATION_FILE = "model_calibration.json"
+
+
+def load_player_model_calibration(path=MODEL_CALIBRATION_FILE):
+    """
+    Load machine-readable Step 7 calibration recommendations.
+
+    Safety behavior:
+    - missing/corrupt file -> neutral factors;
+    - disabled stage -> neutral factors;
+    - unknown position -> neutral factors.
+
+    This means adding Step 7 cannot break the prediction pipeline.
+    """
+    neutral = {
+        "enabled": False,
+        "stage": "UNAVAILABLE",
+        "completed_gameweeks": 0,
+        "by_position": {},
+    }
+
+    if not os.path.exists(path):
+        return neutral
+
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+    except Exception:
+        return neutral
+
+    season = payload.get("season_to_date", {})
+    bounded = season.get("bounded_calibration", {})
+    readiness = season.get("readiness", {})
+
+    if not isinstance(bounded, dict):
+        bounded = {}
+
+    return {
+        "enabled": bool(bounded.get("enabled", False)),
+        "stage": readiness.get("stage", "UNKNOWN"),
+        "completed_gameweeks": int(
+            bounded.get(
+                "completed_gameweeks",
+                readiness.get("completed_gameweeks", 0),
+            )
+            or 0
+        ),
+        "by_position": (
+            bounded.get("by_position", {})
+            if isinstance(bounded.get("by_position", {}), dict)
+            else {}
+        ),
+        "version": bounded.get("version"),
+    }
+
+
+def player_calibration_factors(calibration, position):
+    """
+    Return neutral-or-bounded (xP, xG, xA) factors for a position.
+
+    The calibration file itself decides readiness. generate_predictions.py does
+    not override that gate.
+    """
+    if not calibration.get("enabled", False):
+        return 1.0, 1.0, 1.0
+
+    pos = str(position or "").upper()
+    block = calibration.get("by_position", {}).get(pos, {})
+    if not isinstance(block, dict):
+        return 1.0, 1.0, 1.0
+
+    def factor(metric):
+        item = block.get(metric, {})
+        if not isinstance(item, dict) or not item.get("ready", False):
+            return 1.0
+        try:
+            value = float(item.get("factor", 1.0))
+        except (TypeError, ValueError):
+            return 1.0
+        # Defensive hard-stop. Upstream bounds are narrower than this.
+        return max(0.85, min(1.15, value))
+
+    return factor("xp"), factor("xg"), factor("xa")
+
+
+def apply_bounded_player_calibration(df, calibration):
+    """
+    Apply Step 7 population-level calibration AFTER the football model has
+    generated its raw values.
+
+    Raw values are preserved for audit:
+      raw_predicted_xP
+      raw_predicted_xg
+      raw_predicted_xa
+
+    xP factor:
+      applied to predicted_xP + every predicted_xp_by_gw entry and optimizer
+      xP maps, so Team/Transfers consume the same calibrated decision signal.
+
+    xG/xA factors:
+      applied to immediate displayed/archived xG/xA outputs.
+
+    No player/team names are referenced anywhere.
+    """
+    if df.empty:
+        return df
+
+    df = df.copy()
+
+    df["raw_predicted_xP"] = df["predicted_xP"]
+    df["raw_predicted_xg"] = df["predicted_xg"]
+    df["raw_predicted_xa"] = df["predicted_xa"]
+
+    applied_count = 0
+
+    for idx, row in df.iterrows():
+        xp_factor, xg_factor, xa_factor = player_calibration_factors(
+            calibration,
+            row.get("position"),
+        )
+
+        if (
+            abs(xp_factor - 1.0) > 1e-9
+            or abs(xg_factor - 1.0) > 1e-9
+            or abs(xa_factor - 1.0) > 1e-9
+        ):
+            applied_count += 1
+
+        df.at[idx, "predicted_xP"] = round(
+            max(0.0, float(row.get("predicted_xP", 0.0) or 0.0) * xp_factor),
+            2,
+        )
+
+        df.at[idx, "predicted_xg"] = round(
+            max(0.0, float(row.get("predicted_xg", 0.0) or 0.0) * xg_factor),
+            2,
+        )
+
+        df.at[idx, "predicted_xa"] = round(
+            max(0.0, float(row.get("predicted_xa", 0.0) or 0.0) * xa_factor),
+            2,
+        )
+
+        xp_map = row.get("predicted_xp_by_gw", {})
+        if isinstance(xp_map, dict):
+            df.at[idx, "predicted_xp_by_gw"] = {
+                key: round(max(0.0, float(value or 0.0) * xp_factor), 2)
+                for key, value in xp_map.items()
+            }
+
+        optimizer_map = row.get("optimizer_xp_by_gw", {})
+        if isinstance(optimizer_map, dict):
+            df.at[idx, "optimizer_xp_by_gw"] = {
+                key: round(max(0.0, float(value or 0.0) * xp_factor), 2)
+                for key, value in optimizer_map.items()
+            }
+
+        if "optimizer_xP" in df.columns:
+            optimizer_scalar = row.get(
+                "optimizer_xP",
+                row.get("predicted_xP", 0.0),
+            )
+
+            if isinstance(optimizer_scalar, (dict, list, tuple, set)):
+                optimizer_scalar = row.get("predicted_xP", 0.0)
+
+            try:
+                optimizer_scalar = float(optimizer_scalar or 0.0)
+            except (TypeError, ValueError):
+                optimizer_scalar = float(
+                    row.get("predicted_xP", 0.0) or 0.0
+                )
+
+            df.at[idx, "optimizer_xP"] = round(
+                max(
+                    0.0,
+                    optimizer_scalar * xp_factor,
+                ),
+                2,
+            )
+
+        df.at[idx, "player_calibration_xp_factor"] = round(xp_factor, 4)
+        df.at[idx, "player_calibration_xg_factor"] = round(xg_factor, 4)
+        df.at[idx, "player_calibration_xa_factor"] = round(xa_factor, 4)
+
+    df["predicted_points"] = df["predicted_xP"]
+
+    print(
+        f"[Player Calibration] Stage: {calibration.get('stage', 'UNKNOWN')} | "
+        f"completed GWs: {calibration.get('completed_gameweeks', 0)}"
+    )
+    print(
+        f"[Player Calibration] Applied: "
+        f"{'YES' if calibration.get('enabled', False) else 'NO'} | "
+        f"players with non-neutral factors: {applied_count}"
+    )
+
+    return df
+
+
+
+# ==============================================================================
+# [KEYWORD: PLAYER_PREDICTION_HISTORY]
+#
+# PURPOSE
+# -------
+# `fpl_predictions_latest.json` is intentionally overwritten every time the
+# pipeline is run. That is correct for the live dashboard, but it means we would
+# otherwise lose what the model predicted before each Gameweek.
+#
+# This archive stores a compact snapshot of EVERY player's current-GW prediction
+# so that, after the matches are played, we can compare:
+#
+#   predicted xP       vs actual FPL points
+#   predicted xG       vs actual xG
+#   predicted xA       vs actual xA
+#   predicted xDC      vs actual defensive contribution
+#   expected minutes   vs actual minutes
+#
+# IMPORTANT DESIGN RULES
+# ----------------------
+# 1. This function DOES NOT change any prediction.
+# 2. It only saves the model output that already exists.
+# 3. The first snapshot for a Gameweek is preserved as `canonical`.
+# 4. The most recent pre-deadline run is kept as `latest`.
+# 5. Future calibration should normally evaluate `latest`, while `canonical`
+#    remains useful for auditing how the model evolved during the week.
+# 6. No player/team-specific corrections are stored here.
+# ==============================================================================
+PLAYER_PREDICTION_HISTORY_FILE = "player_prediction_history.json"
+
+
+def _history_safe_value(value):
+    """
+    Convert numpy/pandas values into plain JSON-safe Python values.
+
+    This keeps the archive robust even when dataframe columns contain numpy
+    scalar types or NaN/NaT values.
+    """
+    if value is None:
+        return None
+
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+
+    if isinstance(value, (np.integer,)):
+        return int(value)
+
+    if isinstance(value, (np.floating,)):
+        return float(value)
+
+    if isinstance(value, (np.bool_,)):
+        return bool(value)
+
+    return value
+
+
+def _player_history_id(row, fallback_index):
+    """
+    Stable player key for the history archive.
+
+    FPL player ID is preferred. Name + team is only a fallback so two players
+    with similar display names cannot normally collide.
+    """
+    for key in ("id", "element", "player_id"):
+        value = row.get(key)
+        if value is not None:
+            try:
+                if not pd.isna(value):
+                    return str(int(value))
+            except (TypeError, ValueError):
+                return str(value)
+
+    return (
+        f"name_team:"
+        f"{clean_player_name(row.get('web_name', 'player'))}|"
+        f"{clean_string(row.get('team_name', 'team'))}|"
+        f"{fallback_index}"
+    )
+
+
+
+def _resolved_player_id(row, archive_key=None):
+    """
+    Return the official numeric FPL player ID when available.
+
+    Primary source is the dataframe identity propagated from bootstrap-static.
+    As a defensive fallback, a numeric archive key is also accepted. Name/team
+    fallback keys are NEVER converted into fake IDs.
+    """
+    for key in ("id", "element", "player_id"):
+        value = row.get(key)
+        if value is None:
+            continue
+        try:
+            if pd.isna(value):
+                continue
+        except (TypeError, ValueError):
+            pass
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+
+    if archive_key is not None:
+        try:
+            text_key = str(archive_key).strip()
+            if text_key.isdigit():
+                return int(text_key)
+        except Exception:
+            pass
+
+    return None
+
+
+def build_player_prediction_snapshot(predictions_df, gameweek):
+    """
+    Build a compact, calibration-focused snapshot for ONE Gameweek.
+
+    We intentionally do not copy every field from fpl_predictions_latest.json.
+    The archive contains the model outputs and contextual inputs needed later
+    to diagnose prediction error without becoming unnecessarily huge.
+    """
+    gw = int(gameweek)
+    gw_key = f"GW{gw}"
+
+    players = {}
+
+    for fallback_index, (_, row) in enumerate(predictions_df.iterrows()):
+        pid = _player_history_id(row, fallback_index)
+
+        predicted_xp_map = row.get("predicted_xp_by_gw", {})
+        optimizer_xp_map = row.get("optimizer_xp_by_gw", {})
+        upcoming_fixtures = row.get("upcoming_fixtures", {})
+
+        if not isinstance(predicted_xp_map, dict):
+            predicted_xp_map = {}
+        if not isinstance(optimizer_xp_map, dict):
+            optimizer_xp_map = {}
+        if not isinstance(upcoming_fixtures, dict):
+            upcoming_fixtures = {}
+
+        fixture = upcoming_fixtures.get(gw_key, {})
+        if not isinstance(fixture, dict):
+            fixture = {}
+
+        # Current-GW xP should come from the per-GW map. The top-level field is
+        # only a backwards-compatible fallback.
+        predicted_xp = predicted_xp_map.get(
+            gw_key,
+            row.get("predicted_xP", row.get("predicted_points", 0.0)),
+        )
+        optimizer_xp = optimizer_xp_map.get(
+            gw_key,
+            row.get("optimizer_xP", predicted_xp),
+        )
+
+        players[pid] = {
+            # --------------------------------------------------------------
+            # PLAYER IDENTITY / CONTEXT
+            # --------------------------------------------------------------
+            "id": _history_safe_value(_resolved_player_id(row, pid)),
+            "web_name": _history_safe_value(row.get("web_name")),
+            "team_name": _history_safe_value(row.get("team_name")),
+            "position": _history_safe_value(row.get("position")),
+            "element_type": _history_safe_value(
+                row.get("element_type")
+            ),
+            "now_cost": _history_safe_value(row.get("now_cost")),
+            "now_cost_m": _history_safe_value(row.get("now_cost_m")),
+            "selected_by_percent": _history_safe_value(
+                row.get("selected_by_percent")
+            ),
+
+            # --------------------------------------------------------------
+            # MODEL OUTPUTS TO BE EVALUATED AFTER THE GAMEWEEK
+            # --------------------------------------------------------------
+            "predicted_xp": _history_safe_value(predicted_xp),
+            "optimizer_xp": _history_safe_value(optimizer_xp),
+            "predicted_xg": _history_safe_value(row.get("predicted_xg")),
+            "predicted_xa": _history_safe_value(row.get("predicted_xa")),
+            "predicted_xdc": _history_safe_value(row.get("predicted_xDC")),
+            "predicted_dc_per_90": _history_safe_value(
+                row.get("predicted_dc_per_90")
+            ),
+            "current_dc_per_90": _history_safe_value(
+                row.get("current_dc_per_90")
+            ),
+            "predicted_dc_xp": _history_safe_value(
+                row.get("predicted_dc_xP")
+            ),
+            "predicted_saves_per_90": _history_safe_value(
+                row.get("predicted_saves_per_90")
+            ),
+            "expected_minutes": _history_safe_value(
+                row.get("expected_minutes")
+            ),
+
+            # --------------------------------------------------------------
+            # FIXTURE CONTEXT USED BY THE PLAYER MODEL
+            # --------------------------------------------------------------
+            "team_display": _history_safe_value(
+                fixture.get("team_display", row.get("team_display"))
+            ),
+            "opponent_display": _history_safe_value(
+                fixture.get(
+                    "opponent_display",
+                    row.get("opponent_team"),
+                )
+            ),
+            "team_fdr": _history_safe_value(
+                fixture.get("team_fdr", row.get("team_fdr"))
+            ),
+            "opponent_fdr": _history_safe_value(
+                fixture.get(
+                    "opponent_fdr",
+                    row.get("opponent_fdr"),
+                )
+            ),
+            "fixture_cs_prob": _history_safe_value(
+                row.get("fixture_cs_prob")
+            ),
+            "fixture_team_xg": _history_safe_value(
+                row.get("fixture_team_xg")
+            ),
+            "fixture_opponent_xg": _history_safe_value(
+                row.get("fixture_opponent_xg")
+            ),
+
+            # --------------------------------------------------------------
+            # LIVE SIGNALS / MODEL STATE AT THE TIME OF PREDICTION
+            #
+            # These are crucial when we later ask WHY the model missed.
+            # --------------------------------------------------------------
+            "form": _history_safe_value(row.get("form")),
+            "live_total_points": _history_safe_value(
+                row.get("total_points")
+            ),
+            "live_minutes": _history_safe_value(row.get("minutes")),
+            "live_starts": _history_safe_value(row.get("starts")),
+            "recent_xg_per_90": _history_safe_value(
+                row.get("recent_xg_per_90")
+            ),
+            "recent_xa_per_90": _history_safe_value(
+                row.get("recent_xa_per_90")
+            ),
+            "availability_multiplier": _history_safe_value(
+                row.get("availability_multiplier")
+            ),
+            "availability_label": _history_safe_value(
+                row.get("availability_label")
+            ),
+            "availability_chance": _history_safe_value(
+                row.get("availability_chance")
+            ),
+
+            # --------------------------------------------------------------
+            # DEFENSIVE / TEAM-QUALITY CONTEXT
+            # --------------------------------------------------------------
+            "team_defensive_reliability": _history_safe_value(
+                row.get("team_defensive_reliability")
+            ),
+            "team_defensive_quality_index": _history_safe_value(
+                row.get("team_defensive_quality_index")
+            ),
+            "historical_team_cs_rate": _history_safe_value(
+                row.get("historical_team_cs_rate")
+            ),
+            "historical_team_gc_per_match": _history_safe_value(
+                row.get("historical_team_gc_per_match")
+            ),
+        }
+
+    numeric_id_count = sum(
+        1
+        for player in players.values()
+        if isinstance(player.get("id"), int)
+    )
+
+    missing_id_count = len(players) - numeric_id_count
+
+    return {
+        "gameweek": gw,
+        "saved_at_utc": datetime.now(timezone.utc).isoformat(),
+        "player_count": len(players),
+        "numeric_id_count": numeric_id_count,
+        "missing_id_count": missing_id_count,
+        "players": players,
+    }
+
+
+def archive_player_predictions(
+    predictions_df,
+    gameweek,
+    history_file=PLAYER_PREDICTION_HISTORY_FILE,
+):
+    """
+    Save the full-player current-GW prediction snapshot.
+
+    File structure:
+
+    {
+      "2": {
+        "canonical": {...first GW2 snapshot...},
+        "latest":    {...most recent GW2 snapshot...},
+        "run_count": 3
+      }
+    }
+
+    `canonical` is never overwritten.
+    `latest` is intentionally updated while that Gameweek remains the upcoming
+    prediction target. Once the FPL API advances to the following GW, later
+    pipeline runs naturally write to the next Gameweek instead.
+    """
+    if predictions_df is None or predictions_df.empty:
+        print(
+            "[History] Player prediction archive skipped: "
+            "prediction dataframe is empty."
+        )
+        return False
+
+    snapshot = build_player_prediction_snapshot(
+        predictions_df,
+        gameweek,
+    )
+
+    history = {}
+
+    if os.path.exists(history_file):
+        try:
+            with open(history_file, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+
+            if isinstance(loaded, dict):
+                history = loaded
+        except Exception as exc:
+            print(
+                f"[History Warning] Could not read {history_file}: {exc}. "
+                "A new archive will be created."
+            )
+
+    gw_key = str(int(gameweek))
+    gw_store = history.setdefault(gw_key, {})
+
+    # Preserve the first ever snapshot for auditing.
+    if "canonical" not in gw_store:
+        gw_store["canonical"] = snapshot
+
+    # Always keep the newest version for eventual model calibration.
+    gw_store["latest"] = snapshot
+    gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
+
+    try:
+        with open(history_file, "w", encoding="utf-8") as f:
+            json.dump(
+                history,
+                f,
+                indent=2,
+                ensure_ascii=False,
+            )
+
+        print(
+            f"[History] Saved GW{gameweek} prediction snapshot for "
+            f"{snapshot['player_count']} players -> {history_file}"
+        )
+        return True
+
+    except Exception as exc:
+        print(
+            f"[History Warning] Could not save {history_file}: {exc}"
+        )
+        return False
+
+
 def generate_predictions(start_gw=None, max_horizon=None):
+
+    # Step 7 calibration is neutral until model_calibration.json reaches its
+    # evidence gate (currently <6 completed GWs => no prediction changes).
+    player_model_calibration = load_player_model_calibration()
+
     """
     Generate player predictions from the automatically resolved current/next GW
     through the requested horizon.
@@ -1710,6 +2380,73 @@ def generate_predictions(start_gw=None, max_horizon=None):
         live_history = row.get("current_season_history", [])
         history_profile = build_live_history_profile(live_history)
 
+        # ------------------------------------------------------------------
+        # [KEYWORD: ZERO_MINUTE_ROLE_OPPORTUNITY_RECOVERY]
+        #
+        # A zero-minute player may have NO element-summary history row at all.
+        # Previously that meant "no live evidence", so a strong historical/
+        # preseason starter prior could survive almost untouched into GW2.
+        #
+        # `current_season_team_games` is supplied from the official fixtures API
+        # by fetch_fpl_data.py. If the team has completed more league matches
+        # than this player's history contains, the missing opportunities are
+        # treated as genuine 0-minute / 0-start role evidence.
+        # ------------------------------------------------------------------
+        try:
+            official_team_games = int(
+                row.get("current_season_team_games", 0) or 0
+            )
+        except (TypeError, ValueError):
+            official_team_games = 0
+
+        # Backward-compatible fallback if generate_predictions.py is run once
+        # before the refreshed fetch file. For GW2 this means 1 prior GW.
+        if official_team_games <= 0 and start_gw > 1:
+            official_team_games = max(0, int(start_gw) - 1)
+
+        observed_opportunities = int(
+            history_profile.get("opportunities", 0) or 0
+        )
+
+        if official_team_games > observed_opportunities:
+            try:
+                live_total_minutes = max(
+                    0.0,
+                    float(row.get("minutes", 0.0) or 0.0),
+                )
+            except (TypeError, ValueError):
+                live_total_minutes = 0.0
+
+            try:
+                live_total_starts = max(
+                    0.0,
+                    float(row.get("starts", 0.0) or 0.0),
+                )
+            except (TypeError, ValueError):
+                live_total_starts = 0.0
+
+            live_appearances = int(
+                history_profile.get("appearances", 0) or 0
+            )
+
+            history_profile["opportunities"] = official_team_games
+            history_profile["starts"] = int(live_total_starts)
+            history_profile["start_rate"] = min(
+                1.0,
+                live_total_starts / max(1, official_team_games),
+            )
+            history_profile["appearance_rate"] = min(
+                1.0,
+                live_appearances / max(1, official_team_games),
+            )
+
+            # Include the missing zero-minute fixtures in the role average.
+            # Cumulative bootstrap minutes are authoritative here.
+            history_profile["recent_minutes"] = min(
+                90.0,
+                live_total_minutes / max(1, official_team_games),
+            )
+
         # Near-term availability applies only to the immediate upcoming GW.
         current_availability_mult, availability_label, availability_chance = (
             get_player_availability(row)
@@ -1738,6 +2475,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
         else:
             minutes_26_27 = row_minutes
             starts_26_27 = row_starts
+
+            # `has_current_data` remains PLAYED-MINUTES evidence for attacking
+            # rates. Role evidence is handled separately through
+            # history_profile["opportunities"], which also includes 0-minute GWs.
             has_current_data = minutes_26_27 > 0
 
         # ----------------------------------------------------------------------
@@ -1864,6 +2605,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     0.0,
                     0.0,
                     0.0,
+                    0.0,  # current_dc_per_90
                     zero_map.copy(),
                     round(defensive_reliability, 3),
                     3.0,
@@ -1904,6 +2646,84 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 current_xa_90 * (1.0 - recent_rate_weight)
                 + history_profile["recent_xa90"] * recent_rate_weight
             )
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: REALIZED_ATTACKING_RETURNS]
+        #
+        # Goals/assists tell us HOW points were earned, but they are much noisier
+        # than xG/xA. We therefore use them only as a SMALL, Bayesian-shrunk
+        # realization signal on the live attacking stream.
+        #
+        # Examples:
+        #   high xG + goal      -> supports the attacking signal
+        #   low xG + lucky goal -> only a tiny lift, not a huge xG rewrite
+        #   high xA + assists   -> supports creative involvement
+        #
+        # One GW can move these rates slightly; it cannot dominate them.
+        # ----------------------------------------------------------------------
+        if has_current_data and history_profile["minutes"] > 0:
+            recent_live_minutes = max(
+                1.0,
+                float(history_profile["minutes"]),
+            )
+
+            observed_goals90 = max(
+                0.0,
+                float(history_profile.get("recent_goals90", 0.0) or 0.0),
+            )
+            observed_assists90 = max(
+                0.0,
+                float(history_profile.get("recent_assists90", 0.0) or 0.0),
+            )
+            observed_xg90 = max(
+                0.0,
+                float(history_profile.get("recent_xg90", 0.0) or 0.0),
+            )
+            observed_xa90 = max(
+                0.0,
+                float(history_profile.get("recent_xa90", 0.0) or 0.0),
+            )
+
+            # Equivalent prior minutes keep one match from becoming a direct
+            # "scored last week -> huge xG" rule.
+            RETURN_SIGNAL_PRIOR_MINUTES = 270.0
+            return_signal_weight = min(
+                0.25,
+                recent_live_minutes
+                / (RETURN_SIGNAL_PRIOR_MINUTES + recent_live_minutes),
+            )
+
+            # Finishing realization: actual goals relative to chance quality.
+            # Clamp heavily because finishing is noisy.
+            if observed_xg90 > 0.02:
+                goal_realization_ratio = observed_goals90 / observed_xg90
+                goal_realization_factor = max(
+                    0.90,
+                    min(
+                        1.10,
+                        1.0
+                        + (goal_realization_ratio - 1.0)
+                        * 0.10
+                        * return_signal_weight,
+                    ),
+                )
+                current_xg_90 *= goal_realization_factor
+
+            # Creative realization: actual assists relative to xA.
+            # Assists depend on teammate finishing, so cap even more tightly.
+            if observed_xa90 > 0.02:
+                assist_realization_ratio = observed_assists90 / observed_xa90
+                assist_realization_factor = max(
+                    0.92,
+                    min(
+                        1.08,
+                        1.0
+                        + (assist_realization_ratio - 1.0)
+                        * 0.08
+                        * return_signal_weight,
+                    ),
+                )
+                current_xa_90 *= assist_realization_factor
 
         # ----------------------------------------------------------------------
         # [KEYWORD: DYNAMIC_RATE_BLENDING]
@@ -2009,34 +2829,98 @@ def generate_predictions(start_gw=None, max_horizon=None):
         )
 
         if start_gw <= 1:
+            # GW1 has no completed current-season role evidence yet.
             min_confidence = prior_role_confidence
 
         else:
-            current_minutes_confidence = min(
-                1.0,
-                minutes_26_27 / 2700.0
-            )
-            current_starts_confidence = min(
-                1.0,
-                starts_26_27 / 30.0
-            )
+            # ------------------------------------------------------------------
+            # [KEYWORD: FAST_LIVE_ROLE_LEARNING]
+            #
+            # Role evidence must adapt much faster than xG/xA ability estimates.
+            #
+            # Previous versions scaled starts over 30 and minutes over 2700, which
+            # meant a full GW1 start barely moved a GW2 role projection.
+            #
+            # We now use actual completed opportunities:
+            #   - start rate;
+            #   - appearance rate;
+            #   - recent minutes per fixture.
+            #
+            # The prior is still retained. One match cannot completely redefine a
+            # player, but it is allowed to move the estimate meaningfully.
+            # ------------------------------------------------------------------
+            role_opportunities = int(history_profile.get("opportunities", 0) or 0)
 
-            live_role_confidence = (
-                0.75 * current_starts_confidence
-                + 0.25 * current_minutes_confidence
-            )
+            if role_opportunities > 0:
+                live_start_rate = max(
+                    0.0,
+                    min(1.0, float(history_profile.get("start_rate", 0.0) or 0.0))
+                )
+                live_appearance_rate = max(
+                    0.0,
+                    min(1.0, float(history_profile.get("appearance_rate", 0.0) or 0.0))
+                )
+                live_minutes_share = max(
+                    0.0,
+                    min(
+                        1.0,
+                        float(history_profile.get("recent_minutes", 0.0) or 0.0) / 90.0
+                    )
+                )
 
-            # Live 26/27 availability evidence gains authority over ~900 minutes,
-            # matching the attacking-rate blend's transition horizon.
-            live_role_weight = min(
-                1.0,
-                minutes_26_27 / 900.0
-            )
+                # Starts are the strongest role evidence. Appearance and minutes
+                # distinguish substitutes from true non-selections.
+                live_role_confidence = (
+                    0.65 * live_start_rate
+                    + 0.15 * live_appearance_rate
+                    + 0.20 * live_minutes_share
+                )
 
-            min_confidence = (
-                prior_role_confidence * (1.0 - live_role_weight)
-                + live_role_confidence * live_role_weight
-            )
+                # ----------------------------------------------------------
+                # ASYMMETRIC EARLY-SEASON ROLE LEARNING
+                # ----------------------------------------------------------
+                # A real start is much stronger evidence about NEXT-WEEK role
+                # than a historical/preseason prior. Conversely, a genuine
+                # non-appearance should also pull the prior down quickly.
+                #
+                # Generic evidence rules:
+                #   strong start (>= ~65 mins) -> live role gets >= 65% authority
+                #   shorter start              -> >= 52%
+                #   cameo                       -> >= 40%
+                #   genuine non-appearance      -> >= 55% negative authority
+                #
+                # As more GWs accumulate, the normal opportunity-based weight
+                # progressively takes over and is still capped at 85%.
+                base_live_role_weight = min(
+                    0.85,
+                    0.25 + 0.15 * max(0, role_opportunities - 1)
+                )
+
+                if (
+                    live_start_rate >= 0.80
+                    and live_minutes_share >= (65.0 / 90.0)
+                ):
+                    evidence_role_weight = 0.65
+                elif live_start_rate >= 0.80:
+                    evidence_role_weight = 0.52
+                elif live_appearance_rate > 0.0:
+                    evidence_role_weight = 0.40
+                else:
+                    evidence_role_weight = 0.55
+
+                live_role_weight = min(
+                    0.85,
+                    max(base_live_role_weight, evidence_role_weight),
+                )
+
+                min_confidence = (
+                    prior_role_confidence * (1.0 - live_role_weight)
+                    + live_role_confidence * live_role_weight
+                )
+
+            else:
+                # No completed opportunity available: retain the established prior.
+                min_confidence = prior_role_confidence
 
         min_confidence = max(0.0, min(1.0, min_confidence))
 
@@ -2059,21 +2943,84 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         min_confidence = max(0.0, min(1.0, min_confidence))
 
-        # Expected minutes: live match minutes gradually refine the role prior.
-        # Early GWs remain strongly regressed to historical/preseason role.
+        # ----------------------------------------------------------------------
+        # [KEYWORD: FAST_EXPECTED_MINUTES_LEARNING]
+        #
+        # Expected minutes learns from completed fixture opportunities, including
+        # zero-minute non-appearances. This is separate from attacking-rate
+        # learning, which still requires actual playing minutes.
+        # ----------------------------------------------------------------------
         prior_expected_minutes = 90.0 * min_confidence
         expected_minutes = prior_expected_minutes
-        if has_current_data and history_profile["matches"] > 0:
-            minutes_reliability = min(
-                0.70,
-                0.70
-                * min(1.0, history_profile["matches"] / 5.0)
-                * min(1.0, history_profile["minutes"] / 360.0),
+
+        role_opportunities = int(history_profile.get("opportunities", 0) or 0)
+
+        if start_gw > 1 and role_opportunities > 0:
+            # --------------------------------------------------------------
+            # ROLE-AWARE EXPECTED MINUTES
+            # --------------------------------------------------------------
+            # The previous 25% first-GW reliability was too conservative:
+            # somebody who actually started and played 65-90 minutes could
+            # still be projected like a fringe player the following week.
+            #
+            # Use the same asymmetric evidence principle as role confidence.
+            base_minutes_reliability = min(
+                0.75,
+                0.25 + 0.125 * max(0, role_opportunities - 1)
             )
+
+            live_start_rate = max(
+                0.0,
+                min(
+                    1.0,
+                    float(history_profile.get("start_rate", 0.0) or 0.0),
+                ),
+            )
+            live_appearance_rate = max(
+                0.0,
+                min(
+                    1.0,
+                    float(history_profile.get("appearance_rate", 0.0) or 0.0),
+                ),
+            )
+            observed_recent_minutes = max(
+                0.0,
+                min(
+                    90.0,
+                    float(history_profile.get("recent_minutes", 0.0) or 0.0),
+                ),
+            )
+
+            if (
+                live_start_rate >= 0.80
+                and observed_recent_minutes >= 65.0
+            ):
+                evidence_minutes_reliability = 0.65
+            elif live_start_rate >= 0.80:
+                evidence_minutes_reliability = 0.52
+            elif live_appearance_rate > 0.0:
+                evidence_minutes_reliability = 0.40
+            else:
+                # A completed fixture with zero appearance is meaningful
+                # negative role evidence too.
+                evidence_minutes_reliability = 0.55
+
+            minutes_reliability = min(
+                0.80,
+                max(
+                    base_minutes_reliability,
+                    evidence_minutes_reliability,
+                ),
+            )
+
             expected_minutes = (
                 prior_expected_minutes * (1.0 - minutes_reliability)
-                + history_profile["recent_minutes"] * minutes_reliability
+                + observed_recent_minutes * minutes_reliability
             )
+
+            expected_minutes = max(0.0, min(90.0, expected_minutes))
+
+            # The same availability confidence feeds xP/xG/xA scaling.
             min_confidence = max(
                 0.0,
                 min(1.0, expected_minutes / 90.0)
@@ -2225,22 +3172,161 @@ def generate_predictions(start_gw=None, max_horizon=None):
             )
         )
 
-        # For GW1, use last-season starts as the xDC sample credibility.
-        # For later GWs, current-season starts gradually take over.
-        if start_gw <= 1:
-            credibility_starts = past_starts if has_past_data else 0.0
+        # ------------------------------------------------------------------
+        # STEP 8 — LIVE DEFCON LEARNING
+        #
+        # Old behavior used current starts / 28 as credibility in GW2+.
+        # With one start, even a real 20-DC performance received only 3.6%
+        # authority, then `start_penalty` reduced it again. That is why a
+        # displayed DEFCON around 20 could become xDC around 4.
+        #
+        # New behavior:
+        #   1) build a historical/preseason baseline;
+        #   2) build official current-season DC/90 from FPL components;
+        #   3) let live DC learn moderately fast;
+        #   4) expected minutes handle appearance risk separately.
+        #
+        # One full appearance gets 35% live authority; five appearances reach
+        # 85%. This is faster than xG/xA because defensive actions stabilize
+        # more quickly and are directly observed counts.
+        # ------------------------------------------------------------------
+
+        # Historical DC prior.
+        if has_past_data:
+            historical_dc_credibility = min(
+                1.0,
+                max(past_starts / 20.0, past_minutes / 1800.0),
+            )
         else:
-            credibility_starts = starts_26_27
+            historical_dc_credibility = 0.0
 
-        sample_credibility = min(
-            1.0,
-            credibility_starts / 28.0
+        prior_xdc_per90 = (
+            raw_dc_per_90 * historical_dc_credibility
+            + role_baseline * (1.0 - historical_dc_credibility)
         )
 
-        regressed_base_xdc = (
-            raw_dc_per_90 * sample_credibility
-            + role_baseline * (1.0 - sample_credibility)
+        # ------------------------------------------------------------------
+        # STEP 8.3 — ROLE-FIRST DEFCON MODEL
+        #
+        # The live 26/27 DC rate is useful evidence, but raw per-90 rates from
+        # partial appearances must NEVER become the prediction by themselves.
+        #
+        # We therefore separate:
+        #   A) conditional defensive-action rate when on the pitch;
+        #   B) expected minutes / starting role;
+        #   C) fixture context.
+        #
+        # The live rate is Bayesian-shrunk into the historical positional prior
+        # using equivalent prior minutes. Then the NEXT-MATCH expected minutes
+        # scale the result. This is much closer to the FPL question:
+        #
+        #       "How many defensive contributions is this player expected
+        #        to record in the next fixture?"
+        #
+        # rather than:
+        #
+        #       "What would his tiny sample look like if stretched to 90?"
+        # ------------------------------------------------------------------
+
+        # Position-correct observed 26/27 defensive contribution total.
+        if pos in {"MID", "FWD"}:
+            current_dc_total = (
+                total_cbi
+                + total_tackles
+                + total_recoveries
+            )
+        elif pos == "DEF":
+            current_dc_total = (
+                total_cbi
+                + total_tackles
+            )
+        else:
+            current_dc_total = 0.0
+
+        # Pure observed current-season DC/90 for UI only.
+        # Hide the rate until at least 60 minutes have been played; below this,
+        # the number is mathematically valid but not decision-useful for FPL.
+        CURRENT_DC_PER90_MIN_MINUTES = 60.0
+
+        if minutes_26_27 >= CURRENT_DC_PER90_MIN_MINUTES:
+            current_dc_per_90 = (
+                (current_dc_total / minutes_26_27) * 90.0
+                if minutes_26_27 > 0
+                else 0.0
+            )
+        else:
+            current_dc_per_90 = None
+
+        # ------------------------------------------------------------------
+        # Historical / preseason DC prior.
+        # ------------------------------------------------------------------
+        if has_past_data:
+            historical_dc_credibility = min(
+                1.0,
+                max(past_starts / 20.0, past_minutes / 1800.0),
+            )
+        else:
+            historical_dc_credibility = 0.0
+
+        prior_xdc_per90 = (
+            raw_dc_per_90 * historical_dc_credibility
+            + role_baseline * (1.0 - historical_dc_credibility)
         )
+
+        # ------------------------------------------------------------------
+        # Bayesian live-rate update.
+        #
+        # 180 prior minutes = roughly two full-match equivalents of prior
+        # evidence. A 90-minute GW1 performance can move the rate meaningfully,
+        # but a 20-40 minute cameo cannot dominate it.
+        # ------------------------------------------------------------------
+        DC_PRIOR_EQUIVALENT_MINUTES = 180.0
+
+        if start_gw > 1 and minutes_26_27 > 0 and current_dc_total > 0:
+            live_dc_rate_per90 = (
+                current_dc_total / minutes_26_27
+            ) * 90.0
+
+            bayesian_dc_per90 = (
+                (
+                    prior_xdc_per90 * DC_PRIOR_EQUIVALENT_MINUTES
+                    + live_dc_rate_per90 * minutes_26_27
+                )
+                / (
+                    DC_PRIOR_EQUIVALENT_MINUTES
+                    + minutes_26_27
+                )
+            )
+
+            # Recent match-level defensive actions are only a small refinement
+            # once at least two match-equivalents of live minutes exist.
+            recent_dc_per90 = 0.0
+            if pos in {"MID", "FWD"}:
+                recent_dc_per90 = (
+                    history_profile.get("recent_cbi90", 0.0)
+                    + history_profile.get("recent_tackles90", 0.0)
+                    + history_profile.get("recent_recoveries90", 0.0)
+                )
+            elif pos == "DEF":
+                recent_dc_per90 = (
+                    history_profile.get("recent_cbi90", 0.0)
+                    + history_profile.get("recent_tackles90", 0.0)
+                )
+
+            if minutes_26_27 >= 180.0 and recent_dc_per90 > 0:
+                recent_weight = min(
+                    0.20,
+                    0.20 * min(1.0, minutes_26_27 / 450.0),
+                )
+                regressed_base_xdc = (
+                    bayesian_dc_per90 * (1.0 - recent_weight)
+                    + recent_dc_per90 * recent_weight
+                )
+            else:
+                regressed_base_xdc = bayesian_dc_per90
+
+        else:
+            regressed_base_xdc = prior_xdc_per90
 
         pedigree = float(row.get("pedigree_score", 0.1) or 0.1)
         pedigree_multiplier = 0.92 + (pedigree * 0.16)
@@ -2317,9 +3403,13 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 ),
             )
 
+            # One strong full/near-full match should register a little sooner
+            # without allowing raw FPL points to dominate the model. Full form
+            # authority still needs roughly two match-equivalents of minutes,
+            # and the final effect remains capped at +/-8%.
             live_form_weight = min(
                 1.0,
-                minutes_26_27 / 450.0,
+                minutes_26_27 / 180.0,
             )
 
             form_multiplier = (
@@ -2491,11 +3581,13 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 50.0 / max(30.0, expected_possession)
             ) ** 0.65
 
+            # NEXT-FIXTURE expected DC:
+            # conditional DC rate × role/minutes × tactical fixture context.
             predicted_xdc = (
                 regressed_base_xdc
+                * max(0.0, min(1.0, expected_minutes / 90.0))
                 * possession_factor
                 * opp_dc_conceded_mult
-                * start_penalty
             )
 
             predicted_saves = (
@@ -2745,9 +3837,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         final_primary_xdc = (
             regressed_base_xdc
+            * max(0.0, min(1.0, expected_minutes / 90.0))
             * primary_possession_factor
             * primary_opp_dc_mult
-            * start_penalty
         )
 
         return pd.Series(
@@ -2771,6 +3863,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     2
                 ),
                 round(raw_dc_per_90, 2),
+                (
+                    round(current_dc_per_90, 2)
+                    if current_dc_per_90 is not None
+                    else None
+                ),
                 round(final_primary_xdc * current_availability_mult, 2),
                 round(
                     immediate_dc_xp
@@ -2810,8 +3907,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "predicted_xp_by_gw",
             "predicted_xg",
             "predicted_xa",
-            "predicted_dc_per_90",
-            "predicted_xDC",
+            "predicted_dc_per_90",   # internal/model DC rate prior
+            "current_dc_per_90",     # pure observed 26/27 DC/90
+            "predicted_xDC",         # expected next-fixture DC
             "predicted_dc_xP",
             "predicted_saves_per_90",
             "expected_minutes",
@@ -2838,6 +3936,17 @@ def generate_predictions(start_gw=None, max_horizon=None):
     df["availability_label"] = availability_values.apply(lambda x: x[1])
     df["availability_chance"] = availability_values.apply(lambda x: x[2])
 
+
+    # --------------------------------------------------------------------------
+    # STEP 7 — BOUNDED POPULATION CALIBRATION
+    # --------------------------------------------------------------------------
+    # Applied after raw football-model outputs exist and before sorting/history/
+    # export. Therefore the archive records exactly what downstream users saw.
+    df = apply_bounded_player_calibration(
+        df,
+        player_model_calibration,
+    )
+
     # Internal matching objects are not written to the public predictions JSON.
     df = df.drop(
         columns=["_preseason_entry", "_past_entry"],
@@ -2847,6 +3956,17 @@ def generate_predictions(start_gw=None, max_horizon=None):
     predictions_df = df.sort_values(
         by=["predicted_xP", "total_points", "ict_index"],
         ascending=[False, False, False],
+    )
+
+    # --------------------------------------------------------------------------
+    # [KEYWORD: ARCHIVE_CURRENT_GW_PLAYER_PREDICTIONS]
+    #
+    # Save the complete current-GW model opinion BEFORE the normal live output
+    # continues. This does not alter predictions_df or any model coefficient.
+    # --------------------------------------------------------------------------
+    archive_player_predictions(
+        predictions_df,
+        start_gw,
     )
 
     predictions_df.to_json(

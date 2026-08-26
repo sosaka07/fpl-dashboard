@@ -2,7 +2,105 @@ import json
 import os
 import pandas as pd
 import requests
+import sys
 import time
+from difflib import SequenceMatcher
+
+# ==============================================================================
+# [KEYWORD: FPL_NETWORK_SETTINGS]
+#
+# Centralised request settings for the official FPL API.
+#
+# WHY:
+# - element-summary is called many times;
+# - transient FPL/API/network slowness should not abort the full weekly refresh;
+# - a persistent Session reuses TCP/TLS connections and is noticeably faster;
+# - exponential backoff avoids hammering the API when it is briefly slow.
+#
+# These settings change FETCH RELIABILITY only. They do not change model logic.
+# ==============================================================================
+FPL_CONNECT_TIMEOUT = 10
+FPL_READ_TIMEOUT = 30
+FPL_MAX_RETRIES = 3
+FPL_BACKOFF_SECONDS = 1.25
+FPL_REQUEST_PAUSE_SECONDS = 0.04
+
+
+def request_json(session, url, label="FPL API"):
+    """
+    GET JSON from the FPL API with retry + exponential backoff.
+
+    Returns:
+        dict/list JSON on success
+        None on repeated failure
+
+    We deliberately fail one request softly so one slow player endpoint does
+    not destroy the entire refresh.
+    """
+    last_error = None
+
+    for attempt in range(1, FPL_MAX_RETRIES + 1):
+        try:
+            response = session.get(
+                url,
+                timeout=(FPL_CONNECT_TIMEOUT, FPL_READ_TIMEOUT),
+            )
+            response.raise_for_status()
+            return response.json()
+
+        except (requests.RequestException, ValueError) as exc:
+            last_error = exc
+
+            if attempt < FPL_MAX_RETRIES:
+                wait_seconds = FPL_BACKOFF_SECONDS * (2 ** (attempt - 1))
+                print(
+                    f"\n⚠️ {label} request failed "
+                    f"(attempt {attempt}/{FPL_MAX_RETRIES}): {exc}"
+                )
+                print(f"   Retrying in {wait_seconds:.1f}s...")
+                time.sleep(wait_seconds)
+
+    print(
+        f"\n⚠️ {label} request failed after "
+        f"{FPL_MAX_RETRIES} attempts: {last_error}"
+    )
+    return None
+
+
+def print_progress_bar(current, total, label="", start_time=None, width=32):
+    """Terminal progress bar with percentage, player count and ETA."""
+    total = max(int(total or 0), 1)
+    current = min(max(int(current or 0), 0), total)
+    ratio = current / total
+
+    filled = int(round(width * ratio))
+    bar = "█" * filled + "░" * (width - filled)
+
+    timing = ""
+    if start_time is not None and current > 0:
+        elapsed = max(0.0, time.time() - start_time)
+        rate = current / elapsed if elapsed > 0 else 0.0
+        remaining = (total - current) / rate if rate > 0 else 0.0
+
+        if remaining >= 60:
+            eta_text = f"{int(remaining // 60)}m {int(remaining % 60):02d}s"
+        else:
+            eta_text = f"{int(remaining)}s"
+
+        timing = f" | ETA {eta_text}"
+
+    safe_label = str(label or "")[:26]
+    line = f"\r[{bar}] {ratio * 100:6.2f}% ({current}/{total}){timing}"
+    if safe_label:
+        line += f" | {safe_label}"
+
+    sys.stdout.write(line.ljust(105))
+    sys.stdout.flush()
+
+    if current >= total:
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+
 
 def fetch_fpl_data(output_file="fpl_features.json"):
     """
@@ -11,11 +109,35 @@ def fetch_fpl_data(output_file="fpl_features.json"):
     - Stores 'upcoming_fixtures' dictionary mapping all future GWs for multi-week models (1_team.py).
     """
     print("--- Fetching Live Data from Official FPL API ---")
+
+    # Reuse one HTTP connection pool for the whole run.
+    session = requests.Session()
+    session.headers.update({
+        "User-Agent": "FPL-Predictor/1.0",
+        "Accept": "application/json",
+    })
+
     bootstrap_url = "https://fantasy.premierleague.com/api/bootstrap-static/"
-    fixtures_url = "https://fantasy.premierleague.com/api/fixtures/"
+    fixtures_url = "https://fantasy.premierleague.com/api/fixtures/?future=1"
+    all_fixtures_url = "https://fantasy.premierleague.com/api/fixtures/"
+    fixture_history_file = "fixture_prediction_history.json"
     
     # 1. Load existing local cache to preserve historical data if it exists
     existing_history_map = {}
+
+    # Persistent current-season actual FPL scores used by pages/3_History.py.
+    # element-summary/history contains one row per completed/started Gameweek.
+    actual_history_file = "fpl_actual_history_26_27.json"
+    actual_history = {}
+    if os.path.exists(actual_history_file):
+        try:
+            with open(actual_history_file, "r", encoding="utf-8") as f:
+                loaded_actual = json.load(f)
+            if isinstance(loaded_actual, dict):
+                actual_history = loaded_actual
+        except Exception as actual_err:
+            print(f"⚠️ Could not load {actual_history_file}: {actual_err}")
+
     if os.path.exists(output_file):
         try:
             print(f"📂 Found existing {output_file}. Loading local historical cache...")
@@ -29,91 +151,406 @@ def fetch_fpl_data(output_file="fpl_features.json"):
             print(f"⚠️ Could not load local history cache: {cache_err}. Will re-fetch if needed.")
 
     try:
-        resp = requests.get(bootstrap_url, timeout=10)
-        resp.raise_for_status()
-        data = resp.json()
+        data = request_json(
+            session,
+            bootstrap_url,
+            label="bootstrap-static",
+        )
+        if not isinstance(data, dict):
+            raise requests.RequestException(
+                "Could not load bootstrap-static after retries."
+            )
         
         elements = data.get("elements", [])
-        team_rows = data.get("teams", [])
-        teams = {t["id"]: t["name"] for t in team_rows}
-        team_meta = {t["id"]: t for t in team_rows}
+        teams = {t["id"]: t["name"] for t in data.get("teams", [])}
         element_types = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
-        def _mean_team_strength(field, default=1000.0):
-            vals = []
-            for t in team_rows:
-                try:
-                    v = float(t.get(field))
-                    if v > 0:
-                        vals.append(v)
-                except (TypeError, ValueError):
-                    pass
-            return (sum(vals) / len(vals)) if vals else default
+        def history_team_key(name):
+            return " ".join(
+                str(name or "")
+                .lower()
+                .replace("&", "and")
+                .replace(".", "")
+                .replace("'", "")
+                .replace("’", "")
+                .replace("-", " ")
+                .replace(" fc", "")
+                .split()
+            )
 
-        league_avg_attack_home = _mean_team_strength("strength_attack_home")
-        league_avg_attack_away = _mean_team_strength("strength_attack_away")
-        league_avg_defence_home = _mean_team_strength("strength_defence_home")
-        league_avg_defence_away = _mean_team_strength("strength_defence_away")
+        def team_name_similarity(a, b):
+            """
+            Generic name matcher for history joins.
+
+            Handles harmless naming differences such as:
+              Coventry vs Coventry City
+              Nott'm Forest vs Nottingham Forest
+              Manchester United vs Man Utd
+
+            No fixture-specific override is used.
+            """
+            a_norm = history_team_key(a)
+            b_norm = history_team_key(b)
+
+            if not a_norm or not b_norm:
+                return 0.0
+            if a_norm == b_norm:
+                return 1.0
+            if a_norm in b_norm or b_norm in a_norm:
+                return 0.92
+
+            return SequenceMatcher(None, a_norm, b_norm).ratio()
+
+        def find_existing_fixture_record(gw_store, home_name, away_name):
+            """
+            Match an official FPL result to an already archived prediction even
+            when the API/team display names differ slightly.
+            """
+            direct_key = (
+                f"{history_team_key(home_name)}__"
+                f"{history_team_key(away_name)}"
+            )
+            if direct_key in gw_store:
+                return direct_key, gw_store[direct_key]
+
+            best_key = None
+            best_record = None
+            best_score = 0.0
+
+            for candidate_key, candidate in gw_store.items():
+                if not isinstance(candidate, dict):
+                    continue
+
+                cand_home = candidate.get("home_team")
+                cand_away = candidate.get("away_team")
+
+                home_score = team_name_similarity(home_name, cand_home)
+                away_score = team_name_similarity(away_name, cand_away)
+                pair_score = (home_score + away_score) / 2.0
+
+                # Require both sides to be reasonably similar so unrelated
+                # fixtures in the same GW cannot be paired accidentally.
+                if (
+                    home_score >= 0.72
+                    and away_score >= 0.72
+                    and pair_score > best_score
+                ):
+                    best_key = candidate_key
+                    best_record = candidate
+                    best_score = pair_score
+
+            if best_record is not None:
+                return best_key, best_record
+
+            return direct_key, None
+
+        def archive_actual_fixture_results():
+            """
+            Read official FPL fixture results and attach them to the same
+            fixture_prediction_history.json entries used by predict_fixtures.py.
+            """
+            history = {}
+            if os.path.exists(fixture_history_file):
+                try:
+                    with open(fixture_history_file, "r", encoding="utf-8") as f:
+                        loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        history = loaded
+                except Exception as hist_err:
+                    print(
+                        f"⚠️ Could not load {fixture_history_file}: {hist_err}"
+                    )
+
+            try:
+                all_fix = request_json(
+                    session,
+                    all_fixtures_url,
+                    label="all fixtures",
+                )
+                if not isinstance(all_fix, list):
+                    raise requests.RequestException(
+                        "Could not load completed fixtures after retries."
+                    )
+            except Exception as result_err:
+                print(f"⚠️ Could not fetch completed fixture results: {result_err}")
+                return 0
+
+            updated = 0
+
+            for fixture in all_fix:
+                gw_id = fixture.get("event")
+                h_score = fixture.get("team_h_score")
+                a_score = fixture.get("team_a_score")
+                finished = bool(fixture.get("finished"))
+
+                if (
+                    not gw_id
+                    or not finished
+                    or h_score is None
+                    or a_score is None
+                ):
+                    continue
+
+                home_name = teams.get(fixture.get("team_h"), "UNKNOWN")
+                away_name = teams.get(fixture.get("team_a"), "UNKNOWN")
+                gw_store = history.setdefault(str(int(gw_id)), {})
+
+                fixture_key, record = find_existing_fixture_record(
+                    gw_store,
+                    home_name,
+                    away_name,
+                )
+
+                if record is None:
+                    record = {
+                        "home_team": home_name,
+                        "away_team": away_name,
+                    }
+                    gw_store[fixture_key] = record
+                else:
+                    # Preserve the prediction's original display names, but
+                    # record the official API names alongside them when they differ.
+                    if history_team_key(record.get("home_team")) != history_team_key(home_name):
+                        record["official_home_team"] = home_name
+                    if history_team_key(record.get("away_team")) != history_team_key(away_name):
+                        record["official_away_team"] = away_name
+
+                actual = {
+                    "fixture_id": fixture.get("id"),
+                    "event": int(gw_id),
+                    "home_team": home_name,
+                    "away_team": away_name,
+                    "home_goals": int(h_score),
+                    "away_goals": int(a_score),
+                    "score": f"{int(h_score)}-{int(a_score)}",
+                    "finished": finished,
+                    "finished_provisional": bool(
+                        fixture.get("finished_provisional", False)
+                    ),
+                    "kickoff_time": fixture.get("kickoff_time"),
+                    "minutes": fixture.get("minutes"),
+                    "started": bool(fixture.get("started", False)),
+                }
+
+                if record.get("actual") != actual:
+                    record["actual"] = actual
+                    updated += 1
+
+            try:
+                with open(fixture_history_file, "w", encoding="utf-8") as f:
+                    json.dump(history, f, indent=2, ensure_ascii=False)
+            except Exception as write_err:
+                print(
+                    f"⚠️ Could not save fixture result history: {write_err}"
+                )
+                return 0
+
+            return updated
 
         # Identify next immediate Gameweek ID
         next_gw = next((event["id"] for event in data.get("events", []) if event.get("is_next")), 1)
 
-        # 2. Build future fixture maps AND retain all-fixture context so
-        # current-season player match history can be enriched with FDR.
+        # 2. Map fixtures across ALL future Gameweeks
         all_fixtures_by_gw = {}
-        fixture_context_by_id = {}
         try:
-            fix_resp = requests.get(fixtures_url, timeout=10)
-            fix_resp.raise_for_status()
-            fixtures_data = fix_resp.json()
+            fixtures_data = request_json(
+                session,
+                fixtures_url,
+                label="future fixtures",
+            )
+            if not isinstance(fixtures_data, list):
+                raise requests.RequestException(
+                    "Could not load future fixtures after retries."
+                )
+
+            # Official completed league opportunities per team.
+            # This survives even when a player's element-summary has no row
+            # because he played 0 minutes.
+            completed_games_by_team_id = {}
+            for completed_fixture in fixtures_data:
+                if not isinstance(completed_fixture, dict):
+                    continue
+
+                completed = (
+                    bool(completed_fixture.get("finished", False))
+                    or bool(
+                        completed_fixture.get(
+                            "finished_provisional",
+                            False,
+                        )
+                    )
+                )
+                if not completed:
+                    continue
+
+                h_id = completed_fixture.get("team_h")
+                a_id = completed_fixture.get("team_a")
+
+                if h_id is not None:
+                    completed_games_by_team_id[h_id] = (
+                        completed_games_by_team_id.get(h_id, 0) + 1
+                    )
+                if a_id is not None:
+                    completed_games_by_team_id[a_id] = (
+                        completed_games_by_team_id.get(a_id, 0) + 1
+                    )
 
             for f in fixtures_data:
                 gw_id = f.get("event")
-                fixture_id = f.get("id")
-                h_team_id = f.get("team_h")
-                a_team_id = f.get("team_a")
-
-                if fixture_id is not None:
-                    fixture_context_by_id[fixture_id] = f
-
                 if not gw_id:
                     continue
 
-                # Keep upcoming_fixtures genuinely future-only. generate_predictions
-                # uses the minimum GW key as the next prediction week.
-                if int(gw_id) < int(next_gw) or f.get("finished", False):
-                    continue
+                if gw_id not in all_fixtures_by_gw:
+                    all_fixtures_by_gw[gw_id] = {}
 
-                all_fixtures_by_gw.setdefault(gw_id, {})
+                h_team_id = f.get("team_h")
+                a_team_id = f.get("team_a")
 
-                h_meta = team_meta.get(h_team_id, {})
-                a_meta = team_meta.get(a_team_id, {})
+                h_team_name = f"{teams.get(h_team_id, 'UNKNOWN')} (H)"
+                a_team_name = f"{teams.get(a_team_id, 'UNKNOWN')} (A)"
 
                 all_fixtures_by_gw[gw_id][h_team_id] = {
-                    "team_display": f"{teams.get(h_team_id, 'UNKNOWN')} (H)",
-                    "opponent_display": f"{teams.get(a_team_id, 'UNKNOWN')} (A)",
-                    "opponent_team_id": a_team_id,
+                    "team_display": h_team_name,
+                    "opponent_display": a_team_name,
                     "team_fdr": f.get("team_h_difficulty", 3),
-                    "opponent_fdr": f.get("team_a_difficulty", 3),
-                    "opponent_defence_strength": a_meta.get("strength_defence_away"),
-                    "opponent_attack_strength": a_meta.get("strength_attack_away"),
-                    "league_avg_defence_strength": league_avg_defence_away,
-                    "league_avg_attack_strength": league_avg_attack_away,
+                    "opponent_fdr": f.get("team_a_difficulty", 3)
                 }
 
                 all_fixtures_by_gw[gw_id][a_team_id] = {
-                    "team_display": f"{teams.get(a_team_id, 'UNKNOWN')} (A)",
-                    "opponent_display": f"{teams.get(h_team_id, 'UNKNOWN')} (H)",
-                    "opponent_team_id": h_team_id,
+                    "team_display": a_team_name,
+                    "opponent_display": h_team_name,
                     "team_fdr": f.get("team_a_difficulty", 3),
-                    "opponent_fdr": f.get("team_h_difficulty", 3),
-                    "opponent_defence_strength": h_meta.get("strength_defence_home"),
-                    "opponent_attack_strength": h_meta.get("strength_attack_home"),
-                    "league_avg_defence_strength": league_avg_defence_home,
-                    "league_avg_attack_strength": league_avg_attack_home,
+                    "opponent_fdr": f.get("team_h_difficulty", 3)
                 }
         except Exception as fix_err:
-            print(f"⚠️ Could not fetch fixtures: {fix_err}. Defaulting FDR values.")
+            completed_games_by_team_id = {}
+            print(f"⚠️ Could not fetch upcoming fixtures: {fix_err}. Defaulting FDR values.")
+
+        updated_fixture_results = archive_actual_fixture_results()
+
+
+        def fill_zero_minute_actual_rows_for_completed_teams():
+            """
+            element-summary/history may omit players who got 0 minutes.
+
+            History/calibration still need those players as genuine zero-point
+            outcomes once their club's fixture is complete. Fill only missing
+            player/GW rows for teams with an official completed result; never
+            overwrite a real element-summary row.
+            """
+            try:
+                with open(fixture_history_file, "r", encoding="utf-8") as f:
+                    fixture_hist = json.load(f)
+            except Exception:
+                return 0
+
+            completed_team_gws = set()
+            for gw_key, records in (fixture_hist or {}).items():
+                if not str(gw_key).isdigit() or not isinstance(records, dict):
+                    continue
+                for record in records.values():
+                    if not isinstance(record, dict):
+                        continue
+                    actual = record.get("actual") or {}
+                    if not isinstance(actual, dict):
+                        continue
+                    if actual.get("home_goals") is None or actual.get("away_goals") is None:
+                        continue
+                    completed = (
+                        bool(actual.get("finished", False))
+                        or bool(actual.get("finished_provisional", False))
+                        or (
+                            bool(actual.get("started", False))
+                            and safe_float(actual.get("minutes"), 0.0) >= 90.0
+                        )
+                    )
+                    if not completed:
+                        continue
+                    gw = int(gw_key)
+                    completed_team_gws.add((gw, str(actual.get("home_team", ""))))
+                    completed_team_gws.add((gw, str(actual.get("away_team", ""))))
+
+            # Pre-deadline player snapshots preserve the GW price and are a
+            # better source for zero-minute players than today's bootstrap price.
+            prediction_prices = {}
+            try:
+                with open("player_prediction_history.json", "r", encoding="utf-8") as f:
+                    pp_history = json.load(f)
+                for gw_key, container in (pp_history or {}).items():
+                    if not str(gw_key).isdigit() or not isinstance(container, dict):
+                        continue
+                    snap = container.get("canonical") or container.get("latest") or {}
+                    players_block = snap.get("players", {}) or {}
+                    iterable = (
+                        players_block.values()
+                        if isinstance(players_block, dict)
+                        else players_block
+                    )
+                    for item in iterable:
+                        if not isinstance(item, dict) or item.get("id") is None:
+                            continue
+                        price = item.get("now_cost")
+                        if price is not None:
+                            prediction_prices[(int(gw_key), str(item.get("id")))] = int(price)
+            except Exception:
+                prediction_prices = {}
+
+            added = 0
+            for p in elements:
+                player_id = p.get("id")
+                team_id = p.get("team")
+                team_name = teams.get(team_id, "UNKNOWN")
+                position_id = p.get("element_type")
+
+                for gw, completed_team in completed_team_gws:
+                    if team_name != completed_team:
+                        continue
+
+                    gw_bucket = actual_history.setdefault(str(gw), {})
+                    pid_key = str(player_id)
+                    if pid_key in gw_bucket:
+                        continue
+
+                    gw_bucket[pid_key] = {
+                        "id": player_id,
+                        "web_name": p.get("web_name", "Unknown"),
+                        "team_id": team_id,
+                        "team_name": team_name,
+                        "element_type": position_id,
+                        "position": element_types.get(position_id, "UNK"),
+                        "gw": gw,
+                        "total_points": 0,
+                        "minutes": 0,
+                        "starts": 0,
+                        "value": int(
+                            prediction_prices.get(
+                                (gw, pid_key),
+                                p.get("now_cost", 50),
+                            )
+                            or 50
+                        ),
+                        "goals_scored": 0,
+                        "assists": 0,
+                        "expected_goals": 0.0,
+                        "expected_assists": 0.0,
+                        "expected_goal_involvements": 0.0,
+                        "clean_sheets": 0,
+                        "goals_conceded": 0,
+                        "bonus": 0,
+                        "bps": 0,
+                        "yellow_cards": 0,
+                        "red_cards": 0,
+                        "saves": 0,
+                        "source": "completed_fixture_zero_minute_fill",
+                    }
+                    added += 1
+
+            return added
+        if updated_fixture_results:
+            print(
+                f"✅ Archived/updated {updated_fixture_results} completed "
+                f"fixture results in {fixture_history_file}"
+            )
 
         def safe_float(val, default=0.0):
             try:
@@ -124,12 +561,27 @@ def fetch_fpl_data(output_file="fpl_features.json"):
         parsed_players = []
         fetched_history_count = 0
         reused_history_count = 0
+        summary_requested_count = 0
+        summary_skipped_count = 0
 
-        print("Processing player records, match logs, and defensive contributions...")
-        
-        for p in elements:
+        total_players = len(elements)
+        progress_start = time.time()
+
+        print(
+            f"Processing {total_players} player records, match logs, "
+            "and defensive contributions..."
+        )
+        print_progress_bar(
+            0,
+            total_players,
+            label="Starting",
+            start_time=progress_start,
+        )
+
+        for player_index, p in enumerate(elements, start=1):
             player_id = p.get("id")
             team_id = p.get("team")
+            position_id = p.get("element_type")
             web_name = p.get("web_name", "Unknown")
             team_name = teams.get(team_id, "UNKNOWN")
 
@@ -155,71 +607,58 @@ def fetch_fpl_data(output_file="fpl_features.json"):
             else:
                 history_past = []
 
-            minutes_played = p.get("minutes", 0)
-            starts_count = p.get("starts", 0)
-
             summary_url = f"https://fantasy.premierleague.com/api/element-summary/{player_id}/"
             match_tackles = 0
             match_cbi = 0
             match_recoveries = 0
             match_saves = 0
+
+            # [KEYWORD: CURRENT_SEASON_HISTORY]
+            # Full current-season per-GW history consumed by generate_predictions.py.
+            # Keep zero-minute rows too: a completed fixture in which a player did
+            # not appear is valuable role/selection evidence.
             current_season_history = []
 
-            # Only fetch element-summary when necessary:
-            # - If history_past is already cached locally, keep it frozen.
-            # - If the player has not played any current-season minutes, there is
-            #   no current-season match history to collect, so skip the request.
-            # - If the player has current-season minutes, fetch summary so we can
-            #   collect current-season tackles/CBI/recoveries/saves.
+            # ------------------------------------------------------------------
+            # [KEYWORD: CONDITIONAL_ELEMENT_SUMMARY_FETCH]
+            #
+            # Do NOT request element-summary for all 600+ players every run.
+            #
+            # We need it when:
+            #   1. the player's frozen historical archive is not cached yet; OR
+            #   2. the player has current-season minutes, because current match
+            #      history/DefCon/xG/xA must be refreshed.
+            #
+            # Players with 0 current-season minutes AND cached past history do
+            # not need a network request. Their bootstrap data is still refreshed.
+            # ------------------------------------------------------------------
+            minutes_played = p.get("minutes", 0)
+            starts_count = p.get("starts", 0)
+
             need_history_fetch = cache_key not in existing_history_map
             need_current_match_history = safe_float(minutes_played, 0.0) > 0.0
             need_summary_fetch = need_history_fetch or need_current_match_history
 
-            summary_data = {}
-            summary_ok = False
+            if need_summary_fetch:
+                summary_requested_count += 1
+            else:
+                summary_skipped_count += 1
+
+            summary_data = None
 
             if need_summary_fetch:
-                # Retry transient FPL API connection/time-out errors.
-                # This keeps the exact same endpoint and exact same fields.
-                for attempt in range(1, 4):
-                    try:
-                        summary_resp = requests.get(
-                            summary_url,
-                            timeout=(10, 20)
-                        )
-                        summary_resp.raise_for_status()
-                        summary_data = summary_resp.json()
-                        summary_ok = True
-                        break
+                summary_data = request_json(
+                    session,
+                    summary_url,
+                    label=f"element-summary {web_name}",
+                )
 
-                    except requests.RequestException as e:
-                        if attempt < 3:
-                            wait_seconds = 1.5 * attempt
-                            print(
-                                f"⚠️ Summary fetch retry {attempt}/3 for {web_name}: {e}"
-                            )
-                            time.sleep(wait_seconds)
-                        else:
-                            print(
-                                f"⚠️ Could not fetch summary for {web_name} after 3 attempts: {e}"
-                            )
+                # Small pacing delay keeps the endpoint happier without making
+                # the weekly refresh unnecessarily slow.
+                time.sleep(FPL_REQUEST_PAUSE_SECONDS)
 
-                    except ValueError as e:
-                        if attempt < 3:
-                            wait_seconds = 1.5 * attempt
-                            print(
-                                f"⚠️ Invalid JSON retry {attempt}/3 for {web_name}: {e}"
-                            )
-                            time.sleep(wait_seconds)
-                        else:
-                            print(
-                                f"⚠️ Could not parse summary for {web_name} after 3 attempts: {e}"
-                            )
-
-            if summary_ok:
-                # Only populate history_past if it is genuinely missing locally.
-                # Existing 25/26 and older history remains untouched.
-                if need_history_fetch:
+            if isinstance(summary_data, dict):
+                if cache_key not in existing_history_map:
                     raw_history = summary_data.get("history_past", [])
                     for season in raw_history:
                         history_past.append({
@@ -235,65 +674,88 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                         })
                     fetched_history_count += 1
 
-                # Current-season detailed match history is retained match-by-match.
-                # This is official FPL element-summary data only.
-                if need_current_match_history:
-                    fixture_history = summary_data.get("history", [])
-                    for match in fixture_history:
-                        match_tackles += safe_float(match.get("tackles", 0))
-                        match_cbi += safe_float(match.get("clearances_blocks_interceptions", 0))
-                        match_recoveries += safe_float(match.get("recoveries", 0))
-                        match_saves += safe_float(match.get("saves", 0))
+                fixture_history = summary_data.get("history", [])
 
-                        fixture_id = match.get("fixture")
-                        fixture_ctx = fixture_context_by_id.get(fixture_id, {})
-                        was_home = bool(match.get("was_home", False))
-                        opponent_id = match.get("opponent_team")
+                for match in fixture_history:
+                    # Store the fields used by the live role/rate engine.
+                    current_season_history.append({
+                        "round": match.get("round"),
+                        "minutes": int(match.get("minutes", 0) or 0),
+                        "starts": int(match.get("starts", 0) or 0),
+                        "total_points": int(match.get("total_points", 0) or 0),
 
-                        current_season_history.append({
-                            "round": match.get("round"),
-                            "fixture": fixture_id,
-                            "kickoff_time": match.get("kickoff_time"),
-                            "opponent_team": opponent_id,
-                            "opponent_name": teams.get(opponent_id, "UNKNOWN"),
-                            "was_home": was_home,
-                            "fdr": (
-                                fixture_ctx.get("team_h_difficulty", 3)
-                                if was_home
-                                else fixture_ctx.get("team_a_difficulty", 3)
-                            ),
-                            "minutes": safe_float(match.get("minutes", 0)),
-                            "total_points": safe_float(match.get("total_points", 0)),
-                            "goals_scored": safe_float(match.get("goals_scored", 0)),
-                            "assists": safe_float(match.get("assists", 0)),
-                            "expected_goals": safe_float(match.get("expected_goals", 0)),
-                            "expected_assists": safe_float(match.get("expected_assists", 0)),
-                            "expected_goal_involvements": safe_float(
-                                match.get("expected_goal_involvements", 0)
-                            ),
-                            "expected_goals_conceded": safe_float(
-                                match.get("expected_goals_conceded", 0)
-                            ),
-                            "clean_sheets": safe_float(match.get("clean_sheets", 0)),
-                            "goals_conceded": safe_float(match.get("goals_conceded", 0)),
-                            "saves": safe_float(match.get("saves", 0)),
-                            "bonus": safe_float(match.get("bonus", 0)),
-                            "bps": safe_float(match.get("bps", 0)),
-                            "influence": safe_float(match.get("influence", 0)),
-                            "creativity": safe_float(match.get("creativity", 0)),
-                            "threat": safe_float(match.get("threat", 0)),
-                            "ict_index": safe_float(match.get("ict_index", 0)),
-                            "yellow_cards": safe_float(match.get("yellow_cards", 0)),
-                            "red_cards": safe_float(match.get("red_cards", 0)),
-                            "defensive_contribution": safe_float(
-                                match.get("defensive_contribution", 0)
-                            ),
-                            "tackles": safe_float(match.get("tackles", 0)),
-                            "clearances_blocks_interceptions": safe_float(
-                                match.get("clearances_blocks_interceptions", 0)
-                            ),
-                            "recoveries": safe_float(match.get("recoveries", 0)),
-                        })
+                        # Actual attacking returns matter because they explain
+                        # HOW the FPL points were earned. Keep them separate
+                        # from xG/xA so the prediction model can use both:
+                        #   process  -> expected_goals / expected_assists
+                        #   outcome  -> goals_scored / assists
+                        "goals_scored": int(match.get("goals_scored", 0) or 0),
+                        "assists": int(match.get("assists", 0) or 0),
+
+                        "expected_goals": safe_float(match.get("expected_goals", 0.0)),
+                        "expected_assists": safe_float(match.get("expected_assists", 0.0)),
+                        "expected_goals_conceded": safe_float(
+                            match.get("expected_goals_conceded", 0.0)
+                        ),
+                        "bps": int(match.get("bps", 0) or 0),
+                        "bonus": int(match.get("bonus", 0) or 0),
+                        "yellow_cards": int(match.get("yellow_cards", 0) or 0),
+                        "red_cards": int(match.get("red_cards", 0) or 0),
+                        "saves": int(match.get("saves", 0) or 0),
+
+                        # Step 8: preserve official per-match defensive
+                        # contribution components for recent xDC learning.
+                        "tackles": int(match.get("tackles", 0) or 0),
+                        "clearances_blocks_interceptions": int(
+                            match.get("clearances_blocks_interceptions", 0) or 0
+                        ),
+                        "recoveries": int(match.get("recoveries", 0) or 0),
+
+                        "opponent_team": match.get("opponent_team"),
+                        "was_home": bool(match.get("was_home", False)),
+                    })
+
+                    match_tackles += safe_float(match.get("tackles", 0))
+                    match_cbi += safe_float(match.get("clearances_blocks_interceptions", 0))
+                    match_recoveries += safe_float(match.get("recoveries", 0))
+                    match_saves += safe_float(match.get("saves", 0))
+
+                    gw_round = match.get("round")
+                    if gw_round:
+                        gw_bucket = actual_history.setdefault(str(int(gw_round)), {})
+                        gw_bucket[str(player_id)] = {
+                            "id": player_id,
+                            "web_name": web_name,
+                            "team_id": team_id,
+                            "team_name": team_name,
+                            "element_type": position_id,
+                            "position": element_types.get(position_id, "UNK"),
+                            "gw": int(gw_round),
+                            "total_points": int(match.get("total_points", 0) or 0),
+                            "minutes": int(match.get("minutes", 0) or 0),
+                            "starts": int(match.get("starts", 0) or 0),
+                            "value": int(match.get("value", p.get("now_cost", 50)) or 50),
+                            "goals_scored": int(match.get("goals_scored", 0) or 0),
+                            "assists": int(match.get("assists", 0) or 0),
+                            "clean_sheets": int(match.get("clean_sheets", 0) or 0),
+                            "goals_conceded": int(match.get("goals_conceded", 0) or 0),
+                            "bonus": int(match.get("bonus", 0) or 0),
+                            "bps": int(match.get("bps", 0) or 0),
+                            "expected_goals": safe_float(match.get("expected_goals", 0.0)),
+                            "expected_assists": safe_float(match.get("expected_assists", 0.0)),
+                            "opponent_team": match.get("opponent_team"),
+                            "was_home": bool(match.get("was_home", False)),
+                        }
+
+            elif need_summary_fetch:
+                # Preserve the player's existing cached information and continue.
+                # A failed endpoint must never wipe the whole refresh.
+                print(
+                    f"\n⚠️ Continuing without refreshed element-summary for {web_name}."
+                )
+
+            minutes_played = p.get("minutes", 0)
+            starts_count = p.get("starts", 0)
             
             tackles = match_tackles if match_tackles > 0 else safe_float(p.get("tackles", 0))
             cbi = match_cbi if match_cbi > 0 else safe_float(p.get("clearances_blocks_interceptions", 0))
@@ -301,7 +763,6 @@ def fetch_fpl_data(output_file="fpl_features.json"):
             saves = match_saves if match_saves > 0 else safe_float(p.get("saves", 0))
 
             points_per_match = safe_float(p.get("points_per_game", 0.0))
-            position_id = p.get("element_type")
             
             if position_id == 1:
                 defcon = 0.0
@@ -315,8 +776,13 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                 defcon = influence * 0.15
 
             parsed_players.append({
+                # [KEYWORD: STABLE_FPL_PLAYER_ID]
+                # Official bootstrap identity. Keep this all the way through
+                # feature engineering -> predictions -> history/calibration.
                 "id": player_id,
-                "team_id": team_id,
+                "element": player_id,  # compatibility alias used by some FPL code
+                "element_type": position_id,
+
                 "web_name": web_name,
                 "team_name": team_name,
                 # Direct immediate fields for app.py
@@ -333,34 +799,46 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                 "total_points": p.get("total_points", 0),
                 "event_points": p.get("event_points", 0),
                 "points_per_match": points_per_match,
-                "goals_scored": p.get("goals_scored", 0),
+
+                # Current-season actual attacking returns.
+                "goals_scored": int(p.get("goals_scored", 0) or 0),
+                "assists": int(p.get("assists", 0) or 0),
+
+                # Current-season expected attacking totals as well as the
+                # existing per-90 versions. Keeping both makes downstream
+                # auditing/calibration much easier.
+                "expected_goals": safe_float(p.get("expected_goals", 0.0)),
+                "expected_assists": safe_float(p.get("expected_assists", 0.0)),
+
                 "clean_sheets": p.get("clean_sheets", 0),
                 "saves": int(saves),
                 "form": safe_float(p.get("form")),
                 "ict_index": safe_float(p.get("ict_index")),
                 "selected_by_percent": safe_float(p.get("selected_by_percent")),
 
-                # Extra official FPL metrics used for realistic live calibration.
-                "bonus": safe_float(p.get("bonus")),
-                "bps": safe_float(p.get("bps")),
-                "yellow_cards": safe_float(p.get("yellow_cards")),
-                "red_cards": safe_float(p.get("red_cards")),
-                "goals_conceded": safe_float(p.get("goals_conceded")),
-                "expected_goals_conceded": safe_float(p.get("expected_goals_conceded")),
-                "expected_goals_conceded_per_90": safe_float(
-                    p.get("expected_goals_conceded_per_90")
-                ),
-                "influence": safe_float(p.get("influence")),
-                "creativity": safe_float(p.get("creativity")),
-                "threat": safe_float(p.get("threat")),
-                "current_season_history": current_season_history,
-
-                # LIVE PLAYER AVAILABILITY (official FPL bootstrap fields)
+                # ----------------------------------------------------------
+                # OFFICIAL FPL AVAILABILITY / INJURY FLAGS
+                # ----------------------------------------------------------
+                # These fields come directly from bootstrap-static and must
+                # survive fetch -> features -> predictions -> app.
+                #
+                # Common status values:
+                #   a = available
+                #   d = doubtful
+                #   i = injured
+                #   s = suspended
+                #   u = unavailable / left league
+                #   n = not available
                 "status": p.get("status", "a"),
-                "chance_of_playing_this_round": p.get("chance_of_playing_this_round"),
-                "chance_of_playing_next_round": p.get("chance_of_playing_next_round"),
-                "news": p.get("news", ""),
+                "chance_of_playing_this_round": p.get(
+                    "chance_of_playing_this_round"
+                ),
+                "chance_of_playing_next_round": p.get(
+                    "chance_of_playing_next_round"
+                ),
+                "news": p.get("news", "") or "",
                 "news_added": p.get("news_added"),
+
                 "expected_goal_involvements": safe_float(p.get("expected_goal_involvements")),
                 "xGI_per_90": safe_float(p.get("expected_goal_involvements_per_90")),
                 "expected_goals_per_90": safe_float(p.get("expected_goals_per_90", 0.15)),
@@ -372,16 +850,60 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                 "defcon": int(defcon),
                 "minutes": minutes_played,
                 "starts": starts_count,
+
+                # Current-season per-GW evidence used by live role/minute learning.
+                "current_season_history": current_season_history,
+
+                # Number of official completed league fixtures for this team.
+                # Critical for players with zero minutes, whose element-summary
+                # history can otherwise be completely empty.
+                "current_season_team_games": int(
+                    completed_games_by_team_id.get(team_id, 0)
+                ),
+
                 "history_past": history_past
             })
-            
+
+            print_progress_bar(
+                player_index,
+                total_players,
+                label=web_name,
+                start_time=progress_start,
+            )
+
+        zero_actual_rows_added = fill_zero_minute_actual_rows_for_completed_teams()
+        if zero_actual_rows_added:
+            print(
+                f"✅ Added {zero_actual_rows_added} zero-minute completed-GW rows "
+                "to actual history."
+            )
+
         df = pd.DataFrame(parsed_players)
         df['value_xGI'] = (df['xGI_per_90'] / df['now_cost_m']).round(4)
         
         if output_file:
             df.to_json(output_file, orient="records", indent=4)
+
+            with open(actual_history_file, "w", encoding="utf-8") as f:
+                json.dump(actual_history, f, indent=2, ensure_ascii=False)
+
+            total_elapsed = time.time() - progress_start
+            if total_elapsed >= 60:
+                elapsed_text = (
+                    f"{int(total_elapsed // 60)}m "
+                    f"{int(total_elapsed % 60):02d}s"
+                )
+            else:
+                elapsed_text = f"{total_elapsed:.1f}s"
+
+            print(f"✅ Player processing complete in {elapsed_text}")
             print(f"✅ Reused history for {reused_history_count} players | Fetched new history for {fetched_history_count} players.")
+            print(
+                f"✅ element-summary requests: {summary_requested_count} | "
+                f"Skipped unnecessary requests: {summary_skipped_count}"
+            )
             print(f"✅ Saved live features to {output_file}")
+            print(f"✅ Saved current-season actual GW history to {actual_history_file}")
             
         return df
 

@@ -719,3 +719,378 @@ button,
         font-size: 0.64rem !important;
     }
 }
+
+/* ==========================================================================
+   SHARED PAGE UI — TEAM / TRANSFERS / HISTORY
+   Uses the same neo-brutalist visual language as app.py.
+   ========================================================================== */
+
+/* Consistent readable body/caption text across every multipage screen. */
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] p,
+.stCaption,
+small {
+    font-family: 'Space Grotesk', sans-serif !important;
+    color: #66665f !important;
+    font-weight: 500 !important;
+    line-height: 1.45 !important;
+}
+
+[data-testid="stMarkdownContainer"] strong {
+    font-weight: 900 !important;
+}
+
+/* Page links / navigation buttons */
+[data-testid="stPageLink"] a {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 800 !important;
+    color: var(--text-main) !important;
+}
+
+/* Tabs match the hard-border app language instead of looking like defaults. */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 6px !important;
+    border-bottom: 3px solid var(--border-main) !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    color: var(--text-main) !important;
+    background: #f7f7f2 !important;
+    border: 2px solid var(--border-main) !important;
+    border-bottom: none !important;
+    border-radius: 5px 5px 0 0 !important;
+    padding: 8px 14px !important;
+}
+
+[data-testid="stTabs"] [aria-selected="true"] {
+    background: var(--accent-orange) !important;
+    color: #ffffff !important;
+}
+
+/* Info / warning / success boxes keep the same hard-outline system. */
+[data-testid="stAlert"] {
+    font-family: 'Space Grotesk', sans-serif !important;
+    border: 2px solid var(--border-main) !important;
+    border-radius: 0 !important;
+    box-shadow: 3px 3px 0 var(--border-main) !important;
+}
+
+/* Number/text inputs used heavily on Team and Transfers. */
+[data-testid="stNumberInput"] input,
+[data-testid="stTextInput"] input {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 700 !important;
+    color: var(--text-main) !important;
+    background: #ffffff !important;
+    border: 2px solid var(--border-main) !important;
+    border-radius: 5px !important;
+}
+
+/* --------------------------------------------------------------------------
+   UNIFIED HTML TABLES
+   -------------------------------------------------------------------------- */
+.neo-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    max-height: var(--neo-table-max-height, 520px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    background: #ffffff;
+    border: 2.5px solid var(--border-main);
+    box-shadow: 4px 4px 0 var(--border-main);
+    margin: 8px 0 20px 0;
+    scrollbar-gutter: stable;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table {
+    width: max-content;
+    min-width: 100%;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    table-layout: auto;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table th,
+.neo-table-scroll table.neo-table.unified-page-table td {
+    font-family: 'Space Grotesk', sans-serif !important;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table th {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    background: #e0e0d8 !important;
+    color: #111111 !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    letter-spacing: -0.15px;
+    padding: 9px 11px;
+    border-right: 1px solid #bdbdb6;
+    border-bottom: 2.5px solid #111111;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table td {
+    background: #ffffff;
+    color: #111111 !important;
+    font-weight: 700 !important;
+    padding: 8px 11px;
+    border-right: 1px solid #deded7;
+    border-bottom: 1px solid #deded7;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table tbody tr:hover td {
+    background: #fff6ee !important;
+}
+
+/* Player/fixture/action column stays visible while horizontally scrolling. */
+.neo-table-scroll table.neo-table.unified-page-table th:first-child,
+.neo-table-scroll table.neo-table.unified-page-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 6;
+    box-shadow: 2px 0 0 #111111;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table th:first-child {
+    z-index: 12;
+    background: #e0e0d8 !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table td:first-child {
+    background: #ffffff !important;
+    font-weight: 900 !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table tbody tr:hover td:first-child {
+    background: #fff6ee !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table-compact th,
+.neo-table-scroll table.neo-table.unified-page-table-compact td {
+    padding: 7px 9px;
+    font-size: 0.82rem;
+}
+
+/* Scrollbars are visible enough to communicate horizontal overflow. */
+.neo-table-scroll::-webkit-scrollbar {
+    height: 12px;
+    width: 12px;
+}
+
+.neo-table-scroll::-webkit-scrollbar-thumb {
+    background: #8f8f88;
+    border: 2px solid #ffffff;
+    border-radius: 10px;
+}
+
+.neo-table-scroll::-webkit-scrollbar-track {
+    background: #eeeeea;
+}
+
+/* --------------------------------------------------------------------------
+   RESPONSIVE PAGE BEHAVIOR
+   -------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+    .neo-table-scroll {
+        max-height: min(var(--neo-table-max-height, 520px), 500px);
+        border-width: 2px;
+        box-shadow: 3px 3px 0 var(--border-main);
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th {
+        padding: 7px 8px;
+        font-size: 0.75rem;
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table td {
+        padding: 7px 8px;
+        font-size: 0.75rem;
+    }
+
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        padding: 7px 9px !important;
+        font-size: 0.78rem !important;
+    }
+}
+
+@media (max-width: 640px) {
+    /* Let Streamlit columns stack naturally rather than forcing desktop widths. */
+    [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+    }
+
+    [data-testid="column"] {
+        min-width: min(100%, 280px) !important;
+        flex: 1 1 280px !important;
+    }
+
+    .neo-table-scroll {
+        width: calc(100vw - 1.3rem);
+        max-width: 100%;
+        max-height: min(var(--neo-table-max-height, 520px), 430px);
+        margin-bottom: 14px;
+        border-width: 2px;
+        box-shadow: 2px 2px 0 var(--border-main);
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table {
+        min-width: max-content !important;
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th,
+    .neo-table-scroll table.neo-table.unified-page-table td {
+        display: table-cell !important;
+        white-space: nowrap !important;
+        padding: 6px 7px !important;
+        font-size: 0.68rem !important;
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th:first-child,
+    .neo-table-scroll table.neo-table.unified-page-table td:first-child {
+        min-width: 92px;
+    }
+
+    /* Long page titles remain readable without pushing the viewport wider. */
+    h1, h2, h3, h4 {
+        overflow-wrap: anywhere;
+    }
+
+    [data-testid="stPageLink"] a {
+        font-size: 0.82rem !important;
+    }
+}
+
+@media (max-width: 430px) {
+    .neo-table-scroll {
+        width: calc(100vw - 1.3rem);
+        max-height: min(var(--neo-table-max-height, 520px), 390px);
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th,
+    .neo-table-scroll table.neo-table.unified-page-table td {
+        padding: 5px 6px !important;
+        font-size: 0.64rem !important;
+    }
+
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        padding: 6px 7px !important;
+        font-size: 0.70rem !important;
+    }
+}
+
+
+/* ==========================================================================
+   UI POLISH V2 — TRANSFER TABS / TEAM CONTAINERS
+   ========================================================================== */
+
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: var(--card-bg) !important;
+    border: 2.5px solid var(--border-main) !important;
+    box-shadow: 4px 4px 0 var(--border-main) !important;
+    border-radius: 0 !important;
+}
+
+[data-testid="stTabs"] {
+    margin-top: 0.25rem !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    border-bottom: 0 !important;
+    background: transparent !important;
+    padding: 0 0 8px 0 !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] {
+    display: none !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    height: auto !important;
+    min-height: 42px !important;
+    flex: 0 1 auto !important;
+    background: var(--card-bg) !important;
+    color: var(--text-main) !important;
+    border: 2px solid var(--border-main) !important;
+    border-radius: 4px !important;
+    box-shadow: 3px 3px 0 var(--border-main) !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 800 !important;
+    text-transform: none !important;
+    white-space: nowrap !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"]:hover {
+    background: #ffffff !important;
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--border-main) !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] {
+    background: var(--accent-orange) !important;
+    color: #ffffff !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] * {
+    color: #ffffff !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-panel"] {
+    padding-top: 8px !important;
+}
+
+[data-testid="stTabs"] [data-testid="stCaptionContainer"],
+[data-testid="stTabs"] [data-testid="stCaptionContainer"] p {
+    color: #565650 !important;
+    font-weight: 600 !important;
+}
+
+.neo-table-scroll {
+    border: 2.5px solid var(--border-main) !important;
+    box-shadow: 4px 4px 0 var(--border-main) !important;
+    background: #ffffff !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table thead th {
+    background: #e0e0d8 !important;
+    color: #111111 !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table tbody td {
+    background: #ffffff !important;
+    color: #111111 !important;
+}
+
+@media (max-width: 640px) {
+    [data-testid="stTabs"] [data-baseweb="tab-list"] {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        gap: 7px !important;
+    }
+
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        width: 100% !important;
+        justify-content: flex-start !important;
+        min-height: 44px !important;
+        padding: 8px 11px !important;
+        font-size: 0.82rem !important;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 10px !important;
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0 var(--border-main) !important;
+    }
+}
