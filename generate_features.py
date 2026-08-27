@@ -1,5 +1,11 @@
+"""Create additive player features from the fetched FPL dataset.
+
+Feature generation must preserve every upstream column and only append/normalize
+derived fields. It must not silently drop newly fetched fields.
+
+This stage does not calculate the final player xP."""
+
 import pandas as pd
-import json
 
 def generate_features(df):
     """
@@ -50,19 +56,11 @@ def generate_features(df):
         return 0.0
 
     df['value_xGI'] = df.apply(calculate_value_xgi, axis=1)
-
-    output_cols = preserved_fields + [
-        'now_cost_m', 'minutes', 'expected_goals', 'expected_assists', 
-        'xGI_per_90', 'value_xGI'
-    ]
-    
-    final_output_cols = [col for col in output_cols if col in df.columns]
-
-    if not final_output_cols:
-        print("[Phase 1 CRITICAL FAILURE] No target columns found after feature processing.")
-        return pd.DataFrame()
-
-    output_df = df[final_output_cols].copy()
+    # Preserve every upstream field exactly as intended.
+    #
+    # Feature engineering is additive: keep the complete upstream dataframe and
+    # only append/normalize the derived values calculated above.
+    output_df = df.copy()
     output_df.to_json("fpl_features.json", orient="records", indent=2)
     print(f"\n[Phase 1 SUCCESS] Feature dataset saved ({len(output_df)} records): fpl_features.json")
     return output_df

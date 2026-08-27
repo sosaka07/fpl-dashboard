@@ -1,46 +1,14 @@
-"""
-STEP 2 — PLAYER MODEL CALIBRATION / AUDIT
-=========================================
+"""Evaluate archived player predictions against completed FPL Gameweeks.
 
-This script compares archived PRE-DEADLINE player predictions with official
-current-season FPL outcomes.
+This module creates population-level calibration diagnostics from pre-deadline
+predictions and official actuals. Early-season evidence is deliberately gated so
+one or two Gameweeks cannot aggressively retune the model."""
 
-INPUT FILES
------------
-1. player_prediction_history.json
-   - Created by generate_predictions.py.
-   - Stores each Gameweek's `canonical` and `latest` full-player snapshots.
-   - Calibration uses `latest` by default because that is the final model view
-     closest to the deadline.
-
-2. fpl_actual_history_26_27.json
-   - Created by fetch_fpl_data.py.
-   - Stores official per-player, per-Gameweek FPL outcomes.
-
-OUTPUT FILE
------------
-model_calibration.json
-
-IMPORTANT
----------
-This script is DIAGNOSTIC ONLY in Step 2.
-
-It DOES NOT:
-- modify generate_predictions.py;
-- modify predicted xP/xG/xA/xDC;
-- change any fixture-model weight;
-- boost or punish individual players;
-- use one Gameweek to retune the model.
-
-The goal is to build a clean evidence base first. Later, after enough completed
-Gameweeks exist, the calibration file can support small universal adjustments.
-"""
 
 import json
 import math
 import os
 import re
-import statistics
 import unicodedata
 from collections import defaultdict
 from datetime import datetime, timezone

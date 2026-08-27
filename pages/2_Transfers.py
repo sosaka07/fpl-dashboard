@@ -1,4 +1,10 @@
-from html import escape
+"""Streamlit Transfer Planner.
+
+Ranks legal same-position replacements and multi-Gameweek transfer routes using
+the existing prediction outputs, bank/free-transfer state and hit-aware route
+logic. Transfer strategy is intentionally separate from the player prediction
+model."""
+
 # TRANSFER_PLANNER_THEMED_V2
 import os
 import json
@@ -10,6 +16,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+from utils.ui import load_css, render_neo_table
 
 
 st.set_page_config(
@@ -22,174 +29,23 @@ st.set_page_config(
 # ==============================================================================
 # SHARED APP THEME / NAVIGATION
 # ==============================================================================
-def load_css(file_name="style.css"):
-    try:
-        with open(file_name, "r", encoding="utf-8") as f:
-            st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
-    except FileNotFoundError:
-        st.warning(
-            f"⚠️ External stylesheet '{file_name}' not found. "
-            "Using Streamlit defaults."
-        )
-
-
-load_css("style.css")
-
-
-st.markdown(
-    """
-    <style>
-    .transfer-status-card {
-        min-height: 79px;
-        background: #f7f7f2;
-        border: 2.5px solid #111111;
-        box-shadow: 4px 4px 0 #111111;
-        padding: 12px 14px;
-        box-sizing: border-box;
-    }
-
-    .transfer-status-label {
-        font-family: 'Space Grotesk', sans-serif;
-        font-size: 0.78rem;
-        font-weight: 700;
-        color: #4f4f49;
-        margin-bottom: 9px;
-    }
-
-    .transfer-status-pill {
-        display: inline-block;
-        border: 1.5px solid #111111;
-        border-radius: 999px;
-        box-shadow: 2px 2px 0 #111111;
-        padding: 4px 9px;
-        font-family: 'Space Grotesk', sans-serif;
-        font-size: 0.92rem;
-        font-weight: 900;
-        line-height: 1.1;
-    }
-
-    /* Market Watch tabs: compact pill-style controls matching the dashboard. */
-    [data-testid="stTabs"] [data-baseweb="tab-list"] {
-        gap: 8px !important;
-        border-bottom: none !important;
-        padding-bottom: 10px !important;
-    }
-
-    [data-testid="stTabs"] [data-baseweb="tab-highlight"],
-    [data-testid="stTabs"] [data-baseweb="tab-border"] {
-        display: none !important;
-    }
-
-    [data-testid="stTabs"] [data-baseweb="tab"] {
-        min-height: 38px !important;
-        height: auto !important;
-        padding: 7px 12px !important;
-        border: 2px solid #111111 !important;
-        border-radius: 5px !important;
-        background: #f7f7f2 !important;
-        color: #111111 !important;
-        box-shadow: 2px 2px 0 #111111 !important;
-        font-weight: 800 !important;
-        text-transform: none !important;
-        margin: 0 !important;
-    }
-
-    [data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] {
-        background: #ff6b00 !important;
-        color: #ffffff !important;
-    }
-
-    [data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] * {
-        color: #ffffff !important;
-    }
-
-    [data-testid="stTabs"] [data-baseweb="tab"]:hover {
-        background: #ffd7b8 !important;
-        color: #111111 !important;
-    }
-
-    @media (max-width: 640px) {
-        .transfer-status-card {
-            min-height: 72px;
-            padding: 10px 11px;
-            box-shadow: 2px 2px 0 #111111;
-        }
-
-        [data-testid="stTabs"] [data-baseweb="tab-list"] {
-            display: grid !important;
-            grid-template-columns: 1fr !important;
-        }
-        [data-testid="stTabs"] [data-baseweb="tab"] {
-            width: 100% !important;
-            justify-content: flex-start !important;
-        }
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
+load_css(
+    "style.css",
+    missing_warning=(
+        "⚠️ External stylesheet '{file_name}' not found. "
+        "Using Streamlit defaults."
+    ),
 )
 
 
-def render_neo_table(
-    df,
-    *,
-    show_index=False,
-    max_height=520,
-    compact=False,
-    empty_message="No data available.",
-):
-    """
-    Render a responsive table using the shared app.py `neo-table` design.
-
-    Why not st.dataframe?
-    Streamlit's interactive dataframe is largely canvas-rendered, so most of
-    the app's CSS cannot style its cells consistently. HTML tables let every
-    page use the exact same visual language as the main dashboard.
-
-    Mobile/tablet behavior:
-    - horizontal scrolling rather than dropping columns;
-    - sticky header;
-    - sticky first column;
-    - bounded vertical height for long audit/optimizer tables.
-    """
-    if df is None:
-        st.info(empty_message)
-        return
-
-    if not isinstance(df, pd.DataFrame):
-        df = pd.DataFrame(df)
-
-    if df.empty:
-        st.info(empty_message)
-        return
-
-    display_df = df.copy()
-
-    # Keep pandas' existing formatted strings/numbers; only normalize missing
-    # values so the HTML table never displays "nan".
-    display_df = display_df.where(pd.notna(display_df), "—")
-
-    classes = "neo-table unified-page-table"
-    if compact:
-        classes += " unified-page-table-compact"
-
-    table_html = display_df.to_html(
-        index=show_index,
-        border=0,
-        classes=classes,
-        escape=True,
-        na_rep="—",
-    )
-
-    st.markdown(
-        (
-            '<div class="neo-table-scroll" '
-            f'style="--neo-table-max-height:{int(max_height)}px;">'
-            f"{table_html}</div>"
-        ),
-        unsafe_allow_html=True,
-    )
-
+# Page-specific Transfer Planner styling lives outside the Python logic.
+load_css(
+    "styles/transfers.css",
+    missing_warning=(
+        "⚠️ External stylesheet '{file_name}' not found. "
+        "Using Streamlit defaults."
+    ),
+)
 
 
 nav1, nav2, nav3 = st.columns(3)

@@ -1,53 +1,26 @@
-"""
-FPL PREDICTOR — ONE-COMMAND WEEKLY PIPELINE
-===========================================
+"""One-command weekly runner for the FPL predictor.
 
-Default usage
--------------
-    python run_pipeline.py
+Default order:
+1. fetch_fpl_data.py
+2. update_model_calibration.py
+3. generate_features.py
+4. odds_calibration.py
+5. predict_fixtures.py
+6. update_fixture_calibration.py
+7. generate_predictions.py
+8. gen_team.py
+9. Streamlit app
 
-This runs the normal weekly workflow in the correct order:
+Use --skip-odds to reuse existing market_odds.json.
+Use --no-app to run the model pipeline without starting Streamlit.
 
-    1. fetch_fpl_data.py
-    2. update_model_calibration.py
-    3. generate_features.py
-    4. odds_calibration.py
-    5. predict_fixtures.py
-    6. update_fixture_calibration.py
-    7. generate_predictions.py
-    8. gen_team.py
-    9. streamlit run app.py
+Required model/data failures stop the pipeline. Optional odds refresh failures may
+reuse an existing valid cache."""
 
-Useful options
---------------
-Skip the paid Odds API refresh and reuse the existing market_odds.json:
-    python run_pipeline.py --skip-odds
-
-Run the data/model pipeline without starting Streamlit:
-    python run_pipeline.py --no-app
-
-Do both:
-    python run_pipeline.py --skip-odds --no-app
-
-Continue after a non-critical optional step fails:
-    Built in for odds calibration when an existing market_odds.json is present.
-
-Design rules
-------------
-- Stops immediately if a REQUIRED model/data step fails.
-- Does not silently overwrite model logic.
-- Does not change prediction/calibration hyperparameters.
-- Keeps the player calibration BEFORE prediction generation, so only completed
-  prior Gameweeks can influence future predictions.
-- Keeps fixture prediction BEFORE player prediction generation because player xP
-  consumes fixture xG / clean-sheet context.
-- Fixture calibration evaluates historical completed matches only.
-"""
 
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 import time

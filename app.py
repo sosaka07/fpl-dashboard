@@ -1,8 +1,15 @@
+"""Main Streamlit dashboard for player predictions.
+
+This page is presentation/filtering only. It reads generated prediction files and
+must not independently recalculate the football model. Shared presentation helpers
+live in utils/ui.py; page-specific prediction logic should stay upstream."""
+
 import pandas as pd
 import plotly.express as px
 import re
 import streamlit as st
 import streamlit.components.v1 as components
+from utils.ui import load_css
 
 # --- 1. MUST BE FIRST STREAMLIT COMMAND ---
 st.set_page_config(
@@ -182,14 +189,10 @@ def prob_to_odds(prob_pct: float) -> str:
     return f"{1.0 / p:.2f}"
 
 # --- 3. Dynamic External CSS Loader ---
-def load_css(file_name="style.css"):
-    try:
-        with open(file_name, "r", encoding="utf-8") as f:
-            st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
-    except FileNotFoundError:
-        st.warning(f"⚠️ External stylesheet '{file_name}' not found. Defaulting to standard styles.")
-
-load_css("style.css")
+load_css(
+    "style.css",
+    missing_warning="⚠️ External stylesheet '{file_name}' not found. Defaulting to standard styles.",
+)
 
 st.title("✨ FPL Prediction Dashboard")
 st.markdown("Advanced analysis combining Feature Engineering, Player xP Scoring, Match Outcome Probability, and Historical H2H Blending.")
@@ -364,7 +367,8 @@ desired_cols = [
     'web_name', 'position', 'now_cost_m', 'team_venue', 'opponent_team',
 
     # NEXT-FIXTURE MODEL OUTPUTS FIRST
-    'predicted_xP', 'predicted_xg', 'predicted_xa', 'predicted_xDC',
+    'predicted_xP', 'expected_minutes',
+    'predicted_xg', 'predicted_xa', 'predicted_xDC',
 
     # ACTUAL CURRENT-SEASON TOTAL RETURNS
     'goals_scored', 'assists', 'defcon',
@@ -615,8 +619,9 @@ if not player_filtered_df.empty:
     display_df.columns = [
         'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent',
 
-        # Next-fixture forecasts.
-        'Pred xP', 'Pred xG', 'Pred xA', 'Pred xDC',
+        # Next-fixture forecasts / decision diagnostics.
+        'Pred xP', 'Expected Mins',
+        'Pred xG', 'Pred xA', 'Pred xDC',
 
         # Actual current-season totals.
         'Goals', 'Assists', 'DefCon',
@@ -652,15 +657,15 @@ if not player_filtered_df.empty:
     # Therefore:
     #   Position = GKP -> show Saves + Clean Sheets
     #   everything else -> hide them
-    if str(selected_pos).upper() != "GKP":
-        display_df = display_df.drop(
-            columns=['Saves', 'Clean Sheets'],
-            errors='ignore',
-        )
-    else:
-        # Goalkeeper view should focus on goalkeeper-relevant information.
-        # Hide attacking and DefCon columns that are effectively always zero
-        # for keepers and only add horizontal clutter.
+    # ----------------------------------------------------------------------
+    # POSITION-AWARE SCORING COLUMNS
+    # ----------------------------------------------------------------------
+    # Show the columns that actually explain where each position's FPL points
+    # can come from, while keeping the table compact.
+    pos_filter = str(selected_pos).upper()
+
+    if pos_filter == "GKP":
+        # Keeper scoring: clean sheets + saves are the useful live outputs.
         display_df = display_df.drop(
             columns=[
                 'Pred xG',
@@ -673,6 +678,36 @@ if not player_filtered_df.empty:
                 '26/27 xA/90',
                 '26/27 DC/90',
             ],
+            errors='ignore',
+        )
+
+    elif pos_filter == "DEF":
+        # Defender scoring: attacking returns + defensive contributions + CS.
+        display_df = display_df.drop(
+            columns=['Saves'],
+            errors='ignore',
+        )
+
+    elif pos_filter == "MID":
+        # Midfielder scoring: goals, assists, DefCon and the 1-point CS route.
+        display_df = display_df.drop(
+            columns=['Saves'],
+            errors='ignore',
+        )
+
+    elif pos_filter == "FWD":
+        # Forward scoring: goals/assists plus DefCon. Clean sheets and saves do
+        # not contribute to forward scoring, so keep those hidden.
+        display_df = display_df.drop(
+            columns=['Saves', 'Clean Sheets'],
+            errors='ignore',
+        )
+
+    else:
+        # ALL view stays compact: position-specific keeper/CS detail is better
+        # inspected after filtering to a position.
+        display_df = display_df.drop(
+            columns=['Saves', 'Clean Sheets'],
             errors='ignore',
         )
 

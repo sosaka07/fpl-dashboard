@@ -1,24 +1,13 @@
+"""Build the model's default legal 15-player FPL squad and best starting XI.
+
+Uses generated player prediction outputs while respecting FPL budget, position,
+club-limit and formation constraints. Player prediction calculations themselves
+remain upstream in generate_predictions.py."""
+
 import json
 import numpy as np
 from scipy.optimize import milp, LinearConstraint, Bounds
-
-def normalize_position(p):
-    pos = p.get('element_type') or p.get('position') or p.get('pos') or p.get('element_type_name')
-    try:
-        val = int(pos)
-        if val in [1, 2, 3, 4]:
-            return val
-    except (ValueError, TypeError):
-        pass
-    
-    pos_str = str(pos).upper().strip()
-    mapping = {
-        'GKP': 1, 'GK': 1, 'GOALKEEPER': 1,
-        'DEF': 2, 'DEFENDER': 2,
-        'MID': 3, 'MIDFIELDER': 3,
-        'FWD': 4, 'FORWARD': 4, 'ATTACKER': 4
-    }
-    return mapping.get(pos_str, None)
+from utils.common import normalize_position, extract_cost
 
 def extract_xp(p):
     for key in ['predicted_xP', 'predicted_points', 'xP', 'predicted_xp', 'xp', 'expected_points', 'pred_xp']:
@@ -43,16 +32,6 @@ def extract_optimizer_xp(p):
             except (ValueError, TypeError):
                 pass
     return extract_xp(p)
-
-def extract_cost(p):
-    cost = p.get('now_cost') or p.get('cost') or p.get('price') or 0
-    try:
-        val = float(cost)
-        if val > 20:
-            return int(round(val))
-        return int(round(val * 10))
-    except (ValueError, TypeError):
-        return 50
 
 def build_dynamic_team_map(raw_data):
     """Dynamically construct ID-to-Name mapping from raw data if present."""

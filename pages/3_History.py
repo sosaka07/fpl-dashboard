@@ -1,3 +1,9 @@
+"""Streamlit model-history and audit page.
+
+Shows archived model predictions, actual FPL outcomes, fixture-score history and
+legal perfect-hindsight benchmarks. Perfect hindsight is an evaluation benchmark,
+not a training target for the prediction model."""
+
 # MODEL_HISTORY_PAGE_V1
 import json
 import os
@@ -10,6 +16,7 @@ import streamlit as st
 import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
+from utils.ui import load_css
 
 
 st.set_page_config(
@@ -17,14 +24,6 @@ st.set_page_config(
     page_icon="📚",
     layout="wide",
 )
-
-
-def load_css(file_name="style.css"):
-    try:
-        with open(file_name, "r", encoding="utf-8") as f:
-            st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
-    except FileNotFoundError:
-        pass
 
 
 load_css("style.css")

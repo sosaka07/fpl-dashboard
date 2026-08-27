@@ -1,3 +1,12 @@
+"""Premier League fixture prediction model.
+
+Combines the independent football baseline with bookmaker market information,
+team/FDR context, player attacking quality, clean-sheet context, meaningful H2H
+and live team form. Market information remains the dominant fixture anchor.
+
+Do not add player-, team- or fixture-specific prediction hacks here. Aliases and
+historical recovery metadata are acceptable; prediction logic must stay generic."""
+
 import os
 import json
 import re

@@ -1,3 +1,13 @@
+"""Fetch and normalize the raw FPL/API inputs used by the 2026/27 predictor.
+
+Responsibilities:
+- collect current FPL player/team/fixture data;
+- maintain current-season history used by later model stages;
+- preserve stable IDs and fields needed by prediction/history modules.
+
+This file is data ingestion only. Prediction weights and xP formulas do not
+belong here."""
+
 import json
 import os
 import pandas as pd

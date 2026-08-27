@@ -1,3 +1,11 @@
+"""Fetch and normalize bookmaker market data for fixture prediction.
+
+The module builds market inputs such as 1X2 probabilities, totals and Asian
+spread information. Credentials are read from ODDS_API_KEY in the environment.
+
+Market data preparation lives here; final fixture blending and exact-score
+prediction remain in predict_fixtures.py."""
+
 import os
 import json
 import time
@@ -6,9 +14,10 @@ import requests
 import numpy as np
 from scipy.optimize import minimize_scalar
 from scipy.stats import poisson
+from utils.common import safe_float
 
 # Configuration
-ODDS_API_KEY = os.getenv("ODDS_API_KEY", "3fc339ae4287cb28593278281d38be62")
+ODDS_API_KEY = os.getenv("ODDS_API_KEY")
 ODDS_API_URL = "https://api.the-odds-api.com/v4/sports/soccer_epl/odds/"
 CACHE_FILE = "odds_cache.json"
 OUTPUT_FILE = "market_odds.json"
@@ -69,18 +78,6 @@ PREFERRED_BOOKMAKERS = [
 
 MIN_BOOKMAKERS_FOR_CONSENSUS = 3
 MAX_BOOKMAKERS_PER_EVENT = 12
-
-
-def safe_float(value, default=None):
-    try:
-        if value is None:
-            return default
-        value = float(value)
-        if not math.isfinite(value):
-            return default
-        return value
-    except (TypeError, ValueError):
-        return default
 
 
 def normalize_probs(values):
@@ -705,6 +702,16 @@ def fetch_market_implied_xg(
                 )
         except Exception as e:
             print(f"[Warning] Failed to read cache: {e}")
+
+    # Keep credentials outside source code. This check is deliberately after
+    # the valid-cache path so a fresh cache can still be reused without an API key.
+    if not api_key:
+        print(
+            "[Odds Engine] ODDS_API_KEY is not set. "
+            "Set it as an environment variable, or use --skip-odds "
+            "to reuse an existing market_odds.json."
+        )
+        return {}
 
     # --- 2. Request three regions and all required markets ---
     params = {

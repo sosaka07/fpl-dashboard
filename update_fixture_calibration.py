@@ -1,3 +1,8 @@
+"""Evaluate fixture predictions against completed historical matches.
+
+This stage is calibration/audit infrastructure. It must use only completed
+fixtures and must not introduce target leakage into the current Gameweek."""
+
 # ==============================================================================
 # STEP 6 — FIXTURE MODEL CALIBRATION / AUDIT
 # ==============================================================================
@@ -22,6 +27,7 @@ import re
 import unicodedata
 import requests
 from datetime import datetime, timezone
+from utils.common import safe_float
 
 HISTORY_FILE = 'fixture_prediction_history.json'
 OUTPUT_FILE = 'fixture_model_calibration.json'
@@ -123,18 +129,6 @@ def fetch_official_completed_results():
         }
 
     return results
-
-
-def safe_float(value, default=None):
-    try:
-        if value is None:
-            return default
-        value = float(value)
-        if not math.isfinite(value):
-            return default
-        return value
-    except (TypeError, ValueError):
-        return default
 
 
 def mean(values):

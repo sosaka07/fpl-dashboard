@@ -1,0 +1,85 @@
+.transfer-status-card {
+    min-height: 79px;
+    background: #f7f7f2;
+    border: 2.5px solid #111111;
+    box-shadow: 4px 4px 0 #111111;
+    padding: 12px 14px;
+    box-sizing: border-box;
+}
+
+.transfer-status-label {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #4f4f49;
+    margin-bottom: 9px;
+}
+
+.transfer-status-pill {
+    display: inline-block;
+    border: 1.5px solid #111111;
+    border-radius: 999px;
+    box-shadow: 2px 2px 0 #111111;
+    padding: 4px 9px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.92rem;
+    font-weight: 900;
+    line-height: 1.1;
+}
+
+/* Market Watch tabs: compact pill-style controls matching the dashboard. */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 8px !important;
+    border-bottom: none !important;
+    padding-bottom: 10px !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] {
+    display: none !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    min-height: 38px !important;
+    height: auto !important;
+    padding: 7px 12px !important;
+    border: 2px solid #111111 !important;
+    border-radius: 5px !important;
+    background: #f7f7f2 !important;
+    color: #111111 !important;
+    box-shadow: 2px 2px 0 #111111 !important;
+    font-weight: 800 !important;
+    text-transform: none !important;
+    margin: 0 !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] {
+    background: #ff6b00 !important;
+    color: #ffffff !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] * {
+    color: #ffffff !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"]:hover {
+    background: #ffd7b8 !important;
+    color: #111111 !important;
+}
+
+@media (max-width: 640px) {
+    .transfer-status-card {
+        min-height: 72px;
+        padding: 10px 11px;
+        box-shadow: 2px 2px 0 #111111;
+    }
+
+    [data-testid="stTabs"] [data-baseweb="tab-list"] {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        width: 100% !important;
+        justify-content: flex-start !important;
+    }
+}
