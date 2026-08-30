@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "generated_at_utc": "2026-08-30T15:23:26.815436+00:00",
+  "generated_at_utc": "2026-08-30T18:47:33.659179+00:00",
   "target_gameweek": 3,
   "anti_leakage_rule": "prediction_model_fdr uses completed fixtures with event < target_gameweek only; market inputs must come from archived snapshots saved before kickoff",
   "completed_result_source": "official_fpl_api",
-  "completed_fixture_count": 18,
+  "completed_fixture_count": 19,
   "config": {
     "effective_rating_min": 1.0,
     "effective_rating_max": 5.0,
@@ -146,12 +146,12 @@
       "team_name": "Ipswich Town",
       "official_prior_fdr": 2.0,
       "model_start_fdr": 2.0,
-      "prediction_model_fdr": 2.0471,
-      "live_model_fdr": 2.0471,
-      "prediction_matches_used": 1,
-      "live_matches_used": 1,
-      "prediction_dynamic_weight": 0.15,
-      "live_dynamic_weight": 0.15
+      "prediction_model_fdr": 2.0082,
+      "live_model_fdr": 2.0082,
+      "prediction_matches_used": 2,
+      "live_matches_used": 2,
+      "prediction_dynamic_weight": 0.1875,
+      "live_dynamic_weight": 0.1875
     },
     "leeds": {
       "team_name": "Leeds",
@@ -190,12 +190,12 @@
       "team_name": "Man Utd",
       "official_prior_fdr": 4.0,
       "model_start_fdr": 4.0,
-      "prediction_model_fdr": 3.9337,
-      "live_model_fdr": 3.9337,
-      "prediction_matches_used": 1,
-      "live_matches_used": 1,
-      "prediction_dynamic_weight": 0.15,
-      "live_dynamic_weight": 0.15
+      "prediction_model_fdr": 3.9726,
+      "live_model_fdr": 3.9726,
+      "prediction_matches_used": 2,
+      "live_matches_used": 2,
+      "prediction_dynamic_weight": 0.1875,
+      "live_dynamic_weight": 0.1875
     },
     "newcastle": {
       "team_name": "Newcastle",
@@ -620,6 +620,27 @@
       "home_rating_after": 2.5018,
       "away_rating_before": 2.4928,
       "away_rating_after": 2.4439
+    },
+    {
+      "gw": 2,
+      "home_team": "Man Utd",
+      "away_team": "Ipswich Town",
+      "score": "5-2",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_22",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.7695,
+      "actual_home_result": 1.0,
+      "result_surprise": 0.2305,
+      "market_expected_margin": 1.309,
+      "actual_margin": 3.0,
+      "margin_surprise_signal": 0.5892,
+      "k_factor": 0.115,
+      "rating_delta_home": 0.0389,
+      "home_rating_before": 3.9337,
+      "home_rating_after": 3.9726,
+      "away_rating_before": 2.0471,
+      "away_rating_after": 2.0082
     }
   ],
   "live_updates": [
@@ -1000,6 +1021,27 @@
       "home_rating_after": 2.5018,
       "away_rating_before": 2.4928,
       "away_rating_after": 2.4439
+    },
+    {
+      "gw": 2,
+      "home_team": "Man Utd",
+      "away_team": "Ipswich Town",
+      "score": "5-2",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_22",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.7695,
+      "actual_home_result": 1.0,
+      "result_surprise": 0.2305,
+      "market_expected_margin": 1.309,
+      "actual_margin": 3.0,
+      "margin_surprise_signal": 0.5892,
+      "k_factor": 0.115,
+      "rating_delta_home": 0.0389,
+      "home_rating_before": 3.9337,
+      "home_rating_after": 3.9726,
+      "away_rating_before": 2.0471,
+      "away_rating_after": 2.0082
     }
   ]
 }
