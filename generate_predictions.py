@@ -1,31 +1,38 @@
-"""Generate player-level FPL predictions from fetched features and fixture context.
-
-The model produces position-aware xP plus supporting outputs including xG, xA,
-xDC, expected minutes, role/start confidence, availability and per-Gameweek
-optimizer signals. Historical/current/preseason evidence is blended generically.
-
-Player prediction logic must remain universal: no player-specific or club-specific
-boosts, penalties or calibration hacks."""
-
 import os
 import json
+import unicodedata
 import numpy as np
 import pandas as pd
 from datetime import datetime, timezone
 from scipy.stats import poisson
-from utils.text import clean_string, clean_player_name
-from models.player_history import archive_player_predictions
+from dynamic_fdr import load_dynamic_team_ratings, effective_fdr
 
 
 # ==============================================================================
 # [KEYWORD: STRING_NORMALIZATION]
 # Normalizes names by removing accents and special characters for clean matching.
 # ==============================================================================
+def clean_string(s: str) -> str:
+    if not s:
+        return ""
+    s = unicodedata.normalize("NFD", str(s)).encode("ascii", "ignore").decode("utf-8")
+    return s.lower().strip().replace("_", " ").replace("-", " ").replace("&", "and")
+
+
 # ==============================================================================
 # [KEYWORD: PLAYER_NAME_NORMALIZATION]
 # Normalizes player names separately from team names.
 # Handles accents, punctuation, initials and spacing consistently.
 # ==============================================================================
+def clean_player_name(s: str) -> str:
+    if not s:
+        return ""
+    s = clean_string(s)
+    for ch in [".", "'", '"', "`", "(", ")", ","]:
+        s = s.replace(ch, " ")
+    return " ".join(s.split())
+
+
 # ==============================================================================
 # [KEYWORD: GAMEWEEK_RESOLUTION]
 # Logic to infer current or upcoming gameweek automatically from JSON files.
@@ -124,7 +131,9 @@ def get_current_gameweek(default_gw=1) -> int:
 #   25/26 + pre-season     -> 55% 25/26 + 45% pre-season
 #   pre-season only        -> 100% pre-season
 #
-# Once 26/27 begins, live-season weight grows linearly to 100% at 900 minutes.
+# Once 26/27 begins, live xG/xA authority grows progressively and much more
+# slowly than role/minutes authority. Returning players do not reach full live
+# attacking-rate authority until a genuinely large sample is available.
 # ==============================================================================
 def get_preseason_share(preseason_minutes: float) -> float:
     """
@@ -153,6 +162,74 @@ def get_preseason_share(preseason_minutes: float) -> float:
     return 0.10 + (0.25 * sample_strength)
 
 
+def live_attacking_rate_weight(
+    minutes_26_27: float,
+    has_past: bool,
+    has_preseason: bool,
+) -> float:
+    """
+    Sample-aware authority for CURRENT-SEASON xG/xA rates.
+
+    Role/minutes are allowed to learn quickly elsewhere in the model.
+    Attacking ability is deliberately slower because per-90 xG/xA can be
+    distorted by one huge chance, one penalty, one unusually attacking match,
+    or one exceptional Gameweek.
+
+    RETURNING PLAYER WITH A REAL PL PRIOR
+    --------------------------------------
+       0 mins -> 0%
+     180 mins -> 18%
+     450 mins -> 32%
+     900 mins -> 50%
+    1800 mins -> 75%
+    2700 mins -> 100%
+
+    PLAYER WITHOUT A PAST PL PRIOR BUT WITH PRESEASON EVIDENCE
+    -----------------------------------------------------------
+       0 mins -> 0%
+     180 mins -> 30%
+     450 mins -> 48%
+     900 mins -> 68%
+    1800 mins -> 88%
+    2700 mins -> 100%
+
+    With no past/preseason attacking prior at all, current-season data remains
+    the only evidence stream and is therefore used directly by blend_rate_metric.
+    """
+    mins = max(0.0, float(minutes_26_27 or 0.0))
+
+    if has_past:
+        knots = [
+            (0.0, 0.00),
+            (180.0, 0.18),
+            (450.0, 0.32),
+            (900.0, 0.50),
+            (1800.0, 0.75),
+            (2700.0, 1.00),
+        ]
+    elif has_preseason:
+        knots = [
+            (0.0, 0.00),
+            (180.0, 0.30),
+            (450.0, 0.48),
+            (900.0, 0.68),
+            (1800.0, 0.88),
+            (2700.0, 1.00),
+        ]
+    else:
+        return 1.0 if mins > 0 else 0.0
+
+    if mins <= knots[0][0]:
+        return knots[0][1]
+
+    for (x0, y0), (x1, y1) in zip(knots[:-1], knots[1:]):
+        if mins <= x1:
+            frac = (mins - x0) / max(x1 - x0, 1e-9)
+            return y0 + frac * (y1 - y0)
+
+    return 1.0
+
+
 def blend_rate_metric(
     metric_past: float,
     metric_preseason: float,
@@ -164,58 +241,45 @@ def blend_rate_metric(
     has_current: bool,
 ) -> float:
     """
-    Blends 25/26, preseason and live 26/27 per-90 attacking rates.
+    Blends historical, preseason and live current-season per-90 attacking rates.
 
-    Returning PL player:
-      - 25/26 remains the main prior.
-      - preseason receives a sample-aware 10-35% of the non-live prior.
+    The key principle is intentionally asymmetric learning speed:
 
-    New signing / promoted player with no meaningful 25/26 PL history:
-      - preseason is the full prior source.
-      - its attacking rates have already been heavily regressed toward a
-        positional baseline by derive_preseason_rates().
+      * ROLE / MINUTES can react quickly to the new season.
+      * xG / xA ABILITY learns slowly and is sample-shrunk.
 
-    Live 26/27:
-      - current-season weight rises linearly to 100% at 720 minutes.
-        This gives official current-season xG/xA a little more authority early
-        without letting one match dominate.
+    This prevents a single explosive xG/xA Gameweek from turning a player into
+    an elite attacking projection for several weeks, while still allowing the
+    current season to progressively take over as the sample becomes meaningful.
     """
-    minutes_26_27 = max(
-        0.0,
-        float(minutes_26_27 or 0.0),
-    )
+    minutes_26_27 = max(0.0, float(minutes_26_27 or 0.0))
 
     if has_current:
-        w_current = min(
-            1.0,
-            minutes_26_27 / 720.0,
+        w_current = live_attacking_rate_weight(
+            minutes_26_27,
+            has_past=has_past,
+            has_preseason=has_preseason,
         )
     else:
         w_current = 0.0
 
+    # If there is no prior stream at all, current-season xG/xA is necessarily
+    # the only available attacking evidence. Do not shrink it toward zero.
+    if has_current and not has_past and not has_preseason:
+        return max(0.0, float(metric_current or 0.0))
+
     w_remaining = 1.0 - w_current
 
     if has_past and has_preseason:
-        preseason_share = get_preseason_share(
-            preseason_minutes
-        )
-
-        w_preseason = (
-            w_remaining
-            * preseason_share
-        )
-
-        w_past = (
-            w_remaining
-            * (1.0 - preseason_share)
-        )
+        preseason_share = get_preseason_share(preseason_minutes)
+        w_preseason = w_remaining * preseason_share
+        w_past = w_remaining * (1.0 - preseason_share)
 
     elif has_past:
         w_past = w_remaining
         w_preseason = 0.0
 
     elif has_preseason:
-        # No PL history: preseason is the only prior stream.
         w_past = 0.0
         w_preseason = w_remaining
 
@@ -223,20 +287,16 @@ def blend_rate_metric(
         w_past = 0.0
         w_preseason = 0.0
 
-    total_weight = (
-        w_current
-        + w_past
-        + w_preseason
-    )
-
+    total_weight = w_current + w_past + w_preseason
     if total_weight <= 0:
         return 0.0
 
     return (
-        (float(metric_current) * w_current)
-        + (float(metric_past) * w_past)
-        + (float(metric_preseason) * w_preseason)
+        float(metric_current or 0.0) * w_current
+        + float(metric_past or 0.0) * w_past
+        + float(metric_preseason or 0.0) * w_preseason
     ) / total_weight
+
 
 
 # ==============================================================================
@@ -1476,6 +1536,28 @@ def apply_bounded_player_calibration(df, calibration):
         f"players with non-neutral factors: {applied_count}"
     )
 
+    # Pass 5K — transparency only.
+    position_counts = (
+        df["position"].astype(str).str.upper().value_counts().to_dict()
+        if "position" in df.columns
+        else {}
+    )
+
+    for pos in ["GKP", "DEF", "MID", "FWD"]:
+        xp_factor, xg_factor, xa_factor = player_calibration_factors(
+            calibration,
+            pos,
+        )
+        affected = int(position_counts.get(pos, 0) or 0)
+
+        print(
+            f"[Player Calibration] {pos}: "
+            f"xP ×{xp_factor:.4f} ({(xp_factor - 1.0) * 100:+.2f}%) | "
+            f"xG ×{xg_factor:.4f} ({(xg_factor - 1.0) * 100:+.2f}%) | "
+            f"xA ×{xa_factor:.4f} ({(xa_factor - 1.0) * 100:+.2f}%) | "
+            f"players: {affected}"
+        )
+
     return df
 
 
@@ -1508,6 +1590,361 @@ def apply_bounded_player_calibration(df, calibration):
 #    remains useful for auditing how the model evolved during the week.
 # 6. No player/team-specific corrections are stored here.
 # ==============================================================================
+PLAYER_PREDICTION_HISTORY_FILE = "player_prediction_history.json"
+
+
+def _history_safe_value(value):
+    """
+    Convert numpy/pandas values into plain JSON-safe Python values.
+
+    This keeps the archive robust even when dataframe columns contain numpy
+    scalar types or NaN/NaT values.
+    """
+    if value is None:
+        return None
+
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+
+    if isinstance(value, (np.integer,)):
+        return int(value)
+
+    if isinstance(value, (np.floating,)):
+        return float(value)
+
+    if isinstance(value, (np.bool_,)):
+        return bool(value)
+
+    return value
+
+
+def _player_history_id(row, fallback_index):
+    """
+    Stable player key for the history archive.
+
+    FPL player ID is preferred. Name + team is only a fallback so two players
+    with similar display names cannot normally collide.
+    """
+    for key in ("id", "element", "player_id"):
+        value = row.get(key)
+        if value is not None:
+            try:
+                if not pd.isna(value):
+                    return str(int(value))
+            except (TypeError, ValueError):
+                return str(value)
+
+    return (
+        f"name_team:"
+        f"{clean_player_name(row.get('web_name', 'player'))}|"
+        f"{clean_string(row.get('team_name', 'team'))}|"
+        f"{fallback_index}"
+    )
+
+
+
+def _resolved_player_id(row, archive_key=None):
+    """
+    Return the official numeric FPL player ID when available.
+
+    Primary source is the dataframe identity propagated from bootstrap-static.
+    As a defensive fallback, a numeric archive key is also accepted. Name/team
+    fallback keys are NEVER converted into fake IDs.
+    """
+    for key in ("id", "element", "player_id"):
+        value = row.get(key)
+        if value is None:
+            continue
+        try:
+            if pd.isna(value):
+                continue
+        except (TypeError, ValueError):
+            pass
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+
+    if archive_key is not None:
+        try:
+            text_key = str(archive_key).strip()
+            if text_key.isdigit():
+                return int(text_key)
+        except Exception:
+            pass
+
+    return None
+
+
+def build_player_prediction_snapshot(predictions_df, gameweek):
+    """
+    Build a compact, calibration-focused snapshot for ONE Gameweek.
+
+    We intentionally do not copy every field from fpl_predictions_latest.json.
+    The archive contains the model outputs and contextual inputs needed later
+    to diagnose prediction error without becoming unnecessarily huge.
+    """
+    gw = int(gameweek)
+    gw_key = f"GW{gw}"
+
+    players = {}
+
+    for fallback_index, (_, row) in enumerate(predictions_df.iterrows()):
+        pid = _player_history_id(row, fallback_index)
+
+        predicted_xp_map = row.get("predicted_xp_by_gw", {})
+        optimizer_xp_map = row.get("optimizer_xp_by_gw", {})
+        upcoming_fixtures = row.get("upcoming_fixtures", {})
+
+        if not isinstance(predicted_xp_map, dict):
+            predicted_xp_map = {}
+        if not isinstance(optimizer_xp_map, dict):
+            optimizer_xp_map = {}
+        if not isinstance(upcoming_fixtures, dict):
+            upcoming_fixtures = {}
+
+        fixture = upcoming_fixtures.get(gw_key, {})
+        if not isinstance(fixture, dict):
+            fixture = {}
+
+        # Current-GW xP should come from the per-GW map. The top-level field is
+        # only a backwards-compatible fallback.
+        predicted_xp = predicted_xp_map.get(
+            gw_key,
+            row.get("predicted_xP", row.get("predicted_points", 0.0)),
+        )
+        optimizer_xp = optimizer_xp_map.get(
+            gw_key,
+            row.get("optimizer_xP", predicted_xp),
+        )
+
+        players[pid] = {
+            # --------------------------------------------------------------
+            # PLAYER IDENTITY / CONTEXT
+            # --------------------------------------------------------------
+            "id": _history_safe_value(_resolved_player_id(row, pid)),
+            "web_name": _history_safe_value(row.get("web_name")),
+            "team_name": _history_safe_value(row.get("team_name")),
+            "position": _history_safe_value(row.get("position")),
+            "element_type": _history_safe_value(
+                row.get("element_type")
+            ),
+            "now_cost": _history_safe_value(row.get("now_cost")),
+            "now_cost_m": _history_safe_value(row.get("now_cost_m")),
+            "selected_by_percent": _history_safe_value(
+                row.get("selected_by_percent")
+            ),
+
+            # --------------------------------------------------------------
+            # MODEL OUTPUTS TO BE EVALUATED AFTER THE GAMEWEEK
+            # --------------------------------------------------------------
+            "predicted_xp": _history_safe_value(predicted_xp),
+            "raw_predicted_xp": _history_safe_value(
+                row.get("raw_predicted_xP", predicted_xp)
+            ),
+            "optimizer_xp": _history_safe_value(optimizer_xp),
+            "predicted_xg": _history_safe_value(row.get("predicted_xg")),
+            "raw_predicted_xg": _history_safe_value(
+                row.get("raw_predicted_xg", row.get("predicted_xg"))
+            ),
+            "predicted_xa": _history_safe_value(row.get("predicted_xa")),
+            "raw_predicted_xa": _history_safe_value(
+                row.get("raw_predicted_xa", row.get("predicted_xa"))
+            ),
+            "predicted_xdc": _history_safe_value(row.get("predicted_xDC")),
+            "predicted_dc_per_90": _history_safe_value(
+                row.get("predicted_dc_per_90")
+            ),
+            "current_dc_per_90": _history_safe_value(
+                row.get("current_dc_per_90")
+            ),
+            "predicted_dc_xp": _history_safe_value(
+                row.get("predicted_dc_xP")
+            ),
+            "predicted_saves_per_90": _history_safe_value(
+                row.get("predicted_saves_per_90")
+            ),
+            "expected_minutes": _history_safe_value(
+                row.get("expected_minutes")
+            ),
+
+            # --------------------------------------------------------------
+            # FIXTURE CONTEXT USED BY THE PLAYER MODEL
+            # --------------------------------------------------------------
+            "team_display": _history_safe_value(
+                fixture.get("team_display", row.get("team_display"))
+            ),
+            "opponent_display": _history_safe_value(
+                fixture.get(
+                    "opponent_display",
+                    row.get("opponent_team"),
+                )
+            ),
+            "team_fdr": _history_safe_value(
+                fixture.get("team_fdr", row.get("team_fdr"))
+            ),
+            "opponent_fdr": _history_safe_value(
+                fixture.get(
+                    "opponent_fdr",
+                    row.get("opponent_fdr"),
+                )
+            ),
+            "fixture_cs_prob": _history_safe_value(
+                row.get("fixture_cs_prob")
+            ),
+            "fixture_team_xg": _history_safe_value(
+                row.get("fixture_team_xg")
+            ),
+            "fixture_opponent_xg": _history_safe_value(
+                row.get("fixture_opponent_xg")
+            ),
+
+            # --------------------------------------------------------------
+            # LIVE SIGNALS / MODEL STATE AT THE TIME OF PREDICTION
+            #
+            # These are crucial when we later ask WHY the model missed.
+            # --------------------------------------------------------------
+            "form": _history_safe_value(row.get("form")),
+            "live_total_points": _history_safe_value(
+                row.get("total_points")
+            ),
+            "live_minutes": _history_safe_value(row.get("minutes")),
+            "live_starts": _history_safe_value(row.get("starts")),
+            "recent_xg_per_90": _history_safe_value(
+                row.get("recent_xg_per_90")
+            ),
+            "recent_xa_per_90": _history_safe_value(
+                row.get("recent_xa_per_90")
+            ),
+            "availability_multiplier": _history_safe_value(
+                row.get("availability_multiplier")
+            ),
+            "availability_label": _history_safe_value(
+                row.get("availability_label")
+            ),
+            "availability_chance": _history_safe_value(
+                row.get("availability_chance")
+            ),
+
+            # --------------------------------------------------------------
+            # DEFENSIVE / TEAM-QUALITY CONTEXT
+            # --------------------------------------------------------------
+            "team_defensive_reliability": _history_safe_value(
+                row.get("team_defensive_reliability")
+            ),
+            "team_defensive_quality_index": _history_safe_value(
+                row.get("team_defensive_quality_index")
+            ),
+            "historical_team_cs_rate": _history_safe_value(
+                row.get("historical_team_cs_rate")
+            ),
+            "historical_team_gc_per_match": _history_safe_value(
+                row.get("historical_team_gc_per_match")
+            ),
+        }
+
+    numeric_id_count = sum(
+        1
+        for player in players.values()
+        if isinstance(player.get("id"), int)
+    )
+
+    missing_id_count = len(players) - numeric_id_count
+
+    return {
+        "gameweek": gw,
+        "saved_at_utc": datetime.now(timezone.utc).isoformat(),
+        "player_count": len(players),
+        "numeric_id_count": numeric_id_count,
+        "missing_id_count": missing_id_count,
+        "players": players,
+    }
+
+
+def archive_player_predictions(
+    predictions_df,
+    gameweek,
+    history_file=PLAYER_PREDICTION_HISTORY_FILE,
+):
+    """
+    Save the full-player current-GW prediction snapshot.
+
+    File structure:
+
+    {
+      "2": {
+        "canonical": {...first GW2 snapshot...},
+        "latest":    {...most recent GW2 snapshot...},
+        "run_count": 3
+      }
+    }
+
+    `canonical` is never overwritten.
+    `latest` is intentionally updated while that Gameweek remains the upcoming
+    prediction target. Once the FPL API advances to the following GW, later
+    pipeline runs naturally write to the next Gameweek instead.
+    """
+    if predictions_df is None or predictions_df.empty:
+        print(
+            "[History] Player prediction archive skipped: "
+            "prediction dataframe is empty."
+        )
+        return False
+
+    snapshot = build_player_prediction_snapshot(
+        predictions_df,
+        gameweek,
+    )
+
+    history = {}
+
+    if os.path.exists(history_file):
+        try:
+            with open(history_file, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+
+            if isinstance(loaded, dict):
+                history = loaded
+        except Exception as exc:
+            print(
+                f"[History Warning] Could not read {history_file}: {exc}. "
+                "A new archive will be created."
+            )
+
+    gw_key = str(int(gameweek))
+    gw_store = history.setdefault(gw_key, {})
+
+    # Preserve the first ever snapshot for auditing.
+    if "canonical" not in gw_store:
+        gw_store["canonical"] = snapshot
+
+    # Always keep the newest version for eventual model calibration.
+    gw_store["latest"] = snapshot
+    gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
+
+    try:
+        with open(history_file, "w", encoding="utf-8") as f:
+            json.dump(
+                history,
+                f,
+                indent=2,
+                ensure_ascii=False,
+            )
+
+        print(
+            f"[History] Saved GW{gameweek} prediction snapshot for "
+            f"{snapshot['player_count']} players -> {history_file}"
+        )
+        return True
+
+    except Exception as exc:
+        print(
+            f"[History Warning] Could not save {history_file}: {exc}"
+        )
+        return False
 
 
 def generate_predictions(start_gw=None, max_horizon=None):
@@ -1557,6 +1994,12 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
     if df.empty:
         return pd.DataFrame()
+
+    # Dynamic team-strength ratings are generated immediately before the fixture
+    # model in run_pipeline.py. The current target GW uses prediction-safe ratings
+    # (prior GWs only); later horizon GWs may use the live state containing results
+    # already completed at the time this pipeline run occurs.
+    dynamic_fdr_payload = load_dynamic_team_ratings()
 
     # ==========================================================================
     # [KEYWORD: PRESEASON_DATA_LOADING]
@@ -3099,21 +3542,40 @@ def generate_predictions(start_gw=None, max_horizon=None):
             player_fix = upcoming_fixtures.get(gw_key, {})
             player_team_display = str(player_fix.get("team_display", ""))
 
-            player_fdr = float(
+            official_player_fdr = float(
                 player_fix.get(
                     "team_fdr",
                     player_fix.get("fdr", row.get("team_fdr", row.get("fdr", 3.0)))
                 )
             )
-            player_team_fdr = float(
+            official_player_team_fdr = float(
                 player_fix.get(
                     "opponent_fdr",
                     row.get("opponent_fdr", 3.0) or 3.0
                 )
             )
 
+            opponent_display = str(player_fix.get("opponent_display", ""))
+
+            # Current target GW is leakage-safe: only prior-GW results may enter.
+            # Future horizon GWs can use results already completed NOW, because
+            # those results genuinely precede those future prediction targets.
+            use_live_dynamic_fdr = gw > start_gw
+
+            player_fdr, _, _, _ = effective_fdr(
+                official_player_fdr,
+                opponent_display,
+                dynamic_fdr_payload,
+                use_live=use_live_dynamic_fdr,
+            )
+            player_team_fdr, _, _, _ = effective_fdr(
+                official_player_team_fdr,
+                team_name,
+                dynamic_fdr_payload,
+                use_live=use_live_dynamic_fdr,
+            )
+
             # Structural quality of the PLAYER'S OWN TEAM.
-            # This is exported for decision-making only; raw xP is unchanged.
             own_team_strength = max(1.0, min(5.0, float(player_team_fdr)))
             defensive_team_strength_by_gw[gw_key] = round(own_team_strength, 2)
 

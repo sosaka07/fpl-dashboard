@@ -5,11 +5,12 @@ Default order:
 2. update_model_calibration.py
 3. generate_features.py
 4. odds_calibration.py
-5. predict_fixtures.py
-6. update_fixture_calibration.py
-7. generate_predictions.py
-8. gen_team.py
-9. Streamlit app
+5. dynamic_fdr.py
+6. predict_fixtures.py
+7. update_fixture_calibration.py
+8. generate_predictions.py
+9. gen_team.py
+10. Streamlit app
 
 Use --skip-odds to reuse existing market_odds.json.
 Use --no-app to run the model pipeline without starting Streamlit.
@@ -21,6 +22,7 @@ reuse an existing valid cache."""
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -39,6 +41,7 @@ REQUIRED_FILES = [
     "fetch_fpl_data.py",
     "update_model_calibration.py",
     "generate_features.py",
+    "dynamic_fdr.py",
     "predict_fixtures.py",
     "update_fixture_calibration.py",
     "generate_predictions.py",
@@ -48,6 +51,14 @@ REQUIRED_FILES = [
 
 ODDS_SCRIPT = "odds_calibration.py"
 MARKET_ODDS_FILE = "market_odds.json"
+DYNAMIC_FDR_FILE = "dynamic_team_ratings.json"
+
+FEATURES_FILE = "fpl_features.json"
+PLAYER_CALIBRATION_FILE = "model_calibration.json"
+FIXTURE_PREDICTIONS_FILE = "fpl_fixture_predictions.json"
+FIXTURE_CALIBRATION_FILE = "fixture_model_calibration.json"
+PLAYER_PREDICTIONS_FILE = "fpl_predictions_latest.json"
+OPTIMAL_TEAM_FILE = "fpl_optimal_team.json"
 
 
 # =============================================================================
@@ -81,6 +92,113 @@ def ensure_required_files(files: Iterable[str]) -> None:
             print(f"  - {name}", flush=True)
         divider()
         raise SystemExit(1)
+
+
+
+# =============================================================================
+# OUTPUT VALIDATION
+# =============================================================================
+
+def file_signature(file_name: str):
+    """
+    Return a lightweight signature for freshness checks.
+
+    We use modification time + size only. The model files themselves are not
+    changed or interpreted by this helper beyond normal JSON validation.
+    """
+    path = ROOT / file_name
+
+    if not path.exists():
+        return None
+
+    stat = path.stat()
+    return (stat.st_mtime_ns, stat.st_size)
+
+
+def validate_json_output(
+    file_name: str,
+    label: str,
+    *,
+    expected_type=None,
+    min_items: int = 0,
+    required_keys: Iterable[str] = (),
+    previous_signature=None,
+    require_changed: bool = False,
+) -> None:
+    """
+    Validate that a pipeline stage left behind a usable JSON output.
+
+    This catches cases where a script exits with code 0 but:
+    - does not create its expected output;
+    - leaves invalid/empty JSON;
+    - fails to refresh a file that should have been regenerated.
+
+    It does not modify any model data.
+    """
+    path = ROOT / file_name
+
+    if not path.exists():
+        raise RuntimeError(
+            f"{label}: expected output {file_name} was not created."
+        )
+
+    if path.stat().st_size <= 2:
+        raise RuntimeError(
+            f"{label}: {file_name} is empty or too small to be valid."
+        )
+
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as exc:
+        raise RuntimeError(
+            f"{label}: {file_name} is not valid JSON: {exc}"
+        ) from exc
+
+    if expected_type is not None and not isinstance(data, expected_type):
+        raise RuntimeError(
+            f"{label}: {file_name} has the wrong JSON structure. "
+            f"Expected {expected_type.__name__}, got {type(data).__name__}."
+        )
+
+    if min_items > 0:
+        try:
+            item_count = len(data)
+        except TypeError:
+            item_count = 0
+
+        if item_count < min_items:
+            raise RuntimeError(
+                f"{label}: {file_name} contains only {item_count} item(s); "
+                f"expected at least {min_items}."
+            )
+
+    if required_keys:
+        if not isinstance(data, dict):
+            raise RuntimeError(
+                f"{label}: required-key validation needs a JSON object."
+            )
+
+        missing = [key for key in required_keys if key not in data]
+        if missing:
+            raise RuntimeError(
+                f"{label}: {file_name} is missing required key(s): "
+                + ", ".join(missing)
+            )
+
+    if require_changed:
+        current_signature = file_signature(file_name)
+
+        if previous_signature is not None and current_signature == previous_signature:
+            raise RuntimeError(
+                f"{label}: {file_name} was not refreshed by this pipeline step. "
+                "The script exited successfully, but its expected output did not change."
+            )
+
+    print(
+        f"[VALIDATED] {label}: {file_name}",
+        flush=True,
+    )
 
 
 # =============================================================================
@@ -153,6 +271,17 @@ def run_step(
     return False
 
 
+def validate_or_stop(*args, **kwargs) -> None:
+    """Run an output check and stop the pipeline clearly if it fails."""
+    try:
+        validate_json_output(*args, **kwargs)
+    except Exception as exc:
+        divider()
+        print(f"[OUTPUT VALIDATION FAILED] {exc}", flush=True)
+        divider()
+        raise SystemExit(1)
+
+
 # =============================================================================
 # ARGUMENTS
 # =============================================================================
@@ -179,6 +308,44 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def validate_streamlit_deprecations() -> None:
+    """Fail fast if deprecated Streamlit APIs are reintroduced in UI files.
+
+    This is a presentation-layer safeguard only. It does not inspect or mutate
+    model outputs, calibration files, prediction weights, or archived history.
+    """
+    ui_files = [
+        ROOT / "app.py",
+        ROOT / "pages" / "1_Team.py",
+        ROOT / "pages" / "2_Transfers.py",
+        ROOT / "pages" / "3_History.py",
+    ]
+    deprecated_tokens = (
+        "use_container_width=",
+        "streamlit.components.v1",
+        "components.html(",
+    )
+
+    problems = []
+    for path in ui_files:
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for token in deprecated_tokens:
+            if token in text:
+                problems.append(f"{path.relative_to(ROOT)}: {token}")
+
+    if problems:
+        divider()
+        print("STREAMLIT COMPATIBILITY CHECK FAILED:", flush=True)
+        for problem in problems:
+            print(f"  - {problem}", flush=True)
+        print("Replace deprecated UI APIs before launching Streamlit.", flush=True)
+        divider()
+        raise SystemExit(1)
+
+
+
 # =============================================================================
 # MAIN PIPELINE
 # =============================================================================
@@ -187,6 +354,10 @@ def main() -> None:
     args = parse_args()
 
     ensure_required_files(REQUIRED_FILES)
+
+    # UI compatibility is checked only when the dashboard will actually launch.
+    if not args.no_app:
+        validate_streamlit_deprecations()
 
     if not args.skip_odds and not (ROOT / ODDS_SCRIPT).exists():
         print(
@@ -207,7 +378,7 @@ def main() -> None:
     python = sys.executable
 
     # Streamlit is intentionally last because it keeps running until stopped.
-    total_steps = 8 if args.no_app else 9
+    total_steps = 9 if args.no_app else 10
 
     heading("FPL PREDICTOR — WEEKLY PIPELINE")
     print(f"Project folder : {ROOT}", flush=True)
@@ -222,7 +393,7 @@ def main() -> None:
     )
     print(
         "\nCausal order: actuals → player calibration → features → market → "
-        "fixture prediction → fixture audit → player prediction → team",
+        "dynamic FDR → fixture prediction → fixture audit → player prediction → team",
         flush=True,
     )
 
@@ -232,11 +403,20 @@ def main() -> None:
     # -------------------------------------------------------------------------
     # 1. OFFICIAL FPL DATA + ACTUAL RESULTS
     # -------------------------------------------------------------------------
+    before_features = file_signature(FEATURES_FILE)
     run_step(
         step,
         total_steps,
         "Fetch official FPL data and archive completed results",
         [python, "fetch_fpl_data.py"],
+    )
+    validate_or_stop(
+        FEATURES_FILE,
+        "Official FPL data",
+        expected_type=list,
+        min_items=1,
+        previous_signature=before_features,
+        require_changed=True,
     )
     step += 1
 
@@ -245,22 +425,40 @@ def main() -> None:
     # -------------------------------------------------------------------------
     # This runs BEFORE generating the next prediction snapshot.
     # Only already-completed prior GWs should be eligible.
+    before_player_calibration = file_signature(PLAYER_CALIBRATION_FILE)
     run_step(
         step,
         total_steps,
         "Update player-model calibration",
         [python, "update_model_calibration.py"],
     )
+    validate_or_stop(
+        PLAYER_CALIBRATION_FILE,
+        "Player-model calibration",
+        expected_type=dict,
+        required_keys=("per_gameweek", "season_to_date"),
+        previous_signature=before_player_calibration,
+        require_changed=True,
+    )
     step += 1
 
     # -------------------------------------------------------------------------
     # 3. FEATURE GENERATION
     # -------------------------------------------------------------------------
+    before_features = file_signature(FEATURES_FILE)
     run_step(
         step,
         total_steps,
         "Generate current player features",
         [python, "generate_features.py"],
+    )
+    validate_or_stop(
+        FEATURES_FILE,
+        "Feature generation",
+        expected_type=list,
+        min_items=1,
+        previous_signature=before_features,
+        require_changed=True,
     )
     step += 1
 
@@ -303,60 +501,125 @@ def main() -> None:
                 )
                 raise SystemExit(1)
 
+    validate_or_stop(
+        MARKET_ODDS_FILE,
+        "Market odds",
+        min_items=1,
+    )
+
     step += 1
 
     # -------------------------------------------------------------------------
-    # 5. FIXTURE MODEL
+    # 5. DYNAMIC TEAM FDR / STRENGTH
+    # -------------------------------------------------------------------------
+    # Rebuild deterministically from archived canonical PRE-MATCH market data and
+    # completed official results. Current target-GW results are excluded from the
+    # prediction-safe rating state to prevent leakage.
+    before_dynamic_fdr = file_signature(DYNAMIC_FDR_FILE)
+    run_step(
+        step,
+        total_steps,
+        "Update dynamic team FDR / strength ratings",
+        [python, "dynamic_fdr.py"],
+    )
+    validate_or_stop(
+        DYNAMIC_FDR_FILE,
+        "Dynamic team FDR",
+        expected_type=dict,
+        required_keys=("target_gameweek", "config", "teams"),
+        previous_signature=before_dynamic_fdr,
+        require_changed=True,
+    )
+    step += 1
+
+    # -------------------------------------------------------------------------
+    # 6. FIXTURE MODEL
     # -------------------------------------------------------------------------
     # This includes:
     # - historical baseline
     # - FDR/player xG/defence/H2H
     # - live 26/27 team form
     # - market xG / 1X2 / totals / spreads
+    before_fixture_predictions = file_signature(FIXTURE_PREDICTIONS_FILE)
     run_step(
         step,
         total_steps,
         "Generate next-GW fixture predictions",
         [python, "predict_fixtures.py"],
     )
+    validate_or_stop(
+        FIXTURE_PREDICTIONS_FILE,
+        "Fixture predictions",
+        expected_type=list,
+        min_items=1,
+        previous_signature=before_fixture_predictions,
+        require_changed=True,
+    )
     step += 1
 
     # -------------------------------------------------------------------------
-    # 6. FIXTURE MODEL CALIBRATION / AUDIT
+    # 7. FIXTURE MODEL CALIBRATION / AUDIT
     # -------------------------------------------------------------------------
     # Diagnostic evaluation of archived historical predictions against official
     # completed scores. It must not alter the current fixture prediction.
+    before_fixture_calibration = file_signature(FIXTURE_CALIBRATION_FILE)
     run_step(
         step,
         total_steps,
         "Update fixture-model calibration audit",
         [python, "update_fixture_calibration.py"],
     )
+    validate_or_stop(
+        FIXTURE_CALIBRATION_FILE,
+        "Fixture-model calibration",
+        expected_type=dict,
+        required_keys=("season_to_date", "per_gameweek", "readiness"),
+        previous_signature=before_fixture_calibration,
+        require_changed=True,
+    )
     step += 1
 
     # -------------------------------------------------------------------------
-    # 7. PLAYER PREDICTIONS
+    # 8. PLAYER PREDICTIONS
     # -------------------------------------------------------------------------
     # Consumes:
     # - current player data/features
     # - fixture xG / clean-sheet probabilities
     # - bounded player calibration when evidence gate is reached
+    before_player_predictions = file_signature(PLAYER_PREDICTIONS_FILE)
     run_step(
         step,
         total_steps,
         "Generate player xP / xG / xA / xDC predictions",
         [python, "generate_predictions.py"],
     )
+    validate_or_stop(
+        PLAYER_PREDICTIONS_FILE,
+        "Player predictions",
+        expected_type=list,
+        min_items=1,
+        previous_signature=before_player_predictions,
+        require_changed=True,
+    )
     step += 1
 
     # -------------------------------------------------------------------------
-    # 8. OPTIMAL TEAM
+    # 9. OPTIMAL TEAM
     # -------------------------------------------------------------------------
+    before_optimal_team = file_signature(OPTIMAL_TEAM_FILE)
     run_step(
         step,
         total_steps,
         "Generate optimal FPL team",
         [python, "gen_team.py"],
+    )
+    validate_or_stop(
+        OPTIMAL_TEAM_FILE,
+        "Optimal team",
+        expected_type=dict,
+        required_keys=("formation", "starting_xi", "bench"),
+        previous_signature=before_optimal_team,
+        require_changed=True,
     )
     step += 1
 
@@ -367,7 +630,7 @@ def main() -> None:
     print("Core outputs are now refreshed.", flush=True)
 
     # -------------------------------------------------------------------------
-    # 9. STREAMLIT
+    # 10. STREAMLIT
     # -------------------------------------------------------------------------
     if not args.no_app:
         print()

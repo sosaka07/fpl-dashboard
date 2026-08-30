@@ -8,7 +8,6 @@ import pandas as pd
 import plotly.express as px
 import re
 import streamlit as st
-import streamlit.components.v1 as components
 from utils.ui import load_css
 
 # --- 1. MUST BE FIRST STREAMLIT COMMAND ---
@@ -844,7 +843,7 @@ if not player_filtered_df.empty:
     </html>
     """
 
-    components.html(full_html, height=540, scrolling=True)
+    st.iframe(full_html, height=540)
 else:
     player_card.warning("No players match the selected filters or dataset is missing required columns.")
 
@@ -1217,4 +1216,4 @@ if not player_df.empty and 'now_cost_m' in player_df.columns and 'predicted_xP' 
         )
         fig.update_xaxes(gridcolor="#dfdfd7", linecolor="#111111", zerolinecolor="#111111")
         fig.update_yaxes(gridcolor="#dfdfd7", linecolor="#111111", zerolinecolor="#111111")
-        scatter_card.plotly_chart(fig, use_container_width=True)
+        scatter_card.plotly_chart(fig, width="stretch")

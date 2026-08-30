@@ -15,7 +15,6 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table
 
 
@@ -776,10 +775,9 @@ def render_sortable_transfer_table(
     </html>
     """
 
-    components.html(
+    st.iframe(
         full_html,
         height=height,
-        scrolling=False,
     )
 
 
@@ -2060,7 +2058,7 @@ if (
 if st.button(
     "🚀 Build / Refresh My Transfer Route",
     type="primary",
-    use_container_width=True,
+    width="stretch",
 ):
     ok, error = save_current_transfer_route()
     if not ok:

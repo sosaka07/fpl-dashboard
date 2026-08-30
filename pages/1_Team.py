@@ -2797,7 +2797,7 @@ def render_chip_planner(
             type='primary',
             key='generate_from_manual_chip_plan',
             disabled=bool(duplicate_gws),
-            use_container_width=True,
+            width="stretch",
         ):
             with st.spinner('Optimizing opening squad and planned chip squads...'):
                 strategy, strategy_err = solve_planned_chip_strategy(
@@ -3573,7 +3573,7 @@ if st.session_state.get("team_squad_mode", "model") == "user":
     if selection_card.button(
         "🤖 Reset to Model-Optimal Squad for This Horizon",
         key="reset_user_squad_to_model",
-        use_container_width=False,
+        width="content",
     ):
         st.session_state["team_squad_mode"] = "model"
         st.session_state.pop("persisted_user_team_squad_ids", None)
@@ -3782,7 +3782,7 @@ if squad_data:
         "📤 Send Squad to Transfers",
         type="primary",
         key="send_squad_to_transfers",
-        use_container_width=True,
+        width="stretch",
     ):
         squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
 
@@ -3878,7 +3878,7 @@ if squad_data:
         "🔁 Make Swap",
         type="primary",
         key="manual_lineup_swap",
-        use_container_width=True,
+        width="stretch",
     ):
         starter_key = starter_options[starter_label]
         incoming_key = bench_options[bench_label]
@@ -3922,7 +3922,7 @@ if squad_data:
     if bcol2.button(
         "♻️ Reset to Optimal XI",
         key="reset_manual_lineup",
-        use_container_width=True,
+        width="stretch",
     ):
         st.session_state.custom_starting_xi = list(model_optimal_xi)
         st.session_state.custom_bench = list(model_optimal_bench)
@@ -4009,7 +4009,7 @@ if squad_data:
         "✅ Save Captaincy",
         type="primary",
         key=f"save_captaincy_{captain_gw}",
-        use_container_width=True,
+        width="stretch",
     ):
         if selected_c_key == selected_vc_key:
             st.error("Captain and vice-captain must be different players.")
@@ -4023,7 +4023,7 @@ if squad_data:
     if cap_btn2.button(
         "🤖 Use Model Suggestion",
         key=f"use_suggested_captaincy_{captain_gw}",
-        use_container_width=True,
+        width="stretch",
     ):
         st.session_state.captaincy_choices.pop(str(captain_gw), None)
         st.rerun()

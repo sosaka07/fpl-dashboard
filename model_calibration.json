@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-08-27T18:11:31.733644+00:00",
+  "generated_at_utc": "2026-08-30T15:22:45.587590+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
@@ -19,7 +19,7 @@
       "prediction_run_count": 1,
       "coverage": {
         "predicted_player_count": 599,
-        "actual_player_rows": 616,
+        "actual_player_rows": 623,
         "fixture_count": 10,
         "completed_fixture_count": 10,
         "pending_fixture_count": 0,
@@ -247,6 +247,113 @@
           }
         }
       },
+      "by_predicted_xp": {
+        "0-1.99": {
+          "sample_size": 284,
+          "xp": {
+            "mean_predicted": 0.6844,
+            "mean_actual": 0.6408,
+            "mae": 0.7784,
+            "rmse": 1.6237,
+            "bias_predicted_minus_actual": 0.0436,
+            "correlation": 0.2918
+          },
+          "minutes": {
+            "mean_expected": 32.8912,
+            "mean_actual": 14.1232,
+            "mae": 30.3926,
+            "rmse": 39.316,
+            "bias_expected_minus_actual": 18.768,
+            "correlation": 0.1647
+          },
+          "xg": {
+            "mean_predicted": 0.0232,
+            "mean_actual": 0.0201,
+            "mae": 0.0338,
+            "rmse": 0.0934,
+            "bias_predicted_minus_actual": 0.0031,
+            "correlation": 0.1703
+          },
+          "xa": {
+            "mean_predicted": 0.0173,
+            "mean_actual": 0.0109,
+            "mae": 0.0205,
+            "rmse": 0.0514,
+            "bias_predicted_minus_actual": 0.0063,
+            "correlation": 0.1677
+          }
+        },
+        "2-3.99": {
+          "sample_size": 273,
+          "xp": {
+            "mean_predicted": 2.8154,
+            "mean_actual": 2.1685,
+            "mae": 2.4739,
+            "rmse": 3.1867,
+            "bias_predicted_minus_actual": 0.6469,
+            "correlation": 0.2033
+          },
+          "minutes": {
+            "mean_expected": 74.4374,
+            "mean_actual": 46.2784,
+            "mae": 36.1443,
+            "rmse": 46.4489,
+            "bias_expected_minus_actual": 28.159,
+            "correlation": 0.3824
+          },
+          "xg": {
+            "mean_predicted": 0.0894,
+            "mean_actual": 0.0643,
+            "mae": 0.0957,
+            "rmse": 0.1831,
+            "bias_predicted_minus_actual": 0.0251,
+            "correlation": 0.3021
+          },
+          "xa": {
+            "mean_predicted": 0.068,
+            "mean_actual": 0.0423,
+            "mae": 0.0663,
+            "rmse": 0.0951,
+            "bias_predicted_minus_actual": 0.0257,
+            "correlation": 0.2731
+          }
+        },
+        "4-5.99": {
+          "sample_size": 42,
+          "xp": {
+            "mean_predicted": 4.5855,
+            "mean_actual": 4.0714,
+            "mae": 3.1117,
+            "rmse": 3.4795,
+            "bias_predicted_minus_actual": 0.514,
+            "correlation": 0.0665
+          },
+          "minutes": {
+            "mean_expected": 86.8405,
+            "mean_actual": 71.3095,
+            "mae": 17.3262,
+            "rmse": 33.2043,
+            "bias_expected_minus_actual": 15.531,
+            "correlation": 0.3871
+          },
+          "xg": {
+            "mean_predicted": 0.2064,
+            "mean_actual": 0.1893,
+            "mae": 0.1538,
+            "rmse": 0.2291,
+            "bias_predicted_minus_actual": 0.0171,
+            "correlation": 0.5923
+          },
+          "xa": {
+            "mean_predicted": 0.1352,
+            "mean_actual": 0.0931,
+            "mae": 0.1079,
+            "rmse": 0.1432,
+            "bias_predicted_minus_actual": 0.0421,
+            "correlation": 0.3794
+          }
+        }
+      },
       "by_expected_minutes": {
         "0-29": {
           "sample_size": 134,
@@ -386,6 +493,220 @@
             "rmse": 0.1053,
             "bias_predicted_minus_actual": 0.0217,
             "correlation": 0.3991
+          }
+        }
+      },
+      "by_minute_error": {
+        "Within 10": {
+          "sample_size": 178,
+          "xp": {
+            "mean_predicted": 2.1028,
+            "mean_actual": 2.3652,
+            "mae": 1.467,
+            "rmse": 2.3946,
+            "bias_predicted_minus_actual": -0.2624,
+            "correlation": 0.6468
+          },
+          "minutes": {
+            "mean_expected": 50.2388,
+            "mean_actual": 50.4326,
+            "mae": 2.5421,
+            "rmse": 4.2741,
+            "bias_expected_minus_actual": -0.1938,
+            "correlation": 0.9951
+          },
+          "xg": {
+            "mean_predicted": 0.0753,
+            "mean_actual": 0.0772,
+            "mae": 0.0553,
+            "rmse": 0.1305,
+            "bias_predicted_minus_actual": -0.002,
+            "correlation": 0.6993
+          },
+          "xa": {
+            "mean_predicted": 0.052,
+            "mean_actual": 0.0462,
+            "mae": 0.0451,
+            "rmse": 0.0894,
+            "bias_predicted_minus_actual": 0.0057,
+            "correlation": 0.4707
+          }
+        },
+        "11-25": {
+          "sample_size": 127,
+          "xp": {
+            "mean_predicted": 1.8639,
+            "mean_actual": 2.3465,
+            "mae": 1.7098,
+            "rmse": 3.1134,
+            "bias_predicted_minus_actual": -0.4826,
+            "correlation": 0.457
+          },
+          "minutes": {
+            "mean_expected": 51.4811,
+            "mean_actual": 49.7323,
+            "mae": 16.2165,
+            "rmse": 16.6395,
+            "bias_expected_minus_actual": 1.7488,
+            "correlation": 0.9262
+          },
+          "xg": {
+            "mean_predicted": 0.0672,
+            "mean_actual": 0.077,
+            "mae": 0.0854,
+            "rmse": 0.1828,
+            "bias_predicted_minus_actual": -0.0098,
+            "correlation": 0.5057
+          },
+          "xa": {
+            "mean_predicted": 0.047,
+            "mean_actual": 0.0425,
+            "mae": 0.0483,
+            "rmse": 0.0806,
+            "bias_predicted_minus_actual": 0.0045,
+            "correlation": 0.4396
+          }
+        },
+        "26-45": {
+          "sample_size": 74,
+          "xp": {
+            "mean_predicted": 1.5869,
+            "mean_actual": 1.7027,
+            "mae": 1.6515,
+            "rmse": 2.8468,
+            "bias_predicted_minus_actual": -0.1158,
+            "correlation": 0.2488
+          },
+          "minutes": {
+            "mean_expected": 49.7554,
+            "mean_actual": 34.4189,
+            "mae": 34.6122,
+            "rmse": 35.1125,
+            "bias_expected_minus_actual": 15.3365,
+            "correlation": 0.3362
+          },
+          "xg": {
+            "mean_predicted": 0.0564,
+            "mean_actual": 0.0636,
+            "mae": 0.0851,
+            "rmse": 0.1961,
+            "bias_predicted_minus_actual": -0.0073,
+            "correlation": 0.055
+          },
+          "xa": {
+            "mean_predicted": 0.0436,
+            "mean_actual": 0.0431,
+            "mae": 0.0519,
+            "rmse": 0.0978,
+            "bias_predicted_minus_actual": 0.0005,
+            "correlation": 0.255
+          }
+        },
+        "46+": {
+          "sample_size": 220,
+          "xp": {
+            "mean_predicted": 1.9415,
+            "mean_actual": 0.4545,
+            "mae": 1.9393,
+            "rmse": 2.314,
+            "bias_predicted_minus_actual": 1.487,
+            "correlation": -0.0368
+          },
+          "minutes": {
+            "mean_expected": 64.3059,
+            "mean_actual": 8.1818,
+            "mae": 64.3332,
+            "rmse": 65.5275,
+            "bias_expected_minus_actual": 56.1241,
+            "correlation": -0.5321
+          },
+          "xg": {
+            "mean_predicted": 0.0616,
+            "mean_actual": 0.0135,
+            "mae": 0.069,
+            "rmse": 0.13,
+            "bias_predicted_minus_actual": 0.0482,
+            "correlation": -0.0005
+          },
+          "xa": {
+            "mean_predicted": 0.0486,
+            "mean_actual": 0.0079,
+            "mae": 0.0476,
+            "rmse": 0.0715,
+            "bias_predicted_minus_actual": 0.0407,
+            "correlation": 0.327
+          }
+        }
+      },
+      "role_vs_football": {
+        "minutes_close": {
+          "sample_size": 236,
+          "xp": {
+            "mean_predicted": 2.0855,
+            "mean_actual": 2.428,
+            "mae": 1.5422,
+            "rmse": 2.6495,
+            "bias_predicted_minus_actual": -0.3425,
+            "correlation": 0.5966
+          },
+          "minutes": {
+            "mean_expected": 51.3932,
+            "mean_actual": 51.3475,
+            "mae": 5.0661,
+            "rmse": 7.3848,
+            "bias_expected_minus_actual": 0.0458,
+            "correlation": 0.9848
+          },
+          "xg": {
+            "mean_predicted": 0.0758,
+            "mean_actual": 0.08,
+            "mae": 0.0648,
+            "rmse": 0.1509,
+            "bias_predicted_minus_actual": -0.0041,
+            "correlation": 0.6439
+          },
+          "xa": {
+            "mean_predicted": 0.0528,
+            "mean_actual": 0.0466,
+            "mae": 0.046,
+            "rmse": 0.0864,
+            "bias_predicted_minus_actual": 0.0062,
+            "correlation": 0.4879
+          }
+        },
+        "minutes_miss": {
+          "sample_size": 363,
+          "xp": {
+            "mean_predicted": 1.8275,
+            "mean_actual": 1.0248,
+            "mae": 1.827,
+            "rmse": 2.5567,
+            "bias_predicted_minus_actual": 0.8027,
+            "correlation": 0.1135
+          },
+          "minutes": {
+            "mean_expected": 58.3499,
+            "mean_actual": 20.7218,
+            "mae": 49.6722,
+            "rmse": 54.0744,
+            "bias_expected_minus_actual": 37.6281,
+            "correlation": -0.0446
+          },
+          "xg": {
+            "mean_predicted": 0.0599,
+            "mean_actual": 0.034,
+            "mae": 0.0741,
+            "rmse": 0.1527,
+            "bias_predicted_minus_actual": 0.026,
+            "correlation": 0.0993
+          },
+          "xa": {
+            "mean_predicted": 0.0459,
+            "mean_actual": 0.0208,
+            "mae": 0.0485,
+            "rmse": 0.0799,
+            "bias_predicted_minus_actual": 0.0251,
+            "correlation": 0.2375
           }
         }
       },
@@ -566,7 +887,880 @@
           }
         }
       },
+      "calibration_impact": {
+        "overall": {
+          "sample_size": 599,
+          "changed_prediction_count": 0,
+          "status": "neutral_or_pre_calibration_snapshot",
+          "raw": {
+            "mean_predicted": 1.9291,
+            "mae": 1.7148,
+            "rmse": 2.5937,
+            "bias_predicted_minus_actual": 0.3515
+          },
+          "calibrated": {
+            "mean_predicted": 1.9291,
+            "mae": 1.7148,
+            "rmse": 2.5937,
+            "bias_predicted_minus_actual": 0.3515
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0,
+            "rmse_delta_calibrated_minus_raw": 0.0,
+            "absolute_bias_delta": 0.0,
+            "mae_improved": false,
+            "rmse_improved": false,
+            "absolute_bias_improved": false
+          }
+        },
+        "by_position": {
+          "DEF": {
+            "sample_size": 198,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 2.0766,
+              "mae": 1.9546,
+              "rmse": 2.9111,
+              "bias_predicted_minus_actual": 0.3594
+            },
+            "calibrated": {
+              "mean_predicted": 2.0766,
+              "mae": 1.9546,
+              "rmse": 2.9111,
+              "bias_predicted_minus_actual": 0.3594
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "FWD": {
+            "sample_size": 72,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 1.6042,
+              "mae": 1.3908,
+              "rmse": 2.1032,
+              "bias_predicted_minus_actual": 0.3125
+            },
+            "calibrated": {
+              "mean_predicted": 1.6042,
+              "mae": 1.3908,
+              "rmse": 2.1032,
+              "bias_predicted_minus_actual": 0.3125
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "MID": {
+            "sample_size": 262,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 1.9526,
+              "mae": 1.6708,
+              "rmse": 2.547,
+              "bias_predicted_minus_actual": 0.2617
+            },
+            "calibrated": {
+              "mean_predicted": 1.9526,
+              "mae": 1.6708,
+              "rmse": 2.547,
+              "bias_predicted_minus_actual": 0.2617
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "GKP": {
+            "sample_size": 67,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 1.751,
+              "mae": 1.526,
+              "rmse": 2.2309,
+              "bias_predicted_minus_actual": 0.7212
+            },
+            "calibrated": {
+              "mean_predicted": 1.751,
+              "mae": 1.526,
+              "rmse": 2.2309,
+              "bias_predicted_minus_actual": 0.7212
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          }
+        },
+        "by_predicted_xp": {
+          "4-5.99": {
+            "sample_size": 42,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 4.5855,
+              "mae": 3.1117,
+              "rmse": 3.4795,
+              "bias_predicted_minus_actual": 0.514
+            },
+            "calibrated": {
+              "mean_predicted": 4.5855,
+              "mae": 3.1117,
+              "rmse": 3.4795,
+              "bias_predicted_minus_actual": 0.514
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "2-3.99": {
+            "sample_size": 273,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 2.8154,
+              "mae": 2.4739,
+              "rmse": 3.1867,
+              "bias_predicted_minus_actual": 0.6469
+            },
+            "calibrated": {
+              "mean_predicted": 2.8154,
+              "mae": 2.4739,
+              "rmse": 3.1867,
+              "bias_predicted_minus_actual": 0.6469
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "0-1.99": {
+            "sample_size": 284,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 0.6844,
+              "mae": 0.7784,
+              "rmse": 1.6237,
+              "bias_predicted_minus_actual": 0.0436
+            },
+            "calibrated": {
+              "mean_predicted": 0.6844,
+              "mae": 0.7784,
+              "rmse": 1.6237,
+              "bias_predicted_minus_actual": 0.0436
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          }
+        },
+        "by_expected_minutes": {
+          "75-90": {
+            "sample_size": 200,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 3.2014,
+              "mae": 2.4373,
+              "rmse": 3.1408,
+              "bias_predicted_minus_actual": 0.4214
+            },
+            "calibrated": {
+              "mean_predicted": 3.2014,
+              "mae": 2.4373,
+              "rmse": 3.1408,
+              "bias_predicted_minus_actual": 0.4214
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "60-74": {
+            "sample_size": 122,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 2.2479,
+              "mae": 1.99,
+              "rmse": 2.4909,
+              "bias_predicted_minus_actual": 0.9118
+            },
+            "calibrated": {
+              "mean_predicted": 2.2479,
+              "mae": 1.99,
+              "rmse": 2.4909,
+              "bias_predicted_minus_actual": 0.9118
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "30-59": {
+            "sample_size": 143,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 1.4708,
+              "mae": 1.6756,
+              "rmse": 2.7856,
+              "bias_predicted_minus_actual": 0.2331
+            },
+            "calibrated": {
+              "mean_predicted": 1.4708,
+              "mae": 1.6756,
+              "rmse": 2.7856,
+              "bias_predicted_minus_actual": 0.2331
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "0-29": {
+            "sample_size": 134,
+            "changed_prediction_count": 0,
+            "status": "neutral_or_pre_calibration_snapshot",
+            "raw": {
+              "mean_predicted": 0.2291,
+              "mae": 0.4275,
+              "rmse": 1.1905,
+              "bias_predicted_minus_actual": -0.1366
+            },
+            "calibrated": {
+              "mean_predicted": 0.2291,
+              "mae": 0.4275,
+              "rmse": 1.1905,
+              "bias_predicted_minus_actual": -0.1366
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0,
+              "rmse_delta_calibrated_minus_raw": 0.0,
+              "absolute_bias_delta": 0.0,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          }
+        },
+        "note": "Raw and calibrated xP were both archived before the Gameweek finished."
+      },
       "largest_xp_misses": [
+        {
+          "player": "De Cuyper",
+          "team": "Brighton",
+          "position": "DEF",
+          "predicted_xp": 2.21,
+          "actual_points": 17.0,
+          "error_predicted_minus_actual": -14.79,
+          "expected_minutes": 49.9,
+          "actual_minutes": 77.0,
+          "predicted_xg": 0.06,
+          "actual_xg": 1.47,
+          "predicted_xa": 0.14,
+          "actual_xa": 0.21
+        },
+        {
+          "player": "Mendy",
+          "team": "Hull City",
+          "position": "DEF",
+          "predicted_xp": 1.17,
+          "actual_points": 15.0,
+          "error_predicted_minus_actual": -13.83,
+          "expected_minutes": 48.1,
+          "actual_minutes": 63.0,
+          "predicted_xg": 0.02,
+          "actual_xg": 0.28,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Hinshelwood",
+          "team": "Brighton",
+          "position": "MID",
+          "predicted_xp": 3.31,
+          "actual_points": 16.0,
+          "error_predicted_minus_actual": -12.69,
+          "expected_minutes": 76.5,
+          "actual_minutes": 63.0,
+          "predicted_xg": 0.22,
+          "actual_xg": 1.41,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.02
+        },
+        {
+          "player": "Ajayi",
+          "team": "Hull City",
+          "position": "DEF",
+          "predicted_xp": 2.12,
+          "actual_points": 14.0,
+          "error_predicted_minus_actual": -11.88,
+          "expected_minutes": 81.0,
+          "actual_minutes": 63.0,
+          "predicted_xg": 0.02,
+          "actual_xg": 0.52,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Sangaré",
+          "team": "Brentford",
+          "position": "MID",
+          "predicted_xp": 2.47,
+          "actual_points": 14.0,
+          "error_predicted_minus_actual": -11.53,
+          "expected_minutes": 58.3,
+          "actual_minutes": 75.0,
+          "predicted_xg": 0.16,
+          "actual_xg": 0.05,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.33
+        },
+        {
+          "player": "Kayode",
+          "team": "Brentford",
+          "position": "DEF",
+          "predicted_xp": 3.46,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -9.54,
+          "expected_minutes": 90.0,
+          "actual_minutes": 75.0,
+          "predicted_xg": 0.03,
+          "actual_xg": 0.5,
+          "predicted_xa": 0.11,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Stach",
+          "team": "Leeds",
+          "position": "MID",
+          "predicted_xp": 3.49,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -9.51,
+          "expected_minutes": 82.7,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.11,
+          "actual_xg": 0.1,
+          "predicted_xa": 0.12,
+          "actual_xa": 0.05
+        },
+        {
+          "player": "Palmer",
+          "team": "Chelsea",
+          "position": "MID",
+          "predicted_xp": 3.97,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -9.03,
+          "expected_minutes": 77.4,
+          "actual_minutes": 82.0,
+          "predicted_xg": 0.32,
+          "actual_xg": 0.28,
+          "predicted_xa": 0.11,
+          "actual_xa": 0.19
+        },
+        {
+          "player": "Ødegaard",
+          "team": "Arsenal",
+          "position": "MID",
+          "predicted_xp": 2.03,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -8.97,
+          "expected_minutes": 47.4,
+          "actual_minutes": 75.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.21,
+          "predicted_xa": 0.14,
+          "actual_xa": 0.1
+        },
+        {
+          "player": "Trafford",
+          "team": "Leeds",
+          "position": "GKP",
+          "predicted_xp": 0.24,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -8.76,
+          "expected_minutes": 14.6,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Tzolakis",
+          "team": "Hull City",
+          "position": "GKP",
+          "predicted_xp": 2.0,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -8.0,
+          "expected_minutes": 66.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Gakpo",
+          "team": "Liverpool",
+          "position": "MID",
+          "predicted_xp": 4.13,
+          "actual_points": 12.0,
+          "error_predicted_minus_actual": -7.87,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.26,
+          "actual_xg": 0.3,
+          "predicted_xa": 0.16,
+          "actual_xa": 0.15
+        },
+        {
+          "player": "Janelt",
+          "team": "Brentford",
+          "position": "MID",
+          "predicted_xp": 1.66,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -7.34,
+          "expected_minutes": 45.7,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.02,
+          "actual_xg": 0.39,
+          "predicted_xa": 0.08,
+          "actual_xa": 0.17
+        },
+        {
+          "player": "Dewsbury-Hall",
+          "team": "Everton",
+          "position": "MID",
+          "predicted_xp": 3.85,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -7.15,
+          "expected_minutes": 89.4,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.12,
+          "actual_xg": 0.12,
+          "predicted_xa": 0.27,
+          "actual_xa": 0.17
+        },
+        {
+          "player": "Lewis-Potter",
+          "team": "Brentford",
+          "position": "MID",
+          "predicted_xp": 2.87,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -7.13,
+          "expected_minutes": 73.8,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.13,
+          "actual_xg": 0.77,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.12
+        },
+        {
+          "player": "Bijol",
+          "team": "Leeds",
+          "position": "DEF",
+          "predicted_xp": 3.03,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -6.97,
+          "expected_minutes": 73.9,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.03,
+          "actual_xg": 0.11,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Elanga",
+          "team": "Newcastle",
+          "position": "MID",
+          "predicted_xp": 2.18,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -6.82,
+          "expected_minutes": 72.0,
+          "actual_minutes": 75.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.22,
+          "predicted_xa": 0.07,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Gvardiol",
+          "team": "Man City",
+          "position": "DEF",
+          "predicted_xp": 2.36,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -6.64,
+          "expected_minutes": 49.5,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.07,
+          "actual_xg": 0.19,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.05
+        },
+        {
+          "player": "Justin",
+          "team": "Leeds",
+          "position": "DEF",
+          "predicted_xp": 3.37,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -6.63,
+          "expected_minutes": 81.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.08,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.03,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "White",
+          "team": "Arsenal",
+          "position": "DEF",
+          "predicted_xp": 4.49,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -6.51,
+          "expected_minutes": 76.5,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.18,
+          "predicted_xa": 0.11,
+          "actual_xa": 0.21
+        }
+      ],
+      "largest_overpredictions": [
+        {
+          "player": "Thiago",
+          "team": "Brentford",
+          "position": "FWD",
+          "predicted_xp": 4.96,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 4.96,
+          "expected_minutes": 90.0,
+          "actual_minutes": 82.0,
+          "predicted_xg": 0.66,
+          "actual_xg": 1.0,
+          "predicted_xa": 0.08,
+          "actual_xa": 0.08
+        },
+        {
+          "player": "Keane",
+          "team": "Everton",
+          "position": "DEF",
+          "predicted_xp": 4.25,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 4.25,
+          "expected_minutes": 86.8,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.06,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.01,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Lindelöf",
+          "team": "Aston Villa",
+          "position": "DEF",
+          "predicted_xp": 2.25,
+          "actual_points": -2.0,
+          "error_predicted_minus_actual": 4.25,
+          "expected_minutes": 72.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.04,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.01,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Bruno G.",
+          "team": "Arsenal",
+          "position": "MID",
+          "predicted_xp": 4.18,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 4.18,
+          "expected_minutes": 81.2,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.22,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.19,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Mukiele",
+          "team": "Sunderland",
+          "position": "DEF",
+          "predicted_xp": 4.1,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 4.1,
+          "expected_minutes": 90.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.09,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.08,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Watkins",
+          "team": "Aston Villa",
+          "position": "FWD",
+          "predicted_xp": 3.95,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.95,
+          "expected_minutes": 90.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.45,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.03,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Cash",
+          "team": "Aston Villa",
+          "position": "DEF",
+          "predicted_xp": 2.94,
+          "actual_points": -1.0,
+          "error_predicted_minus_actual": 3.94,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.02,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Gyökeres",
+          "team": "Arsenal",
+          "position": "FWD",
+          "predicted_xp": 3.89,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.89,
+          "expected_minutes": 77.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.49,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.07,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Ballard",
+          "team": "Sunderland",
+          "position": "DEF",
+          "predicted_xp": 3.77,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.77,
+          "expected_minutes": 78.3,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.08,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Caicedo",
+          "team": "Chelsea",
+          "position": "MID",
+          "predicted_xp": 3.72,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.72,
+          "expected_minutes": 90.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.07,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Haaland",
+          "team": "Man City",
+          "position": "FWD",
+          "predicted_xp": 5.68,
+          "actual_points": 2.0,
+          "error_predicted_minus_actual": 3.68,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.82,
+          "actual_xg": 0.74,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.02
+        },
+        {
+          "player": "B.Fernandes",
+          "team": "Man Utd",
+          "position": "MID",
+          "predicted_xp": 5.6,
+          "actual_points": 2.0,
+          "error_predicted_minus_actual": 3.6,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.32,
+          "actual_xg": 0.08,
+          "predicted_xa": 0.41,
+          "actual_xa": 0.26
+        },
+        {
+          "player": "Hincapie",
+          "team": "Arsenal",
+          "position": "DEF",
+          "predicted_xp": 4.6,
+          "actual_points": 1.0,
+          "error_predicted_minus_actual": 3.6,
+          "expected_minutes": 76.5,
+          "actual_minutes": 9.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.07,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Amad",
+          "team": "Man Utd",
+          "position": "MID",
+          "predicted_xp": 3.59,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.59,
+          "expected_minutes": 80.2,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.17,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.18,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "M.França",
+          "team": "Crystal Palace",
+          "position": "MID",
+          "predicted_xp": 3.56,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.56,
+          "expected_minutes": 73.3,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.32,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Sarr",
+          "team": "Crystal Palace",
+          "position": "MID",
+          "predicted_xp": 3.55,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.55,
+          "expected_minutes": 72.6,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.33,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.03,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Mbeumo",
+          "team": "Man Utd",
+          "position": "MID",
+          "predicted_xp": 5.54,
+          "actual_points": 2.0,
+          "error_predicted_minus_actual": 3.54,
+          "expected_minutes": 89.3,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.49,
+          "actual_xg": 0.5,
+          "predicted_xa": 0.19,
+          "actual_xa": 0.23
+        },
+        {
+          "player": "Dubravka",
+          "team": "Spurs",
+          "position": "GKP",
+          "predicted_xp": 3.54,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.54,
+          "expected_minutes": 90.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "F.Kadıoğlu",
+          "team": "Brighton",
+          "position": "DEF",
+          "predicted_xp": 3.51,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.51,
+          "expected_minutes": 90.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.06,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Enzo",
+          "team": "Chelsea",
+          "position": "MID",
+          "predicted_xp": 4.47,
+          "actual_points": 1.0,
+          "error_predicted_minus_actual": 3.47,
+          "expected_minutes": 90.0,
+          "actual_minutes": 25.0,
+          "predicted_xg": 0.29,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.19,
+          "actual_xa": 0.02
+        }
+      ],
+      "largest_underpredictions": [
         {
           "player": "De Cuyper",
           "team": "Brighton",
@@ -851,175 +2045,2470 @@
     },
     "2": {
       "gameweek": 2,
+      "status": "evaluated",
+      "prediction_snapshot": "latest",
+      "prediction_saved_at_utc": "2026-08-27T20:29:55.309909+00:00",
+      "prediction_run_count": 30,
+      "coverage": {
+        "predicted_player_count": 616,
+        "actual_player_rows": 405,
+        "fixture_count": 10,
+        "completed_fixture_count": 8,
+        "pending_fixture_count": 2,
+        "completion_source": "actual_player_minutes_fallback",
+        "eligible_player_count": 487,
+        "pending_fixture_player_count": 129,
+        "matched_player_count": 326,
+        "played_matched_player_count": 245,
+        "unmatched_prediction_count": 161,
+        "match_methods": {
+          "id": 326
+        },
+        "unmatched_predictions_sample": [
+          {
+            "key": "403",
+            "player": "Sávio",
+            "team": "Spurs"
+          },
+          {
+            "key": "217",
+            "player": "M.França",
+            "team": "Crystal Palace"
+          },
+          {
+            "key": "601",
+            "player": "Williams-Barnett",
+            "team": "Spurs"
+          },
+          {
+            "key": "508",
+            "player": "Davies",
+            "team": "Spurs"
+          },
+          {
+            "key": "215",
+            "player": "Devenny",
+            "team": "Crystal Palace"
+          },
+          {
+            "key": "147",
+            "player": "Tosin",
+            "team": "Chelsea"
+          },
+          {
+            "key": "501",
+            "player": "Danso",
+            "team": "Spurs"
+          },
+          {
+            "key": "497",
+            "player": "Dubravka",
+            "team": "Spurs"
+          },
+          {
+            "key": "126",
+            "player": "O'Riley",
+            "team": "Brighton"
+          },
+          {
+            "key": "245",
+            "player": "Dibling",
+            "team": "Everton"
+          },
+          {
+            "key": "213",
+            "player": "Lerma",
+            "team": "Crystal Palace"
+          },
+          {
+            "key": "212",
+            "player": "Hughes",
+            "team": "Crystal Palace"
+          },
+          {
+            "key": "609",
+            "player": "Shahar",
+            "team": "Newcastle"
+          },
+          {
+            "key": "604",
+            "player": "Cresswell",
+            "team": "Leeds"
+          },
+          {
+            "key": "218",
+            "player": "Doucouré",
+            "team": "Crystal Palace"
+          },
+          {
+            "key": "221",
+            "player": "Drakes-Thomas",
+            "team": "Crystal Palace"
+          },
+          {
+            "key": "219",
+            "player": "J.Rak-Sakyi",
+            "team": "Crystal Palace"
+          },
+          {
+            "key": "511",
+            "player": "Souza",
+            "team": "Spurs"
+          },
+          {
+            "key": "561",
+            "player": "Anselmino",
+            "team": "Chelsea"
+          },
+          {
+            "key": "216",
+            "player": "Esse",
+            "team": "Crystal Palace"
+          }
+        ],
+        "pending_fixture_players_sample": [
+          {
+            "key": "427",
+            "player": "Mbeumo",
+            "team": "Man Utd"
+          },
+          {
+            "key": "426",
+            "player": "B.Fernandes",
+            "team": "Man Utd"
+          },
+          {
+            "key": "557",
+            "player": "Tzolis",
+            "team": "Arsenal"
+          },
+          {
+            "key": "8",
+            "player": "Calafiori",
+            "team": "Arsenal"
+          },
+          {
+            "key": "10",
+            "player": "White",
+            "team": "Arsenal"
+          },
+          {
+            "key": "12",
+            "player": "Saka",
+            "team": "Arsenal"
+          },
+          {
+            "key": "418",
+            "player": "Maguire",
+            "team": "Man Utd"
+          },
+          {
+            "key": "428",
+            "player": "Cunha",
+            "team": "Man Utd"
+          },
+          {
+            "key": "1",
+            "player": "Raya",
+            "team": "Arsenal"
+          },
+          {
+            "key": "4",
+            "player": "Gabriel",
+            "team": "Arsenal"
+          },
+          {
+            "key": "423",
+            "player": "Shaw",
+            "team": "Man Utd"
+          },
+          {
+            "key": "412",
+            "player": "Lammens",
+            "team": "Man Utd"
+          },
+          {
+            "key": "26",
+            "player": "Havertz",
+            "team": "Arsenal"
+          },
+          {
+            "key": "316",
+            "player": "Emersonn",
+            "team": "Ipswich Town"
+          },
+          {
+            "key": "41",
+            "player": "Buendía",
+            "team": "Aston Villa"
+          },
+          {
+            "key": "421",
+            "player": "Heaven",
+            "team": "Man Utd"
+          },
+          {
+            "key": "11",
+            "player": "Mosquera",
+            "team": "Arsenal"
+          },
+          {
+            "key": "591",
+            "player": "Enciso",
+            "team": "Ipswich Town"
+          },
+          {
+            "key": "51",
+            "player": "George Hemmings",
+            "team": "Aston Villa"
+          },
+          {
+            "key": "422",
+            "player": "Mazraoui",
+            "team": "Man Utd"
+          }
+        ]
+      },
+      "all_matched_players": {
+        "sample_size": 326,
+        "xp": {
+          "mean_predicted": 2.0609,
+          "mean_actual": 2.1227,
+          "mae": 1.6703,
+          "rmse": 2.5118,
+          "bias_predicted_minus_actual": -0.0618,
+          "correlation": 0.4348
+        },
+        "minutes": {
+          "mean_expected": 55.3531,
+          "mean_actual": 48.0798,
+          "mae": 19.3629,
+          "rmse": 29.4825,
+          "bias_expected_minus_actual": 7.2733,
+          "correlation": 0.6908
+        },
+        "xg": {
+          "mean_predicted": 0.0901,
+          "mean_actual": 0.0771,
+          "mae": 0.0911,
+          "rmse": 0.1708,
+          "bias_predicted_minus_actual": 0.013,
+          "correlation": 0.5721
+        },
+        "xa": {
+          "mean_predicted": 0.0636,
+          "mean_actual": 0.0488,
+          "mae": 0.064,
+          "rmse": 0.1136,
+          "bias_predicted_minus_actual": 0.0148,
+          "correlation": 0.3615
+        }
+      },
+      "players_who_played": {
+        "sample_size": 245,
+        "xp": {
+          "mean_predicted": 2.3973,
+          "mean_actual": 2.8245,
+          "mae": 1.8777,
+          "rmse": 2.7686,
+          "bias_predicted_minus_actual": -0.4271,
+          "correlation": 0.3353
+        },
+        "minutes": {
+          "mean_expected": 63.329,
+          "mean_actual": 63.9755,
+          "mae": 15.44,
+          "rmse": 23.7745,
+          "bias_expected_minus_actual": -0.6465,
+          "correlation": 0.6938
+        },
+        "xg": {
+          "mean_predicted": 0.1035,
+          "mean_actual": 0.1027,
+          "mae": 0.1048,
+          "rmse": 0.1892,
+          "bias_predicted_minus_actual": 0.0008,
+          "correlation": 0.5876
+        },
+        "xa": {
+          "mean_predicted": 0.0732,
+          "mean_actual": 0.065,
+          "mae": 0.0737,
+          "rmse": 0.1267,
+          "bias_predicted_minus_actual": 0.0082,
+          "correlation": 0.3449
+        }
+      },
+      "by_position": {
+        "DEF": {
+          "sample_size": 115,
+          "xp": {
+            "mean_predicted": 2.115,
+            "mean_actual": 1.9478,
+            "mae": 1.7325,
+            "rmse": 2.5007,
+            "bias_predicted_minus_actual": 0.1671,
+            "correlation": 0.3888
+          },
+          "minutes": {
+            "mean_expected": 60.6235,
+            "mean_actual": 54.7217,
+            "mae": 18.98,
+            "rmse": 29.56,
+            "bias_expected_minus_actual": 5.9017,
+            "correlation": 0.6838
+          },
+          "xg": {
+            "mean_predicted": 0.0457,
+            "mean_actual": 0.0192,
+            "mae": 0.0478,
+            "rmse": 0.0715,
+            "bias_predicted_minus_actual": 0.0264,
+            "correlation": 0.0244
+          },
+          "xa": {
+            "mean_predicted": 0.0484,
+            "mean_actual": 0.039,
+            "mae": 0.0551,
+            "rmse": 0.1053,
+            "bias_predicted_minus_actual": 0.0094,
+            "correlation": 0.1412
+          }
+        },
+        "FWD": {
+          "sample_size": 43,
+          "xp": {
+            "mean_predicted": 1.8798,
+            "mean_actual": 2.2558,
+            "mae": 1.8221,
+            "rmse": 2.5545,
+            "bias_predicted_minus_actual": -0.376,
+            "correlation": 0.5752
+          },
+          "minutes": {
+            "mean_expected": 43.307,
+            "mean_actual": 36.7209,
+            "mae": 21.507,
+            "rmse": 33.7158,
+            "bias_expected_minus_actual": 6.586,
+            "correlation": 0.5817
+          },
+          "xg": {
+            "mean_predicted": 0.2235,
+            "mean_actual": 0.2681,
+            "mae": 0.2074,
+            "rmse": 0.3415,
+            "bias_predicted_minus_actual": -0.0447,
+            "correlation": 0.5848
+          },
+          "xa": {
+            "mean_predicted": 0.0409,
+            "mean_actual": 0.007,
+            "mae": 0.0372,
+            "rmse": 0.0546,
+            "bias_predicted_minus_actual": 0.034,
+            "correlation": 0.2638
+          }
+        },
+        "GKP": {
+          "sample_size": 24,
+          "xp": {
+            "mean_predicted": 1.9717,
+            "mean_actual": 1.75,
+            "mae": 1.4958,
+            "rmse": 2.35,
+            "bias_predicted_minus_actual": 0.2217,
+            "correlation": 0.4221
+          },
+          "minutes": {
+            "mean_expected": 60.925,
+            "mean_actual": 56.25,
+            "mae": 6.8083,
+            "rmse": 19.1974,
+            "bias_expected_minus_actual": 4.675,
+            "correlation": 0.9041
+          },
+          "xg": {
+            "mean_predicted": 0.0,
+            "mean_actual": 0.0,
+            "mae": 0.0,
+            "rmse": 0.0,
+            "bias_predicted_minus_actual": 0.0,
+            "correlation": null
+          },
+          "xa": {
+            "mean_predicted": 0.0008,
+            "mean_actual": 0.0004,
+            "mae": 0.0013,
+            "rmse": 0.0035,
+            "bias_predicted_minus_actual": 0.0004,
+            "correlation": -0.0629
+          }
+        },
+        "MID": {
+          "sample_size": 144,
+          "xp": {
+            "mean_predicted": 2.0866,
+            "mean_actual": 2.2847,
+            "mae": 1.6044,
+            "rmse": 2.5337,
+            "bias_predicted_minus_actual": -0.1981,
+            "correlation": 0.4169
+          },
+          "minutes": {
+            "mean_expected": 53.8125,
+            "mean_actual": 44.8056,
+            "mae": 21.1208,
+            "rmse": 29.4808,
+            "bias_expected_minus_actual": 9.0069,
+            "correlation": 0.6593
+          },
+          "xg": {
+            "mean_predicted": 0.1008,
+            "mean_actual": 0.0792,
+            "mae": 0.1062,
+            "rmse": 0.1648,
+            "bias_predicted_minus_actual": 0.0216,
+            "correlation": 0.3465
+          },
+          "xa": {
+            "mean_predicted": 0.0929,
+            "mean_actual": 0.0772,
+            "mae": 0.0894,
+            "rmse": 0.1395,
+            "bias_predicted_minus_actual": 0.0157,
+            "correlation": 0.3651
+          }
+        }
+      },
+      "by_predicted_xp": {
+        "0-1.99": {
+          "sample_size": 151,
+          "xp": {
+            "mean_predicted": 0.8095,
+            "mean_actual": 1.0662,
+            "mae": 0.9721,
+            "rmse": 1.7526,
+            "bias_predicted_minus_actual": -0.2567,
+            "correlation": 0.2876
+          },
+          "minutes": {
+            "mean_expected": 25.1742,
+            "mean_actual": 21.1656,
+            "mae": 23.002,
+            "rmse": 30.2181,
+            "bias_expected_minus_actual": 4.0086,
+            "correlation": 0.3029
+          },
+          "xg": {
+            "mean_predicted": 0.0339,
+            "mean_actual": 0.0454,
+            "mae": 0.0585,
+            "rmse": 0.1554,
+            "bias_predicted_minus_actual": -0.0115,
+            "correlation": 0.3889
+          },
+          "xa": {
+            "mean_predicted": 0.0276,
+            "mean_actual": 0.0283,
+            "mae": 0.0374,
+            "rmse": 0.0774,
+            "bias_predicted_minus_actual": -0.0007,
+            "correlation": 0.3367
+          }
+        },
+        "2-3.99": {
+          "sample_size": 159,
+          "xp": {
+            "mean_predicted": 2.9731,
+            "mean_actual": 2.7673,
+            "mae": 2.2425,
+            "rmse": 2.9954,
+            "bias_predicted_minus_actual": 0.2058,
+            "correlation": 0.1073
+          },
+          "minutes": {
+            "mean_expected": 80.7843,
+            "mean_actual": 69.6415,
+            "mae": 17.5151,
+            "rmse": 30.1807,
+            "bias_expected_minus_actual": 11.1428,
+            "correlation": 0.4386
+          },
+          "xg": {
+            "mean_predicted": 0.105,
+            "mean_actual": 0.0797,
+            "mae": 0.1077,
+            "rmse": 0.1749,
+            "bias_predicted_minus_actual": 0.0252,
+            "correlation": 0.5124
+          },
+          "xa": {
+            "mean_predicted": 0.0893,
+            "mean_actual": 0.0536,
+            "mae": 0.0798,
+            "rmse": 0.117,
+            "bias_predicted_minus_actual": 0.0357,
+            "correlation": 0.2677
+          }
+        },
+        "4-5.99": {
+          "sample_size": 15,
+          "xp": {
+            "mean_predicted": 4.7027,
+            "mean_actual": 5.4667,
+            "mae": 2.568,
+            "rmse": 3.2576,
+            "bias_predicted_minus_actual": -0.764,
+            "correlation": 0.1476
+          },
+          "minutes": {
+            "mean_expected": 87.2733,
+            "mean_actual": 87.6667,
+            "mae": 3.6067,
+            "rmse": 6.5953,
+            "bias_expected_minus_actual": -0.3933,
+            "correlation": -0.0312
+          },
+          "xg": {
+            "mean_predicted": 0.4427,
+            "mean_actual": 0.2927,
+            "mae": 0.23,
+            "rmse": 0.2472,
+            "bias_predicted_minus_actual": 0.15,
+            "correlation": 0.7732
+          },
+          "xa": {
+            "mean_predicted": 0.146,
+            "mean_actual": 0.2047,
+            "mae": 0.1587,
+            "rmse": 0.2716,
+            "bias_predicted_minus_actual": -0.0587,
+            "correlation": 0.4283
+          }
+        },
+        "6-7.99": {
+          "sample_size": 1,
+          "xp": {
+            "mean_predicted": 6.33,
+            "mean_actual": 9.0,
+            "mae": 2.67,
+            "rmse": 2.67,
+            "bias_predicted_minus_actual": -2.67,
+            "correlation": null
+          },
+          "minutes": {
+            "mean_expected": 90.0,
+            "mean_actual": 90.0,
+            "mae": 0.0,
+            "rmse": 0.0,
+            "bias_expected_minus_actual": 0.0,
+            "correlation": null
+          },
+          "xg": {
+            "mean_predicted": 0.93,
+            "mean_actual": 1.22,
+            "mae": 0.29,
+            "rmse": 0.29,
+            "bias_predicted_minus_actual": -0.29,
+            "correlation": null
+          },
+          "xa": {
+            "mean_predicted": 0.17,
+            "mean_actual": 0.04,
+            "mae": 0.13,
+            "rmse": 0.13,
+            "bias_predicted_minus_actual": 0.13,
+            "correlation": null
+          }
+        }
+      },
+      "by_expected_minutes": {
+        "0-29": {
+          "sample_size": 90,
+          "xp": {
+            "mean_predicted": 0.4263,
+            "mean_actual": 0.8556,
+            "mae": 0.7841,
+            "rmse": 1.6238,
+            "bias_predicted_minus_actual": -0.4292,
+            "correlation": 0.3306
+          },
+          "minutes": {
+            "mean_expected": 11.98,
+            "mean_actual": 14.1556,
+            "mae": 16.8533,
+            "rmse": 25.4709,
+            "bias_expected_minus_actual": -2.1756,
+            "correlation": 0.1514
+          },
+          "xg": {
+            "mean_predicted": 0.0252,
+            "mean_actual": 0.0406,
+            "mae": 0.0458,
+            "rmse": 0.1611,
+            "bias_predicted_minus_actual": -0.0153,
+            "correlation": 0.5376
+          },
+          "xa": {
+            "mean_predicted": 0.015,
+            "mean_actual": 0.0087,
+            "mae": 0.0179,
+            "rmse": 0.0331,
+            "bias_predicted_minus_actual": 0.0063,
+            "correlation": 0.0089
+          }
+        },
+        "30-59": {
+          "sample_size": 63,
+          "xp": {
+            "mean_predicted": 1.504,
+            "mean_actual": 1.6349,
+            "mae": 1.4084,
+            "rmse": 2.2773,
+            "bias_predicted_minus_actual": -0.131,
+            "correlation": 0.4348
+          },
+          "minutes": {
+            "mean_expected": 42.3175,
+            "mean_actual": 31.5714,
+            "mae": 30.6571,
+            "rmse": 34.1096,
+            "bias_expected_minus_actual": 10.746,
+            "correlation": 0.0071
+          },
+          "xg": {
+            "mean_predicted": 0.0637,
+            "mean_actual": 0.0684,
+            "mae": 0.0905,
+            "rmse": 0.1579,
+            "bias_predicted_minus_actual": -0.0048,
+            "correlation": 0.2151
+          },
+          "xa": {
+            "mean_predicted": 0.061,
+            "mean_actual": 0.0505,
+            "mae": 0.0654,
+            "rmse": 0.092,
+            "bias_predicted_minus_actual": 0.0105,
+            "correlation": 0.4972
+          }
+        },
+        "60-74": {
+          "sample_size": 40,
+          "xp": {
+            "mean_predicted": 2.5715,
+            "mean_actual": 1.8,
+            "mae": 1.813,
+            "rmse": 2.3007,
+            "bias_predicted_minus_actual": 0.7715,
+            "correlation": 0.113
+          },
+          "minutes": {
+            "mean_expected": 69.62,
+            "mean_actual": 47.525,
+            "mae": 33.465,
+            "rmse": 41.9579,
+            "bias_expected_minus_actual": 22.095,
+            "correlation": 0.1841
+          },
+          "xg": {
+            "mean_predicted": 0.1357,
+            "mean_actual": 0.0483,
+            "mae": 0.1335,
+            "rmse": 0.1729,
+            "bias_predicted_minus_actual": 0.0875,
+            "correlation": 0.1369
+          },
+          "xa": {
+            "mean_predicted": 0.0952,
+            "mean_actual": 0.0625,
+            "mae": 0.0957,
+            "rmse": 0.14,
+            "bias_predicted_minus_actual": 0.0328,
+            "correlation": 0.019
+          }
+        },
+        "75-90": {
+          "sample_size": 133,
+          "xp": {
+            "mean_predicted": 3.2771,
+            "mean_actual": 3.3083,
+            "mae": 2.3511,
+            "rmse": 3.1034,
+            "bias_predicted_minus_actual": -0.0311,
+            "correlation": 0.2563
+          },
+          "minutes": {
+            "mean_expected": 86.5872,
+            "mean_actual": 79.0226,
+            "mae": 11.4699,
+            "rmse": 24.7178,
+            "bias_expected_minus_actual": 7.5647,
+            "correlation": 0.107
+          },
+          "xg": {
+            "mean_predicted": 0.1329,
+            "mean_actual": 0.1147,
+            "mae": 0.1094,
+            "rmse": 0.1821,
+            "bias_predicted_minus_actual": 0.0181,
+            "correlation": 0.7078
+          },
+          "xa": {
+            "mean_predicted": 0.0882,
+            "mean_actual": 0.0711,
+            "mae": 0.0849,
+            "rmse": 0.1448,
+            "bias_predicted_minus_actual": 0.0171,
+            "correlation": 0.3285
+          }
+        }
+      },
+      "by_minute_error": {
+        "Within 10": {
+          "sample_size": 155,
+          "xp": {
+            "mean_predicted": 2.4093,
+            "mean_actual": 3.0,
+            "mae": 1.8686,
+            "rmse": 2.8316,
+            "bias_predicted_minus_actual": -0.5907,
+            "correlation": 0.4777
+          },
+          "minutes": {
+            "mean_expected": 64.0755,
+            "mean_actual": 64.8645,
+            "mae": 3.2071,
+            "rmse": 4.6216,
+            "bias_expected_minus_actual": -0.789,
+            "correlation": 0.9929
+          },
+          "xg": {
+            "mean_predicted": 0.1027,
+            "mean_actual": 0.1136,
+            "mae": 0.0966,
+            "rmse": 0.1834,
+            "bias_predicted_minus_actual": -0.0109,
+            "correlation": 0.6652
+          },
+          "xa": {
+            "mean_predicted": 0.0654,
+            "mean_actual": 0.0647,
+            "mae": 0.0653,
+            "rmse": 0.1322,
+            "bias_predicted_minus_actual": 0.0006,
+            "correlation": 0.3817
+          }
+        },
+        "11-25": {
+          "sample_size": 81,
+          "xp": {
+            "mean_predicted": 1.7012,
+            "mean_actual": 1.6173,
+            "mae": 1.1686,
+            "rmse": 2.0217,
+            "bias_predicted_minus_actual": 0.084,
+            "correlation": 0.524
+          },
+          "minutes": {
+            "mean_expected": 43.7358,
+            "mean_actual": 37.8025,
+            "mae": 15.8593,
+            "rmse": 16.4415,
+            "bias_expected_minus_actual": 5.9333,
+            "correlation": 0.9032
+          },
+          "xg": {
+            "mean_predicted": 0.0789,
+            "mean_actual": 0.0498,
+            "mae": 0.0701,
+            "rmse": 0.1447,
+            "bias_predicted_minus_actual": 0.0291,
+            "correlation": 0.5993
+          },
+          "xa": {
+            "mean_predicted": 0.062,
+            "mean_actual": 0.0359,
+            "mae": 0.0579,
+            "rmse": 0.0959,
+            "bias_predicted_minus_actual": 0.026,
+            "correlation": 0.4982
+          }
+        },
+        "26-45": {
+          "sample_size": 40,
+          "xp": {
+            "mean_predicted": 1.6405,
+            "mean_actual": 1.2,
+            "mae": 1.327,
+            "rmse": 1.821,
+            "bias_predicted_minus_actual": 0.4405,
+            "correlation": 0.0367
+          },
+          "minutes": {
+            "mean_expected": 45.22,
+            "mean_actual": 30.925,
+            "mae": 33.86,
+            "rmse": 34.408,
+            "bias_expected_minus_actual": 14.295,
+            "correlation": 0.1906
+          },
+          "xg": {
+            "mean_predicted": 0.0722,
+            "mean_actual": 0.035,
+            "mae": 0.0927,
+            "rmse": 0.1572,
+            "bias_predicted_minus_actual": 0.0373,
+            "correlation": -0.0367
+          },
+          "xa": {
+            "mean_predicted": 0.0622,
+            "mean_actual": 0.054,
+            "mae": 0.0707,
+            "rmse": 0.1004,
+            "bias_predicted_minus_actual": 0.0082,
+            "correlation": 0.204
+          }
+        },
+        "46+": {
+          "sample_size": 50,
+          "xp": {
+            "mean_predicted": 1.8996,
+            "mean_actual": 0.96,
+            "mae": 2.1428,
+            "rmse": 2.6467,
+            "bias_predicted_minus_actual": 0.9396,
+            "correlation": -0.3357
+          },
+          "minutes": {
+            "mean_expected": 55.24,
+            "mean_actual": 26.42,
+            "mae": 63.524,
+            "rmse": 64.931,
+            "bias_expected_minus_actual": 28.82,
+            "correlation": -0.7469
+          },
+          "xg": {
+            "mean_predicted": 0.0836,
+            "mean_actual": 0.0422,
+            "mae": 0.107,
+            "rmse": 0.1797,
+            "bias_predicted_minus_actual": 0.0414,
+            "correlation": 0.0007
+          },
+          "xa": {
+            "mean_predicted": 0.0618,
+            "mean_actual": 0.0164,
+            "mae": 0.0642,
+            "rmse": 0.0837,
+            "bias_predicted_minus_actual": 0.0454,
+            "correlation": -0.1558
+          }
+        }
+      },
+      "role_vs_football": {
+        "minutes_close": {
+          "sample_size": 196,
+          "xp": {
+            "mean_predicted": 2.2048,
+            "mean_actual": 2.6429,
+            "mae": 1.7187,
+            "rmse": 2.6727,
+            "bias_predicted_minus_actual": -0.438,
+            "correlation": 0.5069
+          },
+          "minutes": {
+            "mean_expected": 58.4714,
+            "mean_actual": 58.3061,
+            "mae": 5.0908,
+            "rmse": 6.9576,
+            "bias_expected_minus_actual": 0.1653,
+            "correlation": 0.9859
+          },
+          "xg": {
+            "mean_predicted": 0.0973,
+            "mean_actual": 0.1034,
+            "mae": 0.0918,
+            "rmse": 0.183,
+            "bias_predicted_minus_actual": -0.0061,
+            "correlation": 0.6641
+          },
+          "xa": {
+            "mean_predicted": 0.0603,
+            "mean_actual": 0.0545,
+            "mae": 0.0598,
+            "rmse": 0.1214,
+            "bias_predicted_minus_actual": 0.0058,
+            "correlation": 0.385
+          }
+        },
+        "minutes_miss": {
+          "sample_size": 130,
+          "xp": {
+            "mean_predicted": 1.8438,
+            "mean_actual": 1.3385,
+            "mae": 1.5973,
+            "rmse": 2.2474,
+            "bias_predicted_minus_actual": 0.5053,
+            "correlation": 0.142
+          },
+          "minutes": {
+            "mean_expected": 50.6515,
+            "mean_actual": 32.6615,
+            "mae": 40.8808,
+            "rmse": 45.8993,
+            "bias_expected_minus_actual": 17.99,
+            "correlation": 0.0077
+          },
+          "xg": {
+            "mean_predicted": 0.0793,
+            "mean_actual": 0.0376,
+            "mae": 0.0902,
+            "rmse": 0.1507,
+            "bias_predicted_minus_actual": 0.0417,
+            "correlation": 0.062
+          },
+          "xa": {
+            "mean_predicted": 0.0686,
+            "mean_actual": 0.0403,
+            "mae": 0.0702,
+            "rmse": 0.1008,
+            "bias_predicted_minus_actual": 0.0283,
+            "correlation": 0.3385
+          }
+        }
+      },
+      "by_price": {
+        "<5.0": {
+          "sample_size": 89,
+          "xp": {
+            "mean_predicted": 1.6315,
+            "mean_actual": 1.5506,
+            "mae": 1.3816,
+            "rmse": 2.1699,
+            "bias_predicted_minus_actual": 0.0809,
+            "correlation": 0.5106
+          },
+          "minutes": {
+            "mean_expected": 49.0989,
+            "mean_actual": 41.4831,
+            "mae": 16.3775,
+            "rmse": 26.2412,
+            "bias_expected_minus_actual": 7.6157,
+            "correlation": 0.7938
+          },
+          "xg": {
+            "mean_predicted": 0.0308,
+            "mean_actual": 0.0156,
+            "mae": 0.0374,
+            "rmse": 0.092,
+            "bias_predicted_minus_actual": 0.0152,
+            "correlation": 0.1084
+          },
+          "xa": {
+            "mean_predicted": 0.0348,
+            "mean_actual": 0.0243,
+            "mae": 0.0375,
+            "rmse": 0.0638,
+            "bias_predicted_minus_actual": 0.0106,
+            "correlation": 0.2607
+          }
+        },
+        "5.0-6.4": {
+          "sample_size": 207,
+          "xp": {
+            "mean_predicted": 2.0871,
+            "mean_actual": 2.0676,
+            "mae": 1.6406,
+            "rmse": 2.397,
+            "bias_predicted_minus_actual": 0.0195,
+            "correlation": 0.3306
+          },
+          "minutes": {
+            "mean_expected": 56.5111,
+            "mean_actual": 48.5942,
+            "mae": 20.6087,
+            "rmse": 30.7919,
+            "bias_expected_minus_actual": 7.9169,
+            "correlation": 0.635
+          },
+          "xg": {
+            "mean_predicted": 0.0925,
+            "mean_actual": 0.0742,
+            "mae": 0.0979,
+            "rmse": 0.1792,
+            "bias_predicted_minus_actual": 0.0184,
+            "correlation": 0.4546
+          },
+          "xa": {
+            "mean_predicted": 0.0669,
+            "mean_actual": 0.0419,
+            "mae": 0.065,
+            "rmse": 0.1093,
+            "bias_predicted_minus_actual": 0.025,
+            "correlation": 0.1769
+          }
+        },
+        "6.5-7.9": {
+          "sample_size": 24,
+          "xp": {
+            "mean_predicted": 2.8629,
+            "mean_actual": 3.25,
+            "mae": 2.2821,
+            "rmse": 3.2503,
+            "bias_predicted_minus_actual": -0.3871,
+            "correlation": 0.4113
+          },
+          "minutes": {
+            "mean_expected": 60.6875,
+            "mean_actual": 57.625,
+            "mae": 23.7375,
+            "rmse": 32.7186,
+            "bias_expected_minus_actual": 3.0625,
+            "correlation": 0.5442
+          },
+          "xg": {
+            "mean_predicted": 0.195,
+            "mean_actual": 0.1883,
+            "mae": 0.1833,
+            "rmse": 0.2369,
+            "bias_predicted_minus_actual": 0.0067,
+            "correlation": 0.5986
+          },
+          "xa": {
+            "mean_predicted": 0.1267,
+            "mean_actual": 0.1788,
+            "mae": 0.1446,
+            "rmse": 0.2283,
+            "bias_predicted_minus_actual": -0.0521,
+            "correlation": 0.4821
+          }
+        },
+        "8.0-9.9": {
+          "sample_size": 5,
+          "xp": {
+            "mean_predicted": 4.112,
+            "mean_actual": 7.0,
+            "mae": 3.904,
+            "rmse": 5.2148,
+            "bias_predicted_minus_actual": -2.888,
+            "correlation": -0.7038
+          },
+          "minutes": {
+            "mean_expected": 86.2,
+            "mean_actual": 90.0,
+            "mae": 3.8,
+            "rmse": 4.9287,
+            "bias_expected_minus_actual": -3.8,
+            "correlation": null
+          },
+          "xg": {
+            "mean_predicted": 0.404,
+            "mean_actual": 0.646,
+            "mae": 0.318,
+            "rmse": 0.3862,
+            "bias_predicted_minus_actual": -0.242,
+            "correlation": 0.3486
+          },
+          "xa": {
+            "mean_predicted": 0.134,
+            "mean_actual": 0.16,
+            "mae": 0.102,
+            "rmse": 0.1515,
+            "bias_predicted_minus_actual": -0.026,
+            "correlation": 0.958
+          }
+        },
+        "10.0+": {
+          "sample_size": 1,
+          "xp": {
+            "mean_predicted": 5.33,
+            "mean_actual": 13.0,
+            "mae": 7.67,
+            "rmse": 7.67,
+            "bias_predicted_minus_actual": -7.67,
+            "correlation": null
+          },
+          "minutes": {
+            "mean_expected": 90.0,
+            "mean_actual": 90.0,
+            "mae": 0.0,
+            "rmse": 0.0,
+            "bias_expected_minus_actual": 0.0,
+            "correlation": null
+          },
+          "xg": {
+            "mean_predicted": 0.79,
+            "mean_actual": 0.66,
+            "mae": 0.13,
+            "rmse": 0.13,
+            "bias_predicted_minus_actual": 0.13,
+            "correlation": null
+          },
+          "xa": {
+            "mean_predicted": 0.07,
+            "mean_actual": 0.0,
+            "mae": 0.07,
+            "rmse": 0.07,
+            "bias_predicted_minus_actual": 0.07,
+            "correlation": null
+          }
+        }
+      },
+      "calibration_impact": {
+        "overall": {
+          "sample_size": 326,
+          "changed_prediction_count": 251,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 2.0468,
+            "mae": 1.6661,
+            "rmse": 2.5115,
+            "bias_predicted_minus_actual": -0.0759
+          },
+          "calibrated": {
+            "mean_predicted": 2.0609,
+            "mae": 1.6703,
+            "rmse": 2.5118,
+            "bias_predicted_minus_actual": -0.0618
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0042,
+            "rmse_delta_calibrated_minus_raw": 0.0002,
+            "absolute_bias_delta": -0.014,
+            "mae_improved": false,
+            "rmse_improved": false,
+            "absolute_bias_improved": true
+          }
+        },
+        "by_position": {
+          "FWD": {
+            "sample_size": 43,
+            "changed_prediction_count": 23,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 1.8707,
+              "mae": 1.8205,
+              "rmse": 2.5559,
+              "bias_predicted_minus_actual": -0.3851
+            },
+            "calibrated": {
+              "mean_predicted": 1.8798,
+              "mae": 1.8221,
+              "rmse": 2.5545,
+              "bias_predicted_minus_actual": -0.376
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0016,
+              "rmse_delta_calibrated_minus_raw": -0.0013,
+              "absolute_bias_delta": -0.0091,
+              "mae_improved": false,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          },
+          "MID": {
+            "sample_size": 144,
+            "changed_prediction_count": 118,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 2.0715,
+              "mae": 1.5999,
+              "rmse": 2.5344,
+              "bias_predicted_minus_actual": -0.2133
+            },
+            "calibrated": {
+              "mean_predicted": 2.0866,
+              "mae": 1.6044,
+              "rmse": 2.5337,
+              "bias_predicted_minus_actual": -0.1981
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0044,
+              "rmse_delta_calibrated_minus_raw": -0.0007,
+              "absolute_bias_delta": -0.0151,
+              "mae_improved": false,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          },
+          "DEF": {
+            "sample_size": 115,
+            "changed_prediction_count": 94,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 2.099,
+              "mae": 1.7271,
+              "rmse": 2.4988,
+              "bias_predicted_minus_actual": 0.1511
+            },
+            "calibrated": {
+              "mean_predicted": 2.115,
+              "mae": 1.7325,
+              "rmse": 2.5007,
+              "bias_predicted_minus_actual": 0.1671
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0054,
+              "rmse_delta_calibrated_minus_raw": 0.0019,
+              "absolute_bias_delta": 0.016,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "GKP": {
+            "sample_size": 24,
+            "changed_prediction_count": 16,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 1.965,
+              "mae": 1.4942,
+              "rmse": 2.3493,
+              "bias_predicted_minus_actual": 0.215
+            },
+            "calibrated": {
+              "mean_predicted": 1.9717,
+              "mae": 1.4958,
+              "rmse": 2.35,
+              "bias_predicted_minus_actual": 0.2217
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0017,
+              "rmse_delta_calibrated_minus_raw": 0.0007,
+              "absolute_bias_delta": 0.0067,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          }
+        },
+        "by_predicted_xp": {
+          "6-7.99": {
+            "sample_size": 1,
+            "changed_prediction_count": 1,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 6.3,
+              "mae": 2.7,
+              "rmse": 2.7,
+              "bias_predicted_minus_actual": -2.7
+            },
+            "calibrated": {
+              "mean_predicted": 6.33,
+              "mae": 2.67,
+              "rmse": 2.67,
+              "bias_predicted_minus_actual": -2.67
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": -0.03,
+              "rmse_delta_calibrated_minus_raw": -0.03,
+              "absolute_bias_delta": -0.03,
+              "mae_improved": true,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          },
+          "4-5.99": {
+            "sample_size": 14,
+            "changed_prediction_count": 14,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 4.7207,
+              "mae": 2.6079,
+              "rmse": 3.3352,
+              "bias_predicted_minus_actual": -0.7079
+            },
+            "calibrated": {
+              "mean_predicted": 4.7521,
+              "mae": 2.6093,
+              "rmse": 3.3298,
+              "bias_predicted_minus_actual": -0.6764
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0014,
+              "rmse_delta_calibrated_minus_raw": -0.0054,
+              "absolute_bias_delta": -0.0314,
+              "mae_improved": false,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          },
+          "2-3.99": {
+            "sample_size": 160,
+            "changed_prediction_count": 160,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 2.9588,
+              "mae": 2.2339,
+              "rmse": 2.9887,
+              "bias_predicted_minus_actual": 0.1713
+            },
+            "calibrated": {
+              "mean_predicted": 2.9796,
+              "mae": 2.2409,
+              "rmse": 2.9902,
+              "bias_predicted_minus_actual": 0.1921
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.007,
+              "rmse_delta_calibrated_minus_raw": 0.0014,
+              "absolute_bias_delta": 0.0209,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "0-1.99": {
+            "sample_size": 151,
+            "changed_prediction_count": 76,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 0.8045,
+              "mae": 0.9703,
+              "rmse": 1.7532,
+              "bias_predicted_minus_actual": -0.2617
+            },
+            "calibrated": {
+              "mean_predicted": 0.8095,
+              "mae": 0.9721,
+              "rmse": 1.7526,
+              "bias_predicted_minus_actual": -0.2567
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0017,
+              "rmse_delta_calibrated_minus_raw": -0.0007,
+              "absolute_bias_delta": -0.005,
+              "mae_improved": false,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          }
+        },
+        "by_expected_minutes": {
+          "75-90": {
+            "sample_size": 133,
+            "changed_prediction_count": 133,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 3.2552,
+              "mae": 2.3454,
+              "rmse": 3.1037,
+              "bias_predicted_minus_actual": -0.0531
+            },
+            "calibrated": {
+              "mean_predicted": 3.2771,
+              "mae": 2.3511,
+              "rmse": 3.1034,
+              "bias_predicted_minus_actual": -0.0311
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0057,
+              "rmse_delta_calibrated_minus_raw": -0.0003,
+              "absolute_bias_delta": -0.022,
+              "mae_improved": false,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          },
+          "60-74": {
+            "sample_size": 40,
+            "changed_prediction_count": 39,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 2.5525,
+              "mae": 1.8045,
+              "rmse": 2.2933,
+              "bias_predicted_minus_actual": 0.7525
+            },
+            "calibrated": {
+              "mean_predicted": 2.5715,
+              "mae": 1.813,
+              "rmse": 2.3007,
+              "bias_predicted_minus_actual": 0.7715
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0085,
+              "rmse_delta_calibrated_minus_raw": 0.0073,
+              "absolute_bias_delta": 0.019,
+              "mae_improved": false,
+              "rmse_improved": false,
+              "absolute_bias_improved": false
+            }
+          },
+          "30-59": {
+            "sample_size": 63,
+            "changed_prediction_count": 61,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 1.4927,
+              "mae": 1.4048,
+              "rmse": 2.2787,
+              "bias_predicted_minus_actual": -0.1422
+            },
+            "calibrated": {
+              "mean_predicted": 1.504,
+              "mae": 1.4084,
+              "rmse": 2.2773,
+              "bias_predicted_minus_actual": -0.131
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0037,
+              "rmse_delta_calibrated_minus_raw": -0.0014,
+              "absolute_bias_delta": -0.0113,
+              "mae_improved": false,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          },
+          "0-29": {
+            "sample_size": 90,
+            "changed_prediction_count": 18,
+            "status": "calibration_applied",
+            "raw": {
+              "mean_predicted": 0.4243,
+              "mae": 0.7837,
+              "rmse": 1.625,
+              "bias_predicted_minus_actual": -0.4312
+            },
+            "calibrated": {
+              "mean_predicted": 0.4263,
+              "mae": 0.7841,
+              "rmse": 1.6238,
+              "bias_predicted_minus_actual": -0.4292
+            },
+            "change": {
+              "mae_delta_calibrated_minus_raw": 0.0004,
+              "rmse_delta_calibrated_minus_raw": -0.0012,
+              "absolute_bias_delta": -0.002,
+              "mae_improved": false,
+              "rmse_improved": true,
+              "absolute_bias_improved": true
+            }
+          }
+        },
+        "note": "Raw and calibrated xP were both archived before the Gameweek finished."
+      },
+      "largest_xp_misses": [
+        {
+          "player": "Cherki",
+          "team": "Man City",
+          "position": "MID",
+          "predicted_xp": 3.2,
+          "actual_points": 14.0,
+          "error_predicted_minus_actual": -10.8,
+          "expected_minutes": 56.7,
+          "actual_minutes": 81.0,
+          "predicted_xg": 0.14,
+          "actual_xg": 0.35,
+          "predicted_xa": 0.33,
+          "actual_xa": 0.55
+        },
+        {
+          "player": "Gibbs-White",
+          "team": "Nott'm Forest",
+          "position": "MID",
+          "predicted_xp": 2.56,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -10.44,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.16,
+          "actual_xg": 0.79,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.04
+        },
+        {
+          "player": "Mukiele",
+          "team": "Sunderland",
+          "position": "DEF",
+          "predicted_xp": 0.74,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -10.26,
+          "expected_minutes": 18.2,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.02,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Groß",
+          "team": "Brighton",
+          "position": "MID",
+          "predicted_xp": 2.79,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -10.21,
+          "expected_minutes": 85.6,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.04,
+          "predicted_xa": 0.18,
+          "actual_xa": 0.13
+        },
+        {
+          "player": "Tarkowski",
+          "team": "Everton",
+          "position": "DEF",
+          "predicted_xp": 2.87,
+          "actual_points": 12.0,
+          "error_predicted_minus_actual": -9.13,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.06,
+          "actual_xg": 0.1,
+          "predicted_xa": 0.04,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Scott",
+          "team": "Bournemouth",
+          "position": "MID",
+          "predicted_xp": 3.32,
+          "actual_points": 12.0,
+          "error_predicted_minus_actual": -8.68,
+          "expected_minutes": 90.0,
+          "actual_minutes": 86.0,
+          "predicted_xg": 0.17,
+          "actual_xg": 0.26,
+          "predicted_xa": 0.08,
+          "actual_xa": 0.27
+        },
+        {
+          "player": "Dedić",
+          "team": "Newcastle",
+          "position": "DEF",
+          "predicted_xp": 2.46,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -8.54,
+          "expected_minutes": 79.5,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.05,
+          "actual_xa": 0.06
+        },
+        {
+          "player": "Hall",
+          "team": "Newcastle",
+          "position": "DEF",
+          "predicted_xp": 2.96,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -8.04,
+          "expected_minutes": 88.9,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.03,
+          "actual_xg": 0.03,
+          "predicted_xa": 0.17,
+          "actual_xa": 0.31
+        },
+        {
+          "player": "Haaland",
+          "team": "Man City",
+          "position": "FWD",
+          "predicted_xp": 5.33,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -7.67,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.79,
+          "actual_xg": 0.66,
+          "predicted_xa": 0.07,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Tzolakis",
+          "team": "Hull City",
+          "position": "GKP",
+          "predicted_xp": 2.62,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -7.38,
+          "expected_minutes": 87.1,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Ndoye",
+          "team": "Nott'm Forest",
+          "position": "MID",
+          "predicted_xp": 1.86,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -7.14,
+          "expected_minutes": 62.2,
+          "actual_minutes": 65.0,
+          "predicted_xg": 0.06,
+          "actual_xg": 0.35,
+          "predicted_xa": 0.06,
+          "actual_xa": 0.63
+        },
+        {
+          "player": "Isidor",
+          "team": "Sunderland",
+          "position": "FWD",
+          "predicted_xp": 1.16,
+          "actual_points": 8.0,
+          "error_predicted_minus_actual": -6.84,
+          "expected_minutes": 28.1,
+          "actual_minutes": 26.0,
+          "predicted_xg": 0.14,
+          "actual_xg": 1.38,
+          "predicted_xa": 0.01,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Yalcouyé",
+          "team": "Brighton",
+          "position": "MID",
+          "predicted_xp": 1.31,
+          "actual_points": 8.0,
+          "error_predicted_minus_actual": -6.69,
+          "expected_minutes": 39.8,
+          "actual_minutes": 73.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.79,
+          "predicted_xa": 0.05,
+          "actual_xa": 0.17
+        },
+        {
+          "player": "Egan",
+          "team": "Hull City",
+          "position": "DEF",
+          "predicted_xp": 3.19,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -5.81,
+          "expected_minutes": 87.8,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.05,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Foden",
+          "team": "Man City",
+          "position": "MID",
+          "predicted_xp": 3.59,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -5.41,
+          "expected_minutes": 82.3,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.2,
+          "actual_xg": 0.87,
+          "predicted_xa": 0.19,
+          "actual_xa": 0.45
+        },
+        {
+          "player": "Elanga",
+          "team": "Newcastle",
+          "position": "MID",
+          "predicted_xp": 2.77,
+          "actual_points": 8.0,
+          "error_predicted_minus_actual": -5.23,
+          "expected_minutes": 74.5,
+          "actual_minutes": 81.0,
+          "predicted_xg": 0.11,
+          "actual_xg": 0.2,
+          "predicted_xa": 0.12,
+          "actual_xa": 0.1
+        },
+        {
+          "player": "Neto",
+          "team": "Chelsea",
+          "position": "MID",
+          "predicted_xp": 1.84,
+          "actual_points": 7.0,
+          "error_predicted_minus_actual": -5.16,
+          "expected_minutes": 41.7,
+          "actual_minutes": 67.0,
+          "predicted_xg": 0.08,
+          "actual_xg": 0.4,
+          "predicted_xa": 0.14,
+          "actual_xa": 0.39
+        },
+        {
+          "player": "Schade",
+          "team": "Brentford",
+          "position": "MID",
+          "predicted_xp": 4.96,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -5.04,
+          "expected_minutes": 90.0,
+          "actual_minutes": 87.0,
+          "predicted_xg": 0.46,
+          "actual_xg": 0.25,
+          "predicted_xa": 0.12,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Lavia",
+          "team": "Chelsea",
+          "position": "MID",
+          "predicted_xp": 2.28,
+          "actual_points": 7.0,
+          "error_predicted_minus_actual": -4.72,
+          "expected_minutes": 58.3,
+          "actual_minutes": 67.0,
+          "predicted_xg": 0.1,
+          "actual_xg": 0.54,
+          "predicted_xa": 0.13,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Horníček",
+          "team": "Newcastle",
+          "position": "GKP",
+          "predicted_xp": 2.38,
+          "actual_points": 7.0,
+          "error_predicted_minus_actual": -4.62,
+          "expected_minutes": 87.8,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        }
+      ],
+      "largest_overpredictions": [
+        {
+          "player": "Tavernier",
+          "team": "Bournemouth",
+          "position": "MID",
+          "predicted_xp": 5.22,
+          "actual_points": 1.0,
+          "error_predicted_minus_actual": 4.22,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.4,
+          "actual_xg": 0.09,
+          "predicted_xa": 0.23,
+          "actual_xa": 0.21
+        },
+        {
+          "player": "De Cuyper",
+          "team": "Brighton",
+          "position": "DEF",
+          "predicted_xp": 3.79,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.79,
+          "expected_minutes": 76.1,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.22,
+          "actual_xg": 0.03,
+          "predicted_xa": 0.2,
+          "actual_xa": 0.05
+        },
+        {
+          "player": "Senesi",
+          "team": "Spurs",
+          "position": "DEF",
+          "predicted_xp": 3.57,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.57,
+          "expected_minutes": 90.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.04,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.13,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Boscagli",
+          "team": "Brighton",
+          "position": "DEF",
+          "predicted_xp": 2.44,
+          "actual_points": -1.0,
+          "error_predicted_minus_actual": 3.44,
+          "expected_minutes": 83.2,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.04,
+          "actual_xg": 0.05,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.13
+        },
+        {
+          "player": "A.Becker",
+          "team": "Liverpool",
+          "position": "GKP",
+          "predicted_xp": 3.43,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.43,
+          "expected_minutes": 88.5,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Mateta",
+          "team": "Crystal Palace",
+          "position": "FWD",
+          "predicted_xp": 3.33,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.33,
+          "expected_minutes": 70.5,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.44,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.04,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Dunk",
+          "team": "Brighton",
+          "position": "DEF",
+          "predicted_xp": 2.32,
+          "actual_points": -1.0,
+          "error_predicted_minus_actual": 3.32,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.04,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Donnarumma",
+          "team": "Man City",
+          "position": "GKP",
+          "predicted_xp": 3.3,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.3,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Richards",
+          "team": "Crystal Palace",
+          "position": "DEF",
+          "predicted_xp": 3.24,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.24,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.04,
+          "predicted_xa": 0.06,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Richarlison",
+          "team": "Spurs",
+          "position": "FWD",
+          "predicted_xp": 3.24,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.24,
+          "expected_minutes": 72.8,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.39,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.05,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Sánchez",
+          "team": "Chelsea",
+          "position": "GKP",
+          "predicted_xp": 3.17,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.17,
+          "expected_minutes": 90.0,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Simms",
+          "team": "Coventry City",
+          "position": "FWD",
+          "predicted_xp": 3.14,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.14,
+          "expected_minutes": 74.3,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.34,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.08,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Onyeka",
+          "team": "Coventry City",
+          "position": "MID",
+          "predicted_xp": 3.01,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 3.01,
+          "expected_minutes": 82.2,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.12,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.15,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Jensen",
+          "team": "Brentford",
+          "position": "MID",
+          "predicted_xp": 2.99,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 2.99,
+          "expected_minutes": 71.7,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.07,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.27,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Virgil",
+          "team": "Liverpool",
+          "position": "DEF",
+          "predicted_xp": 3.98,
+          "actual_points": 1.0,
+          "error_predicted_minus_actual": 2.98,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.12,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.04,
+          "actual_xa": 0.03
+        },
+        {
+          "player": "Guéhi",
+          "team": "Man City",
+          "position": "DEF",
+          "predicted_xp": 4.87,
+          "actual_points": 2.0,
+          "error_predicted_minus_actual": 2.87,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.24,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.11,
+          "actual_xa": 0.04
+        },
+        {
+          "player": "Crooks",
+          "team": "Hull City",
+          "position": "MID",
+          "predicted_xp": 2.84,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 2.84,
+          "expected_minutes": 88.9,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.1,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.1,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "McBurnie",
+          "team": "Hull City",
+          "position": "FWD",
+          "predicted_xp": 3.81,
+          "actual_points": 1.0,
+          "error_predicted_minus_actual": 2.81,
+          "expected_minutes": 88.9,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.39,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Hinshelwood",
+          "team": "Brighton",
+          "position": "MID",
+          "predicted_xp": 2.75,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 2.75,
+          "expected_minutes": 71.4,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.24,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.06,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "J.Cuenca",
+          "team": "Fulham",
+          "position": "DEF",
+          "predicted_xp": 2.74,
+          "actual_points": 0.0,
+          "error_predicted_minus_actual": 2.74,
+          "expected_minutes": 85.2,
+          "actual_minutes": 0.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.04,
+          "actual_xa": 0.0
+        }
+      ],
+      "largest_underpredictions": [
+        {
+          "player": "Cherki",
+          "team": "Man City",
+          "position": "MID",
+          "predicted_xp": 3.2,
+          "actual_points": 14.0,
+          "error_predicted_minus_actual": -10.8,
+          "expected_minutes": 56.7,
+          "actual_minutes": 81.0,
+          "predicted_xg": 0.14,
+          "actual_xg": 0.35,
+          "predicted_xa": 0.33,
+          "actual_xa": 0.55
+        },
+        {
+          "player": "Gibbs-White",
+          "team": "Nott'm Forest",
+          "position": "MID",
+          "predicted_xp": 2.56,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -10.44,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.16,
+          "actual_xg": 0.79,
+          "predicted_xa": 0.09,
+          "actual_xa": 0.04
+        },
+        {
+          "player": "Mukiele",
+          "team": "Sunderland",
+          "position": "DEF",
+          "predicted_xp": 0.74,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -10.26,
+          "expected_minutes": 18.2,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.02,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.02,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Groß",
+          "team": "Brighton",
+          "position": "MID",
+          "predicted_xp": 2.79,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -10.21,
+          "expected_minutes": 85.6,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.04,
+          "predicted_xa": 0.18,
+          "actual_xa": 0.13
+        },
+        {
+          "player": "Tarkowski",
+          "team": "Everton",
+          "position": "DEF",
+          "predicted_xp": 2.87,
+          "actual_points": 12.0,
+          "error_predicted_minus_actual": -9.13,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.06,
+          "actual_xg": 0.1,
+          "predicted_xa": 0.04,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Scott",
+          "team": "Bournemouth",
+          "position": "MID",
+          "predicted_xp": 3.32,
+          "actual_points": 12.0,
+          "error_predicted_minus_actual": -8.68,
+          "expected_minutes": 90.0,
+          "actual_minutes": 86.0,
+          "predicted_xg": 0.17,
+          "actual_xg": 0.26,
+          "predicted_xa": 0.08,
+          "actual_xa": 0.27
+        },
+        {
+          "player": "Dedić",
+          "team": "Newcastle",
+          "position": "DEF",
+          "predicted_xp": 2.46,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -8.54,
+          "expected_minutes": 79.5,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.05,
+          "actual_xa": 0.06
+        },
+        {
+          "player": "Hall",
+          "team": "Newcastle",
+          "position": "DEF",
+          "predicted_xp": 2.96,
+          "actual_points": 11.0,
+          "error_predicted_minus_actual": -8.04,
+          "expected_minutes": 88.9,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.03,
+          "actual_xg": 0.03,
+          "predicted_xa": 0.17,
+          "actual_xa": 0.31
+        },
+        {
+          "player": "Haaland",
+          "team": "Man City",
+          "position": "FWD",
+          "predicted_xp": 5.33,
+          "actual_points": 13.0,
+          "error_predicted_minus_actual": -7.67,
+          "expected_minutes": 90.0,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.79,
+          "actual_xg": 0.66,
+          "predicted_xa": 0.07,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Tzolakis",
+          "team": "Hull City",
+          "position": "GKP",
+          "predicted_xp": 2.62,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -7.38,
+          "expected_minutes": 87.1,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Ndoye",
+          "team": "Nott'm Forest",
+          "position": "MID",
+          "predicted_xp": 1.86,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -7.14,
+          "expected_minutes": 62.2,
+          "actual_minutes": 65.0,
+          "predicted_xg": 0.06,
+          "actual_xg": 0.35,
+          "predicted_xa": 0.06,
+          "actual_xa": 0.63
+        },
+        {
+          "player": "Isidor",
+          "team": "Sunderland",
+          "position": "FWD",
+          "predicted_xp": 1.16,
+          "actual_points": 8.0,
+          "error_predicted_minus_actual": -6.84,
+          "expected_minutes": 28.1,
+          "actual_minutes": 26.0,
+          "predicted_xg": 0.14,
+          "actual_xg": 1.38,
+          "predicted_xa": 0.01,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Yalcouyé",
+          "team": "Brighton",
+          "position": "MID",
+          "predicted_xp": 1.31,
+          "actual_points": 8.0,
+          "error_predicted_minus_actual": -6.69,
+          "expected_minutes": 39.8,
+          "actual_minutes": 73.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.79,
+          "predicted_xa": 0.05,
+          "actual_xa": 0.17
+        },
+        {
+          "player": "Egan",
+          "team": "Hull City",
+          "position": "DEF",
+          "predicted_xp": 3.19,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -5.81,
+          "expected_minutes": 87.8,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.05,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.05,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Foden",
+          "team": "Man City",
+          "position": "MID",
+          "predicted_xp": 3.59,
+          "actual_points": 9.0,
+          "error_predicted_minus_actual": -5.41,
+          "expected_minutes": 82.3,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.2,
+          "actual_xg": 0.87,
+          "predicted_xa": 0.19,
+          "actual_xa": 0.45
+        },
+        {
+          "player": "Elanga",
+          "team": "Newcastle",
+          "position": "MID",
+          "predicted_xp": 2.77,
+          "actual_points": 8.0,
+          "error_predicted_minus_actual": -5.23,
+          "expected_minutes": 74.5,
+          "actual_minutes": 81.0,
+          "predicted_xg": 0.11,
+          "actual_xg": 0.2,
+          "predicted_xa": 0.12,
+          "actual_xa": 0.1
+        },
+        {
+          "player": "Neto",
+          "team": "Chelsea",
+          "position": "MID",
+          "predicted_xp": 1.84,
+          "actual_points": 7.0,
+          "error_predicted_minus_actual": -5.16,
+          "expected_minutes": 41.7,
+          "actual_minutes": 67.0,
+          "predicted_xg": 0.08,
+          "actual_xg": 0.4,
+          "predicted_xa": 0.14,
+          "actual_xa": 0.39
+        },
+        {
+          "player": "Schade",
+          "team": "Brentford",
+          "position": "MID",
+          "predicted_xp": 4.96,
+          "actual_points": 10.0,
+          "error_predicted_minus_actual": -5.04,
+          "expected_minutes": 90.0,
+          "actual_minutes": 87.0,
+          "predicted_xg": 0.46,
+          "actual_xg": 0.25,
+          "predicted_xa": 0.12,
+          "actual_xa": 0.01
+        },
+        {
+          "player": "Lavia",
+          "team": "Chelsea",
+          "position": "MID",
+          "predicted_xp": 2.28,
+          "actual_points": 7.0,
+          "error_predicted_minus_actual": -4.72,
+          "expected_minutes": 58.3,
+          "actual_minutes": 67.0,
+          "predicted_xg": 0.1,
+          "actual_xg": 0.54,
+          "predicted_xa": 0.13,
+          "actual_xa": 0.0
+        },
+        {
+          "player": "Horníček",
+          "team": "Newcastle",
+          "position": "GKP",
+          "predicted_xp": 2.38,
+          "actual_points": 7.0,
+          "error_predicted_minus_actual": -4.62,
+          "expected_minutes": 87.8,
+          "actual_minutes": 90.0,
+          "predicted_xg": 0.0,
+          "actual_xg": 0.0,
+          "predicted_xa": 0.0,
+          "actual_xa": 0.0
+        }
+      ]
+    },
+    "3": {
+      "gameweek": 3,
       "status": "awaiting_actual_data",
       "prediction_snapshot": "latest",
-      "prediction_saved_at_utc": "2026-08-27T17:58:57.115871+00:00",
-      "predicted_player_count": 616,
+      "prediction_saved_at_utc": "2026-08-29T20:29:30.939755+00:00",
+      "predicted_player_count": 623,
       "matched_player_count": 0
     }
   },
   "season_to_date": {
     "completed_gameweeks_used": [
-      1
+      1,
+      2
     ],
     "all_matched_players": {
-      "sample_size": 599,
+      "sample_size": 925,
       "xp": {
-        "mean_predicted": 1.9291,
-        "mean_actual": 1.5776,
-        "mae": 1.7148,
-        "rmse": 2.5937,
-        "bias_predicted_minus_actual": 0.3515,
-        "correlation": 0.4045
+        "mean_predicted": 1.9756,
+        "mean_actual": 1.7697,
+        "mae": 1.6991,
+        "rmse": 2.5651,
+        "bias_predicted_minus_actual": 0.2058,
+        "correlation": 0.4167
       },
       "minutes": {
-        "mean_expected": 55.609,
-        "mean_actual": 32.788,
-        "mae": 32.0978,
-        "rmse": 42.3495,
-        "bias_expected_minus_actual": 22.821,
-        "correlation": 0.4783
+        "mean_expected": 55.5188,
+        "mean_actual": 38.1773,
+        "mae": 27.6096,
+        "rmse": 38.3111,
+        "bias_expected_minus_actual": 17.3415,
+        "correlation": 0.547
       },
       "xg": {
-        "mean_predicted": 0.0662,
-        "mean_actual": 0.0521,
-        "mae": 0.0704,
-        "rmse": 0.152,
-        "bias_predicted_minus_actual": 0.0141,
-        "correlation": 0.4336
+        "mean_predicted": 0.0746,
+        "mean_actual": 0.0609,
+        "mae": 0.0777,
+        "rmse": 0.1589,
+        "bias_predicted_minus_actual": 0.0137,
+        "correlation": 0.5017
       },
       "xa": {
-        "mean_predicted": 0.0486,
-        "mean_actual": 0.031,
-        "mae": 0.0475,
-        "rmse": 0.0825,
-        "bias_predicted_minus_actual": 0.0177,
-        "correlation": 0.3798
+        "mean_predicted": 0.0539,
+        "mean_actual": 0.0373,
+        "mae": 0.0533,
+        "rmse": 0.0946,
+        "bias_predicted_minus_actual": 0.0166,
+        "correlation": 0.3725
       }
     },
     "players_who_played": {
-      "sample_size": 307,
+      "sample_size": 552,
       "xp": {
-        "mean_predicted": 2.6844,
-        "mean_actual": 3.0782,
-        "mae": 2.2661,
-        "rmse": 3.244,
-        "bias_predicted_minus_actual": -0.3938,
-        "correlation": 0.2094
+        "mean_predicted": 2.557,
+        "mean_actual": 2.9656,
+        "mae": 2.0937,
+        "rmse": 3.0422,
+        "bias_predicted_minus_actual": -0.4086,
+        "correlation": 0.2654
       },
       "minutes": {
-        "mean_expected": 68.8378,
-        "mean_actual": 63.9739,
-        "mae": 22.9642,
-        "rmse": 31.7791,
-        "bias_expected_minus_actual": 4.8638,
-        "correlation": 0.3154
+        "mean_expected": 66.3928,
+        "mean_actual": 63.9746,
+        "mae": 19.6246,
+        "rmse": 28.5051,
+        "bias_expected_minus_actual": 2.4181,
+        "correlation": 0.5065
       },
       "xg": {
-        "mean_predicted": 0.0956,
-        "mean_actual": 0.1016,
-        "mae": 0.1038,
-        "rmse": 0.1996,
-        "bias_predicted_minus_actual": -0.006,
-        "correlation": 0.4299
+        "mean_predicted": 0.0991,
+        "mean_actual": 0.1021,
+        "mae": 0.1043,
+        "rmse": 0.1951,
+        "bias_predicted_minus_actual": -0.003,
+        "correlation": 0.5084
       },
       "xa": {
-        "mean_predicted": 0.0705,
-        "mean_actual": 0.0605,
-        "mae": 0.0683,
-        "rmse": 0.106,
-        "bias_predicted_minus_actual": 0.0101,
-        "correlation": 0.3195
+        "mean_predicted": 0.0717,
+        "mean_actual": 0.0625,
+        "mae": 0.0707,
+        "rmse": 0.1156,
+        "bias_predicted_minus_actual": 0.0092,
+        "correlation": 0.3286
       }
     },
     "by_position": {
       "DEF": {
-        "sample_size": 198,
+        "sample_size": 313,
         "xp": {
-          "mean_predicted": 2.0766,
-          "mean_actual": 1.7172,
-          "mae": 1.9546,
-          "rmse": 2.9111,
-          "bias_predicted_minus_actual": 0.3594,
-          "correlation": 0.3495
+          "mean_predicted": 2.0907,
+          "mean_actual": 1.8019,
+          "mae": 1.873,
+          "rmse": 2.7674,
+          "bias_predicted_minus_actual": 0.2888,
+          "correlation": 0.3619
         },
         "minutes": {
-          "mean_expected": 60.9328,
-          "mean_actual": 39.3131,
-          "mae": 34.152,
-          "rmse": 45.1311,
-          "bias_expected_minus_actual": 21.6197,
-          "correlation": 0.4003
+          "mean_expected": 60.8192,
+          "mean_actual": 44.9744,
+          "mae": 28.5776,
+          "rmse": 40.1186,
+          "bias_expected_minus_actual": 15.8447,
+          "correlation": 0.4981
         },
         "xg": {
-          "mean_predicted": 0.034,
-          "mean_actual": 0.0363,
-          "mae": 0.0534,
-          "rmse": 0.1385,
-          "bias_predicted_minus_actual": -0.0023,
-          "correlation": 0.1573
+          "mean_predicted": 0.0383,
+          "mean_actual": 0.03,
+          "mae": 0.0513,
+          "rmse": 0.1183,
+          "bias_predicted_minus_actual": 0.0083,
+          "correlation": 0.1067
         },
         "xa": {
-          "mean_predicted": 0.0342,
-          "mean_actual": 0.0283,
-          "mae": 0.0392,
-          "rmse": 0.0706,
-          "bias_predicted_minus_actual": 0.006,
-          "correlation": 0.293
+          "mean_predicted": 0.0395,
+          "mean_actual": 0.0322,
+          "mae": 0.045,
+          "rmse": 0.085,
+          "bias_predicted_minus_actual": 0.0072,
+          "correlation": 0.2225
         }
       },
       "FWD": {
-        "sample_size": 72,
+        "sample_size": 115,
         "xp": {
-          "mean_predicted": 1.6042,
-          "mean_actual": 1.2917,
-          "mae": 1.3908,
-          "rmse": 2.1032,
-          "bias_predicted_minus_actual": 0.3125,
-          "correlation": 0.4378
+          "mean_predicted": 1.7072,
+          "mean_actual": 1.6522,
+          "mae": 1.5521,
+          "rmse": 2.2824,
+          "bias_predicted_minus_actual": 0.055,
+          "correlation": 0.5091
         },
         "minutes": {
-          "mean_expected": 44.0097,
-          "mean_actual": 26.0,
-          "mae": 27.4986,
-          "rmse": 37.7611,
-          "bias_expected_minus_actual": 18.0097,
-          "correlation": 0.4996
+          "mean_expected": 43.747,
+          "mean_actual": 30.0087,
+          "mae": 25.2583,
+          "rmse": 36.3013,
+          "bias_expected_minus_actual": 13.7383,
+          "correlation": 0.5265
         },
         "xg": {
-          "mean_predicted": 0.1653,
-          "mean_actual": 0.1351,
-          "mae": 0.1532,
-          "rmse": 0.2484,
-          "bias_predicted_minus_actual": 0.0301,
-          "correlation": 0.477
+          "mean_predicted": 0.187,
+          "mean_actual": 0.1849,
+          "mae": 0.1735,
+          "rmse": 0.2868,
+          "bias_predicted_minus_actual": 0.0022,
+          "correlation": 0.5463
         },
         "xa": {
-          "mean_predicted": 0.0368,
-          "mean_actual": 0.0263,
-          "mae": 0.0439,
-          "rmse": 0.0926,
-          "bias_predicted_minus_actual": 0.0106,
-          "correlation": 0.1995
+          "mean_predicted": 0.0383,
+          "mean_actual": 0.019,
+          "mae": 0.0414,
+          "rmse": 0.0805,
+          "bias_predicted_minus_actual": 0.0193,
+          "correlation": 0.1728
         }
       },
       "GKP": {
-        "sample_size": 67,
+        "sample_size": 91,
         "xp": {
-          "mean_predicted": 1.751,
-          "mean_actual": 1.0299,
-          "mae": 1.526,
-          "rmse": 2.2309,
-          "bias_predicted_minus_actual": 0.7212,
-          "correlation": 0.3832
+          "mean_predicted": 1.8092,
+          "mean_actual": 1.2198,
+          "mae": 1.518,
+          "rmse": 2.2629,
+          "bias_predicted_minus_actual": 0.5895,
+          "correlation": 0.397
         },
         "minutes": {
-          "mean_expected": 51.9761,
-          "mean_actual": 26.8657,
-          "mae": 33.4537,
-          "rmse": 44.9644,
-          "bias_expected_minus_actual": 25.1104,
-          "correlation": 0.4993
+          "mean_expected": 54.3363,
+          "mean_actual": 34.6154,
+          "mae": 26.4264,
+          "rmse": 39.8218,
+          "bias_expected_minus_actual": 19.7209,
+          "correlation": 0.6295
         },
         "xg": {
           "mean_predicted": 0.0,
@@ -1030,341 +4519,164 @@
           "correlation": null
         },
         "xa": {
-          "mean_predicted": 0.0003,
+          "mean_predicted": 0.0004,
           "mean_actual": 0.0007,
-          "mae": 0.0004,
-          "rmse": 0.0021,
-          "bias_predicted_minus_actual": -0.0004,
-          "correlation": 0.795
+          "mae": 0.0007,
+          "rmse": 0.0026,
+          "bias_predicted_minus_actual": -0.0002,
+          "correlation": 0.5074
         }
       },
       "MID": {
-        "sample_size": 262,
+        "sample_size": 406,
         "xp": {
-          "mean_predicted": 1.9526,
-          "mean_actual": 1.6908,
-          "mae": 1.6708,
-          "rmse": 2.547,
-          "bias_predicted_minus_actual": 0.2617,
-          "correlation": 0.4462
+          "mean_predicted": 2.0001,
+          "mean_actual": 1.9015,
+          "mae": 1.6472,
+          "rmse": 2.5423,
+          "bias_predicted_minus_actual": 0.0986,
+          "correlation": 0.4384
         },
         "minutes": {
-          "mean_expected": 55.7023,
-          "mean_actual": 31.2366,
-          "mae": 31.4626,
-          "rmse": 40.6475,
-          "bias_expected_minus_actual": 24.4656,
-          "correlation": 0.514
+          "mean_expected": 55.032,
+          "mean_actual": 36.0493,
+          "mae": 27.7946,
+          "rmse": 37.0738,
+          "bias_expected_minus_actual": 18.9828,
+          "correlation": 0.5527
         },
         "xg": {
-          "mean_predicted": 0.0802,
+          "mean_predicted": 0.0875,
+          "mean_actual": 0.0633,
+          "mae": 0.0883,
+          "rmse": 0.153,
+          "bias_predicted_minus_actual": 0.0243,
+          "correlation": 0.388
+        },
+        "xa": {
+          "mean_predicted": 0.0815,
           "mean_actual": 0.0545,
-          "mae": 0.0785,
-          "rmse": 0.1462,
-          "bias_predicted_minus_actual": 0.0257,
-          "correlation": 0.4088
-        },
-        "xa": {
-          "mean_predicted": 0.0752,
-          "mean_actual": 0.0421,
-          "mae": 0.0668,
-          "rmse": 0.0972,
-          "bias_predicted_minus_actual": 0.0331,
-          "correlation": 0.4085
+          "mae": 0.0749,
+          "rmse": 0.114,
+          "bias_predicted_minus_actual": 0.0269,
+          "correlation": 0.387
         }
       }
     },
-    "by_expected_minutes": {
-      "0-29": {
-        "sample_size": 134,
+    "by_predicted_xp": {
+      "0-1.99": {
+        "sample_size": 435,
         "xp": {
-          "mean_predicted": 0.2291,
-          "mean_actual": 0.3657,
-          "mae": 0.4275,
-          "rmse": 1.1905,
-          "bias_predicted_minus_actual": -0.1366,
-          "correlation": 0.1927
+          "mean_predicted": 0.7278,
+          "mean_actual": 0.7885,
+          "mae": 0.8456,
+          "rmse": 1.6695,
+          "bias_predicted_minus_actual": -0.0607,
+          "correlation": 0.295
         },
         "minutes": {
-          "mean_expected": 8.9388,
-          "mean_actual": 8.6343,
-          "mae": 13.1955,
-          "rmse": 22.7138,
-          "bias_expected_minus_actual": 0.3045,
-          "correlation": 0.2477
+          "mean_expected": 30.2124,
+          "mean_actual": 16.5678,
+          "mae": 27.8271,
+          "rmse": 36.4163,
+          "bias_expected_minus_actual": 13.6446,
+          "correlation": 0.182
         },
         "xg": {
-          "mean_predicted": 0.0128,
-          "mean_actual": 0.026,
-          "mae": 0.0337,
-          "rmse": 0.1194,
-          "bias_predicted_minus_actual": -0.0132,
-          "correlation": 0.2506
+          "mean_predicted": 0.0269,
+          "mean_actual": 0.0289,
+          "mae": 0.0424,
+          "rmse": 0.1186,
+          "bias_predicted_minus_actual": -0.002,
+          "correlation": 0.2693
         },
         "xa": {
-          "mean_predicted": 0.0075,
-          "mean_actual": 0.0101,
-          "mae": 0.0149,
-          "rmse": 0.0593,
-          "bias_predicted_minus_actual": -0.0026,
-          "correlation": 0.1126
+          "mean_predicted": 0.0209,
+          "mean_actual": 0.017,
+          "mae": 0.0264,
+          "rmse": 0.0617,
+          "bias_predicted_minus_actual": 0.0039,
+          "correlation": 0.2685
         }
       },
-      "30-59": {
-        "sample_size": 143,
+      "2-3.99": {
+        "sample_size": 432,
         "xp": {
-          "mean_predicted": 1.4708,
-          "mean_actual": 1.2378,
-          "mae": 1.6756,
-          "rmse": 2.7856,
-          "bias_predicted_minus_actual": 0.2331,
-          "correlation": 0.1845
+          "mean_predicted": 2.8734,
+          "mean_actual": 2.3889,
+          "mae": 2.3887,
+          "rmse": 3.1176,
+          "bias_predicted_minus_actual": 0.4846,
+          "correlation": 0.1814
         },
         "minutes": {
-          "mean_expected": 48.851,
-          "mean_actual": 19.5315,
-          "mae": 41.8455,
-          "rmse": 44.0468,
-          "bias_expected_minus_actual": 29.3196,
-          "correlation": -0.1806
+          "mean_expected": 76.7734,
+          "mean_actual": 54.8773,
+          "mae": 29.2877,
+          "rmse": 41.215,
+          "bias_expected_minus_actual": 21.8961,
+          "correlation": 0.4443
         },
         "xg": {
-          "mean_predicted": 0.054,
-          "mean_actual": 0.0342,
-          "mae": 0.0647,
-          "rmse": 0.1478,
-          "bias_predicted_minus_actual": 0.0198,
-          "correlation": 0.0956
+          "mean_predicted": 0.0951,
+          "mean_actual": 0.07,
+          "mae": 0.1001,
+          "rmse": 0.1802,
+          "bias_predicted_minus_actual": 0.0251,
+          "correlation": 0.3888
         },
         "xa": {
-          "mean_predicted": 0.039,
-          "mean_actual": 0.0189,
-          "mae": 0.0385,
-          "rmse": 0.0616,
-          "bias_predicted_minus_actual": 0.0201,
-          "correlation": 0.2986
+          "mean_predicted": 0.0758,
+          "mean_actual": 0.0465,
+          "mae": 0.0713,
+          "rmse": 0.1037,
+          "bias_predicted_minus_actual": 0.0294,
+          "correlation": 0.2757
         }
       },
-      "60-74": {
-        "sample_size": 122,
+      "4-5.99": {
+        "sample_size": 57,
         "xp": {
-          "mean_predicted": 2.2479,
-          "mean_actual": 1.3361,
-          "mae": 1.99,
-          "rmse": 2.4909,
-          "bias_predicted_minus_actual": 0.9118,
-          "correlation": 0.2445
+          "mean_predicted": 4.6163,
+          "mean_actual": 4.4386,
+          "mae": 2.9686,
+          "rmse": 3.4225,
+          "bias_predicted_minus_actual": 0.1777,
+          "correlation": 0.1022
         },
         "minutes": {
-          "mean_expected": 68.8508,
-          "mean_actual": 32.5082,
-          "mae": 45.5393,
-          "rmse": 51.8786,
-          "bias_expected_minus_actual": 36.3426,
-          "correlation": 0.3307
+          "mean_expected": 86.9544,
+          "mean_actual": 75.614,
+          "mae": 13.7158,
+          "rmse": 28.7026,
+          "bias_expected_minus_actual": 11.3404,
+          "correlation": 0.3504
         },
         "xg": {
-          "mean_predicted": 0.0669,
-          "mean_actual": 0.0496,
-          "mae": 0.0786,
-          "rmse": 0.1443,
-          "bias_predicted_minus_actual": 0.0173,
-          "correlation": 0.447
+          "mean_predicted": 0.2686,
+          "mean_actual": 0.2165,
+          "mae": 0.1739,
+          "rmse": 0.234,
+          "bias_predicted_minus_actual": 0.0521,
+          "correlation": 0.6242
         },
         "xa": {
-          "mean_predicted": 0.0548,
-          "mean_actual": 0.0244,
-          "mae": 0.0568,
-          "rmse": 0.0834,
-          "bias_predicted_minus_actual": 0.0304,
-          "correlation": 0.1489
+          "mean_predicted": 0.1381,
+          "mean_actual": 0.1225,
+          "mae": 0.1212,
+          "rmse": 0.1858,
+          "bias_predicted_minus_actual": 0.0156,
+          "correlation": 0.3328
         }
       },
-      "75-90": {
-        "sample_size": 200,
+      "6-7.99": {
+        "sample_size": 1,
         "xp": {
-          "mean_predicted": 3.2014,
-          "mean_actual": 2.78,
-          "mae": 2.4373,
-          "rmse": 3.1408,
-          "bias_predicted_minus_actual": 0.4214,
-          "correlation": 0.316
-        },
-        "minutes": {
-          "mean_expected": 83.6325,
-          "mean_actual": 58.62,
-          "mae": 29.5935,
-          "rmse": 44.6865,
-          "bias_expected_minus_actual": 25.0125,
-          "correlation": 0.15
-        },
-        "xg": {
-          "mean_predicted": 0.1104,
-          "mean_actual": 0.0839,
-          "mae": 0.0941,
-          "rmse": 0.177,
-          "bias_predicted_minus_actual": 0.0264,
-          "correlation": 0.52
-        },
-        "xa": {
-          "mean_predicted": 0.0794,
-          "mean_actual": 0.0576,
-          "mae": 0.0701,
-          "rmse": 0.1053,
-          "bias_predicted_minus_actual": 0.0217,
-          "correlation": 0.3991
-        }
-      }
-    },
-    "by_price": {
-      "<5.0": {
-        "sample_size": 203,
-        "xp": {
-          "mean_predicted": 1.4691,
-          "mean_actual": 1.1182,
-          "mae": 1.5224,
-          "rmse": 2.5745,
-          "bias_predicted_minus_actual": 0.3509,
-          "correlation": 0.338
-        },
-        "minutes": {
-          "mean_expected": 48.4241,
-          "mean_actual": 25.4926,
-          "mae": 32.235,
-          "rmse": 42.3934,
-          "bias_expected_minus_actual": 22.9315,
-          "correlation": 0.4776
-        },
-        "xg": {
-          "mean_predicted": 0.0246,
-          "mean_actual": 0.0204,
-          "mae": 0.0391,
-          "rmse": 0.1228,
-          "bias_predicted_minus_actual": 0.0042,
-          "correlation": 0.059
-        },
-        "xa": {
-          "mean_predicted": 0.0247,
-          "mean_actual": 0.0138,
-          "mae": 0.0267,
-          "rmse": 0.0554,
-          "bias_predicted_minus_actual": 0.0109,
-          "correlation": 0.2775
-        }
-      },
-      "5.0-6.4": {
-        "sample_size": 341,
-        "xp": {
-          "mean_predicted": 1.9914,
-          "mean_actual": 1.6452,
-          "mae": 1.6715,
-          "rmse": 2.4443,
-          "bias_predicted_minus_actual": 0.3462,
-          "correlation": 0.4085
-        },
-        "minutes": {
-          "mean_expected": 57.1751,
-          "mean_actual": 34.912,
-          "mae": 32.239,
-          "rmse": 42.3235,
-          "bias_expected_minus_actual": 22.263,
-          "correlation": 0.4523
-        },
-        "xg": {
-          "mean_predicted": 0.0677,
-          "mean_actual": 0.0497,
-          "mae": 0.0741,
-          "rmse": 0.147,
-          "bias_predicted_minus_actual": 0.0179,
-          "correlation": 0.3272
-        },
-        "xa": {
-          "mean_predicted": 0.0502,
-          "mean_actual": 0.033,
-          "mae": 0.053,
-          "rmse": 0.087,
-          "bias_predicted_minus_actual": 0.0172,
-          "correlation": 0.2621
-        }
-      },
-      "6.5-7.9": {
-        "sample_size": 43,
-        "xp": {
-          "mean_predicted": 2.8384,
-          "mean_actual": 2.6977,
-          "mae": 2.4649,
-          "rmse": 3.2233,
-          "bias_predicted_minus_actual": 0.1407,
-          "correlation": 0.4084
-        },
-        "minutes": {
-          "mean_expected": 68.6884,
-          "mean_actual": 37.6744,
-          "mae": 36.1256,
-          "rmse": 45.7546,
-          "bias_expected_minus_actual": 31.014,
-          "correlation": 0.393
-        },
-        "xg": {
-          "mean_predicted": 0.164,
-          "mean_actual": 0.123,
-          "mae": 0.1433,
-          "rmse": 0.2211,
-          "bias_predicted_minus_actual": 0.0409,
-          "correlation": 0.3906
-        },
-        "xa": {
-          "mean_predicted": 0.1191,
-          "mean_actual": 0.0779,
-          "mae": 0.0886,
-          "rmse": 0.1277,
-          "bias_predicted_minus_actual": 0.0412,
-          "correlation": 0.4699
-        }
-      },
-      "8.0-9.9": {
-        "sample_size": 10,
-        "xp": {
-          "mean_predicted": 4.494,
-          "mean_actual": 3.7,
-          "mae": 3.484,
-          "rmse": 4.1635,
-          "bias_predicted_minus_actual": 0.794,
-          "correlation": -0.0147
-        },
-        "minutes": {
-          "mean_expected": 84.94,
-          "mean_actual": 76.0,
-          "mae": 13.6,
-          "rmse": 29.3563,
-          "bias_expected_minus_actual": 8.94,
-          "correlation": -0.1165
-        },
-        "xg": {
-          "mean_predicted": 0.34,
-          "mean_actual": 0.399,
-          "mae": 0.249,
-          "rmse": 0.3528,
-          "bias_predicted_minus_actual": -0.059,
-          "correlation": 0.3806
-        },
-        "xa": {
-          "mean_predicted": 0.138,
-          "mean_actual": 0.089,
-          "mae": 0.093,
-          "rmse": 0.1226,
-          "bias_predicted_minus_actual": 0.049,
-          "correlation": 0.1529
-        }
-      },
-      "10.0+": {
-        "sample_size": 2,
-        "xp": {
-          "mean_predicted": 5.64,
-          "mean_actual": 2.0,
-          "mae": 3.64,
-          "rmse": 3.6402,
-          "bias_predicted_minus_actual": 3.64,
+          "mean_predicted": 6.33,
+          "mean_actual": 9.0,
+          "mae": 2.67,
+          "rmse": 2.67,
+          "bias_predicted_minus_actual": -2.67,
           "correlation": null
         },
         "minutes": {
@@ -1376,20 +4688,886 @@
           "correlation": null
         },
         "xg": {
-          "mean_predicted": 0.57,
-          "mean_actual": 0.41,
-          "mae": 0.16,
-          "rmse": 0.1789,
-          "bias_predicted_minus_actual": 0.16,
+          "mean_predicted": 0.93,
+          "mean_actual": 1.22,
+          "mae": 0.29,
+          "rmse": 0.29,
+          "bias_predicted_minus_actual": -0.29,
           "correlation": null
         },
         "xa": {
-          "mean_predicted": 0.25,
-          "mean_actual": 0.14,
-          "mae": 0.11,
-          "rmse": 0.117,
-          "bias_predicted_minus_actual": 0.11,
+          "mean_predicted": 0.17,
+          "mean_actual": 0.04,
+          "mae": 0.13,
+          "rmse": 0.13,
+          "bias_predicted_minus_actual": 0.13,
           "correlation": null
+        }
+      }
+    },
+    "by_expected_minutes": {
+      "0-29": {
+        "sample_size": 224,
+        "xp": {
+          "mean_predicted": 0.3083,
+          "mean_actual": 0.5625,
+          "mae": 0.5708,
+          "rmse": 1.381,
+          "bias_predicted_minus_actual": -0.2542,
+          "correlation": 0.2936
+        },
+        "minutes": {
+          "mean_expected": 10.1607,
+          "mean_actual": 10.8527,
+          "mae": 14.6652,
+          "rmse": 23.8599,
+          "bias_expected_minus_actual": -0.692,
+          "correlation": 0.2214
+        },
+        "xg": {
+          "mean_predicted": 0.0178,
+          "mean_actual": 0.0318,
+          "mae": 0.0385,
+          "rmse": 0.1377,
+          "bias_predicted_minus_actual": -0.0141,
+          "correlation": 0.418
+        },
+        "xa": {
+          "mean_predicted": 0.0105,
+          "mean_actual": 0.0095,
+          "mae": 0.0161,
+          "rmse": 0.0504,
+          "bias_predicted_minus_actual": 0.001,
+          "correlation": 0.0623
+        }
+      },
+      "30-59": {
+        "sample_size": 206,
+        "xp": {
+          "mean_predicted": 1.481,
+          "mean_actual": 1.3592,
+          "mae": 1.5939,
+          "rmse": 2.6405,
+          "bias_predicted_minus_actual": 0.1217,
+          "correlation": 0.2383
+        },
+        "minutes": {
+          "mean_expected": 46.8529,
+          "mean_actual": 23.2136,
+          "mae": 38.4238,
+          "rmse": 41.2625,
+          "bias_expected_minus_actual": 23.6393,
+          "correlation": -0.168
+        },
+        "xg": {
+          "mean_predicted": 0.0569,
+          "mean_actual": 0.0447,
+          "mae": 0.0726,
+          "rmse": 0.151,
+          "bias_predicted_minus_actual": 0.0123,
+          "correlation": 0.1361
+        },
+        "xa": {
+          "mean_predicted": 0.0457,
+          "mean_actual": 0.0285,
+          "mae": 0.0467,
+          "rmse": 0.0723,
+          "bias_predicted_minus_actual": 0.0171,
+          "correlation": 0.4214
+        }
+      },
+      "60-74": {
+        "sample_size": 162,
+        "xp": {
+          "mean_predicted": 2.3278,
+          "mean_actual": 1.4506,
+          "mae": 1.9463,
+          "rmse": 2.4453,
+          "bias_predicted_minus_actual": 0.8772,
+          "correlation": 0.2302
+        },
+        "minutes": {
+          "mean_expected": 69.0407,
+          "mean_actual": 36.216,
+          "mae": 42.558,
+          "rmse": 49.6138,
+          "bias_expected_minus_actual": 32.8247,
+          "correlation": 0.305
+        },
+        "xg": {
+          "mean_predicted": 0.0839,
+          "mean_actual": 0.0493,
+          "mae": 0.0922,
+          "rmse": 0.1519,
+          "bias_predicted_minus_actual": 0.0346,
+          "correlation": 0.3374
+        },
+        "xa": {
+          "mean_predicted": 0.0648,
+          "mean_actual": 0.0338,
+          "mae": 0.0664,
+          "rmse": 0.1004,
+          "bias_predicted_minus_actual": 0.031,
+          "correlation": 0.1441
+        }
+      },
+      "75-90": {
+        "sample_size": 333,
+        "xp": {
+          "mean_predicted": 3.2317,
+          "mean_actual": 2.991,
+          "mae": 2.4029,
+          "rmse": 3.126,
+          "bias_predicted_minus_actual": 0.2407,
+          "correlation": 0.2952
+        },
+        "minutes": {
+          "mean_expected": 84.8126,
+          "mean_actual": 66.7688,
+          "mae": 22.355,
+          "rmse": 37.9914,
+          "bias_expected_minus_actual": 18.0438,
+          "correlation": 0.2084
+        },
+        "xg": {
+          "mean_predicted": 0.1193,
+          "mean_actual": 0.0962,
+          "mae": 0.1002,
+          "rmse": 0.1791,
+          "bias_predicted_minus_actual": 0.0231,
+          "correlation": 0.6189
+        },
+        "xa": {
+          "mean_predicted": 0.0829,
+          "mean_actual": 0.063,
+          "mae": 0.076,
+          "rmse": 0.1226,
+          "bias_predicted_minus_actual": 0.0199,
+          "correlation": 0.3572
+        }
+      }
+    },
+    "by_minute_error": {
+      "Within 10": {
+        "sample_size": 333,
+        "xp": {
+          "mean_predicted": 2.2454,
+          "mean_actual": 2.6607,
+          "mae": 1.654,
+          "rmse": 2.6071,
+          "bias_predicted_minus_actual": -0.4152,
+          "correlation": 0.5768
+        },
+        "minutes": {
+          "mean_expected": 56.6793,
+          "mean_actual": 57.1502,
+          "mae": 2.8517,
+          "rmse": 4.4392,
+          "bias_expected_minus_actual": -0.4709,
+          "correlation": 0.9944
+        },
+        "xg": {
+          "mean_predicted": 0.088,
+          "mean_actual": 0.0942,
+          "mae": 0.0745,
+          "rmse": 0.1574,
+          "bias_predicted_minus_actual": -0.0061,
+          "correlation": 0.6805
+        },
+        "xa": {
+          "mean_predicted": 0.0582,
+          "mean_actual": 0.0548,
+          "mae": 0.0545,
+          "rmse": 0.1114,
+          "bias_predicted_minus_actual": 0.0034,
+          "correlation": 0.4119
+        }
+      },
+      "11-25": {
+        "sample_size": 208,
+        "xp": {
+          "mean_predicted": 1.8005,
+          "mean_actual": 2.0625,
+          "mae": 1.4991,
+          "rmse": 2.7405,
+          "bias_predicted_minus_actual": -0.262,
+          "correlation": 0.4717
+        },
+        "minutes": {
+          "mean_expected": 48.4649,
+          "mean_actual": 45.0865,
+          "mae": 16.0774,
+          "rmse": 16.5627,
+          "bias_expected_minus_actual": 3.3784,
+          "correlation": 0.9165
+        },
+        "xg": {
+          "mean_predicted": 0.0717,
+          "mean_actual": 0.0664,
+          "mae": 0.0795,
+          "rmse": 0.169,
+          "bias_predicted_minus_actual": 0.0053,
+          "correlation": 0.5251
+        },
+        "xa": {
+          "mean_predicted": 0.0528,
+          "mean_actual": 0.04,
+          "mae": 0.052,
+          "rmse": 0.0869,
+          "bias_predicted_minus_actual": 0.0129,
+          "correlation": 0.46
+        }
+      },
+      "26-45": {
+        "sample_size": 114,
+        "xp": {
+          "mean_predicted": 1.6057,
+          "mean_actual": 1.5263,
+          "mae": 1.5376,
+          "rmse": 2.5346,
+          "bias_predicted_minus_actual": 0.0794,
+          "correlation": 0.2043
+        },
+        "minutes": {
+          "mean_expected": 48.164,
+          "mean_actual": 33.193,
+          "mae": 34.3482,
+          "rmse": 34.8669,
+          "bias_expected_minus_actual": 14.9711,
+          "correlation": 0.2911
+        },
+        "xg": {
+          "mean_predicted": 0.0619,
+          "mean_actual": 0.0536,
+          "mae": 0.0878,
+          "rmse": 0.1834,
+          "bias_predicted_minus_actual": 0.0083,
+          "correlation": 0.018
+        },
+        "xa": {
+          "mean_predicted": 0.0502,
+          "mean_actual": 0.0469,
+          "mae": 0.0585,
+          "rmse": 0.0987,
+          "bias_predicted_minus_actual": 0.0032,
+          "correlation": 0.2422
+        }
+      },
+      "46+": {
+        "sample_size": 270,
+        "xp": {
+          "mean_predicted": 1.9337,
+          "mean_actual": 0.5481,
+          "mae": 1.977,
+          "rmse": 2.3791,
+          "bias_predicted_minus_actual": 1.3856,
+          "correlation": -0.1035
+        },
+        "minutes": {
+          "mean_expected": 62.627,
+          "mean_actual": 11.5593,
+          "mae": 64.1833,
+          "rmse": 65.4174,
+          "bias_expected_minus_actual": 51.0678,
+          "correlation": -0.6266
+        },
+        "xg": {
+          "mean_predicted": 0.0657,
+          "mean_actual": 0.0188,
+          "mae": 0.076,
+          "rmse": 0.1405,
+          "bias_predicted_minus_actual": 0.0469,
+          "correlation": 0.0108
+        },
+        "xa": {
+          "mean_predicted": 0.051,
+          "mean_actual": 0.0095,
+          "mae": 0.0507,
+          "rmse": 0.0739,
+          "bias_predicted_minus_actual": 0.0416,
+          "correlation": 0.2559
+        }
+      }
+    },
+    "role_vs_football": {
+      "minutes_close": {
+        "sample_size": 432,
+        "xp": {
+          "mean_predicted": 2.1396,
+          "mean_actual": 2.5255,
+          "mae": 1.6223,
+          "rmse": 2.6601,
+          "bias_predicted_minus_actual": -0.3858,
+          "correlation": 0.5607
+        },
+        "minutes": {
+          "mean_expected": 54.6046,
+          "mean_actual": 54.5046,
+          "mae": 5.0773,
+          "rmse": 7.1941,
+          "bias_expected_minus_actual": 0.1,
+          "correlation": 0.9853
+        },
+        "xg": {
+          "mean_predicted": 0.0856,
+          "mean_actual": 0.0906,
+          "mae": 0.077,
+          "rmse": 0.1662,
+          "bias_predicted_minus_actual": -0.005,
+          "correlation": 0.6562
+        },
+        "xa": {
+          "mean_predicted": 0.0562,
+          "mean_actual": 0.0502,
+          "mae": 0.0523,
+          "rmse": 0.1037,
+          "bias_predicted_minus_actual": 0.006,
+          "correlation": 0.4258
+        }
+      },
+      "minutes_miss": {
+        "sample_size": 493,
+        "xp": {
+          "mean_predicted": 1.8318,
+          "mean_actual": 1.1075,
+          "mae": 1.7664,
+          "rmse": 2.4789,
+          "bias_predicted_minus_actual": 0.7243,
+          "correlation": 0.1202
+        },
+        "minutes": {
+          "mean_expected": 56.3199,
+          "mean_actual": 23.8702,
+          "mae": 47.354,
+          "rmse": 52.0435,
+          "bias_expected_minus_actual": 32.4497,
+          "correlation": -0.0516
+        },
+        "xg": {
+          "mean_predicted": 0.0651,
+          "mean_actual": 0.0349,
+          "mae": 0.0783,
+          "rmse": 0.1522,
+          "bias_predicted_minus_actual": 0.0301,
+          "correlation": 0.09
+        },
+        "xa": {
+          "mean_predicted": 0.0519,
+          "mean_actual": 0.026,
+          "mae": 0.0542,
+          "rmse": 0.0859,
+          "bias_predicted_minus_actual": 0.0259,
+          "correlation": 0.2891
+        }
+      }
+    },
+    "by_price": {
+      "<5.0": {
+        "sample_size": 292,
+        "xp": {
+          "mean_predicted": 1.5186,
+          "mean_actual": 1.25,
+          "mae": 1.4795,
+          "rmse": 2.4582,
+          "bias_predicted_minus_actual": 0.2686,
+          "correlation": 0.3928
+        },
+        "minutes": {
+          "mean_expected": 48.6298,
+          "mean_actual": 30.3664,
+          "mae": 27.4017,
+          "rmse": 38.2009,
+          "bias_expected_minus_actual": 18.2634,
+          "correlation": 0.5813
+        },
+        "xg": {
+          "mean_predicted": 0.0265,
+          "mean_actual": 0.0189,
+          "mae": 0.0386,
+          "rmse": 0.1143,
+          "bias_predicted_minus_actual": 0.0075,
+          "correlation": 0.0686
+        },
+        "xa": {
+          "mean_predicted": 0.0278,
+          "mean_actual": 0.017,
+          "mae": 0.03,
+          "rmse": 0.0581,
+          "bias_predicted_minus_actual": 0.0108,
+          "correlation": 0.2791
+        }
+      },
+      "5.0-6.4": {
+        "sample_size": 548,
+        "xp": {
+          "mean_predicted": 2.0276,
+          "mean_actual": 1.8047,
+          "mae": 1.6598,
+          "rmse": 2.4266,
+          "bias_predicted_minus_actual": 0.2228,
+          "correlation": 0.383
+        },
+        "minutes": {
+          "mean_expected": 56.9243,
+          "mean_actual": 40.0803,
+          "mae": 27.8458,
+          "rmse": 38.377,
+          "bias_expected_minus_actual": 16.844,
+          "correlation": 0.5133
+        },
+        "xg": {
+          "mean_predicted": 0.0771,
+          "mean_actual": 0.059,
+          "mae": 0.0831,
+          "rmse": 0.1599,
+          "bias_predicted_minus_actual": 0.0181,
+          "correlation": 0.3984
+        },
+        "xa": {
+          "mean_predicted": 0.0565,
+          "mean_actual": 0.0363,
+          "mae": 0.0576,
+          "rmse": 0.096,
+          "bias_predicted_minus_actual": 0.0202,
+          "correlation": 0.2264
+        }
+      },
+      "6.5-7.9": {
+        "sample_size": 67,
+        "xp": {
+          "mean_predicted": 2.8472,
+          "mean_actual": 2.8955,
+          "mae": 2.3994,
+          "rmse": 3.233,
+          "bias_predicted_minus_actual": -0.0484,
+          "correlation": 0.4087
+        },
+        "minutes": {
+          "mean_expected": 65.8224,
+          "mean_actual": 44.8209,
+          "mae": 31.6881,
+          "rmse": 41.5577,
+          "bias_expected_minus_actual": 21.0015,
+          "correlation": 0.3952
+        },
+        "xg": {
+          "mean_predicted": 0.1751,
+          "mean_actual": 0.1464,
+          "mae": 0.1576,
+          "rmse": 0.2269,
+          "bias_predicted_minus_actual": 0.0287,
+          "correlation": 0.5004
+        },
+        "xa": {
+          "mean_predicted": 0.1218,
+          "mean_actual": 0.114,
+          "mae": 0.1087,
+          "rmse": 0.1707,
+          "bias_predicted_minus_actual": 0.0078,
+          "correlation": 0.422
+        }
+      },
+      "8.0-9.9": {
+        "sample_size": 15,
+        "xp": {
+          "mean_predicted": 4.3667,
+          "mean_actual": 4.8,
+          "mae": 3.624,
+          "rmse": 4.5411,
+          "bias_predicted_minus_actual": -0.4333,
+          "correlation": -0.2892
+        },
+        "minutes": {
+          "mean_expected": 85.36,
+          "mean_actual": 80.6667,
+          "mae": 10.3333,
+          "rmse": 24.1377,
+          "bias_expected_minus_actual": 4.6933,
+          "correlation": -0.0762
+        },
+        "xg": {
+          "mean_predicted": 0.3613,
+          "mean_actual": 0.4813,
+          "mae": 0.272,
+          "rmse": 0.3643,
+          "bias_predicted_minus_actual": -0.12,
+          "correlation": 0.3987
+        },
+        "xa": {
+          "mean_predicted": 0.1367,
+          "mean_actual": 0.1127,
+          "mae": 0.096,
+          "rmse": 0.1329,
+          "bias_predicted_minus_actual": 0.024,
+          "correlation": 0.4561
+        }
+      },
+      "10.0+": {
+        "sample_size": 3,
+        "xp": {
+          "mean_predicted": 5.5367,
+          "mean_actual": 5.6667,
+          "mae": 4.9833,
+          "rmse": 5.3333,
+          "bias_predicted_minus_actual": -0.13,
+          "correlation": -0.9759
+        },
+        "minutes": {
+          "mean_expected": 90.0,
+          "mean_actual": 90.0,
+          "mae": 0.0,
+          "rmse": 0.0,
+          "bias_expected_minus_actual": 0.0,
+          "correlation": null
+        },
+        "xg": {
+          "mean_predicted": 0.6433,
+          "mean_actual": 0.4933,
+          "mae": 0.15,
+          "rmse": 0.1642,
+          "bias_predicted_minus_actual": 0.15,
+          "correlation": 0.9983
+        },
+        "xa": {
+          "mean_predicted": 0.19,
+          "mean_actual": 0.0933,
+          "mae": 0.0967,
+          "rmse": 0.1038,
+          "bias_predicted_minus_actual": 0.0967,
+          "correlation": 0.9999
+        }
+      }
+    },
+    "calibration_impact": {
+      "overall": {
+        "sample_size": 925,
+        "changed_prediction_count": 251,
+        "status": "calibration_applied",
+        "raw": {
+          "mean_predicted": 1.9706,
+          "mae": 1.6976,
+          "rmse": 2.565,
+          "bias_predicted_minus_actual": 0.2009
+        },
+        "calibrated": {
+          "mean_predicted": 1.9756,
+          "mae": 1.6991,
+          "rmse": 2.5651,
+          "bias_predicted_minus_actual": 0.2058
+        },
+        "change": {
+          "mae_delta_calibrated_minus_raw": 0.0015,
+          "rmse_delta_calibrated_minus_raw": 0.0001,
+          "absolute_bias_delta": 0.0049,
+          "mae_improved": false,
+          "rmse_improved": false,
+          "absolute_bias_improved": false
+        }
+      },
+      "by_position": {
+        "DEF": {
+          "sample_size": 313,
+          "changed_prediction_count": 94,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 2.0848,
+            "mae": 1.871,
+            "rmse": 2.7668,
+            "bias_predicted_minus_actual": 0.2829
+          },
+          "calibrated": {
+            "mean_predicted": 2.0907,
+            "mae": 1.873,
+            "rmse": 2.7674,
+            "bias_predicted_minus_actual": 0.2888
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.002,
+            "rmse_delta_calibrated_minus_raw": 0.0006,
+            "absolute_bias_delta": 0.0059,
+            "mae_improved": false,
+            "rmse_improved": false,
+            "absolute_bias_improved": false
+          }
+        },
+        "FWD": {
+          "sample_size": 115,
+          "changed_prediction_count": 23,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 1.7038,
+            "mae": 1.5515,
+            "rmse": 2.283,
+            "bias_predicted_minus_actual": 0.0517
+          },
+          "calibrated": {
+            "mean_predicted": 1.7072,
+            "mae": 1.5521,
+            "rmse": 2.2824,
+            "bias_predicted_minus_actual": 0.055
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0006,
+            "rmse_delta_calibrated_minus_raw": -0.0006,
+            "absolute_bias_delta": 0.0034,
+            "mae_improved": false,
+            "rmse_improved": true,
+            "absolute_bias_improved": false
+          }
+        },
+        "MID": {
+          "sample_size": 406,
+          "changed_prediction_count": 118,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 1.9947,
+            "mae": 1.6457,
+            "rmse": 2.5425,
+            "bias_predicted_minus_actual": 0.0933
+          },
+          "calibrated": {
+            "mean_predicted": 2.0001,
+            "mae": 1.6472,
+            "rmse": 2.5423,
+            "bias_predicted_minus_actual": 0.0986
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0016,
+            "rmse_delta_calibrated_minus_raw": -0.0002,
+            "absolute_bias_delta": 0.0054,
+            "mae_improved": false,
+            "rmse_improved": true,
+            "absolute_bias_improved": false
+          }
+        },
+        "GKP": {
+          "sample_size": 91,
+          "changed_prediction_count": 16,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 1.8075,
+            "mae": 1.5176,
+            "rmse": 2.2628,
+            "bias_predicted_minus_actual": 0.5877
+          },
+          "calibrated": {
+            "mean_predicted": 1.8092,
+            "mae": 1.518,
+            "rmse": 2.2629,
+            "bias_predicted_minus_actual": 0.5895
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0004,
+            "rmse_delta_calibrated_minus_raw": 0.0002,
+            "absolute_bias_delta": 0.0018,
+            "mae_improved": false,
+            "rmse_improved": false,
+            "absolute_bias_improved": false
+          }
+        }
+      },
+      "by_predicted_xp": {
+        "4-5.99": {
+          "sample_size": 56,
+          "changed_prediction_count": 14,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 4.6193,
+            "mae": 2.9857,
+            "rmse": 3.444,
+            "bias_predicted_minus_actual": 0.2086
+          },
+          "calibrated": {
+            "mean_predicted": 4.6271,
+            "mae": 2.9861,
+            "rmse": 3.4427,
+            "bias_predicted_minus_actual": 0.2164
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0004,
+            "rmse_delta_calibrated_minus_raw": -0.0013,
+            "absolute_bias_delta": 0.0079,
+            "mae_improved": false,
+            "rmse_improved": true,
+            "absolute_bias_improved": false
+          }
+        },
+        "2-3.99": {
+          "sample_size": 433,
+          "changed_prediction_count": 160,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 2.8684,
+            "mae": 2.3852,
+            "rmse": 3.115,
+            "bias_predicted_minus_actual": 0.4711
+          },
+          "calibrated": {
+            "mean_predicted": 2.8761,
+            "mae": 2.3878,
+            "rmse": 3.1155,
+            "bias_predicted_minus_actual": 0.4788
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0026,
+            "rmse_delta_calibrated_minus_raw": 0.0005,
+            "absolute_bias_delta": 0.0077,
+            "mae_improved": false,
+            "rmse_improved": false,
+            "absolute_bias_improved": false
+          }
+        },
+        "0-1.99": {
+          "sample_size": 435,
+          "changed_prediction_count": 76,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 0.7261,
+            "mae": 0.845,
+            "rmse": 1.6698,
+            "bias_predicted_minus_actual": -0.0624
+          },
+          "calibrated": {
+            "mean_predicted": 0.7278,
+            "mae": 0.8456,
+            "rmse": 1.6695,
+            "bias_predicted_minus_actual": -0.0607
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0006,
+            "rmse_delta_calibrated_minus_raw": -0.0002,
+            "absolute_bias_delta": -0.0017,
+            "mae_improved": false,
+            "rmse_improved": true,
+            "absolute_bias_improved": true
+          }
+        },
+        "6-7.99": {
+          "sample_size": 1,
+          "changed_prediction_count": 1,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 6.3,
+            "mae": 2.7,
+            "rmse": 2.7,
+            "bias_predicted_minus_actual": -2.7
+          },
+          "calibrated": {
+            "mean_predicted": 6.33,
+            "mae": 2.67,
+            "rmse": 2.67,
+            "bias_predicted_minus_actual": -2.67
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": -0.03,
+            "rmse_delta_calibrated_minus_raw": -0.03,
+            "absolute_bias_delta": -0.03,
+            "mae_improved": true,
+            "rmse_improved": true,
+            "absolute_bias_improved": true
+          }
+        }
+      },
+      "by_expected_minutes": {
+        "75-90": {
+          "sample_size": 333,
+          "changed_prediction_count": 133,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 3.2229,
+            "mae": 2.4006,
+            "rmse": 3.1261,
+            "bias_predicted_minus_actual": 0.2319
+          },
+          "calibrated": {
+            "mean_predicted": 3.2317,
+            "mae": 2.4029,
+            "rmse": 3.126,
+            "bias_predicted_minus_actual": 0.2407
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0023,
+            "rmse_delta_calibrated_minus_raw": -0.0001,
+            "absolute_bias_delta": 0.0088,
+            "mae_improved": false,
+            "rmse_improved": true,
+            "absolute_bias_improved": false
+          }
+        },
+        "60-74": {
+          "sample_size": 162,
+          "changed_prediction_count": 39,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 2.3231,
+            "mae": 1.9442,
+            "rmse": 2.4436,
+            "bias_predicted_minus_actual": 0.8725
+          },
+          "calibrated": {
+            "mean_predicted": 2.3278,
+            "mae": 1.9463,
+            "rmse": 2.4453,
+            "bias_predicted_minus_actual": 0.8772
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0021,
+            "rmse_delta_calibrated_minus_raw": 0.0017,
+            "absolute_bias_delta": 0.0047,
+            "mae_improved": false,
+            "rmse_improved": false,
+            "absolute_bias_improved": false
+          }
+        },
+        "30-59": {
+          "sample_size": 206,
+          "changed_prediction_count": 61,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 1.4775,
+            "mae": 1.5928,
+            "rmse": 2.6409,
+            "bias_predicted_minus_actual": 0.1183
+          },
+          "calibrated": {
+            "mean_predicted": 1.481,
+            "mae": 1.5939,
+            "rmse": 2.6405,
+            "bias_predicted_minus_actual": 0.1217
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0011,
+            "rmse_delta_calibrated_minus_raw": -0.0004,
+            "absolute_bias_delta": 0.0034,
+            "mae_improved": false,
+            "rmse_improved": true,
+            "absolute_bias_improved": false
+          }
+        },
+        "0-29": {
+          "sample_size": 224,
+          "changed_prediction_count": 18,
+          "status": "calibration_applied",
+          "raw": {
+            "mean_predicted": 0.3075,
+            "mae": 0.5706,
+            "rmse": 1.3816,
+            "bias_predicted_minus_actual": -0.255
+          },
+          "calibrated": {
+            "mean_predicted": 0.3083,
+            "mae": 0.5708,
+            "rmse": 1.381,
+            "bias_predicted_minus_actual": -0.2542
+          },
+          "change": {
+            "mae_delta_calibrated_minus_raw": 0.0002,
+            "rmse_delta_calibrated_minus_raw": -0.0006,
+            "absolute_bias_delta": -0.0008,
+            "mae_improved": false,
+            "rmse_improved": true,
+            "absolute_bias_improved": true
+          }
         }
       }
     },
@@ -1465,6 +5643,62 @@
         "actual_xa": 0.33
       },
       {
+        "player": "Cherki",
+        "team": "Man City",
+        "position": "MID",
+        "predicted_xp": 3.2,
+        "actual_points": 14.0,
+        "error_predicted_minus_actual": -10.8,
+        "expected_minutes": 56.7,
+        "actual_minutes": 81.0,
+        "predicted_xg": 0.14,
+        "actual_xg": 0.35,
+        "predicted_xa": 0.33,
+        "actual_xa": 0.55
+      },
+      {
+        "player": "Gibbs-White",
+        "team": "Nott'm Forest",
+        "position": "MID",
+        "predicted_xp": 2.56,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -10.44,
+        "expected_minutes": 90.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.16,
+        "actual_xg": 0.79,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.04
+      },
+      {
+        "player": "Mukiele",
+        "team": "Sunderland",
+        "position": "DEF",
+        "predicted_xp": 0.74,
+        "actual_points": 11.0,
+        "error_predicted_minus_actual": -10.26,
+        "expected_minutes": 18.2,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.02,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.02,
+        "actual_xa": 0.01
+      },
+      {
+        "player": "Groß",
+        "team": "Brighton",
+        "position": "MID",
+        "predicted_xp": 2.79,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -10.21,
+        "expected_minutes": 85.6,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.05,
+        "actual_xg": 0.04,
+        "predicted_xa": 0.18,
+        "actual_xa": 0.13
+      },
+      {
         "player": "Kayode",
         "team": "Brentford",
         "position": "DEF",
@@ -1491,6 +5725,20 @@
         "actual_xg": 0.1,
         "predicted_xa": 0.12,
         "actual_xa": 0.05
+      },
+      {
+        "player": "Tarkowski",
+        "team": "Everton",
+        "position": "DEF",
+        "predicted_xp": 2.87,
+        "actual_points": 12.0,
+        "error_predicted_minus_actual": -9.13,
+        "expected_minutes": 90.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.06,
+        "actual_xg": 0.1,
+        "predicted_xa": 0.04,
+        "actual_xa": 0.01
       },
       {
         "player": "Palmer",
@@ -1535,6 +5783,48 @@
         "actual_xa": 0.0
       },
       {
+        "player": "Scott",
+        "team": "Bournemouth",
+        "position": "MID",
+        "predicted_xp": 3.32,
+        "actual_points": 12.0,
+        "error_predicted_minus_actual": -8.68,
+        "expected_minutes": 90.0,
+        "actual_minutes": 86.0,
+        "predicted_xg": 0.17,
+        "actual_xg": 0.26,
+        "predicted_xa": 0.08,
+        "actual_xa": 0.27
+      },
+      {
+        "player": "Dedić",
+        "team": "Newcastle",
+        "position": "DEF",
+        "predicted_xp": 2.46,
+        "actual_points": 11.0,
+        "error_predicted_minus_actual": -8.54,
+        "expected_minutes": 79.5,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.05,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.05,
+        "actual_xa": 0.06
+      },
+      {
+        "player": "Hall",
+        "team": "Newcastle",
+        "position": "DEF",
+        "predicted_xp": 2.96,
+        "actual_points": 11.0,
+        "error_predicted_minus_actual": -8.04,
+        "expected_minutes": 88.9,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.03,
+        "actual_xg": 0.03,
+        "predicted_xa": 0.17,
+        "actual_xa": 0.31
+      },
+      {
         "player": "Tzolakis",
         "team": "Hull City",
         "position": "GKP",
@@ -1561,6 +5851,34 @@
         "actual_xg": 0.3,
         "predicted_xa": 0.16,
         "actual_xa": 0.15
+      },
+      {
+        "player": "Haaland",
+        "team": "Man City",
+        "position": "FWD",
+        "predicted_xp": 5.33,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -7.67,
+        "expected_minutes": 90.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.79,
+        "actual_xg": 0.66,
+        "predicted_xa": 0.07,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Tzolakis",
+        "team": "Hull City",
+        "position": "GKP",
+        "predicted_xp": 2.62,
+        "actual_points": 10.0,
+        "error_predicted_minus_actual": -7.38,
+        "expected_minutes": 87.1,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.0,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.0,
+        "actual_xa": 0.0
       },
       {
         "player": "Janelt",
@@ -1591,6 +5909,20 @@
         "actual_xa": 0.17
       },
       {
+        "player": "Ndoye",
+        "team": "Nott'm Forest",
+        "position": "MID",
+        "predicted_xp": 1.86,
+        "actual_points": 9.0,
+        "error_predicted_minus_actual": -7.14,
+        "expected_minutes": 62.2,
+        "actual_minutes": 65.0,
+        "predicted_xg": 0.06,
+        "actual_xg": 0.35,
+        "predicted_xa": 0.06,
+        "actual_xa": 0.63
+      },
+      {
         "player": "Lewis-Potter",
         "team": "Brentford",
         "position": "MID",
@@ -1619,6 +5951,20 @@
         "actual_xa": 0.0
       },
       {
+        "player": "Isidor",
+        "team": "Sunderland",
+        "position": "FWD",
+        "predicted_xp": 1.16,
+        "actual_points": 8.0,
+        "error_predicted_minus_actual": -6.84,
+        "expected_minutes": 28.1,
+        "actual_minutes": 26.0,
+        "predicted_xg": 0.14,
+        "actual_xg": 1.38,
+        "predicted_xa": 0.01,
+        "actual_xa": 0.0
+      },
+      {
         "player": "Elanga",
         "team": "Newcastle",
         "position": "MID",
@@ -1633,200 +5979,598 @@
         "actual_xa": 0.01
       },
       {
-        "player": "Gvardiol",
-        "team": "Man City",
-        "position": "DEF",
-        "predicted_xp": 2.36,
-        "actual_points": 9.0,
-        "error_predicted_minus_actual": -6.64,
-        "expected_minutes": 49.5,
-        "actual_minutes": 90.0,
-        "predicted_xg": 0.07,
-        "actual_xg": 0.19,
-        "predicted_xa": 0.02,
-        "actual_xa": 0.05
-      },
-      {
-        "player": "Justin",
-        "team": "Leeds",
-        "position": "DEF",
-        "predicted_xp": 3.37,
-        "actual_points": 10.0,
-        "error_predicted_minus_actual": -6.63,
-        "expected_minutes": 81.0,
-        "actual_minutes": 90.0,
-        "predicted_xg": 0.08,
-        "actual_xg": 0.0,
-        "predicted_xa": 0.03,
-        "actual_xa": 0.01
-      },
-      {
-        "player": "White",
-        "team": "Arsenal",
-        "position": "DEF",
-        "predicted_xp": 4.49,
-        "actual_points": 11.0,
-        "error_predicted_minus_actual": -6.51,
-        "expected_minutes": 76.5,
-        "actual_minutes": 90.0,
+        "player": "Yalcouyé",
+        "team": "Brighton",
+        "position": "MID",
+        "predicted_xp": 1.31,
+        "actual_points": 8.0,
+        "error_predicted_minus_actual": -6.69,
+        "expected_minutes": 39.8,
+        "actual_minutes": 73.0,
         "predicted_xg": 0.05,
-        "actual_xg": 0.18,
-        "predicted_xa": 0.11,
-        "actual_xa": 0.21
+        "actual_xg": 0.79,
+        "predicted_xa": 0.05,
+        "actual_xa": 0.17
+      }
+    ],
+    "largest_overpredictions": [
+      {
+        "player": "Thiago",
+        "team": "Brentford",
+        "position": "FWD",
+        "predicted_xp": 4.96,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 4.96,
+        "expected_minutes": 90.0,
+        "actual_minutes": 82.0,
+        "predicted_xg": 0.66,
+        "actual_xg": 1.0,
+        "predicted_xa": 0.08,
+        "actual_xa": 0.08
+      },
+      {
+        "player": "Keane",
+        "team": "Everton",
+        "position": "DEF",
+        "predicted_xp": 4.25,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 4.25,
+        "expected_minutes": 86.8,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.06,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.01,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Lindelöf",
+        "team": "Aston Villa",
+        "position": "DEF",
+        "predicted_xp": 2.25,
+        "actual_points": -2.0,
+        "error_predicted_minus_actual": 4.25,
+        "expected_minutes": 72.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.04,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.01,
+        "actual_xa": 0.0
       },
       {
         "player": "Tavernier",
         "team": "Bournemouth",
         "position": "MID",
-        "predicted_xp": 3.81,
-        "actual_points": 10.0,
-        "error_predicted_minus_actual": -6.19,
+        "predicted_xp": 5.22,
+        "actual_points": 1.0,
+        "error_predicted_minus_actual": 4.22,
         "expected_minutes": 90.0,
         "actual_minutes": 90.0,
-        "predicted_xg": 0.15,
-        "actual_xg": 0.4,
-        "predicted_xa": 0.09,
-        "actual_xa": 0.08
+        "predicted_xg": 0.4,
+        "actual_xg": 0.09,
+        "predicted_xa": 0.23,
+        "actual_xa": 0.21
       },
       {
-        "player": "Egan",
-        "team": "Hull City",
+        "player": "Bruno G.",
+        "team": "Arsenal",
+        "position": "MID",
+        "predicted_xp": 4.18,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 4.18,
+        "expected_minutes": 81.2,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.22,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.19,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Mukiele",
+        "team": "Sunderland",
         "position": "DEF",
-        "predicted_xp": 1.87,
-        "actual_points": 8.0,
-        "error_predicted_minus_actual": -6.13,
-        "expected_minutes": 72.0,
+        "predicted_xp": 4.1,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 4.1,
+        "expected_minutes": 90.0,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.09,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.08,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Watkins",
+        "team": "Aston Villa",
+        "position": "FWD",
+        "predicted_xp": 3.95,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.95,
+        "expected_minutes": 90.0,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.45,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.03,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Cash",
+        "team": "Aston Villa",
+        "position": "DEF",
+        "predicted_xp": 2.94,
+        "actual_points": -1.0,
+        "error_predicted_minus_actual": 3.94,
+        "expected_minutes": 90.0,
         "actual_minutes": 90.0,
         "predicted_xg": 0.02,
         "actual_xg": 0.0,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Gyökeres",
+        "team": "Arsenal",
+        "position": "FWD",
+        "predicted_xp": 3.89,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.89,
+        "expected_minutes": 77.0,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.49,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.07,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "De Cuyper",
+        "team": "Brighton",
+        "position": "DEF",
+        "predicted_xp": 3.79,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.79,
+        "expected_minutes": 76.1,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.22,
+        "actual_xg": 0.03,
+        "predicted_xa": 0.2,
+        "actual_xa": 0.05
+      },
+      {
+        "player": "Ballard",
+        "team": "Sunderland",
+        "position": "DEF",
+        "predicted_xp": 3.77,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.77,
+        "expected_minutes": 78.3,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.08,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.02,
+        "actual_xa": 0.01
+      },
+      {
+        "player": "Caicedo",
+        "team": "Chelsea",
+        "position": "MID",
+        "predicted_xp": 3.72,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.72,
+        "expected_minutes": 90.0,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.07,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Haaland",
+        "team": "Man City",
+        "position": "FWD",
+        "predicted_xp": 5.68,
+        "actual_points": 2.0,
+        "error_predicted_minus_actual": 3.68,
+        "expected_minutes": 90.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.82,
+        "actual_xg": 0.74,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.02
+      },
+      {
+        "player": "B.Fernandes",
+        "team": "Man Utd",
+        "position": "MID",
+        "predicted_xp": 5.6,
+        "actual_points": 2.0,
+        "error_predicted_minus_actual": 3.6,
+        "expected_minutes": 90.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.32,
+        "actual_xg": 0.08,
+        "predicted_xa": 0.41,
+        "actual_xa": 0.26
+      },
+      {
+        "player": "Hincapie",
+        "team": "Arsenal",
+        "position": "DEF",
+        "predicted_xp": 4.6,
+        "actual_points": 1.0,
+        "error_predicted_minus_actual": 3.6,
+        "expected_minutes": 76.5,
+        "actual_minutes": 9.0,
+        "predicted_xg": 0.05,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.07,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Amad",
+        "team": "Man Utd",
+        "position": "MID",
+        "predicted_xp": 3.59,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.59,
+        "expected_minutes": 80.2,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.17,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.18,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Senesi",
+        "team": "Spurs",
+        "position": "DEF",
+        "predicted_xp": 3.57,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.57,
+        "expected_minutes": 90.0,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.04,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.13,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "M.França",
+        "team": "Crystal Palace",
+        "position": "MID",
+        "predicted_xp": 3.56,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.56,
+        "expected_minutes": 73.3,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.32,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Sarr",
+        "team": "Crystal Palace",
+        "position": "MID",
+        "predicted_xp": 3.55,
+        "actual_points": 0.0,
+        "error_predicted_minus_actual": 3.55,
+        "expected_minutes": 72.6,
+        "actual_minutes": 0.0,
+        "predicted_xg": 0.33,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.03,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Mbeumo",
+        "team": "Man Utd",
+        "position": "MID",
+        "predicted_xp": 5.54,
+        "actual_points": 2.0,
+        "error_predicted_minus_actual": 3.54,
+        "expected_minutes": 89.3,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.49,
+        "actual_xg": 0.5,
+        "predicted_xa": 0.19,
+        "actual_xa": 0.23
+      }
+    ],
+    "largest_underpredictions": [
+      {
+        "player": "De Cuyper",
+        "team": "Brighton",
+        "position": "DEF",
+        "predicted_xp": 2.21,
+        "actual_points": 17.0,
+        "error_predicted_minus_actual": -14.79,
+        "expected_minutes": 49.9,
+        "actual_minutes": 77.0,
+        "predicted_xg": 0.06,
+        "actual_xg": 1.47,
+        "predicted_xa": 0.14,
+        "actual_xa": 0.21
+      },
+      {
+        "player": "Mendy",
+        "team": "Hull City",
+        "position": "DEF",
+        "predicted_xp": 1.17,
+        "actual_points": 15.0,
+        "error_predicted_minus_actual": -13.83,
+        "expected_minutes": 48.1,
+        "actual_minutes": 63.0,
+        "predicted_xg": 0.02,
+        "actual_xg": 0.28,
         "predicted_xa": 0.02,
         "actual_xa": 0.0
       },
       {
-        "player": "João Pedro",
-        "team": "Chelsea",
-        "position": "FWD",
-        "predicted_xp": 4.99,
-        "actual_points": 11.0,
-        "error_predicted_minus_actual": -6.01,
-        "expected_minutes": 89.7,
-        "actual_minutes": 90.0,
-        "predicted_xg": 0.65,
-        "actual_xg": 0.63,
-        "predicted_xa": 0.13,
-        "actual_xa": 0.06
+        "player": "Hinshelwood",
+        "team": "Brighton",
+        "position": "MID",
+        "predicted_xp": 3.31,
+        "actual_points": 16.0,
+        "error_predicted_minus_actual": -12.69,
+        "expected_minutes": 76.5,
+        "actual_minutes": 63.0,
+        "predicted_xg": 0.22,
+        "actual_xg": 1.41,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.02
       },
       {
-        "player": "Gonzalo",
-        "team": "Fulham",
-        "position": "FWD",
-        "predicted_xp": 0.0,
-        "actual_points": 6.0,
-        "error_predicted_minus_actual": -6.0,
-        "expected_minutes": 0.0,
+        "player": "Ajayi",
+        "team": "Hull City",
+        "position": "DEF",
+        "predicted_xp": 2.12,
+        "actual_points": 14.0,
+        "error_predicted_minus_actual": -11.88,
+        "expected_minutes": 81.0,
+        "actual_minutes": 63.0,
+        "predicted_xg": 0.02,
+        "actual_xg": 0.52,
+        "predicted_xa": 0.02,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Sangaré",
+        "team": "Brentford",
+        "position": "MID",
+        "predicted_xp": 2.47,
+        "actual_points": 14.0,
+        "error_predicted_minus_actual": -11.53,
+        "expected_minutes": 58.3,
+        "actual_minutes": 75.0,
+        "predicted_xg": 0.16,
+        "actual_xg": 0.05,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.33
+      },
+      {
+        "player": "Cherki",
+        "team": "Man City",
+        "position": "MID",
+        "predicted_xp": 3.2,
+        "actual_points": 14.0,
+        "error_predicted_minus_actual": -10.8,
+        "expected_minutes": 56.7,
+        "actual_minutes": 81.0,
+        "predicted_xg": 0.14,
+        "actual_xg": 0.35,
+        "predicted_xa": 0.33,
+        "actual_xa": 0.55
+      },
+      {
+        "player": "Gibbs-White",
+        "team": "Nott'm Forest",
+        "position": "MID",
+        "predicted_xp": 2.56,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -10.44,
+        "expected_minutes": 90.0,
         "actual_minutes": 90.0,
-        "predicted_xg": 0.0,
-        "actual_xg": 0.73,
-        "predicted_xa": 0.0,
+        "predicted_xg": 0.16,
+        "actual_xg": 0.79,
+        "predicted_xa": 0.09,
+        "actual_xa": 0.04
+      },
+      {
+        "player": "Mukiele",
+        "team": "Sunderland",
+        "position": "DEF",
+        "predicted_xp": 0.74,
+        "actual_points": 11.0,
+        "error_predicted_minus_actual": -10.26,
+        "expected_minutes": 18.2,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.02,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.02,
         "actual_xa": 0.01
       },
       {
-        "player": "Xhaka",
-        "team": "Sunderland",
+        "player": "Groß",
+        "team": "Brighton",
         "position": "MID",
-        "predicted_xp": 3.48,
-        "actual_points": 9.0,
-        "error_predicted_minus_actual": -5.52,
-        "expected_minutes": 90.0,
+        "predicted_xp": 2.79,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -10.21,
+        "expected_minutes": 85.6,
         "actual_minutes": 90.0,
-        "predicted_xg": 0.03,
-        "actual_xg": 0.0,
-        "predicted_xa": 0.11,
-        "actual_xa": 0.09
+        "predicted_xg": 0.05,
+        "actual_xg": 0.04,
+        "predicted_xa": 0.18,
+        "actual_xa": 0.13
       },
       {
-        "player": "Emersonn",
-        "team": "Ipswich Town",
-        "position": "FWD",
-        "predicted_xp": 3.69,
+        "player": "Kayode",
+        "team": "Brentford",
+        "position": "DEF",
+        "predicted_xp": 3.46,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -9.54,
+        "expected_minutes": 90.0,
+        "actual_minutes": 75.0,
+        "predicted_xg": 0.03,
+        "actual_xg": 0.5,
+        "predicted_xa": 0.11,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Stach",
+        "team": "Leeds",
+        "position": "MID",
+        "predicted_xp": 3.49,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -9.51,
+        "expected_minutes": 82.7,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.11,
+        "actual_xg": 0.1,
+        "predicted_xa": 0.12,
+        "actual_xa": 0.05
+      },
+      {
+        "player": "Tarkowski",
+        "team": "Everton",
+        "position": "DEF",
+        "predicted_xp": 2.87,
+        "actual_points": 12.0,
+        "error_predicted_minus_actual": -9.13,
+        "expected_minutes": 90.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.06,
+        "actual_xg": 0.1,
+        "predicted_xa": 0.04,
+        "actual_xa": 0.01
+      },
+      {
+        "player": "Palmer",
+        "team": "Chelsea",
+        "position": "MID",
+        "predicted_xp": 3.97,
+        "actual_points": 13.0,
+        "error_predicted_minus_actual": -9.03,
+        "expected_minutes": 77.4,
+        "actual_minutes": 82.0,
+        "predicted_xg": 0.32,
+        "actual_xg": 0.28,
+        "predicted_xa": 0.11,
+        "actual_xa": 0.19
+      },
+      {
+        "player": "Ødegaard",
+        "team": "Arsenal",
+        "position": "MID",
+        "predicted_xp": 2.03,
+        "actual_points": 11.0,
+        "error_predicted_minus_actual": -8.97,
+        "expected_minutes": 47.4,
+        "actual_minutes": 75.0,
+        "predicted_xg": 0.05,
+        "actual_xg": 0.21,
+        "predicted_xa": 0.14,
+        "actual_xa": 0.1
+      },
+      {
+        "player": "Trafford",
+        "team": "Leeds",
+        "position": "GKP",
+        "predicted_xp": 0.24,
         "actual_points": 9.0,
-        "error_predicted_minus_actual": -5.31,
-        "expected_minutes": 77.9,
-        "actual_minutes": 65.0,
-        "predicted_xg": 0.38,
-        "actual_xg": 0.82,
-        "predicted_xa": 0.18,
+        "error_predicted_minus_actual": -8.76,
+        "expected_minutes": 14.6,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.0,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.0,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Scott",
+        "team": "Bournemouth",
+        "position": "MID",
+        "predicted_xp": 3.32,
+        "actual_points": 12.0,
+        "error_predicted_minus_actual": -8.68,
+        "expected_minutes": 90.0,
+        "actual_minutes": 86.0,
+        "predicted_xg": 0.17,
+        "actual_xg": 0.26,
+        "predicted_xa": 0.08,
+        "actual_xa": 0.27
+      },
+      {
+        "player": "Dedić",
+        "team": "Newcastle",
+        "position": "DEF",
+        "predicted_xp": 2.46,
+        "actual_points": 11.0,
+        "error_predicted_minus_actual": -8.54,
+        "expected_minutes": 79.5,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.05,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.05,
         "actual_xa": 0.06
       },
       {
-        "player": "King",
-        "team": "Fulham",
-        "position": "MID",
-        "predicted_xp": 1.7,
-        "actual_points": 7.0,
-        "error_predicted_minus_actual": -5.3,
-        "expected_minutes": 54.0,
-        "actual_minutes": 90.0,
-        "predicted_xg": 0.05,
-        "actual_xg": 0.17,
-        "predicted_xa": 0.03,
-        "actual_xa": 0.04
-      },
-      {
-        "player": "Armstrong",
-        "team": "Everton",
-        "position": "MID",
-        "predicted_xp": 2.72,
-        "actual_points": 8.0,
-        "error_predicted_minus_actual": -5.28,
-        "expected_minutes": 76.5,
-        "actual_minutes": 90.0,
-        "predicted_xg": 0.1,
-        "actual_xg": 0.0,
-        "predicted_xa": 0.12,
-        "actual_xa": 0.04
-      },
-      {
-        "player": "Guéhi",
-        "team": "Man City",
+        "player": "Hall",
+        "team": "Newcastle",
         "position": "DEF",
-        "predicted_xp": 4.78,
-        "actual_points": 10.0,
-        "error_predicted_minus_actual": -5.22,
-        "expected_minutes": 90.0,
-        "actual_minutes": 90.0,
-        "predicted_xg": 0.12,
-        "actual_xg": 0.89,
-        "predicted_xa": 0.07,
-        "actual_xa": 0.32
-      },
-      {
-        "player": "Ajer",
-        "team": "Brentford",
-        "position": "DEF",
-        "predicted_xp": 2.97,
-        "actual_points": 8.0,
-        "error_predicted_minus_actual": -5.03,
-        "expected_minutes": 72.0,
+        "predicted_xp": 2.96,
+        "actual_points": 11.0,
+        "error_predicted_minus_actual": -8.04,
+        "expected_minutes": 88.9,
         "actual_minutes": 90.0,
         "predicted_xg": 0.03,
-        "actual_xg": 0.11,
-        "predicted_xa": 0.03,
-        "actual_xa": 0.02
+        "actual_xg": 0.03,
+        "predicted_xa": 0.17,
+        "actual_xa": 0.31
+      },
+      {
+        "player": "Tzolakis",
+        "team": "Hull City",
+        "position": "GKP",
+        "predicted_xp": 2.0,
+        "actual_points": 10.0,
+        "error_predicted_minus_actual": -8.0,
+        "expected_minutes": 66.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.0,
+        "actual_xg": 0.0,
+        "predicted_xa": 0.0,
+        "actual_xa": 0.0
+      },
+      {
+        "player": "Gakpo",
+        "team": "Liverpool",
+        "position": "MID",
+        "predicted_xp": 4.13,
+        "actual_points": 12.0,
+        "error_predicted_minus_actual": -7.87,
+        "expected_minutes": 90.0,
+        "actual_minutes": 90.0,
+        "predicted_xg": 0.26,
+        "actual_xg": 0.3,
+        "predicted_xa": 0.16,
+        "actual_xa": 0.15
       }
     ],
     "readiness": {
-      "stage": "COLLECT_ONLY",
-      "completed_gameweeks": 1,
-      "matched_player_observations": 599,
-      "automatic_adjustments_enabled": false,
-      "note": "Too little season data for global retuning. Use live player evidence inside the existing model, but do not apply calibration multipliers."
+      "stage": "EARLY_PROGRESSIVE_CALIBRATION",
+      "completed_gameweeks": 2,
+      "matched_player_observations": 925,
+      "automatic_adjustments_enabled": true,
+      "full_bounded_gate_gameweeks": 6,
+      "note": "Historical residuals are influencing the next prediction with extremely low authority and strong shrinkage. Live role/minutes evidence remains the dominant current-season learning signal."
     },
     "bounded_calibration": {
-      "version": "step7_bounded_population_v1",
-      "enabled": false,
-      "completed_gameweeks": 1,
-      "minimum_gameweeks_to_apply": 6,
+      "version": "step7_progressive_population_v2",
+      "enabled": true,
+      "completed_gameweeks": 2,
+      "minimum_gameweeks_to_apply": 1,
+      "full_bounded_gate_gameweeks": 6,
       "scope": {
         "player_specific": false,
         "team_specific": false,
@@ -1836,108 +6580,108 @@
         "xp_source": "players_who_played"
       },
       "bounds": {
-        "xg_xa_max_deviation": 0.08,
-        "xp_max_deviation": 0.04
+        "xg_xa_max_deviation": 0.025,
+        "xp_max_deviation": 0.0125
       },
       "by_position": {
         "GKP": {
-          "played_sample_size": 20,
+          "played_sample_size": 35,
           "xg": {
             "mean_predicted": 0.0,
             "mean_actual": 0.0,
             "factor": 1.0,
             "candidate_factor": 1.0,
-            "ready": false
+            "ready": true
           },
           "xa": {
-            "mean_predicted": 0.001,
-            "mean_actual": 0.0025,
+            "mean_predicted": 0.0011,
+            "mean_actual": 0.0017,
             "factor": 1.0,
             "candidate_factor": 1.0,
-            "ready": false
+            "ready": true
           },
           "xp": {
-            "mean_predicted": 2.9325,
-            "mean_actual": 3.45,
-            "factor": 1.0,
-            "candidate_factor": 1.016,
-            "ready": false
+            "mean_predicted": 2.8934,
+            "mean_actual": 3.1714,
+            "factor": 1.0088,
+            "candidate_factor": 1.0088,
+            "ready": true
           }
         },
         "DEF": {
-          "played_sample_size": 108,
+          "played_sample_size": 197,
           "xg": {
-            "mean_predicted": 0.0456,
-            "mean_actual": 0.0666,
-            "factor": 1.0,
-            "candidate_factor": 1.08,
-            "ready": false
+            "mean_predicted": 0.0496,
+            "mean_actual": 0.0477,
+            "factor": 0.975,
+            "candidate_factor": 0.975,
+            "ready": true
           },
           "xa": {
-            "mean_predicted": 0.0457,
-            "mean_actual": 0.0519,
-            "factor": 1.0,
-            "candidate_factor": 1.08,
-            "ready": false
+            "mean_predicted": 0.0502,
+            "mean_actual": 0.0512,
+            "factor": 1.0213,
+            "candidate_factor": 1.0213,
+            "ready": true
           },
           "xp": {
-            "mean_predicted": 2.729,
-            "mean_actual": 3.1481,
-            "factor": 1.0,
-            "candidate_factor": 1.04,
-            "ready": false
+            "mean_predicted": 2.6118,
+            "mean_actual": 2.8629,
+            "factor": 1.0125,
+            "candidate_factor": 1.0125,
+            "ready": true
           }
         },
         "MID": {
-          "played_sample_size": 145,
+          "played_sample_size": 259,
           "xg": {
-            "mean_predicted": 0.1085,
-            "mean_actual": 0.0985,
-            "factor": 1.0,
-            "candidate_factor": 0.92,
-            "ready": false
+            "mean_predicted": 0.1093,
+            "mean_actual": 0.0992,
+            "factor": 0.975,
+            "candidate_factor": 0.975,
+            "ready": true
           },
           "xa": {
-            "mean_predicted": 0.1017,
-            "mean_actual": 0.076,
-            "factor": 1.0,
-            "candidate_factor": 0.92,
-            "ready": false
+            "mean_predicted": 0.1018,
+            "mean_actual": 0.0855,
+            "factor": 0.975,
+            "candidate_factor": 0.975,
+            "ready": true
           },
           "xp": {
-            "mean_predicted": 2.665,
-            "mean_actual": 3.0552,
-            "factor": 1.0,
-            "candidate_factor": 1.04,
-            "ready": false
+            "mean_predicted": 2.4957,
+            "mean_actual": 2.9807,
+            "factor": 1.0125,
+            "candidate_factor": 1.0125,
+            "ready": true
           }
         },
         "FWD": {
-          "played_sample_size": 34,
+          "played_sample_size": 61,
           "xg": {
-            "mean_predicted": 0.2562,
-            "mean_actual": 0.2862,
-            "factor": 1.0,
-            "candidate_factor": 1.068,
-            "ready": false
+            "mean_predicted": 0.2728,
+            "mean_actual": 0.3485,
+            "factor": 1.025,
+            "candidate_factor": 1.025,
+            "ready": true
           },
           "xa": {
-            "mean_predicted": 0.0571,
-            "mean_actual": 0.0556,
-            "factor": 1.0,
-            "candidate_factor": 0.9781,
-            "ready": false
+            "mean_predicted": 0.0541,
+            "mean_actual": 0.0359,
+            "factor": 0.975,
+            "candidate_factor": 0.975,
+            "ready": true
           },
           "xp": {
-            "mean_predicted": 2.4797,
-            "mean_actual": 2.7353,
-            "factor": 1.0,
-            "candidate_factor": 1.0272,
-            "ready": false
+            "mean_predicted": 2.4474,
+            "mean_actual": 3.1148,
+            "factor": 1.0125,
+            "candidate_factor": 1.0125,
+            "ready": true
           }
         }
       },
-      "note": "Factors are applied only after enough completed Gameweeks and enough played observations exist. Role/minutes continue to learn separately from live starts, appearances and minutes."
+      "note": "Residual calibration starts after the first completed Gameweek with very low authority, then increases progressively toward the normal GW6+ bounded caps. Role/minutes also continue to learn directly from live starts, appearances and minutes."
     }
   }
 }

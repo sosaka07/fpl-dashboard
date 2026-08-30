@@ -64,3 +64,41 @@ def generate_features(df):
     output_df.to_json("fpl_features.json", orient="records", indent=2)
     print(f"\n[Phase 1 SUCCESS] Feature dataset saved ({len(output_df)} records): fpl_features.json")
     return output_df
+
+def main():
+    """
+    Run feature engineering as a standalone pipeline step.
+
+    fetch_fpl_data.py already creates/refreshed `fpl_features.json`.
+    This step reads that fresh upstream dataset, adds/normalizes the derived
+    feature columns, and writes the enriched dataset back to the same file.
+
+    This makes:
+        python generate_features.py
+    perform real work instead of exiting successfully without calling
+    generate_features().
+    """
+    input_file = "fpl_features.json"
+
+    try:
+        df = pd.read_json(input_file)
+    except FileNotFoundError:
+        print(
+            f"[Phase 1 CRITICAL FAILURE] {input_file} was not found. "
+            "Run fetch_fpl_data.py first."
+        )
+        raise SystemExit(1)
+    except Exception as exc:
+        print(
+            f"[Phase 1 CRITICAL FAILURE] Could not read {input_file}: {exc}"
+        )
+        raise SystemExit(1)
+
+    output_df = generate_features(df)
+
+    if output_df.empty:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

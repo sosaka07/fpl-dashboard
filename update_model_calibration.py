@@ -415,6 +415,102 @@ def metric_block(rows):
     }
 
 
+
+def calibration_impact_metric_block(rows):
+    """Score archived raw xP versus archived calibrated xP after actuals arrive."""
+    eligible = [r for r in rows if r.get("raw_predicted_xp") is not None]
+    if not eligible:
+        return {
+            "sample_size": 0,
+            "changed_prediction_count": 0,
+            "status": "raw_snapshot_unavailable",
+            "raw": {},
+            "calibrated": {},
+            "change": {},
+        }
+
+    raw = [r["raw_predicted_xp"] for r in eligible]
+    calibrated = [r["predicted_xp"] for r in eligible]
+    actual = [r["actual_points"] for r in eligible]
+
+    raw_mae = mae(raw, actual)
+    cal_mae = mae(calibrated, actual)
+    raw_rmse = rmse(raw, actual)
+    cal_rmse = rmse(calibrated, actual)
+    raw_bias = bias(raw, actual)
+    cal_bias = bias(calibrated, actual)
+    changed_n = sum(
+        1 for r in eligible
+        if abs(r["predicted_xp"] - r["raw_predicted_xp"]) > 1e-9
+    )
+
+    return {
+        "sample_size": len(eligible),
+        "changed_prediction_count": changed_n,
+        "status": "calibration_applied" if changed_n else "neutral_or_pre_calibration_snapshot",
+        "raw": {
+            "mean_predicted": rounded(mean(raw)),
+            "mae": rounded(raw_mae),
+            "rmse": rounded(raw_rmse),
+            "bias_predicted_minus_actual": rounded(raw_bias),
+        },
+        "calibrated": {
+            "mean_predicted": rounded(mean(calibrated)),
+            "mae": rounded(cal_mae),
+            "rmse": rounded(cal_rmse),
+            "bias_predicted_minus_actual": rounded(cal_bias),
+        },
+        "change": {
+            "mae_delta_calibrated_minus_raw": rounded(cal_mae - raw_mae),
+            "rmse_delta_calibrated_minus_raw": rounded(cal_rmse - raw_rmse),
+            "absolute_bias_delta": rounded(abs(cal_bias) - abs(raw_bias)),
+            "mae_improved": bool(cal_mae < raw_mae),
+            "rmse_improved": bool(cal_rmse < raw_rmse),
+            "absolute_bias_improved": bool(abs(cal_bias) < abs(raw_bias)),
+        },
+    }
+
+
+def calibration_impact_breakdown(rows, key_func):
+    buckets = defaultdict(list)
+    for row in rows:
+        key = key_func(row)
+        if key is not None:
+            buckets[str(key)].append(row)
+    return {k: calibration_impact_metric_block(v) for k, v in buckets.items()}
+
+
+def calibration_impact_by_position(rows):
+    return calibration_impact_breakdown(
+        rows, lambda r: str(r.get("position") or "UNKNOWN").upper()
+    )
+
+
+def calibration_impact_by_predicted_xp(rows):
+    def bucket(row):
+        value = safe_float(row.get("raw_predicted_xp"), None)
+        if value is None:
+            return None
+        if value < 2: return "0-1.99"
+        if value < 4: return "2-3.99"
+        if value < 6: return "4-5.99"
+        if value < 8: return "6-7.99"
+        return "8+"
+    return calibration_impact_breakdown(rows, bucket)
+
+
+def calibration_impact_by_expected_minutes(rows):
+    def bucket(row):
+        value = safe_float(row.get("expected_minutes"), None)
+        if value is None:
+            return None
+        if value < 30: return "0-29"
+        if value < 60: return "30-59"
+        if value < 75: return "60-74"
+        return "75-90"
+    return calibration_impact_breakdown(rows, bucket)
+
+
 def position_breakdown(rows):
     groups = defaultdict(list)
 
@@ -447,6 +543,101 @@ def expected_minute_breakdown(rows):
         groups[minute_bucket(row)].append(row)
 
     ordered = ["0-29", "30-59", "60-74", "75-90"]
+
+    return {
+        bucket: metric_block(groups[bucket])
+        for bucket in ordered
+        if groups[bucket]
+    }
+
+
+def minute_error_bucket(row):
+    """
+    Classify how close expected minutes were to actual minutes.
+
+    This is diagnostic only. It separates xP misses caused by role/minutes
+    uncertainty from misses that occurred even when playing time was predicted
+    reasonably well.
+    """
+    expected = safe_float(row.get("expected_minutes"), 0.0) or 0.0
+    actual = safe_float(row.get("actual_minutes"), 0.0) or 0.0
+    gap = abs(expected - actual)
+
+    if gap <= 10:
+        return "Within 10"
+    if gap <= 25:
+        return "11-25"
+    if gap <= 45:
+        return "26-45"
+    return "46+"
+
+
+def minute_error_breakdown(rows):
+    groups = defaultdict(list)
+
+    for row in rows:
+        groups[minute_error_bucket(row)].append(row)
+
+    ordered = ["Within 10", "11-25", "26-45", "46+"]
+
+    return {
+        bucket: metric_block(groups[bucket])
+        for bucket in ordered
+        if groups[bucket]
+    }
+
+
+def role_vs_football_breakdown(rows):
+    """
+    Two broad diagnostic cohorts:
+
+    - minutes_close: expected minutes within 15 of actual minutes
+    - minutes_miss: expected minutes more than 15 away from actual minutes
+
+    Comparing xP MAE/bias between these groups helps identify whether model error
+    is primarily role/minutes uncertainty or football-event variance.
+    """
+    close = []
+    miss = []
+
+    for row in rows:
+        expected = safe_float(row.get("expected_minutes"), 0.0) or 0.0
+        actual = safe_float(row.get("actual_minutes"), 0.0) or 0.0
+
+        if abs(expected - actual) <= 15:
+            close.append(row)
+        else:
+            miss.append(row)
+
+    return {
+        "minutes_close": metric_block(close),
+        "minutes_miss": metric_block(miss),
+    }
+
+
+def predicted_xp_bucket(row):
+    """Diagnostic-only bucket based on archived pre-deadline xP."""
+    xp = safe_float(row.get("predicted_xp"), 0.0) or 0.0
+
+    if xp < 2.0:
+        return "0-1.99"
+    if xp < 4.0:
+        return "2-3.99"
+    if xp < 6.0:
+        return "4-5.99"
+    if xp < 8.0:
+        return "6-7.99"
+    return "8+"
+
+
+def predicted_xp_breakdown(rows):
+    """Group xP error by prediction band without changing calibration."""
+    groups = defaultdict(list)
+
+    for row in rows:
+        groups[predicted_xp_bucket(row)].append(row)
+
+    ordered = ["0-1.99", "2-3.99", "4-5.99", "6-7.99", "8+"]
 
     return {
         bucket: metric_block(groups[bucket])
@@ -506,6 +697,51 @@ def biggest_misses(rows, n=20):
         key=lambda r: abs(r["xp_error"]),
         reverse=True,
     )
+
+    output = []
+
+    for row in ranked[:n]:
+        output.append({
+            "player": row["web_name"],
+            "team": row["team_name"],
+            "position": row["position"],
+            "predicted_xp": rounded(row["predicted_xp"], 2),
+            "actual_points": rounded(row["actual_points"], 2),
+            "error_predicted_minus_actual": rounded(row["xp_error"], 2),
+            "expected_minutes": rounded(row["expected_minutes"], 1),
+            "actual_minutes": rounded(row["actual_minutes"], 1),
+            "predicted_xg": rounded(row["predicted_xg"], 3),
+            "actual_xg": rounded(row["actual_xg"], 3),
+            "predicted_xa": rounded(row["predicted_xa"], 3),
+            "actual_xa": rounded(row["actual_xa"], 3),
+        })
+
+    return output
+
+
+def directional_xp_misses(rows, direction, n=20):
+    """
+    Separate overprediction and underprediction audit tables.
+
+    xp_error follows the existing convention:
+        predicted_xP - actual_points
+
+    direction="over":
+        largest positive errors (predicted well, returned less)
+
+    direction="under":
+        most negative errors (predicted low, returned more)
+
+    Diagnostic only; never creates player-specific corrections.
+    """
+    if direction == "over":
+        candidates = [r for r in rows if r["xp_error"] > 0]
+        ranked = sorted(candidates, key=lambda r: r["xp_error"], reverse=True)
+    elif direction == "under":
+        candidates = [r for r in rows if r["xp_error"] < 0]
+        ranked = sorted(candidates, key=lambda r: r["xp_error"])
+    else:
+        raise ValueError("direction must be 'over' or 'under'")
 
     output = []
 
@@ -610,6 +846,9 @@ def evaluate_gameweek(gw, prediction_history, actual_history, fixture_history):
         match_methods[method] += 1
 
         predicted_xp = safe_float(pred.get("predicted_xp"), 0.0) or 0.0
+        raw_predicted_xp = safe_float(pred.get("raw_predicted_xp"), predicted_xp)
+        if raw_predicted_xp is None:
+            raw_predicted_xp = predicted_xp
         actual_points = safe_float(actual.get("total_points"), 0.0) or 0.0
 
         row = {
@@ -624,8 +863,10 @@ def evaluate_gameweek(gw, prediction_history, actual_history, fixture_history):
             ),
 
             "predicted_xp": predicted_xp,
+            "raw_predicted_xp": raw_predicted_xp,
             "actual_points": actual_points,
             "xp_error": predicted_xp - actual_points,
+            "raw_xp_error": raw_predicted_xp - actual_points,
 
             "expected_minutes": safe_float(
                 pred.get("expected_minutes"),
@@ -637,9 +878,11 @@ def evaluate_gameweek(gw, prediction_history, actual_history, fixture_history):
             ) or 0.0,
 
             "predicted_xg": safe_float(pred.get("predicted_xg"), 0.0),
+            "raw_predicted_xg": safe_float(pred.get("raw_predicted_xg"), pred.get("predicted_xg")),
             "actual_xg": safe_float(actual.get("expected_goals"), 0.0),
 
             "predicted_xa": safe_float(pred.get("predicted_xa"), 0.0),
+            "raw_predicted_xa": safe_float(pred.get("raw_predicted_xa"), pred.get("predicted_xa")),
             "actual_xa": safe_float(actual.get("expected_assists"), 0.0),
 
             "predicted_xdc": safe_float(pred.get("predicted_xdc"), None),
@@ -712,10 +955,24 @@ def evaluate_gameweek(gw, prediction_history, actual_history, fixture_history):
         "players_who_played": metric_block(played_rows),
 
         "by_position": position_breakdown(matched_rows),
+        "by_predicted_xp": predicted_xp_breakdown(matched_rows),
         "by_expected_minutes": expected_minute_breakdown(matched_rows),
+        "by_minute_error": minute_error_breakdown(matched_rows),
+        "role_vs_football": role_vs_football_breakdown(matched_rows),
         "by_price": price_breakdown(matched_rows),
 
+        "calibration_impact": {
+            "overall": calibration_impact_metric_block(matched_rows),
+            "by_position": calibration_impact_by_position(matched_rows),
+            "by_predicted_xp": calibration_impact_by_predicted_xp(matched_rows),
+            "by_expected_minutes": calibration_impact_by_expected_minutes(matched_rows),
+            "note": "Raw and calibrated xP were both archived before the Gameweek finished.",
+        },
+
         "largest_xp_misses": biggest_misses(matched_rows, n=20),
+        "largest_overpredictions": directional_xp_misses(matched_rows, "over", n=20),
+        "largest_underpredictions": directional_xp_misses(matched_rows, "under", n=20),
+
     }
 
 
@@ -787,6 +1044,9 @@ def rebuild_rows_for_season(prediction_history, actual_history, fixture_history)
                 continue
 
             pred_xp = safe_float(pred.get("predicted_xp"), 0.0) or 0.0
+            raw_pred_xp = safe_float(pred.get("raw_predicted_xp"), pred_xp)
+            if raw_pred_xp is None:
+                raw_pred_xp = pred_xp
             act_pts = safe_float(actual.get("total_points"), 0.0) or 0.0
 
             gw_rows.append({
@@ -795,13 +1055,17 @@ def rebuild_rows_for_season(prediction_history, actual_history, fixture_history)
                 "team_name": pred.get("team_name") or actual.get("team_name"),
                 "position": pred.get("position") or actual.get("position") or "UNKNOWN",
                 "predicted_xp": pred_xp,
+                "raw_predicted_xp": raw_pred_xp,
                 "actual_points": act_pts,
                 "xp_error": pred_xp - act_pts,
+                "raw_xp_error": raw_pred_xp - act_pts,
                 "expected_minutes": safe_float(pred.get("expected_minutes"), 0.0) or 0.0,
                 "actual_minutes": safe_float(actual.get("minutes"), 0.0) or 0.0,
                 "predicted_xg": safe_float(pred.get("predicted_xg"), 0.0),
+                "raw_predicted_xg": safe_float(pred.get("raw_predicted_xg"), pred.get("predicted_xg")),
                 "actual_xg": safe_float(actual.get("expected_goals"), 0.0),
                 "predicted_xa": safe_float(pred.get("predicted_xa"), 0.0),
+                "raw_predicted_xa": safe_float(pred.get("raw_predicted_xa"), pred.get("predicted_xa")),
                 "actual_xa": safe_float(actual.get("expected_assists"), 0.0),
                 "price": (
                     pred.get("now_cost_m")
@@ -819,50 +1083,62 @@ def rebuild_rows_for_season(prediction_history, actual_history, fixture_history)
 
 def calibration_readiness(completed_gws, rows):
     """
-    Step 2 deliberately does not apply corrections.
+    Describe how much authority historical residual calibration currently has.
 
-    These labels are informational thresholds for future work:
-      <4 GWs  -> collect only;
-      4-5     -> diagnostics becoming useful;
-      6-9     -> bounded calibration can be considered;
-      10+     -> stronger model-weight review becomes reasonable.
+    Important distinction:
+    - learning starts after the first completed Gameweek;
+    - early learning is deliberately tiny and heavily shrunk;
+    - GW6 is the full bounded-calibration gate, not the first point at which
+      historical information is allowed to influence the model.
     """
     gw_count = len(completed_gws)
     observation_count = len(rows)
 
-    if gw_count < 4:
-        stage = "COLLECT_ONLY"
+    if gw_count <= 0:
+        stage = "NO_COMPLETED_GWS"
         note = (
-            "Too little season data for global retuning. Use live player evidence "
-            "inside the existing model, but do not apply calibration multipliers."
+            "No completed Gameweek is available, so residual calibration is neutral."
         )
+        automatic_enabled = False
+    elif gw_count < 3:
+        stage = "EARLY_PROGRESSIVE_CALIBRATION"
+        note = (
+            "Historical residuals are influencing the next prediction with extremely "
+            "low authority and strong shrinkage. Live role/minutes evidence remains "
+            "the dominant current-season learning signal."
+        )
+        automatic_enabled = True
     elif gw_count < 6:
-        stage = "DIAGNOSTIC"
+        stage = "PROGRESSIVE_CALIBRATION"
         note = (
-            "Persistent biases can now be monitored, but automatic correction "
-            "should remain disabled."
+            "Multiple completed Gameweeks are available. Residual calibration gains "
+            "authority gradually, but remains more conservative than the normal "
+            "GW6+ bounded layer."
         )
+        automatic_enabled = True
     elif gw_count < 10:
-        stage = "BOUNDED_CALIBRATION_CANDIDATE"
+        stage = "BOUNDED_CALIBRATION"
         note = (
-            "If the same bias persists across several Gameweeks, small universal "
-            "bounded corrections may be justified."
+            "The normal bounded calibration gate has been reached. Universal "
+            "population-level corrections may operate within the established caps."
         )
+        automatic_enabled = True
     else:
-        stage = "WEIGHT_REVIEW_READY"
+        stage = "MATURE_BOUNDED_CALIBRATION"
         note = (
-            "There is now enough season evidence to evaluate broader model "
-            "weights alongside out-of-sample performance."
+            "A larger season sample is available. Bounded residual calibration is "
+            "active, while broader weight changes should still require validation."
         )
+        automatic_enabled = True
 
     return {
         "stage": stage,
         "completed_gameweeks": gw_count,
         "matched_player_observations": observation_count,
-        "automatic_adjustments_enabled": False,
+        "automatic_adjustments_enabled": automatic_enabled,
+        "full_bounded_gate_gameweeks": 6,
         "note": note,
     }
-
 
 
 # ==============================================================================
@@ -881,16 +1157,35 @@ def calibration_readiness(completed_gws, rows):
 # Corrections are learned from broad groups and strongly shrunk toward neutral.
 # ==============================================================================
 
-CALIBRATION_MIN_GWS_TO_APPLY = 6
+# Residual learning starts after GW1, but with tiny authority.
+# GW6 remains the point where the normal bounded caps are reached.
+CALIBRATION_MIN_GWS_TO_APPLY = 1
+CALIBRATION_FULL_GATE_GW = 6
+
+# Minimum position sample required before any residual factor can act.
+# Reliability is still separately shrunk toward 1.0 using the larger target
+# samples below, so early small groups cannot dominate.
+CALIBRATION_MIN_EARLY_POSITION_SAMPLE = 12
 CALIBRATION_MIN_PLAYED_POSITION_SAMPLE = 40
 CALIBRATION_MIN_XP_POSITION_SAMPLE = 50
 
-# Bounded authority. Even after enough data, calibration remains a small layer
-# on top of the football model rather than replacing it.
-CALIBRATION_XG_XA_MAX_DEVIATION_GW6_9 = 0.08
-CALIBRATION_XG_XA_MAX_DEVIATION_GW10_PLUS = 0.12
-CALIBRATION_XP_MAX_DEVIATION_GW6_9 = 0.04
-CALIBRATION_XP_MAX_DEVIATION_GW10_PLUS = 0.07
+# Progressive caps. These are maximum deviations BEFORE sample-size shrinkage.
+# Therefore the realised change is usually smaller, especially in early GWs.
+CALIBRATION_XG_XA_MAX_DEVIATION_GW1 = 0.015
+CALIBRATION_XG_XA_MAX_DEVIATION_GW2 = 0.025
+CALIBRATION_XG_XA_MAX_DEVIATION_GW3 = 0.040
+CALIBRATION_XG_XA_MAX_DEVIATION_GW4 = 0.055
+CALIBRATION_XG_XA_MAX_DEVIATION_GW5 = 0.070
+CALIBRATION_XG_XA_MAX_DEVIATION_GW6_9 = 0.080
+CALIBRATION_XG_XA_MAX_DEVIATION_GW10_PLUS = 0.120
+
+CALIBRATION_XP_MAX_DEVIATION_GW1 = 0.0075
+CALIBRATION_XP_MAX_DEVIATION_GW2 = 0.0125
+CALIBRATION_XP_MAX_DEVIATION_GW3 = 0.0200
+CALIBRATION_XP_MAX_DEVIATION_GW4 = 0.0275
+CALIBRATION_XP_MAX_DEVIATION_GW5 = 0.0350
+CALIBRATION_XP_MAX_DEVIATION_GW6_9 = 0.0400
+CALIBRATION_XP_MAX_DEVIATION_GW10_PLUS = 0.0700
 
 
 def _mean(values):
@@ -948,19 +1243,42 @@ def build_bounded_calibration(season_rows, completed_gws):
       - deliberately much smaller than xG/xA corrections because FPL points are
         noisy and contain goals, assists, bonus, cards and clean-sheet variance.
 
-    Application gate:
-      - <6 completed GWs: OFF
-      - 6-9 completed GWs: very small bounded corrections
-      - 10+ completed GWs: slightly wider, still conservative bounds
+    Progressive authority:
+      - GW0: neutral
+      - GW1: extremely small residual correction
+      - GW2-GW5: authority rises gradually
+      - GW6-GW9: normal bounded calibration
+      - GW10+: slightly wider, still conservative bounds
+
+    This means every completed Gameweek can help the next prediction without
+    allowing one noisy week to rewrite the football model.
     """
     gw_count = len(completed_gws)
 
     if gw_count >= 10:
         x_rate_cap = CALIBRATION_XG_XA_MAX_DEVIATION_GW10_PLUS
         xp_cap = CALIBRATION_XP_MAX_DEVIATION_GW10_PLUS
-    else:
+    elif gw_count >= 6:
         x_rate_cap = CALIBRATION_XG_XA_MAX_DEVIATION_GW6_9
         xp_cap = CALIBRATION_XP_MAX_DEVIATION_GW6_9
+    elif gw_count == 5:
+        x_rate_cap = CALIBRATION_XG_XA_MAX_DEVIATION_GW5
+        xp_cap = CALIBRATION_XP_MAX_DEVIATION_GW5
+    elif gw_count == 4:
+        x_rate_cap = CALIBRATION_XG_XA_MAX_DEVIATION_GW4
+        xp_cap = CALIBRATION_XP_MAX_DEVIATION_GW4
+    elif gw_count == 3:
+        x_rate_cap = CALIBRATION_XG_XA_MAX_DEVIATION_GW3
+        xp_cap = CALIBRATION_XP_MAX_DEVIATION_GW3
+    elif gw_count == 2:
+        x_rate_cap = CALIBRATION_XG_XA_MAX_DEVIATION_GW2
+        xp_cap = CALIBRATION_XP_MAX_DEVIATION_GW2
+    elif gw_count == 1:
+        x_rate_cap = CALIBRATION_XG_XA_MAX_DEVIATION_GW1
+        xp_cap = CALIBRATION_XP_MAX_DEVIATION_GW1
+    else:
+        x_rate_cap = 0.0
+        xp_cap = 0.0
 
     enabled = gw_count >= CALIBRATION_MIN_GWS_TO_APPLY
 
@@ -1012,15 +1330,16 @@ def build_bounded_calibration(season_rows, completed_gws):
             xg_factor = 1.0
             xa_factor = 1.0
 
-        # No group is allowed to apply until both the season-level gate and
-        # group-level minimum sample are satisfied.
+        # Progressive residual learning can begin early once a position has a
+        # modest sample. The factor itself is still shrunk using the larger
+        # 40/50-player reliability targets, and the early-GW caps are tiny.
         attack_group_ready = (
             enabled
-            and n >= CALIBRATION_MIN_PLAYED_POSITION_SAMPLE
+            and n >= CALIBRATION_MIN_EARLY_POSITION_SAMPLE
         )
         xp_group_ready = (
             enabled
-            and n >= CALIBRATION_MIN_XP_POSITION_SAMPLE
+            and n >= CALIBRATION_MIN_EARLY_POSITION_SAMPLE
         )
 
         by_position[position] = {
@@ -1052,10 +1371,11 @@ def build_bounded_calibration(season_rows, completed_gws):
         }
 
     return {
-        "version": "step7_bounded_population_v1",
+        "version": "step7_progressive_population_v2",
         "enabled": bool(enabled),
         "completed_gameweeks": gw_count,
         "minimum_gameweeks_to_apply": CALIBRATION_MIN_GWS_TO_APPLY,
+        "full_bounded_gate_gameweeks": CALIBRATION_FULL_GATE_GW,
 
         "scope": {
             "player_specific": False,
@@ -1074,9 +1394,10 @@ def build_bounded_calibration(season_rows, completed_gws):
         "by_position": by_position,
 
         "note": (
-            "Factors are applied only after enough completed Gameweeks and enough "
-            "played observations exist. Role/minutes continue to learn separately "
-            "from live starts, appearances and minutes."
+            "Residual calibration starts after the first completed Gameweek with "
+            "very low authority, then increases progressively toward the normal "
+            "GW6+ bounded caps. Role/minutes also continue to learn directly from "
+            "live starts, appearances and minutes."
         ),
     }
 
@@ -1149,9 +1470,37 @@ def main():
         "all_matched_players": metric_block(season_rows),
         "players_who_played": metric_block(season_played_rows),
         "by_position": position_breakdown(season_rows),
+        "by_predicted_xp": predicted_xp_breakdown(season_rows),
         "by_expected_minutes": expected_minute_breakdown(season_rows),
+
+        # Pass 5F diagnostic-only error-source views.
+        "by_minute_error": minute_error_breakdown(season_rows),
+        "role_vs_football": role_vs_football_breakdown(season_rows),
+
         "by_price": price_breakdown(season_rows),
+
+        "calibration_impact": {
+            "overall": calibration_impact_metric_block(season_rows),
+            "by_position": calibration_impact_by_position(season_rows),
+            "by_predicted_xp": calibration_impact_by_predicted_xp(season_rows),
+            "by_expected_minutes": calibration_impact_by_expected_minutes(season_rows),
+        },
+
         "largest_xp_misses": biggest_misses(season_rows, n=30),
+
+        # Keep overprediction and underprediction separate at season level too.
+        # History reads these season-to-date keys.
+        "largest_overpredictions": directional_xp_misses(
+            season_rows,
+            "over",
+            n=20,
+        ),
+        "largest_underpredictions": directional_xp_misses(
+            season_rows,
+            "under",
+            n=20,
+        ),
+
         "readiness": calibration_readiness(
             completed_gws,
             season_rows,

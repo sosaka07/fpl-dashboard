@@ -15,7 +15,8 @@ import requests
 import numpy as np
 import pandas as pd
 
-from scipy.stats import poisson
+from scipy.stats import poisson, nbinom
+from dynamic_fdr import load_dynamic_team_ratings, effective_fdr
 
 
 # ============================================================
@@ -97,6 +98,37 @@ MAX_INDEPENDENT_MARKET_SHARE_GAP = 0.22
 # Player xG contribution inside independent model.
 PLAYER_XG_BLEND_WEIGHT = 0.35
 
+# Small, bounded personnel-quality modifier built from player xG/xA per 90.
+# This captures attacking ceiling/concentration that a simple team aggregate can
+# miss, while avoiding double-counting the main PLAYER_XG_BLEND_WEIGHT signal.
+PLAYER_ATTACK_PROFILE_WEIGHT = 0.10
+PLAYER_ATTACK_PROFILE_MOD_MIN = 0.94
+PLAYER_ATTACK_PROFILE_MOD_MAX = 1.06
+
+# Goal-count dispersion is team- and matchup-aware. The previous version
+# widened both teams too similarly, which could make a dominant favourite LESS
+# likely to win even when Dynamic FDR, live form and xG all moved in its favour.
+#
+# This version keeps the Negative-Binomial capability, but weak/scoreless sides
+# do not automatically receive the same fat upper tail as an elite attack.
+GOAL_DISPERSION_BASE = 0.025
+GOAL_DISPERSION_MIN = 0.005
+GOAL_DISPERSION_MAX = 0.14
+GOAL_DISPERSION_PROFILE_WEIGHT = 0.055
+GOAL_DISPERSION_HIGH_TOTAL_WEIGHT = 0.012
+GOAL_DISPERSION_LOW_TOTAL_WEIGHT = 0.010
+GOAL_DISPERSION_LIVE_ATTACK_WEIGHT = 0.055
+GOAL_DISPERSION_STRENGTH_EDGE_WEIGHT = 0.020
+
+# Headline outcome conviction. This is not a favourite-forcing rule: it combines
+# the final calibrated 1X2 view with the independent model, xG edge, Dynamic FDR
+# strength edge and current-season form. Draw is retained when those signals
+# are genuinely balanced.
+REPRESENTATIVE_CONVICTION_MIN = 0.070
+REPRESENTATIVE_DRAW_COMPETITIVE_GAP = 0.030
+REPRESENTATIVE_RAZOR_CLOSE_SIDE_GAP = 0.055
+REPRESENTATIVE_RAZOR_CLOSE_XG_GAP = 0.22
+
 # Clean-sheet information is a secondary defensive signal.
 CLEAN_SHEET_BLEND_WEIGHT = 0.15
 
@@ -130,17 +162,6 @@ SCORE_CALIBRATION_ITERATIONS = 8
 
 # Minimum market probability required before using market calibration.
 MIN_VALID_MARKET_PROBABILITY = 0.001
-
-# A market favorite must clear this gap over the draw before the
-# exact-score selector becomes directionally constrained. This does
-# NOT alter the final 1X2 probabilities; it only chooses a sensible
-# representative exact score from the already-calibrated distribution.
-DIRECTIONAL_SCORE_GAP = 0.12
-
-# Moderate boost/penalty used only for representative-score selection.
-# The underlying calibrated probability matrix remains untouched.
-DIRECTIONAL_SCORE_BOOST = 1.60
-DIRECTIONAL_SCORE_PENALTY = 0.70
 
 # ------------------------------------------------------------
 # PROMOTED TEAM ADJUSTMENTS
@@ -1555,90 +1576,59 @@ def get_dynamic_rho(
 # SCORE PROBABILITY MATRIX
 # ============================================================
 
+def _goal_count_pmf(k, mean, dispersion_alpha=0.0):
+    """
+    Goal-count probability with the requested mean preserved.
+
+    dispersion_alpha = 0 uses Poisson. Positive values use a
+    Gamma-Poisson / negative-binomial mixture with
+        Var(G) = mean + alpha * mean^2.
+    This increases both zero-goal and high-goal tail probability without
+    changing the expected number of goals.
+    """
+    mean = max(float(mean), 1e-9)
+    alpha = max(float(dispersion_alpha), 0.0)
+
+    if alpha <= 1e-9:
+        return float(poisson.pmf(k, mean))
+
+    size = 1.0 / alpha
+    p = size / (size + mean)
+    return float(nbinom.pmf(k, size, p))
+
+
 def score_probability_matrix(
     lam_h,
     lam_a,
     max_goals=MAX_GOALS,
     rho=-0.05,
+    dispersion_h=0.0,
+    dispersion_a=0.0,
 ):
 
     matrix = {}
 
-    for hg in range(
-        0,
-        max_goals + 1,
-    ):
-
-        for ag in range(
-            0,
-            max_goals + 1,
-        ):
-
-            p_h = poisson.pmf(
-                hg,
-                lam_h,
-            )
-
-            p_a = poisson.pmf(
-                ag,
-                lam_a,
-            )
+    for hg in range(0, max_goals + 1):
+        for ag in range(0, max_goals + 1):
+            p_h = _goal_count_pmf(hg, lam_h, dispersion_h)
+            p_a = _goal_count_pmf(ag, lam_a, dispersion_a)
 
             adjustment = 1.0
 
             if hg == 0 and ag == 0:
-
-                adjustment = (
-                    1.0
-                    - lam_h
-                    * lam_a
-                    * rho
-                )
-
+                adjustment = 1.0 - lam_h * lam_a * rho
             elif hg == 1 and ag == 0:
-
-                adjustment = (
-                    1.0
-                    + lam_a
-                    * rho
-                )
-
+                adjustment = 1.0 + lam_a * rho
             elif hg == 0 and ag == 1:
-
-                adjustment = (
-                    1.0
-                    + lam_h
-                    * rho
-                )
-
+                adjustment = 1.0 + lam_h * rho
             elif hg == 1 and ag == 1:
+                adjustment = 1.0 - rho
 
-                adjustment = (
-                    1.0
-                    - rho
-                )
+            matrix[(hg, ag)] = p_h * p_a * max(0.0, adjustment)
 
-            matrix[(hg, ag)] = (
-                p_h
-                * p_a
-                * max(
-                    0.0,
-                    adjustment,
-                )
-            )
-
-    total = sum(
-        matrix.values()
-    )
-
+    total = sum(matrix.values())
     if total > 0:
-
-        matrix = {
-            key:
-                value / total
-            for key, value
-            in matrix.items()
-        }
+        matrix = {key: value / total for key, value in matrix.items()}
 
     return matrix
 
@@ -1755,25 +1745,18 @@ def summarize_score_matrix(
 # PLAYER XG
 # ============================================================
 
-def compute_team_player_xg_ratio(
-    players,
-):
+def compute_team_player_xg_ratio(players):
     """
-    Build two league-normalised team signals from FPL player data.
+    Build league-normalised attack/defence signals plus an attacking-profile
+    diagnostic from FPL player xG/xA data.
 
-    Attack:
-        Uses the top 15 players by weighted xG/xA contribution.
-        Minutes/starts prevent tiny-sample bench players from dominating.
-
-    Defence:
-        Uses clean-sheet rate from the most-used players, weighted by
-        minutes. This is deliberately a secondary signal rather than a
-        direct probability of a clean sheet.
+    The existing aggregate attack ratio remains the main player input. The new
+    profile captures *shape*: top-end xGI/90, concentration and depth. Rates
+    are sample-shrunk so two early-season matches cannot dominate the model.
 
     Returns:
-        (attack_ratio, defence_ratio)
+        (attack_ratio, defence_ratio, attack_profiles)
     """
-
     by_team = {}
 
     for player in players:
@@ -1797,6 +1780,16 @@ def compute_team_player_xg_ratio(
 
         attack_score = (xg + 0.35 * xa) * (0.35 + 0.65 * participation)
 
+        # Early-season xGI/90 is volatile. Treat every player as having at least
+        # five 90s of exposure when constructing the *profile* signal. This is
+        # only for distribution shape; the existing aggregate signal is unchanged.
+        profile_90s = max(minutes / 90.0, 5.0)
+        xg90_shrunk = xg / profile_90s
+        xa90_shrunk = xa / profile_90s
+        xgi90_shrunk = xg90_shrunk + xa90_shrunk
+        role_weight = 0.50 + 0.50 * participation
+        profile_threat = xgi90_shrunk * role_weight
+
         if minutes > 0:
             clean_sheet_rate = clean_sheets / max(minutes / 90.0, 1.0)
         else:
@@ -1807,25 +1800,31 @@ def compute_team_player_xg_ratio(
             "minutes": minutes,
             "starts": starts,
             "clean_sheet_rate": clean_sheet_rate,
+            "profile_threat": profile_threat,
         })
 
     team_attack_raw = {}
     team_defence_raw = {}
+    raw_profiles = {}
 
     for team, rows in by_team.items():
-        attacking_rows = sorted(
-            rows,
-            key=lambda r: r["attack"],
-            reverse=True,
-        )[:15]
+        attacking_rows = sorted(rows, key=lambda r: r["attack"], reverse=True)[:15]
         team_attack_raw[team] = sum(r["attack"] for r in attacking_rows)
 
-        defensive_rows = sorted(
-            rows,
-            key=lambda r: (r["minutes"], r["starts"]),
-            reverse=True,
-        )[:11]
+        profile_rows = sorted(rows, key=lambda r: r["profile_threat"], reverse=True)[:11]
+        threats = [max(0.0, r["profile_threat"]) for r in profile_rows]
+        total_threat = sum(threats)
+        top3_threat = sum(threats[:3])
+        top5_threat = sum(threats[:5])
+        concentration = top3_threat / max(total_threat, 1e-9) if total_threat > 0 else 0.0
+        raw_profiles[team] = {
+            "top3_xgi90_shrunk": top3_threat,
+            "top5_xgi90_shrunk": top5_threat,
+            "top3_concentration": concentration,
+            "threat_depth": sum(1 for value in threats if value >= 0.05),
+        }
 
+        defensive_rows = sorted(rows, key=lambda r: (r["minutes"], r["starts"]), reverse=True)[:11]
         if defensive_rows:
             total_minutes = sum(max(r["minutes"], 1.0) for r in defensive_rows)
             team_defence_raw[team] = sum(
@@ -1837,22 +1836,116 @@ def compute_team_player_xg_ratio(
 
     attack_values = list(team_attack_raw.values())
     defence_values = list(team_defence_raw.values())
-
     attack_avg = np.mean(attack_values) if attack_values else 1.0
-    defence_avg = np.mean([v for v in defence_values if v > 0]) if any(v > 0 for v in defence_values) else 1.0
+    positive_def = [v for v in defence_values if v > 0]
+    defence_avg = np.mean(positive_def) if positive_def else 1.0
 
     attack_ratio = {
         team: clamp(value / max(attack_avg, 0.001), 0.65, 1.35)
         for team, value in team_attack_raw.items()
     }
-
     defence_ratio = {
-        team: clamp(value / max(defence_avg, 0.001), 0.75, 1.25)
-        if value > 0 else 1.0
+        team: clamp(value / max(defence_avg, 0.001), 0.75, 1.25) if value > 0 else 1.0
         for team, value in team_defence_raw.items()
     }
 
-    return attack_ratio, defence_ratio
+    top3_values = [v["top3_xgi90_shrunk"] for v in raw_profiles.values() if v["top3_xgi90_shrunk"] > 0]
+    top5_values = [v["top5_xgi90_shrunk"] for v in raw_profiles.values() if v["top5_xgi90_shrunk"] > 0]
+    depth_values = [v["threat_depth"] for v in raw_profiles.values()]
+    avg_top3 = np.mean(top3_values) if top3_values else 1.0
+    avg_top5 = np.mean(top5_values) if top5_values else 1.0
+    avg_depth = np.mean(depth_values) if depth_values else 1.0
+
+    attack_profiles = {}
+    for team, raw in raw_profiles.items():
+        top3_ratio = raw["top3_xgi90_shrunk"] / max(avg_top3, 0.001)
+        top5_ratio = raw["top5_xgi90_shrunk"] / max(avg_top5, 0.001)
+        depth_ratio = raw["threat_depth"] / max(avg_depth, 0.001)
+        concentration_component = clamp(raw["top3_concentration"] / 0.55, 0.70, 1.30)
+
+        quality_index = clamp(
+            0.45 * top3_ratio
+            + 0.25 * top5_ratio
+            + 0.15 * depth_ratio
+            + 0.15 * concentration_component,
+            0.70,
+            1.35,
+        )
+
+        attack_profiles[team] = {
+            **raw,
+            "top3_ratio": round(top3_ratio, 4),
+            "top5_ratio": round(top5_ratio, 4),
+            "depth_ratio": round(depth_ratio, 4),
+            "quality_index": round(quality_index, 4),
+        }
+
+    return attack_ratio, defence_ratio, attack_profiles
+
+
+def goal_dispersion_alpha(
+    profile,
+    market_total_xg,
+    lam,
+    live_team=None,
+    own_model_fdr=3.0,
+    opponent_model_fdr=3.0,
+):
+    """
+    Team- and matchup-aware goal overdispersion.
+
+    Positive alpha keeps the useful Negative-Binomial upper-tail flexibility,
+    but the amount of tail widening depends on evidence for THIS team's attack.
+
+    Key behaviour:
+      - strong attacking personnel can widen the upper tail;
+      - genuinely hot live attack can widen it modestly;
+      - a stronger team in a favourable matchup can retain some ceiling;
+      - a weak / scoreless attack is pulled back toward Poisson rather than
+        being handed artificial 2/3-goal upset probability;
+      - expected-goal mean itself is unchanged here.
+    """
+    quality = safe_float((profile or {}).get("quality_index", 1.0), 1.0)
+    total = safe_float(market_total_xg, 0.0)
+    if total <= 0:
+        total = max(lam, 0.1) * 2.0
+
+    live = live_team or {}
+    live_weight = clamp(safe_float(live.get("weight", 0.0), 0.0), 0.0, LIVE_TEAM_WEIGHT_MAX)
+    live_attack = safe_float(live.get("attack_factor", 1.0), 1.0)
+    live_gf_pg = safe_float(live.get("gf_per_match", 0.0), 0.0)
+    live_matches = int(safe_float(live.get("matches", 0), 0.0))
+
+    strength_edge = safe_float(own_model_fdr, 3.0) - safe_float(opponent_model_fdr, 3.0)
+
+    alpha = GOAL_DISPERSION_BASE
+
+    # Personnel quality: only above-average attacking quality adds extra ceiling.
+    alpha += GOAL_DISPERSION_PROFILE_WEIGHT * max(0.0, quality - 1.0)
+
+    # Goal environment contributes only lightly; it must not widen both sides
+    # indiscriminately in a mismatch.
+    alpha += GOAL_DISPERSION_HIGH_TOTAL_WEIGHT * max(0.0, total - 2.8)
+    alpha += GOAL_DISPERSION_LOW_TOTAL_WEIGHT * max(0.0, 2.2 - total)
+
+    # Current-season scoring form is sample-weighted. Hot attacks get some extra
+    # upper-tail room; cold attacks lose dispersion rather than gaining random
+    # upset probability from a generic high-total fixture.
+    live_attack_deviation = live_attack - 1.0
+    alpha += GOAL_DISPERSION_LIVE_ATTACK_WEIGHT * live_weight * live_attack_deviation
+
+    # Dynamic-FDR matchup edge is deliberately small but asymmetric.
+    alpha += (
+        GOAL_DISPERSION_STRENGTH_EDGE_WEIGHT
+        * clamp(strength_edge / 2.0, -1.0, 1.0)
+    )
+
+    # Two or more completed matches with zero scoring is meaningful evidence,
+    # but still sample-shrunk through live_weight.
+    if live_matches >= 2 and live_gf_pg <= 0.05:
+        alpha -= 0.035 * max(live_weight, 0.10)
+
+    return clamp(alpha, GOAL_DISPERSION_MIN, GOAL_DISPERSION_MAX)
 
 
 # ============================================================
@@ -2521,21 +2614,24 @@ def simulate_fixture_scorelines(
     lam_h,
     lam_a,
     n_sims=N_SIMS,
+    dispersion_h=0.0,
+    dispersion_a=0.0,
 ):
 
     rng = np.random.default_rng(
         RANDOM_SEED
     )
 
-    home_goals = rng.poisson(
-        lam_h,
-        size=n_sims,
-    )
+    def draw_goals(mean, alpha):
+        alpha = max(float(alpha), 0.0)
+        if alpha <= 1e-9:
+            return rng.poisson(mean, size=n_sims)
+        size = 1.0 / alpha
+        p = size / (size + mean)
+        return rng.negative_binomial(size, p, size=n_sims)
 
-    away_goals = rng.poisson(
-        lam_a,
-        size=n_sims,
-    )
+    home_goals = draw_goals(lam_h, dispersion_h)
+    away_goals = draw_goals(lam_a, dispersion_a)
 
     tally = {}
 
@@ -3494,6 +3590,7 @@ def predict_team_match_outcomes():
         (
             player_xg_ratio,
             player_defense_ratio,
+            player_attack_profiles,
         ) = compute_team_player_xg_ratio(raw_players)
 
         # ----------------------------------------------------
@@ -3586,6 +3683,21 @@ def predict_team_match_outcomes():
                     )
                 ]
 
+        # ----------------------------------------------------
+        # DYNAMIC TEAM FDR / STRENGTH
+        # ----------------------------------------------------
+        # Uses only archived PRE-MATCH market expectation + completed prior-GW
+        # results. It changes the FDR component only; locked fixture-market weights
+        # and the existing live GF/GA form stream remain unchanged.
+        dynamic_fdr_payload = load_dynamic_team_ratings()
+        dynamic_target_gw = dynamic_fdr_payload.get("target_gameweek")
+        if dynamic_target_gw is not None and int(dynamic_target_gw) != int(target_gw):
+            print(
+                f"[Dynamic FDR Warning] rating file targets GW{dynamic_target_gw}, "
+                f"fixture model targets GW{target_gw}. Falling back conservatively "
+                "to official FPL FDR where team evidence is unavailable."
+            )
+
         predictions = []
 
         # ====================================================
@@ -3634,6 +3746,37 @@ def predict_team_match_outcomes():
                     3,
                 ),
                 3.0,
+            )
+
+            # Official FPL fields are fixture difficulties:
+            #   home side difficulty is created by AWAY-team strength;
+            #   away side difficulty is created by HOME-team strength.
+            # Blend those official values with our prediction-safe dynamic rating.
+            official_fdr_home = float(fdr_home)
+            official_fdr_away = float(fdr_away)
+
+            (
+                fdr_home,
+                model_fdr_away_team,
+                dynamic_matches_away_team,
+                dynamic_weight_away_team,
+            ) = effective_fdr(
+                official_fdr_home,
+                a_raw,
+                dynamic_fdr_payload,
+                use_live=False,
+            )
+
+            (
+                fdr_away,
+                model_fdr_home_team,
+                dynamic_matches_home_team,
+                dynamic_weight_home_team,
+            ) = effective_fdr(
+                official_fdr_away,
+                h_raw,
+                dynamic_fdr_payload,
+                use_live=False,
             )
 
             # ------------------------------------------------
@@ -3717,6 +3860,8 @@ def predict_team_match_outcomes():
 
             player_defense_h = player_defense_ratio.get(norm_h, 1.0)
             player_defense_a = player_defense_ratio.get(norm_a, 1.0)
+            player_profile_h = player_attack_profiles.get(norm_h, {})
+            player_profile_a = player_attack_profiles.get(norm_a, {})
 
             # Combine goals-conceded data with FPL clean-sheet data.
             # Values above 1.0 represent stronger-than-average defence.
@@ -3767,6 +3912,25 @@ def predict_team_match_outcomes():
                     "away_attack"
                 ]
             )
+
+            # A small second-order personnel modifier distinguishes teams whose
+            # attacking threat is concentrated in genuinely high-xGI players.
+            # It is deliberately bounded because aggregate player xG already has
+            # substantial authority above.
+            profile_quality_h = safe_float(player_profile_h.get("quality_index", 1.0), 1.0)
+            profile_quality_a = safe_float(player_profile_a.get("quality_index", 1.0), 1.0)
+            profile_mod_h = clamp(
+                1.0 + PLAYER_ATTACK_PROFILE_WEIGHT * (profile_quality_h - 1.0),
+                PLAYER_ATTACK_PROFILE_MOD_MIN,
+                PLAYER_ATTACK_PROFILE_MOD_MAX,
+            )
+            profile_mod_a = clamp(
+                1.0 + PLAYER_ATTACK_PROFILE_WEIGHT * (profile_quality_a - 1.0),
+                PLAYER_ATTACK_PROFILE_MOD_MIN,
+                PLAYER_ATTACK_PROFILE_MOD_MAX,
+            )
+            blended_attack_h *= profile_mod_h
+            blended_attack_a *= profile_mod_a
 
             # ------------------------------------------------
             # LIVE 26/27 TEAM FORM BLEND
@@ -3953,11 +4117,34 @@ def predict_team_match_outcomes():
                 a_stats["away_defense"],
             )
 
+            market_total_for_dispersion = safe_float(
+                market.get("market_total_xg", 0.0) if market else 0.0,
+                0.0,
+            )
+            dispersion_h = goal_dispersion_alpha(
+                player_profile_h,
+                market_total_for_dispersion,
+                lam_h,
+                live_team=live_h,
+                own_model_fdr=model_fdr_home_team,
+                opponent_model_fdr=model_fdr_away_team,
+            )
+            dispersion_a = goal_dispersion_alpha(
+                player_profile_a,
+                market_total_for_dispersion,
+                lam_a,
+                live_team=live_a,
+                own_model_fdr=model_fdr_away_team,
+                opponent_model_fdr=model_fdr_home_team,
+            )
+
             analytic_matrix = score_probability_matrix(
                 lam_h,
                 lam_a,
                 MAX_GOALS,
                 dynamic_rho,
+                dispersion_h,
+                dispersion_a,
             )
 
             analytic_outcome = summarize_score_matrix(analytic_matrix)
@@ -3972,6 +4159,8 @@ def predict_team_match_outcomes():
                 lam_h,
                 lam_a,
                 N_SIMS,
+                dispersion_h,
+                dispersion_a,
             )
 
             # ------------------------------------------------
@@ -4036,78 +4225,145 @@ def predict_team_match_outcomes():
             )
 
             # ------------------------------------------------
-            # TOTAL / SPREAD REFINEMENT OF EXACT SCORE
+            # FORM-AWARE REPRESENTATIVE OUTCOME + SCORE
             # ------------------------------------------------
-            # Re-rank only within the calibrated distribution. This keeps
-            # the 1X2 calibration intact while preferring scorelines that
-            # are consistent with market total goals and handicap.
+            # Market total/spread have already shaped xG and the final calibrated
+            # distribution upstream. Do NOT re-apply them as a second centralising
+            # penalty here.
+            #
+            # First decide whether the football evidence genuinely leans home,
+            # draw or away. The directional conviction combines:
+            #   - final calibrated 1X2 edge (market + model),
+            #   - independent model 1X2 edge,
+            #   - final xG margin,
+            #   - Dynamic-FDR strength gap,
+            #   - sample-weighted live attack/defence edge.
+            #
+            # This lets the model form an opinion in close markets without
+            # mechanically converting every close fixture to 1-1.
 
-            totals_signal = get_totals_signal(market if market is not None else {})
-            spread_target = market_spread_point(market if market is not None else {})
-            market_total = safe_float(
-                market.get("market_total_xg"),
-                lam_h + lam_a,
-            ) if market is not None else lam_h + lam_a
+            final_home, final_draw, final_away = final_probs
+            model_home, model_draw, model_away = model_probs
 
-            score_candidates = []
-            expected_margin = lam_h - lam_a
+            final_direction = final_home - final_away
+            model_direction = model_home - model_away
+            xg_direction = math.tanh((lam_h - lam_a) / 1.50)
 
-            for (hg, ag), prob in calibrated_matrix.items():
-                if prob <= 0:
-                    continue
+            dynamic_strength_direction = math.tanh(
+                (
+                    safe_float(model_fdr_home_team, 3.0)
+                    - safe_float(model_fdr_away_team, 3.0)
+                )
+                / 1.50
+            )
 
-                score_total = hg + ag
-                total_distance = abs(score_total - market_total)
-                total_factor = math.exp(-0.5 * (total_distance / 1.35) ** 2)
+            live_h_attack = safe_float(live_h.get("attack_factor", 1.0) if live_h else 1.0, 1.0)
+            live_a_attack = safe_float(live_a.get("attack_factor", 1.0) if live_a else 1.0, 1.0)
+            live_h_def = safe_float(live_h.get("defence_factor", 1.0) if live_h else 1.0, 1.0)
+            live_a_def = safe_float(live_a.get("defence_factor", 1.0) if live_a else 1.0, 1.0)
+            live_authority = 0.5 * (live_h_weight + live_a_weight)
 
-                if spread_target is not None:
-                    margin_distance = abs((hg - ag) - spread_target)
-                    spread_factor = math.exp(-0.5 * (margin_distance / 1.35) ** 2)
-                else:
-                    margin_distance = abs((hg - ag) - expected_margin)
-                    spread_factor = math.exp(-0.5 * (margin_distance / 1.75) ** 2)
+            # defence_factor >1 means weaker defence, hence away-defence minus
+            # home-defence is positive evidence for the home side.
+            live_raw_direction = (
+                (live_h_attack - live_a_attack)
+                + (live_a_def - live_h_def)
+            )
+            live_direction = math.tanh(live_raw_direction) * live_authority
 
-                if score_total > 2.5:
-                    direction_factor = 1.0 + (totals_signal["over_prob"] - 0.5) * 0.20
-                elif score_total < 2.5:
-                    direction_factor = 1.0 + (totals_signal["under_prob"] - 0.5) * 0.20
-                else:
-                    direction_factor = 1.0
+            directional_conviction = (
+                0.40 * final_direction
+                + 0.20 * model_direction
+                + 0.18 * xg_direction
+                + 0.14 * dynamic_strength_direction
+                + 0.08 * live_direction
+            )
 
-                score_quality = (
-                    prob
-                    * (0.65 + 0.35 * total_factor)
-                    * (0.75 + 0.25 * spread_factor)
-                    * direction_factor
+            strongest_side_prob = max(final_home, final_away)
+            side_leader = "home" if final_home >= final_away else "away"
+            side_leader_prob = max(final_home, final_away)
+
+            # A draw is "genuine" only when it is the leading outcome, or when
+            # it is essentially level with the best side AND the independent
+            # football signals carry little directional conviction.
+            side_gap = abs(final_home - final_away)
+            xg_gap = abs(lam_h - lam_a)
+
+            razor_close_match = (
+                side_gap <= REPRESENTATIVE_RAZOR_CLOSE_SIDE_GAP
+                and xg_gap <= REPRESENTATIVE_RAZOR_CLOSE_XG_GAP
+            )
+
+            draw_is_genuine = (
+                final_draw >= strongest_side_prob
+                or (
+                    side_leader_prob - final_draw <= REPRESENTATIVE_DRAW_COMPETITIVE_GAP
+                    and abs(directional_conviction) < REPRESENTATIVE_CONVICTION_MIN
+                )
+                or (
+                    razor_close_match
+                    and abs(directional_conviction) < REPRESENTATIVE_CONVICTION_MIN
+                )
+            )
+
+            if draw_is_genuine:
+                representative_outcome = "draw"
+                representative_reason = (
+                    "razor_close_balanced_match"
+                    if razor_close_match
+                    else "genuine_draw_distribution"
+                )
+            elif abs(directional_conviction) >= REPRESENTATIVE_CONVICTION_MIN:
+                representative_outcome = "home" if directional_conviction > 0 else "away"
+                representative_reason = "multi_signal_directional_conviction"
+            else:
+                # Mild directional evidence is allowed to choose a side only
+                # when the fixture is not genuinely razor-close.
+                representative_outcome = side_leader
+                representative_reason = "calibrated_side_lean"
+
+            outcome_candidates = [
+                ((hg, ag), prob)
+                for (hg, ag), prob in calibrated_matrix.items()
+                if (
+                    (representative_outcome == "home" and hg > ag)
+                    or (representative_outcome == "draw" and hg == ag)
+                    or (representative_outcome == "away" and hg < ag)
+                )
+            ]
+
+            if not outcome_candidates:
+                outcome_candidates = list(calibrated_matrix.items())
+
+            outcome_mass = sum(prob for _, prob in outcome_candidates)
+            outcome_mass = max(outcome_mass, 1e-12)
+
+            conditional_home_goals = sum(
+                score[0] * prob for score, prob in outcome_candidates
+            ) / outcome_mass
+            conditional_away_goals = sum(
+                score[1] * prob for score, prob in outcome_candidates
+            ) / outcome_mass
+
+            # Choose a representative score from the FULL conditional outcome
+            # distribution, not merely its modal cell. This is what lets a
+            # dominant/high-xG side produce realistic 3-0 / 3-1 / 4-1 headlines
+            # when the broader winning distribution is centred there.
+            representative_candidates = []
+            for (hg, ag), prob in outcome_candidates:
+                distance = (
+                    ((hg - conditional_home_goals) / 1.10) ** 2
+                    + ((ag - conditional_away_goals) / 0.95) ** 2
+                )
+                conditional_centrality = math.exp(-0.35 * distance)
+                representative_quality = prob * conditional_centrality
+                representative_candidates.append(
+                    ((hg, ag), representative_quality, prob)
                 )
 
-                # If the market has a meaningful favorite, avoid a
-                # generic draw score becoming the representative score
-                # solely because 1-1 is often the modal Poisson cell.
-                # The actual outcome probabilities are NOT overwritten.
-                if market is not None:
-                    market_probs_for_score = market_1x2_probability_dict(market)
-                    favorite = max(
-                        market_probs_for_score,
-                        key=market_probs_for_score.get,
-                    )
-                    favorite_gap_over_draw = (
-                        market_probs_for_score[favorite]
-                        - market_probs_for_score["draw"]
-                    )
-
-                    if favorite_gap_over_draw >= DIRECTIONAL_SCORE_GAP:
-                        if (hg > ag and favorite == "home") or (hg < ag and favorite == "away"):
-                            score_quality *= DIRECTIONAL_SCORE_BOOST
-                        elif hg == ag or (hg > ag and favorite != "home") or (hg < ag and favorite != "away"):
-                            score_quality *= DIRECTIONAL_SCORE_PENALTY
-
-                score_candidates.append(((hg, ag), score_quality, prob))
-
-            score_candidates.sort(key=lambda x: x[1], reverse=True)
-            selected_tuple, _, selected_calibrated_probability = score_candidates[0]
+            representative_candidates.sort(key=lambda item: item[1], reverse=True)
+            selected_tuple, _, selected_calibrated_probability = representative_candidates[0]
             selected_score = f"{selected_tuple[0]}-{selected_tuple[1]}"
-
             # ------------------------------------------------
             # FINAL OUTCOME PROBABILITIES
             # ------------------------------------------------
@@ -4353,7 +4609,11 @@ def predict_team_match_outcomes():
                         ),
 
                     "score_selection_reason":
-                        "Selected from the full market/model-calibrated score distribution using xG, totals and spread.",
+                        (
+                            "Form-aware representative score from the selected conditional "
+                            "outcome distribution; market information is already incorporated "
+                            "upstream in xG and calibrated 1X2 probabilities."
+                        ),
 
                     # -------------------------------
                     # SOURCE XG
@@ -4382,6 +4642,23 @@ def predict_team_match_outcomes():
                             lam_a_independent,
                             3,
                         ),
+
+                    # -------------------------------
+                    # FDR / DYNAMIC TEAM STRENGTH
+                    # -------------------------------
+                    # These are fixture difficulties for the named side.
+                    # home_* difficulty is created by the away team's strength;
+                    # away_* difficulty is created by the home team's strength.
+                    "home_official_fdr": round(official_fdr_home, 3),
+                    "away_official_fdr": round(official_fdr_away, 3),
+                    "home_model_fdr": round(model_fdr_away_team, 3),
+                    "away_model_fdr": round(model_fdr_home_team, 3),
+                    "home_effective_fdr": round(fdr_home, 3),
+                    "away_effective_fdr": round(fdr_away, 3),
+                    "home_dynamic_fdr_weight": round(dynamic_weight_away_team, 4),
+                    "away_dynamic_fdr_weight": round(dynamic_weight_home_team, 4),
+                    "home_dynamic_fdr_matches": int(dynamic_matches_away_team),
+                    "away_dynamic_fdr_matches": int(dynamic_matches_home_team),
 
                     # -------------------------------
                     # LIVE 26/27 TEAM FORM DIAGNOSTICS
@@ -4424,6 +4701,25 @@ def predict_team_match_outcomes():
 
                     "live_away_ga_per_match":
                         round(safe_float(live_a.get('ga_per_match', 0.0) if live_a else 0.0), 3),
+
+                    # -------------------------------
+                    # PLAYER ATTACK / SCORE-DISTRIBUTION DIAGNOSTICS
+                    # -------------------------------
+                    "home_player_attack_profile": round(profile_quality_h, 4),
+                    "away_player_attack_profile": round(profile_quality_a, 4),
+                    "home_player_attack_modifier": round(profile_mod_h, 4),
+                    "away_player_attack_modifier": round(profile_mod_a, 4),
+                    "home_goal_dispersion_alpha": round(dispersion_h, 4),
+                    "away_goal_dispersion_alpha": round(dispersion_a, 4),
+                    "score_distribution_family": "matchup_aware_negative_binomial_dixon_coles",
+                    "representative_outcome": representative_outcome,
+                    "representative_reason": representative_reason,
+                    "directional_conviction": round(directional_conviction, 4),
+                    "representative_side_gap": round(side_gap, 4),
+                    "representative_xg_gap": round(xg_gap, 4),
+                    "representative_razor_close": bool(razor_close_match),
+                    "conditional_home_goals": round(conditional_home_goals, 3),
+                    "conditional_away_goals": round(conditional_away_goals, 3),
 
                     # -------------------------------
                     # MARKET DATA
