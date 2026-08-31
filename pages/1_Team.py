@@ -956,7 +956,13 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     }, None
 
 
-def solve_optimal_squad(players, locked_player_ids=None, chip_schedule=None, target_gws_override=None):
+def solve_optimal_squad(
+    players,
+    locked_player_ids=None,
+    chip_schedule=None,
+    target_gws_override=None,
+    budget=1000,
+):
     """
     Backwards-compatible wrapper used throughout the Team page/chip planner.
     Uses the new joint squad + weekly-XI optimizer whenever the active horizon
@@ -983,10 +989,50 @@ def solve_optimal_squad(players, locked_player_ids=None, chip_schedule=None, tar
         players,
         represented_gws,
         locked_player_ids=locked_player_ids,
-        budget=1000,
+        budget=int(budget),
         chip_schedule=chip_schedule,
     )
 
+
+
+def user_owned_squad_budget(players, locked_player_ids, base_budget=1000):
+    """
+    Budget semantics for the Team page.
+
+    - MODEL-generated / partially locked squads: hard £100.0m budget.
+    - COMPLETE 15-player USER squad: allow its current market value above £100m.
+
+    A real FPL squad can legitimately have a current value above £100m after
+    player price rises. Re-evaluating that exact owned squad must therefore not
+    reject it merely because today's summed prices exceed the original budget.
+
+    This helper does NOT give the optimizer extra money when it is choosing or
+    filling players. The relaxed ceiling applies only when all 15 owned players
+    are explicitly locked.
+    """
+    locked_ids = {
+        str(pid)
+        for pid in (locked_player_ids or [])
+        if pid is not None
+    }
+
+    if len(locked_ids) != 15:
+        return int(base_budget)
+
+    selected = [
+        p for p in players
+        if str(p.get("id")) in locked_ids
+    ]
+
+    if len(selected) != 15:
+        return int(base_budget)
+
+    current_value = int(round(sum(
+        float(p.get("now_cost", 0.0) or 0.0)
+        for p in selected
+    )))
+
+    return max(int(base_budget), current_value)
 
 
 def archive_single_gw_model_prediction(
@@ -2797,7 +2843,7 @@ def render_chip_planner(
             type='primary',
             key='generate_from_manual_chip_plan',
             disabled=bool(duplicate_gws),
-            width="stretch",
+            use_container_width=True,
         ):
             with st.spinner('Optimizing opening squad and planned chip squads...'):
                 strategy, strategy_err = solve_planned_chip_strategy(
@@ -3361,9 +3407,15 @@ if horizon_changed:
         # Lock all 15 user-owned players into the optimizer. The solver can still
         # choose the best legal XI/captain/bench for the NEW horizon, but it cannot
         # replace the squad itself.
+        owned_squad_budget = user_owned_squad_budget(
+            all_players,
+            user_squad_ids,
+            base_budget=1000,
+        )
         st.session_state.squad_data, squad_err = solve_optimal_squad(
             all_players,
             user_squad_ids,
+            budget=owned_squad_budget,
         )
 
         if squad_err or not st.session_state.squad_data:
@@ -3380,7 +3432,7 @@ if horizon_changed:
     else:
         # No user-owned squad: normal model-following behaviour.
         st.session_state["team_squad_mode"] = "model"
-        st.session_state.squad_data, _ = solve_optimal_squad(all_players, [])
+        st.session_state.squad_data, _ = solve_optimal_squad(all_players, [], budget=1000)
 
         new_horizon_squad = (
             st.session_state.squad_data.get("squad", [])
@@ -3416,7 +3468,9 @@ selection_card = st.container(border=True)
 selection_card.subheader("📌 Lock In Key Players")
 selection_card.write(
     f"Search and lock mandatory players for **{gw_range_label}**. "
-    "Auto-Fill will complete the rest within budget constraints."
+    "If fewer than 15 players are selected, Auto-Fill completes the squad under "
+    "the normal **£100.0m** budget. If you enter all 15 players from your current "
+    "FPL squad, its live team value may be above £100m after price rises."
 )
 
 # Explicit, unique string mappings for selections
@@ -3573,7 +3627,7 @@ if st.session_state.get("team_squad_mode", "model") == "user":
     if selection_card.button(
         "🤖 Reset to Model-Optimal Squad for This Horizon",
         key="reset_user_squad_to_model",
-        width="content",
+        use_container_width=False,
     ):
         st.session_state["team_squad_mode"] = "model"
         st.session_state.pop("persisted_user_team_squad_ids", None)
@@ -3594,7 +3648,20 @@ if st.session_state.get("team_squad_mode", "model") == "user":
 
 if selection_card.button("🚀 Auto-Generate Team", type="primary"):
     with st.spinner("Optimizing squad with locked selections..."):
-        result, err = solve_optimal_squad(all_players, chosen_ids)
+        # A complete 15-player selection represents the user's EXISTING squad,
+        # whose current market value may legitimately be above £100m after price
+        # rises. Partial selections still ask the model to fill/suggest players,
+        # so those remain under the normal £100m squad-building budget.
+        selected_budget = user_owned_squad_budget(
+            all_players,
+            chosen_ids,
+            base_budget=1000,
+        )
+        result, err = solve_optimal_squad(
+            all_players,
+            chosen_ids,
+            budget=selected_budget,
+        )
         if err:
             st.error(err)
         else:
@@ -3744,9 +3811,10 @@ if squad_data:
         f"{captain_adjusted_xp:.2f} xP",
         delta=f"+{captain_bonus_xp:.2f} captain bonus",
     )
+    squad_value_m = float(squad_data.get('squad_cost', 0.0) or 0.0)
     mcol4.metric(
-        "Total Team Cost",
-        f"£{squad_data.get('squad_cost', 0)}M",
+        "Current Squad Value",
+        f"£{squad_value_m:.1f}M",
     )
 
     if custom_active:
@@ -3782,7 +3850,7 @@ if squad_data:
         "📤 Send Squad to Transfers",
         type="primary",
         key="send_squad_to_transfers",
-        width="stretch",
+        use_container_width=True,
     ):
         squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
 
@@ -3878,7 +3946,7 @@ if squad_data:
         "🔁 Make Swap",
         type="primary",
         key="manual_lineup_swap",
-        width="stretch",
+        use_container_width=True,
     ):
         starter_key = starter_options[starter_label]
         incoming_key = bench_options[bench_label]
@@ -3922,7 +3990,7 @@ if squad_data:
     if bcol2.button(
         "♻️ Reset to Optimal XI",
         key="reset_manual_lineup",
-        width="stretch",
+        use_container_width=True,
     ):
         st.session_state.custom_starting_xi = list(model_optimal_xi)
         st.session_state.custom_bench = list(model_optimal_bench)
@@ -4009,7 +4077,7 @@ if squad_data:
         "✅ Save Captaincy",
         type="primary",
         key=f"save_captaincy_{captain_gw}",
-        width="stretch",
+        use_container_width=True,
     ):
         if selected_c_key == selected_vc_key:
             st.error("Captain and vice-captain must be different players.")
@@ -4023,7 +4091,7 @@ if squad_data:
     if cap_btn2.button(
         "🤖 Use Model Suggestion",
         key=f"use_suggested_captaincy_{captain_gw}",
-        width="stretch",
+        use_container_width=True,
     ):
         st.session_state.captaincy_choices.pop(str(captain_gw), None)
         st.rerun()
