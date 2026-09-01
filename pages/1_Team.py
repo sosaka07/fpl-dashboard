@@ -3908,7 +3908,7 @@ with fpl_button_col:
     load_fpl_clicked = st.button(
         "Load FPL Team",
         type="primary",
-        use_container_width=True,
+        width="stretch",
         key="load_fpl_team_button",
     )
 
