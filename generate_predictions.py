@@ -1,5 +1,6 @@
 import os
 import json
+import math
 import unicodedata
 import numpy as np
 import pandas as pd
@@ -38,7 +39,7 @@ def clean_player_name(s: str) -> str:
 # Logic to infer current or upcoming gameweek automatically from JSON files.
 # ==============================================================================
 def get_current_gameweek(default_gw=1) -> int:
-    """
+    """\nPLAYER_HORIZON_DYNAMIC_FDR_V2_3\n
     Dynamically determines the next upcoming/current Gameweek.
 
     Priority:
@@ -1225,55 +1226,23 @@ def build_team_historical_defensive_quality(team_venue_stats, team_defensive_rel
     return result
 
 
-def blend_future_clean_sheet_probability(
-    heuristic_cs_prob,
+def projected_future_opponent_xg(
     team_defensive_prior,
     is_home,
     opponent_fdr,
+    own_team_fdr=3.0,
 ):
     """
-    Blend future-GW fixture difficulty with real historical team defence.
+    Conservative future-GW opponent-goal expectation.
 
-    The calibrated immediate fixture is never passed through this function.
-    """
-    if not isinstance(team_defensive_prior, dict):
-        return max(0.05, min(0.70, float(heuristic_cs_prob)))
+    Inputs are all available at prediction time:
+      - long-run own-team goals-conceded prior;
+      - prediction-safe Dynamic FDR of the opponent;
+      - prediction-safe Dynamic FDR of the player's own team;
+      - home/away venue.
 
-    historical_cs = float(
-        team_defensive_prior.get(
-            "home_cs_rate" if is_home else "away_cs_rate",
-            team_defensive_prior.get("cs_rate", heuristic_cs_prob),
-        )
-        or heuristic_cs_prob
-    )
-    reliability = max(
-        0.65,
-        min(1.0, float(team_defensive_prior.get("reliability", 0.65) or 0.65)),
-    )
-
-    # Historical defence is a strong long-horizon prior, while opponent FDR
-    # remains the fixture-specific signal.
-    hist_weight = 0.55 * reliability
-    fixture_weight = 1.0 - hist_weight
-
-    blended = (
-        hist_weight * historical_cs
-        + fixture_weight * float(heuristic_cs_prob)
-    )
-
-    # Small universal opponent-quality refinement.
-    opp_adjust = 1.0 + ((float(opponent_fdr) - 3.0) * 0.04)
-    blended *= opp_adjust
-
-    return max(0.05, min(0.70, blended))
-
-
-def expected_future_goals_conceded(team_defensive_prior, is_home, opponent_fdr):
-    """
-    Expected goals conceded for uncalibrated future fixtures.
-
-    Uses historical team defence plus opponent difficulty. This replaces the old
-    generic (1-CS)*0.5 deduction approximation for DEF/GKP.
+    Dynamic FDR is continuous here. We intentionally do not round it back to
+    integer FDR buckets, otherwise the dynamic layer barely changes future xP.
     """
     if not isinstance(team_defensive_prior, dict):
         return None
@@ -1286,16 +1255,116 @@ def expected_future_goals_conceded(team_defensive_prior, is_home, opponent_fdr):
         or 1.45
     )
 
-    # Harder opponent (higher FDR) -> more expected goals conceded.
-    opp_mult = {
-        1: 0.76,
-        2: 0.88,
-        3: 1.00,
-        4: 1.16,
-        5: 1.34,
-    }.get(int(round(max(1.0, min(5.0, float(opponent_fdr))))), 1.0)
+    opp = max(1.0, min(5.0, float(opponent_fdr or 3.0)))
+    own = max(1.0, min(5.0, float(own_team_fdr or 3.0)))
 
-    return max(0.35, min(3.20, base_gc * opp_mult))
+    # Harder attacking opponent raises expected concessions; stronger own team
+    # lowers them. Effects are deliberately modest because the historical prior
+    # remains the anchor.
+    opponent_multiplier = math.exp(0.115 * (opp - 3.0))
+    own_team_multiplier = math.exp(-0.080 * (own - 3.0))
+
+    # Small generic home defensive edge. Historical venue splits already contain
+    # most of this effect, so this is intentionally tiny.
+    venue_multiplier = 0.97 if is_home else 1.03
+
+    projected = (
+        base_gc
+        * opponent_multiplier
+        * own_team_multiplier
+        * venue_multiplier
+    )
+
+    return max(0.35, min(3.20, projected))
+
+
+def blend_future_clean_sheet_probability(
+    heuristic_cs_prob,
+    team_defensive_prior,
+    is_home,
+    opponent_fdr,
+    own_team_fdr=3.0,
+):
+    """
+    Evidence-aware future clean-sheet probability.
+
+    Unlike the immediate GW, future fixtures do not yet have the full calibrated
+    market/model score matrix. We therefore blend three causal pre-match signals:
+
+      45% projected zero-goal probability from future opponent xG
+      35% long-run venue clean-sheet prior
+      20% Dynamic-FDR fixture heuristic
+
+    Reliability shrinks the historical component toward the fixture evidence.
+    The result is bounded and intentionally conservative.
+    """
+    heuristic = max(0.05, min(0.70, float(heuristic_cs_prob or 0.25)))
+
+    if not isinstance(team_defensive_prior, dict):
+        return heuristic
+
+    historical_cs = float(
+        team_defensive_prior.get(
+            "home_cs_rate" if is_home else "away_cs_rate",
+            team_defensive_prior.get("cs_rate", heuristic),
+        )
+        or heuristic
+    )
+    historical_cs = max(0.05, min(0.70, historical_cs))
+
+    reliability = max(
+        0.65,
+        min(1.0, float(team_defensive_prior.get("reliability", 0.65) or 0.65)),
+    )
+
+    future_opp_xg = projected_future_opponent_xg(
+        team_defensive_prior,
+        is_home,
+        opponent_fdr,
+        own_team_fdr,
+    )
+    poisson_cs = (
+        math.exp(-future_opp_xg)
+        if future_opp_xg is not None
+        else heuristic
+    )
+
+    # Historical weight only receives its full 35% when the team prior is highly
+    # reliable. Any missing authority flows to the two fixture-sensitive streams.
+    historical_weight = 0.35 * reliability
+    released_weight = 0.35 - historical_weight
+    poisson_weight = 0.45 + (released_weight * 0.65)
+    heuristic_weight = 0.20 + (released_weight * 0.35)
+
+    blended = (
+        poisson_weight * poisson_cs
+        + historical_weight * historical_cs
+        + heuristic_weight * heuristic
+    )
+
+    return max(0.05, min(0.70, blended))
+
+
+def expected_future_goals_conceded(
+    team_defensive_prior,
+    is_home,
+    opponent_fdr,
+    own_team_fdr=3.0,
+):
+    """
+    Future expected concessions used for DEF/GKP FPL deductions.
+
+    This intentionally shares the same continuous Dynamic-FDR projection as the
+    future clean-sheet model so CS points and goals-conceded deductions cannot
+    disagree simply because one used continuous ratings and the other rounded
+    integer FDR buckets.
+    """
+    return projected_future_opponent_xg(
+        team_defensive_prior,
+        is_home,
+        opponent_fdr,
+        own_team_fdr,
+    )
 
 
 # ==============================================================================
@@ -3521,6 +3590,13 @@ def generate_predictions(start_gw=None, max_horizon=None):
         immediate_fixture_team_xg = 0.0
         immediate_fixture_opponent_xg = 0.0
 
+        # Transparent horizon diagnostics. These do not change xP themselves;
+        # they expose the exact future fixture inputs used by the player model.
+        fixture_cs_prob_by_gw = {}
+        dynamic_opponent_fdr_by_gw = {}
+        dynamic_team_fdr_by_gw = {}
+        projected_opponent_xg_by_gw = {}
+
         # ----------------------------------------------------------------------
         # [KEYWORD: MULTI_GAMEWEEK_HORIZON_LOOP]
         # Existing venue, FDR and tactical xDC logic.
@@ -3557,18 +3633,32 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             opponent_display = str(player_fix.get("opponent_display", ""))
 
-            # Current target GW is leakage-safe: only prior-GW results may enter.
-            # Future horizon GWs can use results already completed NOW, because
-            # those results genuinely precede those future prediction targets.
-            use_live_dynamic_fdr = gw > start_gw
+            # One prediction-safe Dynamic FDR snapshot is used across the whole
+            # selected horizon. This means every future fixture benefits from our
+            # current team-strength estimate, while a partial result from the target
+            # GW can never leak into another GW projection during a rerun.
+            #
+            # The dynamic_team_ratings file is regenerated every weekly pipeline run,
+            # so future horizons naturally update after newly completed Gameweeks.
+            use_live_dynamic_fdr = False
 
-            player_fdr, _, _, _ = effective_fdr(
+            (
+                player_fdr,
+                opponent_model_fdr,
+                opponent_dynamic_matches,
+                opponent_dynamic_weight,
+            ) = effective_fdr(
                 official_player_fdr,
                 opponent_display,
                 dynamic_fdr_payload,
                 use_live=use_live_dynamic_fdr,
             )
-            player_team_fdr, _, _, _ = effective_fdr(
+            (
+                player_team_fdr,
+                own_team_model_fdr,
+                own_team_dynamic_matches,
+                own_team_dynamic_weight,
+            ) = effective_fdr(
                 official_player_team_fdr,
                 team_name,
                 dynamic_fdr_payload,
@@ -3585,6 +3675,22 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 player_is_home = False
             else:
                 player_is_home = None
+
+            # Safe GW-local defaults, initialized only after the authoritative
+            # fixture FDR, prediction-safe Dynamic FDR and venue have been resolved.
+            # Richer immediate/future fixture contexts below can override them.
+            opp_fdr = float(player_fdr)
+            team_fdr = float(player_team_fdr)
+            is_home = (
+                player_is_home
+                if player_is_home is not None
+                else bool(player_fix.get("is_home", True))
+            )
+            expected_possession = 50.0
+            opp_dc_conceded_mult = max(
+                0.85,
+                min(1.20, 1.0 + (opp_fdr - 3.0) * 0.05)
+            )
 
             calibrated_fixture = False
             fixture_team_xg = None
@@ -3646,11 +3752,17 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         min(1.20, 1.0 + (opp_fdr - 3.0) * 0.05)
                     )
 
+                # Dynamic-FDR fixture differential. Higher own-team strength and
+                # weaker opponent increase CS probability. Home advantage is small
+                # because venue-specific historical defence is blended below.
+                fdr_gap = float(team_fdr) - float(opp_fdr)
+                home_cs_edge = 0.018 if is_home else -0.012
+
                 heuristic_cs_prob = max(
-                    0.10,
+                    0.08,
                     min(
-                        0.60,
-                        0.30 + ((opp_fdr - team_fdr) * 0.05)
+                        0.65,
+                        0.30 + (fdr_gap * 0.060) + home_cs_edge
                     )
                 )
 
@@ -3659,6 +3771,18 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     historical_defensive_prior,
                     is_home,
                     opp_fdr,
+                    team_fdr,
+                )
+
+                # Future possession should respond to BOTH team strengths, not
+                # just the opponent's static FDR tier.
+                expected_possession = max(
+                    35.0,
+                    min(
+                        65.0,
+                        50.0 + ((float(team_fdr) - float(opp_fdr)) * 4.0)
+                        + (1.5 if is_home else -1.5),
+                    ),
                 )
 
             # Smooth attacking projections within an FDR tier using official
@@ -3675,14 +3799,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if calibrated_fixture:
                 cs_prob = max(0.0, min(1.0, cs_prob))
             else:
-                # Future CS already blends fixture FDR with historical team
-                # defensive quality. Apply only the small official-strength
-                # refinement when real official team strength is available.
-                cs_strength_mult = get_opponent_strength_multiplier(
-                    player_fix,
-                    side="attack",
-                )
-                cs_prob = max(0.05, min(0.70, cs_prob * cs_strength_mult))
+                # Future CS already contains official FDR through Effective FDR,
+                # Dynamic FDR, own-team strength, venue and the historical prior.
+                # Do not multiply it by another opponent-strength factor here.
+                cs_prob = max(0.05, min(0.70, cs_prob))
 
             # ------------------------------------------------------------------
             # [KEYWORD: TACTICAL_XDC_POSSESSION_FACTOR]
@@ -3737,6 +3857,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     historical_defensive_prior,
                     is_home,
                     opp_fdr,
+                    team_fdr,
                 )
                 if future_opp_xg is not None:
                     goals_conceded_penalty = (
@@ -3814,7 +3935,6 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         cs_prob
                         * 4.0
                         * min_confidence
-                        * (1.0 if calibrated_fixture else fdr_multiplier)
                     )
                     + (base_xg_90 * 6.0 * fdr_multiplier)
                     + (base_xa_90 * 3.0 * fdr_multiplier)
@@ -3831,7 +3951,6 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         cs_prob
                         * 4.0
                         * min_confidence
-                        * (1.0 if calibrated_fixture else fdr_multiplier)
                     )
                     + ((predicted_saves / 3.0) * min_confidence)
                     - discipline_penalty
@@ -3859,6 +3978,35 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 immediate_fixture_cs_prob = float(cs_prob)
                 immediate_fixture_team_xg = float(fixture_team_xg or 0.0)
                 immediate_fixture_opponent_xg = float(fixture_opponent_xg or 0.0)
+
+            # Horizon-level fixture diagnostics for audit/UI.
+            fixture_cs_prob_by_gw[gw_key] = round(float(cs_prob) * 100.0, 2)
+            dynamic_opponent_fdr_by_gw[gw_key] = round(
+                float(opp_fdr if opp_fdr is not None else player_fdr),
+                3,
+            )
+            dynamic_team_fdr_by_gw[gw_key] = round(
+                float(team_fdr if team_fdr is not None else player_team_fdr),
+                3,
+            )
+
+            if calibrated_fixture and fixture_opponent_xg is not None:
+                projected_opponent_xg_by_gw[gw_key] = round(
+                    float(fixture_opponent_xg),
+                    3,
+                )
+            else:
+                _future_diag_xg = projected_future_opponent_xg(
+                    historical_defensive_prior,
+                    is_home,
+                    opp_fdr,
+                    team_fdr,
+                )
+                projected_opponent_xg_by_gw[gw_key] = (
+                    round(float(_future_diag_xg), 3)
+                    if _future_diag_xg is not None
+                    else None
+                )
 
             gw_final_xp = round(max(0.0, capped_model_xp), 2)
             gw_xp_map[gw_key] = gw_final_xp
@@ -4004,6 +4152,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 round(float(historical_defensive_prior.get("quality_index", 0.35)), 3),
                 round(float(historical_defensive_prior.get("cs_rate", 0.25)) * 100.0, 2),
                 round(float(historical_defensive_prior.get("gc_per_match", 1.45)), 3),
+                fixture_cs_prob_by_gw,
+                dynamic_opponent_fdr_by_gw,
+                dynamic_team_fdr_by_gw,
+                projected_opponent_xg_by_gw,
             ]
         )
 
@@ -4036,6 +4188,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "team_defensive_quality_index",
             "historical_team_cs_rate",
             "historical_team_gc_per_match",
+            "fixture_cs_prob_by_gw",
+            "dynamic_opponent_fdr_by_gw",
+            "dynamic_team_fdr_by_gw",
+            "projected_opponent_xg_by_gw",
         ]
     ] = df.apply(calculate_horizon_metrics, axis=1)
 

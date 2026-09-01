@@ -610,11 +610,34 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             except (TypeError, ValueError):
                 optimizer_base = xp_by_gw[gi, i]
 
-            # Raw/display xP stays untouched. This multiplier only affects the
-            # squad/XI decision layer and becomes meaningful on longer horizons.
+            # generate_predictions.py owns football/player xP. When upstream
+            # optimizer_xp_by_gw is available, its defensive fixture/team treatment
+            # has already been applied there, so Team.py must not apply a second
+            # defensive-quality multiplier.
+            #
+            # Keep the Team-only live-role reliability layer because it is a
+            # decision safeguard against stale/non-playing roles and does not alter
+            # displayed prediction xP.
+            has_upstream_optimizer = (
+                (
+                    isinstance(opt_local, dict)
+                    and key in opt_local
+                )
+                or (
+                    isinstance(opt_source, dict)
+                    and key in opt_source
+                )
+            )
+
+            defensive_fallback = (
+                1.0
+                if has_upstream_optimizer
+                else defensive_quality_multiplier(p, gw, target_gws)
+            )
+
             optimizer_xp_by_gw[gi, i] = (
                 optimizer_base
-                * defensive_quality_multiplier(p, gw, target_gws)
+                * defensive_fallback
                 * live_role_reliability_multiplier(p, gw, target_gws)
             )
 
@@ -881,15 +904,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     outfield_bench = [p for p in bench if p.get('element_type') != 1]
     outfield_bench = sorted(
         outfield_bench,
-        key=lambda p: (
-            float(
-                (
-                    p.get('optimizer_gw_xp_map', p.get('gw_xp_map', {}))
-                    or {}
-                ).get(f"GW{first_gw}", 0.0)
-                or 0.0
-            )
-            * defensive_quality_multiplier(p, first_gw, target_gws)
+        key=lambda p: float(
+            (
+                p.get('optimizer_gw_xp_map', p.get('gw_xp_map', {}))
+                or {}
+            ).get(f"GW{first_gw}", 0.0)
+            or 0.0
         ),
         reverse=True,
     )
