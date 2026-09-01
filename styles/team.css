@@ -230,15 +230,19 @@
         width: 100%;
     }
 
+    /* Mobile is an overview, not the detailed horizon table. Keep the full
+       GW-by-GW breakdown on desktop/tablet, but compress the pitch enough that
+       the XI and bench are visible together on a phone screen. */
     .fpl-pitch-container {
-        padding: 12px 5px;
-        gap: 14px;
+        padding: 7px 4px;
+        gap: 6px;
         border-width: 2px;
         box-shadow: 3px 3px 0px #111111;
+        margin-bottom: 10px;
     }
 
     .fpl-bench-container {
-        padding: 10px 5px;
+        padding: 7px 4px;
         gap: 4px;
         border-width: 2px;
         box-shadow: 3px 3px 0px #111111;
@@ -247,6 +251,7 @@
         flex-wrap: nowrap;
         align-items: stretch;
         justify-content: center;
+        margin-bottom: 12px;
     }
 
     /* Keep every positional line on one row and space it like the official
@@ -266,10 +271,10 @@
         min-width: 0;
         max-width: none;
         flex: 0 0 18.2%;
-        padding: 4px 3px;
+        padding: 3px 2px;
         border-width: 2px;
         box-shadow: 2px 2px 0px #111111;
-        min-height: 92px;
+        min-height: 58px;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -282,13 +287,17 @@
         min-width: 0;
         max-width: none;
         flex: 1 1 0;
-        padding: 4px 3px;
+        padding: 3px 2px;
         border-width: 2px;
         box-shadow: 2px 2px 0px #111111;
+        min-height: 54px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
     }
 
     .player-name {
-        font-size: 0.62rem;
+        font-size: 0.60rem;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -296,21 +305,18 @@
     }
 
     .player-pos-team {
-        font-size: 0.48rem;
+        font-size: 0.45rem;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
         margin-bottom: 2px;
     }
 
+    /* The detailed five-GW breakdown is what makes narrow mobile cards
+       extremely tall. The selected-horizon total remains visible in badge-xp,
+       while the full per-GW breakdown is still shown on wider screens. */
     .gw-breakdown-box {
-        font-size: 0.45rem;
-        padding: 2px 1px;
-        line-height: 1.15;
-        white-space: normal;
-        overflow-wrap: normal;
-        word-break: normal;
-        margin-bottom: 3px;
+        display: none;
     }
 
     .player-badge {
@@ -368,7 +374,7 @@
         width: 18.0%;
         flex: 0 0 18.0%;
         min-width: 0;
-        min-height: 88px;
+        min-height: 54px;
         padding: 3px 2px;
     }
 
