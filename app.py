@@ -181,7 +181,7 @@ def get_player_key(df):
 
 
 def prob_to_odds(prob_pct: float) -> str:
-    """Converts a percentage probability into formatted decimal odds."""
+    """Converts a probability into no-margin / fair decimal odds."""
     p = safe_num(prob_pct) / 100.0
     if p <= 0:
         return "N/A"
@@ -496,7 +496,7 @@ if not fixture_df.empty:
         outcome_prob = min(100.0, away_prob + draw_prob)
 
     likely_label = (
-        f"{score_pred} · Exact score {score_prob:.1f}% · "
+        f"{score_pred} · Representative score {score_prob:.1f}% · "
         f"{outcome_label} {outcome_prob:.1f}%"
     )
 
@@ -853,8 +853,9 @@ st.divider()
 fixture_card = st.container(border=True)
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
 fixture_card.caption(
-    "Final probabilities below come directly from `fpl_fixture_predictions.json`. "
-    "Monte Carlo is diagnostic only and is not averaged back into the final prediction."
+    "Score Distribution v3.2: final H/D/A, clean-sheet probabilities and the displayed "
+    "representative score come directly from `fpl_fixture_predictions.json`. "
+    "Monte Carlo now samples the same final calibrated score matrix as a diagnostic check."
 )
 
 def normalize_team_name(name: str) -> str:
@@ -918,6 +919,41 @@ if not fixture_df.empty:
         final_h_cs = safe_num(row.get("home_cs_prob"))
         final_a_cs = safe_num(row.get("away_cs_prob"))
 
+        # Score Distribution v3 / evidence-aware diagnostics.
+        market_hw = safe_num(row.get("market_home_win_prob"))
+        market_dr = safe_num(row.get("market_draw_prob"))
+        market_aw = safe_num(row.get("market_away_win_prob"))
+
+        adaptive_market_weight = safe_num(
+            row.get("outcome_market_weight", row.get("adaptive_market_weight", 0.0))
+        )
+        adaptive_model_weight = safe_num(
+            row.get("outcome_model_weight", row.get("adaptive_model_weight", 0.0))
+        )
+        market_model_disagreement = bool(
+            row.get("market_model_disagreement", False)
+        )
+        internal_signal_consistency = safe_num(
+            row.get("internal_signal_consistency", 0.0)
+        )
+        adaptive_weight_reason = str(
+            row.get("adaptive_weight_reason", "base_55_45") or "base_55_45"
+        )
+
+        home_cs_raw = safe_num(row.get("home_cs_raw_grid", final_h_cs))
+        away_cs_raw = safe_num(row.get("away_cs_raw_grid", final_a_cs))
+        home_cs_target = safe_num(row.get("home_cs_target", final_h_cs))
+        away_cs_target = safe_num(row.get("away_cs_target", final_a_cs))
+        home_cs_live_authority = safe_num(
+            row.get("home_cs_live_authority", 0.0)
+        )
+        away_cs_live_authority = safe_num(
+            row.get("away_cs_live_authority", 0.0)
+        )
+        distribution_family = str(
+            row.get("score_distribution_family", "unknown") or "unknown"
+        )
+
         display_score = str(
             row.get("final_predicted_score")
             or row.get("most_likely_score")
@@ -970,7 +1006,18 @@ if not fixture_df.empty:
         sim_h_cs = safe_num(row.get("sim_home_cs_prob"))
         sim_a_cs = safe_num(row.get("sim_away_cs_prob"))
 
-        # Pre-final analytic distribution diagnostic.
+        conditional_sim_scores = [
+            (row.get("conditional_sim_top1_score"), safe_num(row.get("conditional_sim_top1_prob"))),
+            (row.get("conditional_sim_top2_score"), safe_num(row.get("conditional_sim_top2_prob"))),
+            (row.get("conditional_sim_top3_score"), safe_num(row.get("conditional_sim_top3_prob"))),
+        ]
+        conditional_analytic_scores = [
+            (row.get("conditional_analytic_top1_score"), safe_num(row.get("conditional_analytic_top1_prob"))),
+            (row.get("conditional_analytic_top2_score"), safe_num(row.get("conditional_analytic_top2_prob"))),
+            (row.get("conditional_analytic_top3_score"), safe_num(row.get("conditional_analytic_top3_prob"))),
+        ]
+
+        # Raw overall analytic distribution retained for technical audit.
         analytic_score = str(
             row.get("analytic_most_likely_score")
             or row.get("most_likely_score")
@@ -1037,8 +1084,9 @@ if not fixture_df.empty:
             # FINAL values first: this is what downstream FPL logic should use.
             st.markdown("### 🎯 Final Calibrated Prediction")
             st.caption(
-                "Direct output from `predict_fixtures.py`. "
-                "These values already include the model/market calibration."
+                "Authoritative Score Distribution v3.2 output. The result probabilities use "
+                "the evidence-aware market/model blend; clean sheets are separately "
+                "evidence-calibrated and the final score matrix is fitted to both."
             )
 
             fcol1, fcol2, fcol3, fcol4 = st.columns(4)
@@ -1048,18 +1096,103 @@ if not fixture_df.empty:
             fcol4.metric(outcome_type_label, f"{outcome_confidence:.1f}%")
 
             st.write(
-                f"**{home} Win**: {final_hw:.1f}% *(Odds: {prob_to_odds(final_hw)})*  ·  "
-                f"**Draw**: {final_dr:.1f}% *(Odds: {prob_to_odds(final_dr)})*  ·  "
-                f"**{away} Win**: {final_aw:.1f}% *(Odds: {prob_to_odds(final_aw)})*"
+                f"**{home} Win**: {final_hw:.1f}% "
+                f"*(Model Fair Odds: {prob_to_odds(final_hw)})*  ·  "
+                f"**Draw**: {final_dr:.1f}% "
+                f"*(Model Fair Odds: {prob_to_odds(final_dr)})*  ·  "
+                f"**{away} Win**: {final_aw:.1f}% "
+                f"*(Model Fair Odds: {prob_to_odds(final_aw)})*"
             )
             st.write(
-                f"**{home} CS**: {final_h_cs:.1f}% *(Odds: {prob_to_odds(final_h_cs)})*  ·  "
-                f"**{away} CS**: {final_a_cs:.1f}% *(Odds: {prob_to_odds(final_a_cs)})*"
+                f"**{home} CS**: {final_h_cs:.1f}% "
+                f"*(Model Fair Odds: {prob_to_odds(final_h_cs)})*  ·  "
+                f"**{away} CS**: {final_a_cs:.1f}% "
+                f"*(Model Fair Odds: {prob_to_odds(final_a_cs)})*"
             )
             st.caption(
                 f"Expected goals: {safe_num(row.get('predicted_home_xg')):.2f} "
                 f"— {safe_num(row.get('predicted_away_xg')):.2f}"
             )
+
+            if market_hw > 0 or market_dr > 0 or market_aw > 0:
+                st.markdown("**Market Consensus vs Model**")
+                st.caption(
+                    "Market probabilities are normalized bookmaker-consensus probabilities. "
+                    "The decimal values shown here are no-margin market fair odds, not a "
+                    "specific sportsbook's quoted price."
+                )
+                st.write(
+                    f"**Market:** {home} {market_hw:.1f}% "
+                    f"*(Fair Odds: {prob_to_odds(market_hw)})*  ·  "
+                    f"Draw {market_dr:.1f}% "
+                    f"*(Fair Odds: {prob_to_odds(market_dr)})*  ·  "
+                    f"{away} {market_aw:.1f}% "
+                    f"*(Fair Odds: {prob_to_odds(market_aw)})*"
+                )
+                st.write(
+                    f"**Model edge vs market:** "
+                    f"{home} {final_hw - market_hw:+.1f} pp  ·  "
+                    f"Draw {final_dr - market_dr:+.1f} pp  ·  "
+                    f"{away} {final_aw - market_aw:+.1f} pp"
+                )
+
+            if adaptive_market_weight > 0 or adaptive_model_weight > 0:
+                market_pct = (
+                    adaptive_market_weight * 100.0
+                    if adaptive_market_weight <= 1.0
+                    else adaptive_market_weight
+                )
+                model_pct = (
+                    adaptive_model_weight * 100.0
+                    if adaptive_model_weight <= 1.0
+                    else adaptive_model_weight
+                )
+                reason_label = adaptive_weight_reason.replace("_", " ").strip().title()
+                disagreement_label = "Yes" if market_model_disagreement else "No"
+
+                st.caption(
+                    f"Evidence-aware blend: Market {market_pct:.1f}% · "
+                    f"Football model {model_pct:.1f}% · "
+                    f"Model/market disagreement: {disagreement_label} · "
+                    f"Internal signal consistency: "
+                    f"{internal_signal_consistency * 100.0:.0f}% · "
+                    f"Reason: {reason_label}"
+                )
+
+            with st.expander("🛡️ Clean-Sheet Calibration", expanded=False):
+                st.caption(
+                    "The raw score-grid CS probability is no longer the final answer. "
+                    "Score Distribution v3.2 combines market and independent opponent-scoring "
+                    "expectations with small sample-gated live defensive/blank evidence, "
+                    "then softly fits the final score matrix to the resulting CS target."
+                )
+
+                cs_col1, cs_col2 = st.columns(2)
+                with cs_col1:
+                    st.markdown(f"**{home} clean sheet**")
+                    st.write(
+                        f"Raw grid: **{home_cs_raw:.1f}%**  →  "
+                        f"Evidence target: **{home_cs_target:.1f}%**  →  "
+                        f"Final: **{final_h_cs:.1f}%**"
+                    )
+                    st.caption(
+                        f"Live-evidence authority: "
+                        f"{home_cs_live_authority * 100.0:.1f}%"
+                    )
+
+                with cs_col2:
+                    st.markdown(f"**{away} clean sheet**")
+                    st.write(
+                        f"Raw grid: **{away_cs_raw:.1f}%**  →  "
+                        f"Evidence target: **{away_cs_target:.1f}%**  →  "
+                        f"Final: **{final_a_cs:.1f}%**"
+                    )
+                    st.caption(
+                        f"Live-evidence authority: "
+                        f"{away_cs_live_authority * 100.0:.1f}%"
+                    )
+
+                st.caption(f"Distribution engine: `{distribution_family}`")
 
             st.markdown("---")
             col_a, col_b = st.columns(2)
@@ -1068,35 +1201,34 @@ if not fixture_df.empty:
                 sim_n_val = int(safe_num(row.get('sim_n'), 10000))
                 st.markdown(f"**Monte Carlo Diagnostic** (N={sim_n_val} runs)")
                 st.caption(
-                    "Diagnostic only. It samples the same final xG environment "
-                    "and is not averaged back into the final prediction."
+                    "Monte Carlo samples the same final calibrated score matrix. "
+                    "The visible scorelines are filtered to the same selected H/D/A result "
+                    "as the headline, so an overall modal 1-1 is not shown as a competing "
+                    "forecast when the model's selected result is a home or away win."
                 )
 
-                sim_scorelines = [
-                    ("1st", row.get("sim_top1_score"), safe_num(row.get("sim_top1_prob"))),
-                    ("2nd", row.get("sim_top2_score"), safe_num(row.get("sim_top2_prob"))),
-                    ("3rd", row.get("sim_top3_score"), safe_num(row.get("sim_top3_prob"))),
-                ]
-                for rank, score, prob in sim_scorelines:
-                    if score:
-                        st.write(
-                            f"{rank} most common score: **{score}** — "
-                            f"{prob:.1f}% simulated frequency"
-                        )
-                st.caption(
-                    f"All other scorelines combined: "
-                    f"{safe_num(row.get('sim_other_prob')):.1f}%"
+                st.markdown(
+                    f"**Scorelines within selected result: {predicted_outcome_label}**"
                 )
+                for idx, (score, prob) in enumerate(
+                    conditional_sim_scores,
+                    start=1,
+                ):
+                    if score:
+                        marker = " ← headline" if str(score) == display_score else ""
+                        st.write(
+                            f"{idx}. **{score}** — {prob:.1f}% of all simulations{marker}"
+                        )
 
                 st.markdown("**Simulated Outcome Check**")
                 st.write(
-                    f"**{home} Win**: {sim_hw:.1f}% *(Odds: {prob_to_odds(sim_hw)})*  ·  "
-                    f"**Draw**: {sim_dr:.1f}% *(Odds: {prob_to_odds(sim_dr)})*  ·  "
-                    f"**{away} Win**: {sim_aw:.1f}% *(Odds: {prob_to_odds(sim_aw)})*"
+                    f"**{home} Win**: {sim_hw:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_hw)})*  ·  "
+                    f"**Draw**: {sim_dr:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_dr)})*  ·  "
+                    f"**{away} Win**: {sim_aw:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_aw)})*"
                 )
                 st.write(
-                    f"**{home} CS**: {sim_h_cs:.1f}% *(Odds: {prob_to_odds(sim_h_cs)})*  ·  "
-                    f"**{away} CS**: {sim_a_cs:.1f}% *(Odds: {prob_to_odds(sim_a_cs)})*"
+                    f"**{home} CS**: {sim_h_cs:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_h_cs)})*  ·  "
+                    f"**{away} CS**: {sim_a_cs:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_a_cs)})*"
                 )
 
                 st.markdown("---")
@@ -1127,28 +1259,41 @@ if not fixture_df.empty:
                     )
 
             with col_b:
-                st.markdown(
-                    "**Analytic Distribution Diagnostic** "
-                    "(deterministic Dixon-Coles/Poisson grid)"
-                )
+                st.markdown("**Analytic Score Check — Selected Outcome**")
                 st.caption(
-                    "Pre-final distribution diagnostic. "
-                    "Use the Final Calibrated Prediction above for downstream FPL logic."
+                    "Highest-probability deterministic scorelines inside the SAME selected "
+                    "H/D/A result category as the headline prediction."
                 )
 
-                st.write(
-                    f"Modal analytic score: **{analytic_score}** — "
-                    f"{analytic_score_prob:.1f}% probability"
-                )
-                st.write(
-                    f"**{home} Win**: {analytic_hw:.1f}% *(Odds: {prob_to_odds(analytic_hw)})*  ·  "
-                    f"**Draw**: {analytic_dr:.1f}% *(Odds: {prob_to_odds(analytic_dr)})*  ·  "
-                    f"**{away} Win**: {analytic_aw:.1f}% *(Odds: {prob_to_odds(analytic_aw)})*"
-                )
-                st.write(
-                    f"**{home} CS**: {analytic_h_cs:.1f}% *(Odds: {prob_to_odds(analytic_h_cs)})*  ·  "
-                    f"**{away} CS**: {analytic_a_cs:.1f}% *(Odds: {prob_to_odds(analytic_a_cs)})*"
-                )
+                for idx, (score, prob) in enumerate(
+                    conditional_analytic_scores,
+                    start=1,
+                ):
+                    if score:
+                        marker = " ← headline" if str(score) == display_score else ""
+                        st.write(
+                            f"{idx}. **{score}** — {prob:.1f}% probability{marker}"
+                        )
+
+                with st.expander("Technical: raw overall distribution", expanded=False):
+                    st.caption(
+                        "The raw overall modal score can still be 1-1 because it is one "
+                        "individual score cell. It is kept for audit, not shown as a rival "
+                        "forecast to the selected result-category prediction."
+                    )
+                    st.write(
+                        f"Raw overall mode: **{analytic_score}** — "
+                        f"{analytic_score_prob:.1f}% probability"
+                    )
+                    st.write(
+                        f"**Raw {home} Win**: {analytic_hw:.1f}%  ·  "
+                        f"**Raw Draw**: {analytic_dr:.1f}%  ·  "
+                        f"**Raw {away} Win**: {analytic_aw:.1f}%"
+                    )
+                    st.write(
+                        f"**Raw {home} CS**: {analytic_h_cs:.1f}%  ·  "
+                        f"**Raw {away} CS**: {analytic_a_cs:.1f}%"
+                    )
 
                 st.markdown("---")
                 st.markdown("**How to read the confidence values**")
@@ -1173,9 +1318,10 @@ if not fixture_df.empty:
                     f"assigned to the displayed scoreline **{display_score}**."
                 )
                 st.caption(
-                    "Exact-score probabilities are naturally much lower than "
-                    "win/draw/loss probabilities because many scorelines can "
-                    "produce the same match outcome."
+                    "The headline is a form-aware representative score from the selected "
+                    "result category. The visible Monte Carlo and analytic checks are "
+                    "conditioned on that same category; the raw overall modal score remains "
+                    "available only in Technical details."
                 )
 else:
     fixture_card.info("No fixture predictions available yet.")

@@ -1,4 +1,4 @@
-"""Premier League fixture prediction model.
+"""Premier League fixture prediction model — Score Distribution v3.2.
 
 Combines the independent football baseline with bookmaker market information,
 team/FDR context, player attacking quality, clean-sheet context, meaningful H2H
@@ -129,6 +129,19 @@ GOAL_DISPERSION_HIGH_TOTAL_WEIGHT = 0.012
 GOAL_DISPERSION_LOW_TOTAL_WEIGHT = 0.010
 GOAL_DISPERSION_LIVE_ATTACK_WEIGHT = 0.055
 GOAL_DISPERSION_STRENGTH_EDGE_WEIGHT = 0.020
+
+# Score Distribution v3: sample-gated team scoring volatility alters the SHAPE
+# of the goal distribution without changing the expected-goal mean.
+GOAL_DISPERSION_VOLATILITY_WEIGHT = 0.045
+GOAL_DISPERSION_ZERO_RATE_WEIGHT = 0.020
+GOAL_DISPERSION_HIGH_SCORE_RATE_WEIGHT = 0.025
+
+# Evidence-aware clean-sheet calibration.
+CS_LIVE_MAX_AUTHORITY = 0.20
+CS_MAX_ABSOLUTE_SHIFT = 0.07
+CS_MIN_PROBABILITY = 0.04
+CS_MAX_PROBABILITY = 0.78
+CS_MATRIX_IPF_ITERATIONS = 16
 
 # Headline outcome conviction. This is not a favourite-forcing rule: it combines
 # the final calibrated 1X2 view with the independent model, xG edge, Dynamic FDR
@@ -2128,12 +2141,331 @@ def goal_dispersion_alpha(
         * clamp(strength_edge / 2.0, -1.0, 1.0)
     )
 
+    # Team-specific current-season distribution shape. The existing live weight
+    # keeps this very small early and progressively more useful later.
+    live_variance = max(0.0, safe_float(live.get("gf_variance", 0.0), 0.0))
+    variance_reference = max(live_gf_pg, 0.75)
+    variance_ratio = clamp(live_variance / variance_reference, 0.0, 2.50)
+    volatility_signal = clamp(variance_ratio - 1.0, -1.0, 1.5)
+
+    alpha += (
+        GOAL_DISPERSION_VOLATILITY_WEIGHT
+        * live_weight
+        * volatility_signal
+    )
+
+    zero_rate = clamp(safe_float(live.get("gf_zero_rate", 0.0), 0.0), 0.0, 1.0)
+    high_rate = clamp(safe_float(live.get("gf_3plus_rate", 0.0), 0.0), 0.0, 1.0)
+
+    alpha += (
+        GOAL_DISPERSION_HIGH_SCORE_RATE_WEIGHT
+        * live_weight
+        * clamp((high_rate - 0.20) / 0.30, -0.5, 1.0)
+    )
+    alpha -= (
+        GOAL_DISPERSION_ZERO_RATE_WEIGHT
+        * live_weight
+        * clamp((zero_rate - 0.25) / 0.50, 0.0, 1.0)
+    )
+
     # Two or more completed matches with zero scoring is meaningful evidence,
     # but still sample-shrunk through live_weight.
     if live_matches >= 2 and live_gf_pg <= 0.05:
         alpha -= 0.035 * max(live_weight, 0.10)
 
     return clamp(alpha, GOAL_DISPERSION_MIN, GOAL_DISPERSION_MAX)
+
+
+
+# ============================================================
+# EVIDENCE-AWARE CLEAN-SHEET CALIBRATION
+# ============================================================
+
+def evidence_aware_clean_sheet_target(
+    raw_cs_probability,
+    *,
+    market_opponent_lambda=0.0,
+    independent_opponent_lambda=0.0,
+    market_weight=0.55,
+    defending_live=None,
+    attacking_live=None,
+):
+    """
+    Clean-sheet target from market/model opponent scoring expectations plus
+    small, sample-gated live evidence.
+
+    This is deliberately bounded around the raw score-grid CS probability so
+    two early matches cannot manufacture extreme clean-sheet forecasts.
+    """
+    raw_cs = clamp(safe_float(raw_cs_probability, 0.25), 0.001, 0.999)
+    mw = clamp(safe_float(market_weight, 0.55), 0.0, 1.0)
+    iw = 1.0 - mw
+
+    market_lambda = max(0.0, safe_float(market_opponent_lambda, 0.0))
+    independent_lambda = max(
+        0.0,
+        safe_float(independent_opponent_lambda, 0.0),
+    )
+
+    pieces = []
+    weights = []
+    if market_lambda > 0:
+        pieces.append(math.exp(-market_lambda))
+        weights.append(mw)
+    if independent_lambda > 0:
+        pieces.append(math.exp(-independent_lambda))
+        weights.append(iw)
+
+    base_cs = (
+        sum(v * w for v, w in zip(pieces, weights)) / sum(weights)
+        if weights and sum(weights) > 0
+        else raw_cs
+    )
+
+    defending_live = defending_live or {}
+    attacking_live = attacking_live or {}
+
+    defend_weight = clamp(
+        safe_float(defending_live.get("weight", 0.0), 0.0),
+        0.0,
+        LIVE_TEAM_WEIGHT_MAX,
+    )
+    attack_weight = clamp(
+        safe_float(attacking_live.get("weight", 0.0), 0.0),
+        0.0,
+        LIVE_TEAM_WEIGHT_MAX,
+    )
+
+    live_authority = clamp(
+        CS_LIVE_MAX_AUTHORITY
+        * (
+            0.5 * (defend_weight + attack_weight)
+            / max(LIVE_TEAM_WEIGHT_MAX, 1e-9)
+        ),
+        0.0,
+        CS_LIVE_MAX_AUTHORITY,
+    )
+
+    defend_cs_rate = clamp(
+        safe_float(defending_live.get("clean_sheet_rate", 0.0), 0.0),
+        0.0,
+        1.0,
+    )
+    opponent_blank_rate = clamp(
+        safe_float(attacking_live.get("failed_to_score_rate", 0.0), 0.0),
+        0.0,
+        1.0,
+    )
+
+    has_live = (
+        safe_float(defending_live.get("matches", 0), 0.0) > 0
+        and safe_float(attacking_live.get("matches", 0), 0.0) > 0
+    )
+
+    if has_live:
+        live_cs_signal = 0.55 * defend_cs_rate + 0.45 * opponent_blank_rate
+        target = (
+            (1.0 - live_authority) * base_cs
+            + live_authority * live_cs_signal
+        )
+    else:
+        live_cs_signal = None
+        target = base_cs
+
+    target = clamp(
+        target,
+        raw_cs - CS_MAX_ABSOLUTE_SHIFT,
+        raw_cs + CS_MAX_ABSOLUTE_SHIFT,
+    )
+    target = clamp(target, CS_MIN_PROBABILITY, CS_MAX_PROBABILITY)
+
+    return target, {
+        "raw_grid_cs": raw_cs,
+        "base_cs": base_cs,
+        "live_cs_signal": live_cs_signal,
+        "live_authority": live_authority,
+        "target_cs": target,
+    }
+
+
+def calibrate_score_matrix_to_constraints(
+    matrix,
+    target_outcomes,
+    target_home_cs,
+    target_away_cs,
+):
+    """
+    Iterative proportional fitting to H/D/A and both clean-sheet marginals.
+    This retains the original score-grid shape as much as possible.
+    """
+    calibrated = {
+        k: max(0.0, safe_float(v, 0.0))
+        for k, v in matrix.items()
+    }
+
+    def normalize_matrix(m):
+        total = sum(m.values())
+        if total <= 0:
+            return m
+        return {k: v / total for k, v in m.items()}
+
+    calibrated = normalize_matrix(calibrated)
+    if not calibrated:
+        return matrix.copy()
+
+    target_home, target_draw, target_away = normalize_probs(target_outcomes)
+    outcome_targets = [target_home, target_draw, target_away]
+    target_home_cs = clamp(safe_float(target_home_cs, 0.25), 0.001, 0.999)
+    target_away_cs = clamp(safe_float(target_away_cs, 0.25), 0.001, 0.999)
+
+    def rake_binary(m, predicate, target):
+        true_mass = sum(v for k, v in m.items() if predicate(k))
+        false_mass = max(0.0, 1.0 - true_mass)
+
+        true_scale = target / max(true_mass, 1e-12)
+        false_scale = (1.0 - target) / max(false_mass, 1e-12)
+
+        return normalize_matrix({
+            k: v * (true_scale if predicate(k) else false_scale)
+            for k, v in m.items()
+        })
+
+    for _ in range(CS_MATRIX_IPF_ITERATIONS):
+        current_outcomes = [
+            sum(v for (hg, ag), v in calibrated.items() if hg > ag),
+            sum(v for (hg, ag), v in calibrated.items() if hg == ag),
+            sum(v for (hg, ag), v in calibrated.items() if hg < ag),
+        ]
+
+        updated = {}
+        for (hg, ag), prob in calibrated.items():
+            idx = 0 if hg > ag else (1 if hg == ag else 2)
+            updated[(hg, ag)] = (
+                prob
+                * outcome_targets[idx]
+                / max(current_outcomes[idx], 1e-12)
+            )
+        calibrated = normalize_matrix(updated)
+
+        calibrated = rake_binary(
+            calibrated,
+            lambda key: key[1] == 0,
+            target_home_cs,
+        )
+        calibrated = rake_binary(
+            calibrated,
+            lambda key: key[0] == 0,
+            target_away_cs,
+        )
+
+    return normalize_matrix(calibrated)
+
+
+def summarize_conditioned_scores(matrix, outcome, prefix):
+    """Return the top exact scores inside one selected H/D/A category."""
+    def matches(hg, ag):
+        if outcome == "home":
+            return hg > ag
+        if outcome == "away":
+            return hg < ag
+        return hg == ag
+
+    candidates = [
+        ((hg, ag), prob)
+        for (hg, ag), prob in matrix.items()
+        if matches(hg, ag)
+    ]
+    candidates.sort(key=lambda item: item[1], reverse=True)
+
+    while len(candidates) < 3:
+        candidates.append(((0, 0), 0.0))
+
+    outcome_mass = sum(prob for _, prob in candidates)
+
+    result = {
+        f"{prefix}_outcome": outcome,
+        f"{prefix}_outcome_mass": round(outcome_mass * 100.0, 2),
+    }
+
+    for idx, (score, prob) in enumerate(candidates[:3], start=1):
+        result[f"{prefix}_top{idx}_score"] = f"{score[0]}-{score[1]}"
+        result[f"{prefix}_top{idx}_prob"] = round(prob * 100.0, 2)
+
+    return result
+
+
+def simulate_from_score_matrix(matrix, n_sims=N_SIMS):
+    """
+    Monte Carlo from the SAME final calibrated matrix used for the headline.
+    """
+    if not matrix:
+        return {}, {}
+
+    keys = list(matrix.keys())
+    probabilities = np.array(
+        [max(0.0, safe_float(matrix[k], 0.0)) for k in keys],
+        dtype=float,
+    )
+    total = probabilities.sum()
+    if total <= 0:
+        return {}, {}
+    probabilities = probabilities / total
+
+    rng = np.random.default_rng(RANDOM_SEED)
+    draws_idx = rng.choice(
+        len(keys),
+        size=int(n_sims),
+        replace=True,
+        p=probabilities,
+    )
+
+    tally = {}
+    home_wins = draws = away_wins = 0
+    home_cs = away_cs = 0
+
+    for idx in draws_idx:
+        hg, ag = keys[int(idx)]
+        tally[(hg, ag)] = tally.get((hg, ag), 0) + 1
+
+        if hg > ag:
+            home_wins += 1
+        elif hg < ag:
+            away_wins += 1
+        else:
+            draws += 1
+
+        if ag == 0:
+            home_cs += 1
+        if hg == 0:
+            away_cs += 1
+
+    n = max(int(n_sims), 1)
+    ranked = sorted(tally.items(), key=lambda kv: kv[1], reverse=True)
+    while len(ranked) < 3:
+        ranked.append(((0, 0), 0))
+
+    top1, top2, top3 = ranked[:3]
+    p1 = top1[1] / n * 100.0
+    p2 = top2[1] / n * 100.0
+    p3 = top3[1] / n * 100.0
+
+    sim_matrix = {key: count / n for key, count in tally.items()}
+
+    return {
+        "sim_n": n,
+        "sim_top1_score": f"{top1[0][0]}-{top1[0][1]}",
+        "sim_top1_prob": round(p1, 1),
+        "sim_top2_score": f"{top2[0][0]}-{top2[0][1]}",
+        "sim_top2_prob": round(p2, 1),
+        "sim_top3_score": f"{top3[0][0]}-{top3[0][1]}",
+        "sim_top3_prob": round(p3, 1),
+        "sim_other_prob": round(max(0.0, 100.0 - p1 - p2 - p3), 1),
+        "sim_home_win_prob": round(home_wins / n * 100.0, 1),
+        "sim_draw_prob": round(draws / n * 100.0, 1),
+        "sim_away_win_prob": round(away_wins / n * 100.0, 1),
+        "sim_home_cs_prob": round(home_cs / n * 100.0, 1),
+        "sim_away_cs_prob": round(away_cs / n * 100.0, 1),
+    }, sim_matrix
 
 
 # ============================================================
@@ -3193,6 +3525,14 @@ def archive_fixture_predictions(df_output, history_file=FIXTURE_HISTORY_FILE):
             "adaptive_weight_reason": record.get("adaptive_weight_reason"),
             "home_goal_dispersion_alpha": record.get("home_goal_dispersion_alpha"),
             "away_goal_dispersion_alpha": record.get("away_goal_dispersion_alpha"),
+            "home_live_goal_variance": record.get("home_live_goal_variance"),
+            "away_live_goal_variance": record.get("away_live_goal_variance"),
+            "home_cs_raw_grid": record.get("home_cs_raw_grid"),
+            "away_cs_raw_grid": record.get("away_cs_raw_grid"),
+            "home_cs_target": record.get("home_cs_target"),
+            "away_cs_target": record.get("away_cs_target"),
+            "home_cs_live_authority": record.get("home_cs_live_authority"),
+            "away_cs_live_authority": record.get("away_cs_live_authority"),
             "final_predicted_score": record.get("final_predicted_score"),
             "final_confidence": record.get("final_confidence"),
             "confidence_label": record.get("confidence_label"),
@@ -3382,6 +3722,9 @@ def build_live_team_form_from_fpl_fixtures(fixtures, team_id_to_name, target_gw)
                 'draws': 0,
                 'losses': 0,
                 'clean_sheets': 0,
+                'failed_to_score': 0,
+                'gf_series': [],
+                'ga_series': [],
             })
 
         team_rows[home]['matches'] += 1
@@ -3390,6 +3733,16 @@ def build_live_team_form_from_fpl_fixtures(fixtures, team_id_to_name, target_gw)
         team_rows[home]['ga'] += ag
         team_rows[away]['gf'] += ag
         team_rows[away]['ga'] += hg
+
+        team_rows[home]['gf_series'].append(hg)
+        team_rows[home]['ga_series'].append(ag)
+        team_rows[away]['gf_series'].append(ag)
+        team_rows[away]['ga_series'].append(hg)
+
+        if hg == 0:
+            team_rows[home]['failed_to_score'] += 1
+        if ag == 0:
+            team_rows[away]['failed_to_score'] += 1
 
         if ag == 0:
             team_rows[home]['clean_sheets'] += 1
@@ -3434,6 +3787,29 @@ def build_live_team_form_from_fpl_fixtures(fixtures, team_id_to_name, target_gw)
             LIVE_TEAM_FACTOR_MAX,
         )
 
+        gf_series = [safe_float(v, 0.0) for v in row.get('gf_series', [])]
+        ga_series = [safe_float(v, 0.0) for v in row.get('ga_series', [])]
+
+        gf_variance = float(np.var(gf_series, ddof=0)) if gf_series else 0.0
+        ga_variance = float(np.var(ga_series, ddof=0)) if ga_series else 0.0
+
+        gf_zero_rate = (
+            sum(1 for v in gf_series if v <= 0.0) / n
+            if gf_series else 0.0
+        )
+        ga_zero_rate = (
+            sum(1 for v in ga_series if v <= 0.0) / n
+            if ga_series else 0.0
+        )
+        gf_3plus_rate = (
+            sum(1 for v in gf_series if v >= 3.0) / n
+            if gf_series else 0.0
+        )
+        ga_3plus_rate = (
+            sum(1 for v in ga_series if v >= 3.0) / n
+            if ga_series else 0.0
+        )
+
         output[team] = {
             'matches': n,
             'gf': row['gf'],
@@ -3444,6 +3820,15 @@ def build_live_team_form_from_fpl_fixtures(fixtures, team_id_to_name, target_gw)
             'draws': row['draws'],
             'losses': row['losses'],
             'clean_sheets': row['clean_sheets'],
+            'clean_sheet_rate': row['clean_sheets'] / n,
+            'failed_to_score': row['failed_to_score'],
+            'failed_to_score_rate': row['failed_to_score'] / n,
+            'gf_variance': gf_variance,
+            'ga_variance': ga_variance,
+            'gf_zero_rate': gf_zero_rate,
+            'ga_zero_rate': ga_zero_rate,
+            'gf_3plus_rate': gf_3plus_rate,
+            'ga_3plus_rate': ga_3plus_rate,
             'attack_factor': attack_factor,
             'defence_factor': defence_factor,
             'weight': live_team_weight(n),
@@ -4432,20 +4817,6 @@ def predict_team_match_outcomes():
             analytic_outcome = summarize_score_matrix(analytic_matrix)
 
             # ------------------------------------------------
-            # SIMULATION
-            # ------------------------------------------------
-            # Simulation is a diagnostic view of the same final xG,
-            # not a second independent evidence source.
-
-            sim_outcome, sim_matrix = simulate_fixture_scorelines(
-                lam_h,
-                lam_a,
-                N_SIMS,
-                dispersion_h,
-                dispersion_a,
-            )
-
-            # ------------------------------------------------
             # MARKET + MODEL 1X2 ENSEMBLE
             # ------------------------------------------------
             model_probs = normalize_probs([
@@ -4485,42 +4856,52 @@ def predict_team_match_outcomes():
                 final_probs = model_probs
 
             # ------------------------------------------------
-            # CALIBRATE SCORELINE MATRIX TO FINAL 1X2
+            # CALIBRATE SCORE MATRIX TO FINAL 1X2 + CLEAN SHEETS
             # ------------------------------------------------
-            # This is the key structural fix. We do not simply pick the
-            # raw Poisson modal score. Instead, the complete score matrix
-            # is reweighted so its win/draw/loss totals agree with the
-            # market+football 1X2 ensemble. Within each outcome category,
-            # Poisson/xG/total/spread structure is retained.
+            raw_home_cs = sum(
+                p for (hg, ag), p in analytic_matrix.items()
+                if ag == 0
+            )
+            raw_away_cs = sum(
+                p for (hg, ag), p in analytic_matrix.items()
+                if hg == 0
+            )
 
-            def calibrate_score_matrix_to_outcomes(matrix, target_probs):
-                calibrated = {}
-                current = [
-                    sum(p for (hg, ag), p in matrix.items() if hg > ag),
-                    sum(p for (hg, ag), p in matrix.items() if hg == ag),
-                    sum(p for (hg, ag), p in matrix.items() if hg < ag),
-                ]
+            home_cs_target, home_cs_diag = evidence_aware_clean_sheet_target(
+                raw_home_cs,
+                market_opponent_lambda=safe_float(
+                    market.get("market_lam_a", 0.0) if market else 0.0,
+                    0.0,
+                ),
+                independent_opponent_lambda=lam_a_independent,
+                market_weight=outcome_market_weight,
+                defending_live=live_h,
+                attacking_live=live_a,
+            )
 
-                for key, prob in matrix.items():
-                    hg, ag = key
-                    if hg > ag:
-                        idx = 0
-                    elif hg == ag:
-                        idx = 1
-                    else:
-                        idx = 2
+            away_cs_target, away_cs_diag = evidence_aware_clean_sheet_target(
+                raw_away_cs,
+                market_opponent_lambda=safe_float(
+                    market.get("market_lam_h", 0.0) if market else 0.0,
+                    0.0,
+                ),
+                independent_opponent_lambda=lam_h_independent,
+                market_weight=outcome_market_weight,
+                defending_live=live_a,
+                attacking_live=live_h,
+            )
 
-                    denom = max(current[idx], MIN_VALID_MARKET_PROBABILITY)
-                    calibrated[key] = prob * (target_probs[idx] / denom)
-
-                total = sum(calibrated.values())
-                if total <= 0:
-                    return matrix.copy()
-                return {k: v / total for k, v in calibrated.items()}
-
-            calibrated_matrix = calibrate_score_matrix_to_outcomes(
+            calibrated_matrix = calibrate_score_matrix_to_constraints(
                 analytic_matrix,
                 final_probs,
+                home_cs_target,
+                away_cs_target,
+            )
+
+            # Monte Carlo is now a sampling check of this exact final matrix.
+            sim_outcome, sim_matrix = simulate_from_score_matrix(
+                calibrated_matrix,
+                N_SIMS,
             )
 
             # ------------------------------------------------
@@ -4644,10 +5025,11 @@ def predict_team_match_outcomes():
                 score[1] * prob for score, prob in outcome_candidates
             ) / outcome_mass
 
-            # Choose a representative score from the FULL conditional outcome
-            # distribution, not merely its modal cell. This is what lets a
-            # dominant/high-xG side produce realistic 3-0 / 3-1 / 4-1 headlines
-            # when the broader winning distribution is centred there.
+            # Score Distribution v3.2 representative score.
+            #
+            # Restore the earlier form-aware selector that produced the more
+            # natural 2-1 / 1-2 / 2-0 / 3-1 mix. No clean-sheet or margin bonus
+            # is applied here; those signals have already shaped the matrix.
             representative_candidates = []
             for (hg, ag), prob in outcome_candidates:
                 distance = (
@@ -4660,9 +5042,28 @@ def predict_team_match_outcomes():
                     ((hg, ag), representative_quality, prob)
                 )
 
-            representative_candidates.sort(key=lambda item: item[1], reverse=True)
-            selected_tuple, _, selected_calibrated_probability = representative_candidates[0]
+            representative_candidates.sort(
+                key=lambda item: item[1],
+                reverse=True,
+            )
+            selected_tuple, _, selected_calibrated_probability = (
+                representative_candidates[0]
+            )
             selected_score = f"{selected_tuple[0]}-{selected_tuple[1]}"
+
+            # User-facing score diagnostics are conditioned on the SAME selected
+            # result category as the headline. Raw overall modes remain available
+            # in the archived analytic_*/sim_* fields for audit.
+            conditioned_analytic = summarize_conditioned_scores(
+                calibrated_matrix,
+                representative_outcome,
+                "conditional_analytic",
+            )
+            conditioned_sim = summarize_conditioned_scores(
+                sim_matrix,
+                representative_outcome,
+                "conditional_sim",
+            )
             # ------------------------------------------------
             # FINAL OUTCOME PROBABILITIES
             # ------------------------------------------------
@@ -5145,6 +5546,18 @@ def predict_team_match_outcomes():
                     "live_away_ga_per_match":
                         round(safe_float(live_a.get('ga_per_match', 0.0) if live_a else 0.0), 3),
 
+                    "live_home_clean_sheet_rate":
+                        round(safe_float(live_h.get('clean_sheet_rate', 0.0) if live_h else 0.0), 4),
+
+                    "live_away_clean_sheet_rate":
+                        round(safe_float(live_a.get('clean_sheet_rate', 0.0) if live_a else 0.0), 4),
+
+                    "live_home_failed_to_score_rate":
+                        round(safe_float(live_h.get('failed_to_score_rate', 0.0) if live_h else 0.0), 4),
+
+                    "live_away_failed_to_score_rate":
+                        round(safe_float(live_a.get('failed_to_score_rate', 0.0) if live_a else 0.0), 4),
+
                     # -------------------------------
                     # PLAYER ATTACK / SCORE-DISTRIBUTION DIAGNOSTICS
                     # -------------------------------
@@ -5154,7 +5567,36 @@ def predict_team_match_outcomes():
                     "away_player_attack_modifier": round(profile_mod_a, 4),
                     "home_goal_dispersion_alpha": round(dispersion_h, 4),
                     "away_goal_dispersion_alpha": round(dispersion_a, 4),
-                    "score_distribution_family": "matchup_aware_negative_binomial_dixon_coles",
+                    "home_live_goal_variance": round(
+                        safe_float(
+                            live_h.get("gf_variance", 0.0)
+                            if live_h else 0.0,
+                            0.0,
+                        ),
+                        4,
+                    ),
+                    "away_live_goal_variance": round(
+                        safe_float(
+                            live_a.get("gf_variance", 0.0)
+                            if live_a else 0.0,
+                            0.0,
+                        ),
+                        4,
+                    ),
+                    "home_cs_raw_grid": round(raw_home_cs * 100.0, 2),
+                    "away_cs_raw_grid": round(raw_away_cs * 100.0, 2),
+                    "home_cs_target": round(home_cs_target * 100.0, 2),
+                    "away_cs_target": round(away_cs_target * 100.0, 2),
+                    "home_cs_live_authority": round(
+                        safe_float(home_cs_diag.get("live_authority"), 0.0),
+                        4,
+                    ),
+                    "away_cs_live_authority": round(
+                        safe_float(away_cs_diag.get("live_authority"), 0.0),
+                        4,
+                    ),
+                    "score_distribution_family":
+                        "team_volatility_negative_binomial_dixon_coles_cs_calibrated_v32",
                     "representative_outcome": representative_outcome,
                     "representative_reason": representative_reason,
                     "directional_conviction": round(directional_conviction, 4),
@@ -5339,6 +5781,12 @@ def predict_team_match_outcomes():
                     # -------------------------------
 
                     **sim_outcome,
+
+                    # -------------------------------
+                    # OUTCOME-CONDITIONED SCORE DIAGNOSTICS
+                    # -------------------------------
+                    **conditioned_analytic,
+                    **conditioned_sim,
                 }
             )
 
