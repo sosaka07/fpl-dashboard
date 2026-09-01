@@ -11,6 +11,7 @@ import re
 import numpy as np
 import pandas as pd
 import streamlit as st
+import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.ui import load_css, render_neo_table
@@ -92,6 +93,214 @@ def extract_team_info(p, dynamic_team_map):
         return str_team_id, dynamic_team_map[str_team_id]
 
     return str_team_id, "N/A"
+
+
+FPL_API_BASE = "https://fantasy.premierleague.com/api"
+
+
+def normalize_fpl_entry_id(value):
+    """Return a positive integer FPL Entry ID, or None for invalid input."""
+    try:
+        entry_id = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return entry_id if entry_id > 0 else None
+
+
+def fetch_public_fpl_squad(entry_id, preferred_gw=None):
+    """
+    Load the latest publicly available 15-player FPL squad for an Entry ID.
+
+    No FPL login, password, cookie or session token is used. Public picks are
+    requested from /entry/{id}/event/{gw}/picks/. If the preferred/current GW
+    has not become public yet, walk backwards until a valid published squad is
+    found.
+
+    Returns: (result_dict, error_message)
+    """
+    entry_id = normalize_fpl_entry_id(entry_id)
+    if entry_id is None:
+        return None, "Enter a valid positive FPL Team ID / Entry ID."
+
+    # Validate the entry first and obtain a friendly team/manager label when
+    # available. These fields are public FPL profile data.
+    try:
+        entry_response = requests.get(
+            f"{FPL_API_BASE}/entry/{entry_id}/",
+            timeout=10,
+        )
+    except requests.RequestException as exc:
+        return None, f"Could not connect to the FPL API: {exc}"
+
+    if entry_response.status_code == 404:
+        return None, "That FPL Team ID / Entry ID was not found."
+    if entry_response.status_code != 200:
+        return None, (
+            f"FPL API returned HTTP {entry_response.status_code} while "
+            "checking that Entry ID."
+        )
+
+    try:
+        entry_data = entry_response.json()
+    except ValueError:
+        return None, "FPL API returned an unreadable response for that Entry ID."
+
+    # Start with the app's active prediction GW. Before its deadline, the public
+    # picks endpoint will normally fail/not expose the squad, so we automatically
+    # fall back to the latest earlier published GW.
+    try:
+        start_gw = int(preferred_gw) if preferred_gw is not None else TOTAL_GAMEWEEKS
+    except (TypeError, ValueError):
+        start_gw = TOTAL_GAMEWEEKS
+    start_gw = max(1, min(TOTAL_GAMEWEEKS, start_gw))
+
+    last_http_error = None
+
+    for gw in range(start_gw, 0, -1):
+        try:
+            picks_response = requests.get(
+                f"{FPL_API_BASE}/entry/{entry_id}/event/{gw}/picks/",
+                timeout=10,
+            )
+        except requests.RequestException as exc:
+            return None, f"Could not connect to the FPL API: {exc}"
+
+        if picks_response.status_code != 200:
+            last_http_error = picks_response.status_code
+            continue
+
+        try:
+            picks_data = picks_response.json()
+        except ValueError:
+            continue
+
+        picks = picks_data.get("picks", []) if isinstance(picks_data, dict) else []
+        element_ids = [
+            p.get("element")
+            for p in picks
+            if isinstance(p, dict) and p.get("element") is not None
+        ]
+
+        # A legal FPL squad is exactly 15 unique players.
+        unique_ids = list(dict.fromkeys(element_ids))
+        if len(unique_ids) != 15:
+            continue
+
+        captain_id = next(
+            (
+                p.get("element")
+                for p in picks
+                if isinstance(p, dict) and p.get("is_captain")
+            ),
+            None,
+        )
+        vice_captain_id = next(
+            (
+                p.get("element")
+                for p in picks
+                if isinstance(p, dict) and p.get("is_vice_captain")
+            ),
+            None,
+        )
+
+        return {
+            "entry_id": entry_id,
+            "entry_name": entry_data.get("name") or "",
+            "player_first_name": entry_data.get("player_first_name") or "",
+            "player_last_name": entry_data.get("player_last_name") or "",
+            "gameweek": gw,
+            "element_ids": unique_ids,
+            "captain_id": captain_id,
+            "vice_captain_id": vice_captain_id,
+            "raw_picks": picks,
+        }, None
+
+    if last_http_error is not None:
+        return None, (
+            "No publicly available 15-player squad was found for this entry yet. "
+            "This can happen before the first deadline or when the FPL API has not "
+            "published the latest picks."
+        )
+
+    return None, "No publicly available 15-player squad was found for this entry."
+
+
+def clear_team_selector_widget_state():
+    """
+    Clear only Team-page selector widget values.
+
+    This lets a newly imported FPL squad become the defaults on the next rerun
+    without disturbing unrelated page/session state.
+    """
+    for key in list(st.session_state.keys()):
+        if str(key).startswith("team_select_"):
+            st.session_state.pop(key, None)
+
+
+def apply_imported_fpl_squad(import_result, all_players):
+    """
+    Validate imported FPL element IDs against the current prediction pool and
+    persist them through the EXISTING user-owned squad flow.
+    """
+    if not isinstance(import_result, dict):
+        return False, "Imported FPL squad data is invalid."
+
+    imported_ids = [
+        pid for pid in (import_result.get("element_ids", []) or [])
+        if pid is not None
+    ]
+    if len(imported_ids) != 15:
+        return False, "The imported FPL squad does not contain exactly 15 players."
+
+    available_by_id = {
+        str(p.get("id")): p
+        for p in (all_players or [])
+        if p.get("id") is not None
+    }
+    missing = [pid for pid in imported_ids if str(pid) not in available_by_id]
+
+    if missing:
+        return False, (
+            "The FPL squad was found, but one or more players are missing from "
+            "the current prediction dataset. Run the normal data/prediction "
+            "pipeline and try the import again."
+        )
+
+    # Reuse the exact same ownership state as a manually confirmed 15-man squad.
+    st.session_state["team_squad_mode"] = "user"
+    st.session_state["persisted_user_team_squad_ids"] = list(imported_ids)
+    st.session_state["persisted_team_squad_ids"] = list(imported_ids)
+    st.session_state["fpl_import_info"] = {
+        "entry_id": import_result.get("entry_id"),
+        "entry_name": import_result.get("entry_name", ""),
+        "gameweek": import_result.get("gameweek"),
+        "captain_id": import_result.get("captain_id"),
+        "vice_captain_id": import_result.get("vice_captain_id"),
+    }
+
+    # Force the existing horizon-change block to rebuild squad_data from these
+    # 15 locked players on the next rerun.
+    st.session_state.pop("active_gw_key", None)
+    st.session_state.pop("squad_data", None)
+
+    # Imported ownership invalidates prior manual/automatic planning state just
+    # like confirming a different manually-built squad would.
+    for key in (
+        "chip_plan",
+        "chip_opportunities",
+        "chip_plan_range",
+        "manual_chip_strategy",
+        "manual_chip_strategy_signature",
+        "custom_starting_xi",
+        "custom_bench",
+        "custom_lineup_active",
+        "captaincy_choices",
+    ):
+        st.session_state.pop(key, None)
+
+    clear_team_selector_widget_state()
+    return True, None
+
 
 def load_raw_data():
     """Load the latest prediction JSON on every Streamlit rerun.
@@ -2030,6 +2239,55 @@ def _player_display_name(player):
     return str(player.get('web_name', player.get('name', 'Player')))
 
 
+def _player_opponent_for_gw(player, gw):
+    """
+    Return the opponent for a player's fixture in one GW, expressed from the
+    PLAYER'S perspective, e.g. 'Chelsea (H)' or 'Sunderland (A)'.
+
+    generate_predictions.py stores upcoming_fixtures with team_display and
+    opponent_display. team_display carries the player's own H/A venue, so use
+    that venue beside the opponent name for intuitive FPL fixture notation.
+    """
+    key = f"GW{gw}"
+    fixtures = player.get("upcoming_fixtures", {}) or {}
+
+    if isinstance(fixtures, dict):
+        fixture = fixtures.get(key)
+        if isinstance(fixture, dict):
+            opponent_display = str(
+                fixture.get("opponent_display")
+                or fixture.get("opponent")
+                or ""
+            ).strip()
+            team_display = str(fixture.get("team_display") or "").strip()
+
+            # Strip the opponent's own venue suffix because for an FPL player
+            # table we want the player's fixture perspective instead.
+            opponent_name = re.sub(
+                r"\s*\((?:H|A)\)\s*$",
+                "",
+                opponent_display,
+                flags=re.IGNORECASE,
+            ).strip()
+
+            venue_match = re.search(
+                r"\((H|A)\)\s*$",
+                team_display,
+                flags=re.IGNORECASE,
+            )
+            venue = venue_match.group(1).upper() if venue_match else ""
+
+            if opponent_name:
+                return f"{opponent_name} ({venue})" if venue else opponent_name
+
+    # Current-GW fallback for older prediction files without upcoming_fixtures.
+    current_opp = str(player.get("opponent_team") or "").strip()
+    if current_opp:
+        return current_opp
+
+    return "N/A"
+
+
 def _chip_squad_table(players, gw, label):
     """Create a compact DataFrame for a recommended FH/WC squad section."""
     rows = []
@@ -2039,6 +2297,7 @@ def _chip_squad_table(players, gw, label):
             'Player': _player_display_name(p),
             'Pos': POS_MAP.get(p.get('element_type'), 'MID'),
             'Team': p.get('team_name', 'N/A'),
+            'Opponent': _player_opponent_for_gw(p, gw),
             'Price £M': round(
                 (
                     float(p.get('now_cost', 0)) / 10.0
@@ -2185,6 +2444,7 @@ def render_chip_squad_details(item, current_squad):
                             'Player': _player_display_name(p),
                             'Pos': POS_MAP.get(p.get('element_type'), 'MID'),
                             'Team': p.get('team_name', 'N/A'),
+                            'Opponent': _player_opponent_for_gw(p, gw),
                             f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
                         })
                     render_neo_table(
@@ -2210,6 +2470,7 @@ def render_chip_squad_details(item, current_squad):
                             'Player': _player_display_name(p),
                             'Pos': POS_MAP.get(p.get('element_type'), 'MID'),
                             'Team': p.get('team_name', 'N/A'),
+                            'Opponent': _player_opponent_for_gw(p, gw),
                             f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
                         })
                     render_neo_table(
@@ -2246,6 +2507,103 @@ def render_chip_squad_details(item, current_squad):
                 compact=True,
             )
 
+
+
+
+def render_triple_captain_squad_details(item, current_squad):
+    """
+    Show the actual squad/XI/captain behind a model-recommended Triple Captain.
+
+    Triple Captain does not change the 15-man squad, so unlike Free Hit/Wildcard
+    there are no IN/OUT transfers. The value here is showing the exact legal XI,
+    bench, formation and the player receiving the armband.
+    """
+    if not item or item.get('chip') != 'Triple Captain':
+        return
+
+    gw = item.get('gw')
+    if not gw or not current_squad:
+        return
+
+    xi, bench, formation, xi_xp = choose_best_weekly_xi(current_squad, gw)
+    if not xi:
+        return
+
+    captain = max(xi, key=lambda p: player_gw_xp(p, gw))
+    captain_xp = float(player_gw_xp(captain, gw) or 0.0)
+
+    base_xi = float(xi_xp or 0.0)
+    normal_captain_total = base_xi + captain_xp
+    triple_captain_total = base_xi + (2.0 * captain_xp)
+
+    title = f"🔎 GW{gw} Triple Captain — view recommended squad & captain"
+
+    with st.expander(title, expanded=False):
+        st.caption(
+            "Triple Captain uses your existing 15-player squad. "
+            "This shows the recommended XI, bench and the player receiving 3× points."
+        )
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric(
+            "Base XI xP",
+            f"{base_xi:.2f}",
+        )
+        c2.metric(
+            "Normal captain total",
+            f"{normal_captain_total:.2f}",
+        )
+        c3.metric(
+            "Triple Captain total",
+            f"{triple_captain_total:.2f}",
+            delta=f"+{captain_xp:.2f} vs normal captain",
+        )
+        c4.metric(
+            "Triple Captain",
+            _player_display_name(captain),
+            delta=f"{captain_xp:.2f} xP × 3",
+            delta_color="off",
+        )
+
+        st.caption(
+            f"Recommended formation: **{formation or 'N/A'}** • "
+            f"{_player_display_name(captain)} projects **{captain_xp:.2f} xP** "
+            f"before captaincy, **{captain_xp * 3.0:.2f} xP** as Triple Captain."
+        )
+
+        st.markdown("##### Recommended starting XI")
+        xi_rows = []
+        captain_id = str(captain.get("id"))
+        for p in xi:
+            role = "TC" if str(p.get("id")) == captain_id else "XI"
+            xi_rows.append({
+                "Role": role,
+                "Player": _player_display_name(p),
+                "Pos": POS_MAP.get(p.get("element_type"), "MID"),
+                "Team": p.get("team_name", "N/A"),
+                "Opponent": _player_opponent_for_gw(p, gw),
+                f"GW{gw} xP": round(player_gw_xp(p, gw), 2),
+            })
+
+        if xi_rows:
+            render_neo_table(
+                pd.DataFrame(xi_rows),
+                max_height=420,
+                compact=True,
+            )
+
+        st.markdown("##### Recommended bench")
+        bench_df = _chip_squad_table(
+            bench,
+            gw,
+            "Bench",
+        )
+        if not bench_df.empty:
+            render_neo_table(
+                bench_df,
+                max_height=320,
+                compact=True,
+            )
 
 
 
@@ -3025,22 +3383,32 @@ def render_chip_planner(
                 f"Expected gain: **+{item['gain']:.1f} xP**  |  {item['detail']}"
             )
 
-        # For squad-changing chips, show exactly what the optimizer recommends.
-        squad_change_items = [
+        # Show the concrete squad/XI behind every recommendation where a lineup
+        # view adds value. Free Hit/Wildcard show the optimized replacement squad
+        # and transfers; Triple Captain shows the current squad's optimized XI,
+        # bench and the exact captain receiving 3x points.
+        squad_detail_items = [
             item for item in playable
-            if item.get('chip') in {'Free Hit', 'Wildcard'}
+            if item.get('chip') in {'Free Hit', 'Wildcard', 'Triple Captain'}
         ]
-        if squad_change_items:
+        if squad_detail_items:
             st.markdown('#### Suggested chip squads')
             st.caption(
-                'Open a recommendation to see the optimized squad, formation, '
-                'players IN/OUT and the expected XI improvement.'
+                'Open a recommendation to see the squad, formation and lineup. '
+                'Free Hit/Wildcard include players IN/OUT; Triple Captain shows '
+                'the exact recommended captain and 3x scoring impact.'
             )
-            for item in squad_change_items:
-                render_chip_squad_details(
-                    item,
-                    current_squad,
-                )
+            for item in squad_detail_items:
+                if item.get('chip') == 'Triple Captain':
+                    render_triple_captain_squad_details(
+                        item,
+                        current_squad,
+                    )
+                else:
+                    render_chip_squad_details(
+                        item,
+                        current_squad,
+                    )
     else:
         st.info('No chip clears the value safeguards inside the selected horizon. Recommendation: **HOLD**.')
 
@@ -3513,6 +3881,87 @@ selection_card.write(
     "the normal **£100.0m** budget. If you enter all 15 players from your current "
     "FPL squad, its live team value may be above £100m after price rises."
 )
+
+selection_card.markdown("#### 🔗 Load My FPL Squad")
+selection_card.caption(
+    "Enter your public **FPL Team ID / Entry ID** to load the latest published "
+    "15-player squad automatically. No password, cookie or FPL login is required. "
+    "You can still edit the imported squad manually below."
+)
+
+fpl_import_col, fpl_button_col = selection_card.columns([3, 1])
+with fpl_import_col:
+    fpl_entry_input = st.text_input(
+        "FPL Team ID / Entry ID",
+        value=str(st.session_state.get("last_fpl_entry_id", "") or ""),
+        placeholder="e.g. 1234567",
+        key="fpl_entry_id_input",
+        help=(
+            "This is the numeric ID from your FPL team URL/profile. "
+            "It is not a footballer's player ID."
+        ),
+    )
+
+with fpl_button_col:
+    st.write("")
+    st.write("")
+    load_fpl_clicked = st.button(
+        "Load FPL Team",
+        type="primary",
+        use_container_width=True,
+        key="load_fpl_team_button",
+    )
+
+if load_fpl_clicked:
+    normalized_entry = normalize_fpl_entry_id(fpl_entry_input)
+    if normalized_entry is None:
+        selection_card.error("Enter a valid positive FPL Team ID / Entry ID.")
+    else:
+        with st.spinner("Loading the latest public FPL squad..."):
+            imported_squad, import_error = fetch_public_fpl_squad(
+                normalized_entry,
+                preferred_gw=current_prediction_gw,
+            )
+
+        if import_error or not imported_squad:
+            selection_card.error(import_error or "Could not load that FPL squad.")
+        else:
+            imported_ok, validation_error = apply_imported_fpl_squad(
+                imported_squad,
+                all_players,
+            )
+            if not imported_ok:
+                selection_card.error(validation_error)
+            else:
+                st.session_state["last_fpl_entry_id"] = normalized_entry
+                st.session_state["fpl_import_flash"] = (
+                    f"Loaded 15 players from FPL Team ID {normalized_entry} "
+                    f"(latest public squad: GW{imported_squad['gameweek']})."
+                )
+                st.rerun()
+
+import_flash = st.session_state.pop("fpl_import_flash", None)
+if import_flash:
+    selection_card.success(f"✅ {import_flash}")
+
+saved_import = st.session_state.get("fpl_import_info")
+if (
+    st.session_state.get("team_squad_mode", "model") == "user"
+    and isinstance(saved_import, dict)
+    and saved_import.get("entry_id")
+):
+    imported_label = (
+        f"FPL Team ID **{saved_import['entry_id']}** · "
+        f"Imported from **GW{saved_import.get('gameweek', '?')}**"
+    )
+    if saved_import.get("entry_name"):
+        imported_label += f" · **{saved_import['entry_name']}**"
+    selection_card.info(
+        f"Current owned squad source: {imported_label}. "
+        "Manual changes below remain available."
+    )
+
+selection_card.markdown("#### ✍️ Manual Squad Selection")
 
 # Explicit, unique string mappings for selections
 gkps_opts = {f"{p['web_name']} ({p['team_name']} - £{p['now_cost']/10}M)": p['id'] for p in all_players if p['element_type'] == 1}
