@@ -2,7 +2,7 @@
 
 Combines the independent football baseline with bookmaker market information,
 team/FDR context, player attacking quality, clean-sheet context, meaningful H2H
-and live team form. Market information remains the dominant fixture anchor.
+and live team form. Market information remains the strongest external anchor, with evidence-aware authority.
 
 Do not add player-, team- or fixture-specific prediction hacks here. Aliases and
 historical recovery metadata are acceptable; prediction logic must stay generic."""
@@ -56,6 +56,7 @@ OUTPUT_FILE = "fpl_fixture_predictions.json"
 # Permanent audit file. The first prediction saved for a Gameweek/fixture is
 # preserved as the canonical pre-deadline model prediction.
 FIXTURE_HISTORY_FILE = "fixture_prediction_history.json"
+FIXTURE_CALIBRATION_FILE = "fixture_model_calibration.json"
 
 OVERRIDES_FILE = "gameweek_overrides.json"
 
@@ -74,20 +75,29 @@ RANDOM_SEED = 42
 # MODEL WEIGHTS
 # ------------------------------------------------------------
 
-# Market fixture xG is the primary numerical baseline.
-# This is the BASE weight. The model can increase this weight slightly
-# when the independent football model strongly disagrees with the market,
-# preventing systematic underdog-goal inflation without discarding FPL/FDR/H2H data.
-MARKET_FIXTURE_WEIGHT = 0.65
+# Market/model base blend.
+#
+# The market remains the single strongest external source, but the independent
+# football model now has enough base authority to express a meaningful opinion.
+MARKET_FIXTURE_WEIGHT = 0.55
+INDEPENDENT_XG_WEIGHT = 0.45
 
-# Independent model contribution.
-INDEPENDENT_XG_WEIGHT = 0.35
+# Evidence-aware adaptive market anchoring.
+#
+# 0.55 is the normal market share.
+# 0.50 is permitted only when the football components are internally coherent
+# and disagree with the market.
+# Up to 0.72 is permitted when the football components are internally mixed,
+# so noisy early-season disagreement does not overpower the market.
+ADAPTIVE_MARKET_WEIGHT_MIN = 0.50
+ADAPTIVE_MARKET_WEIGHT_MAX = 0.72
+ADAPTIVE_DISAGREEMENT_SCALE = 0.30
 
-# Adaptive market anchoring. These are deliberately bounded so the
-# independent football model is never removed completely.
-ADAPTIVE_MARKET_WEIGHT_MIN = 0.65
-ADAPTIVE_MARKET_WEIGHT_MAX = 0.82
-ADAPTIVE_DISAGREEMENT_SCALE = 0.55
+# How strongly internal component agreement can change the base market share.
+EVIDENCE_AWARE_MARKET_RELIEF_MAX = 0.05
+EVIDENCE_AWARE_MARKET_BOOST_MAX = 0.17
+EVIDENCE_INTERNAL_SIGNAL_MIN = 0.04
+EVIDENCE_STRONG_CONSISTENCY = 0.67
 
 # Maximum allowed independent-model deviation from the market team split
 # after the independent xG pair has been rescaled to the market total.
@@ -979,41 +989,105 @@ def calibrate_market_xg(
 # MARKET / FOOTBALL XG ENSEMBLE
 # ============================================================
 
-def blend_xg_evidence(lam_h_independent, lam_a_independent, market):
+def _signal_sign(value, threshold=EVIDENCE_INTERNAL_SIGNAL_MIN):
+    value = safe_float(value, 0.0)
+    if value > threshold:
+        return 1
+    if value < -threshold:
+        return -1
+    return 0
+
+
+def _dynamic_momentum(team_name, dynamic_payload):
     """
-    Combine the independent football model with the fixture market
-    without allowing the independent model to inflate the total-goal
-    environment beyond what the market is pricing.
+    Current Dynamic-FDR movement relative to that team's own starting prior.
 
-    The independent model remains important for team-to-team allocation
-    and therefore still uses FPL player xG, clean sheets, FDR, team
-    performance and H2H. The market supplies the strongest external
-    estimate of the fixture's overall goal environment.
+    This is intentionally momentum rather than absolute team strength because
+    long-run strength is already present inside the independent xG baseline.
+    Positive = team has strengthened; negative = team has weakened.
+    """
+    if not isinstance(dynamic_payload, dict):
+        return 0.0
 
-    If market total xG is available, the independent xG pair is first
-    rescaled to that same total. This preserves the football model's
-    relative home/away attacking signal while preventing double-counting
-    of total-goal information.
+    teams = dynamic_payload.get("teams", {}) or {}
+    key = canonical_team_key(team_name)
+    entry = teams.get(key, {}) if isinstance(teams, dict) else {}
+
+    if not isinstance(entry, dict):
+        return 0.0
+
+    current = safe_float(entry.get("prediction_model_fdr"), 3.0)
+    start = safe_float(
+        entry.get("model_start_fdr", entry.get("official_prior_fdr")),
+        current,
+    )
+    return current - start
+
+
+def blend_xg_evidence(
+    lam_h_independent,
+    lam_a_independent,
+    market,
+    *,
+    live_h=None,
+    live_a=None,
+    live_h_weight=0.0,
+    live_a_weight=0.0,
+    dynamic_home_momentum=0.0,
+    dynamic_away_momentum=0.0,
+):
+    """
+    Evidence-aware market / football xG ensemble.
+
+    The market remains the base anchor at 55%, but disagreement no longer
+    automatically means "trust the market more".
+
+    Internal football direction is assessed from:
+      1. the independent xG split;
+      2. current-season live attack/defence direction;
+      3. Dynamic-FDR momentum relative to each team's starting prior.
+
+    If those components are coherent and collectively disagree with the market,
+    market authority may fall as low as 50%. If they are internally conflicted,
+    market authority may rise as high as 72%.
+
+    The market total-goal environment remains the common total anchor; only the
+    home/away allocation is blended here.
     """
     ind_h = max(0.05, safe_float(lam_h_independent, 0.05))
     ind_a = max(0.05, safe_float(lam_a_independent, 0.05))
 
+    neutral_diag = {
+        "market_weight": 0.0,
+        "model_weight": 1.0,
+        "market_model_disagreement": False,
+        "market_direction": 0.0,
+        "independent_direction": 0.0,
+        "live_direction": 0.0,
+        "dynamic_momentum_direction": 0.0,
+        "internal_direction": 0.0,
+        "internal_signal_consistency": 1.0,
+        "share_gap": 0.0,
+        "weight_reason": "no_market_available",
+    }
+
     if not isinstance(market, dict) or not market:
-        return ind_h, ind_a
+        return ind_h, ind_a, neutral_diag
 
     market_h = safe_float(market.get("market_lam_h"), 0.0)
     market_a = safe_float(market.get("market_lam_a"), 0.0)
     market_total = safe_float(market.get("market_total_xg"), 0.0)
 
     if market_h <= 0 or market_a <= 0:
-        return ind_h, ind_a
+        return ind_h, ind_a, neutral_diag
 
     if market_total <= 0:
         market_total = market_h + market_a
 
     independent_total = ind_h + ind_a
 
-    # Rescale only the independent model's total, not its team split.
+    # Preserve the independent model's team split while putting both sources
+    # onto the same total-goal environment.
     if independent_total > 0 and market_total > 0:
         scale = market_total / independent_total
         scaled_ind_h = ind_h * scale
@@ -1021,50 +1095,152 @@ def blend_xg_evidence(lam_h_independent, lam_a_independent, market):
     else:
         scaled_ind_h, scaled_ind_a = ind_h, ind_a
 
-    # ------------------------------------------------------------
-    # ADAPTIVE MARKET WEIGHTING
-    # ------------------------------------------------------------
-    # The market is already an aggregated external signal containing
-    # information that the last-season/FPL dataset cannot fully capture.
-    # When our independent model and the market strongly disagree on the
-    # home/away goal split, a fixed 65/35 blend can leave too much room for
-    # an underdog to receive inflated xG.
-    #
-    # We therefore increase the market weight only as disagreement grows.
-    # This is universal: no team or fixture is referenced here.
     market_share_h = market_h / max(market_total, 0.10)
     independent_share_h = scaled_ind_h / max(market_total, 0.10)
     share_gap = abs(independent_share_h - market_share_h)
 
-    adaptive_strength = clamp(
+    # ------------------------------------------------------------
+    # COMPONENT DIRECTIONS
+    # ------------------------------------------------------------
+    # Positive = home-side evidence. Negative = away-side evidence.
+    market_direction = math.tanh((market_h - market_a) / 1.25)
+    independent_direction = math.tanh(
+        (scaled_ind_h - scaled_ind_a) / 1.25
+    )
+
+    live_h_attack = safe_float(
+        live_h.get("attack_factor", 1.0) if isinstance(live_h, dict) else 1.0,
+        1.0,
+    )
+    live_a_attack = safe_float(
+        live_a.get("attack_factor", 1.0) if isinstance(live_a, dict) else 1.0,
+        1.0,
+    )
+    live_h_def = safe_float(
+        live_h.get("defence_factor", 1.0) if isinstance(live_h, dict) else 1.0,
+        1.0,
+    )
+    live_a_def = safe_float(
+        live_a.get("defence_factor", 1.0) if isinstance(live_a, dict) else 1.0,
+        1.0,
+    )
+
+    live_authority = clamp(
+        0.5 * (
+            safe_float(live_h_weight, 0.0)
+            + safe_float(live_a_weight, 0.0)
+        ) / 0.50,
+        0.0,
+        1.0,
+    )
+    live_raw_direction = (
+        (live_h_attack - live_a_attack)
+        + (live_a_def - live_h_def)
+    )
+    live_direction = math.tanh(live_raw_direction) * live_authority
+
+    # Dynamic-FDR uses *movement from prior*, not absolute strength, to avoid
+    # counting the long-run team-strength prior twice.
+    dynamic_raw = safe_float(dynamic_home_momentum, 0.0) - safe_float(
+        dynamic_away_momentum, 0.0
+    )
+    dynamic_momentum_direction = math.tanh(dynamic_raw / 0.25)
+
+    # Independent xG is the primary internal component; live form and Dynamic
+    # momentum confirm or challenge it.
+    internal_components = [
+        ("independent", independent_direction, 0.55),
+        ("live", live_direction, 0.25),
+        ("dynamic", dynamic_momentum_direction, 0.20),
+    ]
+
+    active = [
+        (name, value, weight)
+        for name, value, weight in internal_components
+        if abs(value) >= EVIDENCE_INTERNAL_SIGNAL_MIN
+    ]
+
+    if active:
+        weighted_sum = sum(value * weight for _, value, weight in active)
+        weight_sum = sum(weight for _, _, weight in active)
+        internal_direction = weighted_sum / max(weight_sum, 1e-9)
+
+        consensus_sign = _signal_sign(internal_direction)
+        aligned_weight = sum(
+            weight
+            for _, value, weight in active
+            if _signal_sign(value) == consensus_sign
+        )
+        internal_signal_consistency = (
+            aligned_weight / weight_sum if consensus_sign != 0 else 0.0
+        )
+    else:
+        internal_direction = 0.0
+        internal_signal_consistency = 0.0
+
+    market_sign = _signal_sign(market_direction)
+    internal_sign = _signal_sign(internal_direction)
+
+    market_model_disagreement = (
+        market_sign != 0
+        and internal_sign != 0
+        and market_sign != internal_sign
+    )
+
+    disagreement_strength = clamp(
         share_gap / max(ADAPTIVE_DISAGREEMENT_SCALE, 0.01),
         0.0,
         1.0,
     )
 
-    adaptive_market_weight = (
-        ADAPTIVE_MARKET_WEIGHT_MIN
-        + (
-            ADAPTIVE_MARKET_WEIGHT_MAX
-            - ADAPTIVE_MARKET_WEIGHT_MIN
-        ) * adaptive_strength
-    )
+    # ------------------------------------------------------------
+    # EVIDENCE-AWARE MARKET AUTHORITY
+    # ------------------------------------------------------------
+    adaptive_market_weight = MARKET_FIXTURE_WEIGHT
+    weight_reason = "base_55_45"
+
+    if market_model_disagreement:
+        if (
+            internal_signal_consistency >= EVIDENCE_STRONG_CONSISTENCY
+            and abs(internal_direction) >= 0.10
+        ):
+            # Coherent football model gets room to disagree.
+            relief = (
+                EVIDENCE_AWARE_MARKET_RELIEF_MAX
+                * disagreement_strength
+                * internal_signal_consistency
+            )
+            adaptive_market_weight -= relief
+            weight_reason = "coherent_internal_signals_against_market"
+        else:
+            # The football components disagree among themselves, so market gets
+            # extra authority rather than a noisy internal signal deciding.
+            boost = (
+                EVIDENCE_AWARE_MARKET_BOOST_MAX
+                * disagreement_strength
+                * (1.0 - internal_signal_consistency)
+            )
+            adaptive_market_weight += boost
+            weight_reason = "internal_conflict_market_protection"
+    elif internal_signal_consistency < 0.60 and disagreement_strength > 0.10:
+        boost = (
+            0.08
+            * disagreement_strength
+            * (1.0 - internal_signal_consistency)
+        )
+        adaptive_market_weight += boost
+        weight_reason = "weak_internal_consistency"
 
     adaptive_market_weight = clamp(
         adaptive_market_weight,
         ADAPTIVE_MARKET_WEIGHT_MIN,
         ADAPTIVE_MARKET_WEIGHT_MAX,
     )
-
     adaptive_independent_weight = 1.0 - adaptive_market_weight
 
     # ------------------------------------------------------------
     # LIMIT EXTREME INDEPENDENT SPLIT DEVIATION
     # ------------------------------------------------------------
-    # Preserve the independent model's directional information, but do not
-    # allow it to move more than the configured share gap away from the
-    # market split. This is a soft protection against underdog inflation,
-    # not a team-specific override.
     bounded_independent_share_h = clamp(
         independent_share_h,
         market_share_h - MAX_INDEPENDENT_MARKET_SHARE_GAP,
@@ -1080,8 +1256,6 @@ def blend_xg_evidence(lam_h_independent, lam_a_independent, market):
     bounded_independent_h = market_total * bounded_independent_share_h
     bounded_independent_a = market_total * bounded_independent_share_a
 
-    # Blend the market fixture xG with the protected independent football
-    # split. The total is anchored to the market below.
     final_h = (
         adaptive_market_weight * market_h
         + adaptive_independent_weight * bounded_independent_h
@@ -1091,15 +1265,29 @@ def blend_xg_evidence(lam_h_independent, lam_a_independent, market):
         + adaptive_independent_weight * bounded_independent_a
     )
 
-    # Re-anchor the final total to the market total. This prevents
-    # repeated use of market_total_xg from inflating the score model.
+    # Preserve the market total. This change is about allocation/side strength,
+    # not globally inflating or deflating Premier League goal totals.
     final_total = final_h + final_a
     if final_total > 0 and market_total > 0:
         total_anchor = market_total / final_total
         final_h *= total_anchor
         final_a *= total_anchor
 
-    return max(0.05, final_h), max(0.05, final_a)
+    diagnostics = {
+        "market_weight": adaptive_market_weight,
+        "model_weight": adaptive_independent_weight,
+        "market_model_disagreement": market_model_disagreement,
+        "market_direction": market_direction,
+        "independent_direction": independent_direction,
+        "live_direction": live_direction,
+        "dynamic_momentum_direction": dynamic_momentum_direction,
+        "internal_direction": internal_direction,
+        "internal_signal_consistency": internal_signal_consistency,
+        "share_gap": share_gap,
+        "weight_reason": weight_reason,
+    }
+
+    return max(0.05, final_h), max(0.05, final_a), diagnostics
 
 
 # ============================================================
@@ -2984,6 +3172,27 @@ def archive_fixture_predictions(df_output, history_file=FIXTURE_HISTORY_FILE):
             "away_team": away,
             "predicted_home_xg": record.get("predicted_home_xg"),
             "predicted_away_xg": record.get("predicted_away_xg"),
+            "raw_predicted_home_xg": record.get("raw_predicted_home_xg"),
+            "raw_predicted_away_xg": record.get("raw_predicted_away_xg"),
+            "fixture_calibration_home_factor": record.get("fixture_calibration_home_factor"),
+            "fixture_calibration_away_factor": record.get("fixture_calibration_away_factor"),
+            "fixture_calibration_version": record.get("fixture_calibration_version"),
+            "fixture_calibration_sample_count": record.get("fixture_calibration_sample_count"),
+            "adaptive_market_weight": record.get("adaptive_market_weight"),
+            "adaptive_model_weight": record.get("adaptive_model_weight"),
+            "outcome_market_weight": record.get("outcome_market_weight"),
+            "outcome_model_weight": record.get("outcome_model_weight"),
+            "market_model_disagreement": record.get("market_model_disagreement"),
+            "internal_signal_consistency": record.get("internal_signal_consistency"),
+            "internal_direction": record.get("internal_direction"),
+            "market_direction": record.get("market_direction"),
+            "independent_direction": record.get("independent_direction"),
+            "live_direction": record.get("live_direction"),
+            "dynamic_momentum_direction": record.get("dynamic_momentum_direction"),
+            "market_model_share_gap": record.get("market_model_share_gap"),
+            "adaptive_weight_reason": record.get("adaptive_weight_reason"),
+            "home_goal_dispersion_alpha": record.get("home_goal_dispersion_alpha"),
+            "away_goal_dispersion_alpha": record.get("away_goal_dispersion_alpha"),
             "final_predicted_score": record.get("final_predicted_score"),
             "final_confidence": record.get("final_confidence"),
             "confidence_label": record.get("confidence_label"),
@@ -3255,9 +3464,55 @@ def blend_live_team_factor(prior_factor, live_factor, weight):
     return (1.0 - w) * prior + w * live
 
 
+
+def load_progressive_fixture_calibration(file_path=FIXTURE_CALIBRATION_FILE):
+    neutral = {
+        'home_factor': 1.0,
+        'away_factor': 1.0,
+        'sample_count': 0,
+        'version': 'neutral',
+        'enabled': False,
+    }
+
+    if not os.path.exists(file_path):
+        return neutral
+
+    try:
+        with open(file_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except Exception as exc:
+        print(f"[Fixture Calibration] Could not read {file_path}: {exc}")
+        return neutral
+
+    block = data.get('progressive_calibration', {}) if isinstance(data, dict) else {}
+    if not isinstance(block, dict) or not block.get('enabled', False):
+        return neutral
+
+    home = block.get('home_lambda', {}) or {}
+    away = block.get('away_lambda', {}) or {}
+
+    return {
+        'home_factor': clamp(safe_float(home.get('factor'), 1.0), 0.95, 1.05),
+        'away_factor': clamp(safe_float(away.get('factor'), 1.0), 0.95, 1.05),
+        'sample_count': int(block.get('xg_fixture_sample_count', 0) or 0),
+        'version': block.get('version', 'fixture_progressive_lambda_v1'),
+        'enabled': True,
+    }
+
+
+
 def predict_team_match_outcomes():
 
     data_dir = DATA_DIR
+
+    fixture_calibration = load_progressive_fixture_calibration()
+    print(
+        "[Fixture Calibration] "
+        f"{fixture_calibration['version']} | "
+        f"Home λ ×{fixture_calibration['home_factor']:.4f} | "
+        f"Away λ ×{fixture_calibration['away_factor']:.4f} | "
+        f"samples={fixture_calibration['sample_count']}"
+    )
 
     matches_path = os.path.join(
         data_dir,
@@ -4079,10 +4334,25 @@ def predict_team_match_outcomes():
             # separate information sources. Market xG is important, but
             # it does not erase player/FDR/defence/H2H information.
 
-            lam_h, lam_a = blend_xg_evidence(
+            dynamic_home_momentum = _dynamic_momentum(
+                h_raw,
+                dynamic_fdr_payload,
+            )
+            dynamic_away_momentum = _dynamic_momentum(
+                a_raw,
+                dynamic_fdr_payload,
+            )
+
+            lam_h, lam_a, market_blend_diag = blend_xg_evidence(
                 lam_h_independent,
                 lam_a_independent,
                 market,
+                live_h=live_h,
+                live_a=live_a,
+                live_h_weight=live_h_weight,
+                live_a_weight=live_a_weight,
+                dynamic_home_momentum=dynamic_home_momentum,
+                dynamic_away_momentum=dynamic_away_momentum,
             )
 
             # Totals and Asian spread are secondary market constraints.
@@ -4091,6 +4361,18 @@ def predict_team_match_outcomes():
                 lam_a,
                 market if market is not None else {},
             )
+
+            # ------------------------------------------------
+            # PROGRESSIVE FIXTURE CALIBRATION
+            # ------------------------------------------------
+            raw_lam_h = lam_h
+            raw_lam_a = lam_a
+
+            fixture_calibration_home_factor = fixture_calibration['home_factor']
+            fixture_calibration_away_factor = fixture_calibration['away_factor']
+
+            lam_h *= fixture_calibration_home_factor
+            lam_a *= fixture_calibration_away_factor
 
             # ------------------------------------------------
             # FINAL SAFETY
@@ -4174,15 +4456,32 @@ def predict_team_match_outcomes():
 
             if market is not None:
                 market_probs = market_1x2_probability_dict(market)
+
+                # Keep the xG ensemble and outcome ensemble coherent. A fixture
+                # whose football components earn extra authority in the xG blend
+                # should not immediately be pushed back to a fixed 60/40 market
+                # blend at the 1X2 layer.
+                outcome_market_weight = clamp(
+                    safe_float(
+                        market_blend_diag.get("market_weight"),
+                        SCORE_MARKET_WEIGHT,
+                    ),
+                    ADAPTIVE_MARKET_WEIGHT_MIN,
+                    ADAPTIVE_MARKET_WEIGHT_MAX,
+                )
+                outcome_model_weight = 1.0 - outcome_market_weight
+
                 final_probs = normalize_probs([
-                    SCORE_MARKET_WEIGHT * market_probs["home"]
-                    + SCORE_MODEL_WEIGHT * model_probs[0],
-                    SCORE_MARKET_WEIGHT * market_probs["draw"]
-                    + SCORE_MODEL_WEIGHT * model_probs[1],
-                    SCORE_MARKET_WEIGHT * market_probs["away"]
-                    + SCORE_MODEL_WEIGHT * model_probs[2],
+                    outcome_market_weight * market_probs["home"]
+                    + outcome_model_weight * model_probs[0],
+                    outcome_market_weight * market_probs["draw"]
+                    + outcome_model_weight * model_probs[1],
+                    outcome_market_weight * market_probs["away"]
+                    + outcome_model_weight * model_probs[2],
                 ])
             else:
+                outcome_market_weight = 0.0
+                outcome_model_weight = 1.0
                 final_probs = model_probs
 
             # ------------------------------------------------
@@ -4545,6 +4844,36 @@ def predict_team_match_outcomes():
                             3,
                         ),
 
+                    "raw_predicted_home_xg":
+                        round(
+                            raw_lam_h,
+                            3,
+                        ),
+
+                    "raw_predicted_away_xg":
+                        round(
+                            raw_lam_a,
+                            3,
+                        ),
+
+                    "fixture_calibration_home_factor":
+                        round(
+                            fixture_calibration_home_factor,
+                            4,
+                        ),
+
+                    "fixture_calibration_away_factor":
+                        round(
+                            fixture_calibration_away_factor,
+                            4,
+                        ),
+
+                    "fixture_calibration_version":
+                        fixture_calibration.get('version', 'neutral'),
+
+                    "fixture_calibration_sample_count":
+                        fixture_calibration.get('sample_count', 0),
+
                     # -------------------------------
                     # FINAL SCORE
                     # -------------------------------
@@ -4641,6 +4970,120 @@ def predict_team_match_outcomes():
                         round(
                             lam_a_independent,
                             3,
+                        ),
+
+                    # -------------------------------
+                    # EVIDENCE-AWARE MARKET / MODEL BLEND
+                    # -------------------------------
+                    "adaptive_market_weight":
+                        round(
+                            safe_float(
+                                market_blend_diag.get("market_weight"),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "adaptive_model_weight":
+                        round(
+                            safe_float(
+                                market_blend_diag.get("model_weight"),
+                                1.0,
+                            ),
+                            4,
+                        ),
+
+                    "outcome_market_weight":
+                        round(
+                            outcome_market_weight,
+                            4,
+                        ),
+
+                    "outcome_model_weight":
+                        round(
+                            outcome_model_weight,
+                            4,
+                        ),
+
+                    "market_model_disagreement":
+                        bool(
+                            market_blend_diag.get(
+                                "market_model_disagreement",
+                                False,
+                            )
+                        ),
+
+                    "internal_signal_consistency":
+                        round(
+                            safe_float(
+                                market_blend_diag.get(
+                                    "internal_signal_consistency"
+                                ),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "internal_direction":
+                        round(
+                            safe_float(
+                                market_blend_diag.get("internal_direction"),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "market_direction":
+                        round(
+                            safe_float(
+                                market_blend_diag.get("market_direction"),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "independent_direction":
+                        round(
+                            safe_float(
+                                market_blend_diag.get("independent_direction"),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "live_direction":
+                        round(
+                            safe_float(
+                                market_blend_diag.get("live_direction"),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "dynamic_momentum_direction":
+                        round(
+                            safe_float(
+                                market_blend_diag.get(
+                                    "dynamic_momentum_direction"
+                                ),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "market_model_share_gap":
+                        round(
+                            safe_float(
+                                market_blend_diag.get("share_gap"),
+                                0.0,
+                            ),
+                            4,
+                        ),
+
+                    "adaptive_weight_reason":
+                        market_blend_diag.get(
+                            "weight_reason",
+                            "unknown",
                         ),
 
                     # -------------------------------

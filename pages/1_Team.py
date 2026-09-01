@@ -1259,15 +1259,29 @@ def solve_planned_chip_strategy(
         if gw in opening_effective_gws and chip in {'Bench Boost', 'Triple Captain'}
     }
 
+    # The opening squad may be the user's existing 15-man squad, whose live
+    # market value can legitimately exceed £100m after price rises. If fewer
+    # than 15 players are locked, the model is still constructing the squad and
+    # the normal £100m cap applies.
+    opening_budget = user_owned_squad_budget(
+        full_player_pool,
+        locked_player_ids,
+        base_budget=1000,
+    )
+
     opening_result, err = solve_joint_squad_and_xi(
         full_player_pool,
         opening_effective_gws,
         locked_player_ids=locked_player_ids,
-        budget=1000,
+        budget=opening_budget,
         chip_schedule=opening_schedule,
     )
     if err or not opening_result:
-        return None, err or "Could not generate the opening squad."
+        return None, (
+            err
+            or "Could not generate the opening squad. If fewer than 15 players are "
+               "locked, the completed squad must remain within the normal £100.0m budget."
+        )
 
     special_squads = []
 
@@ -2843,8 +2857,15 @@ def render_chip_planner(
             type='primary',
             key='generate_from_manual_chip_plan',
             disabled=bool(duplicate_gws),
-            use_container_width=True,
+            width="stretch",
         ):
+            # Planner modes are mutually exclusive. Clear the old automatic plan
+            # before starting a manual strategy so stale recommendation state
+            # cannot survive if this solve errors or Streamlit reruns mid-action.
+            st.session_state.pop('chip_plan', None)
+            st.session_state.pop('chip_opportunities', None)
+            st.session_state.pop('chip_plan_range', None)
+
             with st.spinner('Optimizing opening squad and planned chip squads...'):
                 strategy, strategy_err = solve_planned_chip_strategy(
                     full_player_pool,
@@ -2869,11 +2890,6 @@ def render_chip_planner(
                     st.session_state.pop('custom_bench', None)
                     st.session_state.pop('custom_lineup_active', None)
                     st.session_state.pop('captaincy_choices', None)
-
-                    # The automatic recommendation is now stale.
-                    st.session_state.pop('chip_plan', None)
-                    st.session_state.pop('chip_opportunities', None)
-                    st.session_state.pop('chip_plan_range', None)
 
                     st.success('Squad regenerated. Chip-by-chip score impact is shown below.')
                     st.rerun()
@@ -2936,6 +2952,11 @@ def render_chip_planner(
         return
 
     if st.button('🧠 Analyse Chip Plan', type='primary', key='analyse_chip_plan'):
+        # Planner modes are mutually exclusive. Starting a fresh model analysis
+        # retires any previously generated manual chip strategy.
+        st.session_state.pop('manual_chip_strategy', None)
+        st.session_state.pop('manual_chip_strategy_signature', None)
+
         with st.spinner('Evaluating Bench Boost, Triple Captain, Free Hit and Wildcard opportunities...'):
             opportunities = compute_chip_opportunities(
                 current_squad,
@@ -3627,7 +3648,7 @@ if st.session_state.get("team_squad_mode", "model") == "user":
     if selection_card.button(
         "🤖 Reset to Model-Optimal Squad for This Horizon",
         key="reset_user_squad_to_model",
-        use_container_width=False,
+        width="content",
     ):
         st.session_state["team_squad_mode"] = "model"
         st.session_state.pop("persisted_user_team_squad_ids", None)
@@ -3850,7 +3871,7 @@ if squad_data:
         "📤 Send Squad to Transfers",
         type="primary",
         key="send_squad_to_transfers",
-        use_container_width=True,
+        width="stretch",
     ):
         squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
 
@@ -3946,7 +3967,7 @@ if squad_data:
         "🔁 Make Swap",
         type="primary",
         key="manual_lineup_swap",
-        use_container_width=True,
+        width="stretch",
     ):
         starter_key = starter_options[starter_label]
         incoming_key = bench_options[bench_label]
@@ -3990,7 +4011,7 @@ if squad_data:
     if bcol2.button(
         "♻️ Reset to Optimal XI",
         key="reset_manual_lineup",
-        use_container_width=True,
+        width="stretch",
     ):
         st.session_state.custom_starting_xi = list(model_optimal_xi)
         st.session_state.custom_bench = list(model_optimal_bench)
@@ -4077,7 +4098,7 @@ if squad_data:
         "✅ Save Captaincy",
         type="primary",
         key=f"save_captaincy_{captain_gw}",
-        use_container_width=True,
+        width="stretch",
     ):
         if selected_c_key == selected_vc_key:
             st.error("Captain and vice-captain must be different players.")
@@ -4091,7 +4112,7 @@ if squad_data:
     if cap_btn2.button(
         "🤖 Use Model Suggestion",
         key=f"use_suggested_captaincy_{captain_gw}",
-        use_container_width=True,
+        width="stretch",
     ):
         st.session_state.captaincy_choices.pop(str(captain_gw), None)
         st.rerun()

@@ -595,6 +595,14 @@ def load_current_fixture_predictions():
 
 
 def latest_fixture_prediction(record):
+    """
+    Return the most recent archived prediction for a fixture.
+
+    fixture_prediction_history.json keeps the first prediction immutable in
+    `prediction` and every later pre-match model refresh in `prediction_reruns`.
+    For completed Gameweeks the audit must evaluate the last archived pre-match
+    model opinion, not the first very-early snapshot.
+    """
     reruns = record.get("prediction_reruns") or []
     if isinstance(reruns, list):
         for item in reversed(reruns):
@@ -1830,7 +1838,7 @@ if fixture_history:
         "Actual scores come directly from the official FPL API. For an unfinished "
         "Gameweek, predictions come from the same live `fpl_fixture_predictions.json` "
         "used by the main App; once the Gameweek is fully complete, History freezes "
-        "to the canonical pre-deadline prediction."
+        "to the final archived pre-match prediction."
     )
 
     fixture_gws = sorted(
@@ -1849,7 +1857,7 @@ if fixture_history:
     gw_complete = gameweek_is_complete(fixture_gw, fixture_history)
 
     st.caption(
-        "Snapshot mode: **CANONICAL PRE-DEADLINE**"
+        "Snapshot mode: **FINAL PRE-MATCH ARCHIVE**"
         if gw_complete
         else "Snapshot mode: **LIVE/LATEST — synced with App where available**"
     )
@@ -1865,13 +1873,20 @@ if fixture_history:
         if not isinstance(record, dict):
             continue
 
-        canonical = record.get("prediction") or {}
-        home = record.get("home_team", canonical.get("home_team", "Home"))
-        away = record.get("away_team", canonical.get("away_team", "Away"))
+        first_archive = record.get("prediction") or {}
+        home = record.get("home_team", first_archive.get("home_team", "Home"))
+        away = record.get("away_team", first_archive.get("away_team", "Away"))
 
         if gw_complete:
-            pred = canonical
-            pred_source = "Canonical"
+            # Completed-GW history must match the fixture calibration audit:
+            # use the final archived pre-match opinion, not the first early run.
+            pred = latest_fixture_prediction(record)
+            reruns = record.get("prediction_reruns") or []
+            pred_source = (
+                "Final pre-match archive"
+                if isinstance(reruns, list) and any(isinstance(x, dict) for x in reruns)
+                else "Initial archive"
+            )
         else:
             pred = current_fixture_predictions.get(
                 (int(fixture_gw), team_key(home), team_key(away))
@@ -2060,7 +2075,7 @@ if fixture_history:
         s2.metric(
             "1X2 Brier score",
             f"{sum(brier_values) / len(brier_values):.3f}",
-            help="Lower is better. Uses canonical pre-deadline probabilities only.",
+            help="Lower is better. Uses the final archived pre-match probabilities for each completed fixture.",
         )
 
 st.divider()

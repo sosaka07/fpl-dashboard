@@ -5,12 +5,11 @@ Default order:
 2. update_model_calibration.py
 3. generate_features.py
 4. odds_calibration.py
-5. dynamic_fdr.py
-6. predict_fixtures.py
-7. update_fixture_calibration.py
-8. generate_predictions.py
-9. gen_team.py
-10. Streamlit app
+5. predict_fixtures.py
+6. update_fixture_calibration.py
+7. generate_predictions.py
+8. gen_team.py
+9. Streamlit app
 
 Use --skip-odds to reuse existing market_odds.json.
 Use --no-app to run the model pipeline without starting Streamlit.
@@ -51,10 +50,10 @@ REQUIRED_FILES = [
 
 ODDS_SCRIPT = "odds_calibration.py"
 MARKET_ODDS_FILE = "market_odds.json"
-DYNAMIC_FDR_FILE = "dynamic_team_ratings.json"
 
 FEATURES_FILE = "fpl_features.json"
 PLAYER_CALIBRATION_FILE = "model_calibration.json"
+DYNAMIC_FDR_FILE = "dynamic_team_ratings.json"
 FIXTURE_PREDICTIONS_FILE = "fpl_fixture_predictions.json"
 FIXTURE_CALIBRATION_FILE = "fixture_model_calibration.json"
 PLAYER_PREDICTIONS_FILE = "fpl_predictions_latest.json"
@@ -393,7 +392,8 @@ def main() -> None:
     )
     print(
         "\nCausal order: actuals → player calibration → features → market → "
-        "dynamic FDR → fixture prediction → fixture audit → player prediction → team",
+        "dynamic FDR → fixture calibration → fixture prediction → "
+        "player prediction → team",
         flush=True,
     )
 
@@ -512,28 +512,50 @@ def main() -> None:
     # -------------------------------------------------------------------------
     # 5. DYNAMIC TEAM FDR / STRENGTH
     # -------------------------------------------------------------------------
-    # Rebuild deterministically from archived canonical PRE-MATCH market data and
-    # completed official results. Current target-GW results are excluded from the
-    # prediction-safe rating state to prevent leakage.
+    # Rebuild prediction-safe team-strength ratings from completed prior-GW
+    # results. dynamic_fdr.py prints the full rating table to the terminal, so
+    # every weekly pipeline run makes the update visible and auditable.
     before_dynamic_fdr = file_signature(DYNAMIC_FDR_FILE)
     run_step(
         step,
         total_steps,
-        "Update dynamic team FDR / strength ratings",
+        "Update Dynamic FDR / team-strength ratings",
         [python, "dynamic_fdr.py"],
     )
     validate_or_stop(
         DYNAMIC_FDR_FILE,
-        "Dynamic team FDR",
+        "Dynamic FDR",
         expected_type=dict,
-        required_keys=("target_gameweek", "config", "teams"),
+        required_keys=("target_gameweek", "teams"),
         previous_signature=before_dynamic_fdr,
         require_changed=True,
     )
     step += 1
 
     # -------------------------------------------------------------------------
-    # 6. FIXTURE MODEL
+    # 6. FIXTURE MODEL CALIBRATION / PROGRESSIVE LEARNING
+    # -------------------------------------------------------------------------
+    # Diagnostic evaluation of archived historical predictions against official
+    # completed scores. It must not alter the current fixture prediction.
+    before_fixture_calibration = file_signature(FIXTURE_CALIBRATION_FILE)
+    run_step(
+        step,
+        total_steps,
+        "Update fixture-model calibration / learning",
+        [python, "update_fixture_calibration.py"],
+    )
+    validate_or_stop(
+        FIXTURE_CALIBRATION_FILE,
+        "Fixture-model calibration",
+        expected_type=dict,
+        required_keys=("season_to_date", "per_gameweek", "readiness"),
+        previous_signature=before_fixture_calibration,
+        require_changed=True,
+    )
+    step += 1
+
+    # -------------------------------------------------------------------------
+    # 7. FIXTURE MODEL
     # -------------------------------------------------------------------------
     # This includes:
     # - historical baseline
@@ -553,28 +575,6 @@ def main() -> None:
         expected_type=list,
         min_items=1,
         previous_signature=before_fixture_predictions,
-        require_changed=True,
-    )
-    step += 1
-
-    # -------------------------------------------------------------------------
-    # 7. FIXTURE MODEL CALIBRATION / AUDIT
-    # -------------------------------------------------------------------------
-    # Diagnostic evaluation of archived historical predictions against official
-    # completed scores. It must not alter the current fixture prediction.
-    before_fixture_calibration = file_signature(FIXTURE_CALIBRATION_FILE)
-    run_step(
-        step,
-        total_steps,
-        "Update fixture-model calibration audit",
-        [python, "update_fixture_calibration.py"],
-    )
-    validate_or_stop(
-        FIXTURE_CALIBRATION_FILE,
-        "Fixture-model calibration",
-        expected_type=dict,
-        required_keys=("season_to_date", "per_gameweek", "readiness"),
-        previous_signature=before_fixture_calibration,
         require_changed=True,
     )
     step += 1
