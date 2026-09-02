@@ -400,3 +400,444 @@
         font-size: 0.43rem;
     }
 }
+
+/* =====================================================================
+   VERIFIED TEAM LAYOUT v14
+   Desktop: fixed 150px player columns, space-evenly across the field.
+   Mobile: equal fractional columns with equal 6px gaps and outer padding.
+   ===================================================================== */
+.st-key-team_visualiser_shell { position: relative; width: 100%; }
+
+.st-key-oldlook_pitch_surface,
+.st-key-oldlook_bench_surface {
+    width: min(1000px, calc(100% - 16px)) !important;
+    max-width: 1000px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    box-sizing: border-box !important;
+}
+
+.st-key-oldlook_pitch_surface {
+    background: #176b2a !important;
+    border: 3px solid #111111 !important;
+    border-radius: 18px !important;
+    box-shadow: 5px 5px 0 #111111 !important;
+    padding: 28px 18px 22px !important;
+}
+
+.st-key-oldlook_bench_surface {
+    background: #f5f4ef !important;
+    border: 3px solid #111111 !important;
+    border-radius: 16px !important;
+    box-shadow: 5px 5px 0 #111111 !important;
+    padding: 14px 18px !important;
+}
+
+[class*="st-key-cardrow_"] div[data-testid="stHorizontalBlock"] {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    justify-content: space-evenly !important;
+    align-items: center !important;
+    gap: 0 !important;
+    width: 100% !important;
+}
+
+[class*="st-key-cardrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+[class*="st-key-cardrow_"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+    flex: 0 0 150px !important;
+    width: 150px !important;
+    max-width: 150px !important;
+    min-width: 150px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+[class*="st-key-cardrow_"] [class*="st-key-oldlook_card_"] {
+    position: relative !important;
+    width: 150px !important;
+    max-width: 150px !important;
+    min-width: 150px !important;
+    margin: 0 !important;
+}
+
+[class*="st-key-cardrow_"] [class*="st-key-oldlook_card_"] > div[data-testid="stVerticalBlock"] {
+    position: relative !important;
+    gap: 0 !important;
+    width: 100% !important;
+}
+
+[class*="st-key-cardrow_"] .player-card,
+[class*="st-key-cardrow_"] .player-card-bench {
+    width: 150px !important;
+    max-width: 150px !important;
+    min-width: 150px !important;
+    min-height: 88px !important;
+    margin: 0 !important;
+    padding: 9px 7px 6px !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+}
+
+[class*="st-key-cardrow_"] .gw-breakdown-box { display: none !important; }
+[class*="st-key-cardrow_"] .player-name { margin-bottom: 3px !important; }
+[class*="st-key-cardrow_"] .player-pos-team { margin-bottom: 7px !important; }
+
+[class*="st-key-oldlook_card_"] div[data-testid="stElementContainer"]:has(> div[data-testid="stButton"]) {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 20 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+[class*="st-key-oldlook_card_"] div[data-testid="stButton"],
+[class*="st-key-oldlook_card_"] div[data-testid="stButton"] button {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    opacity: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+}
+
+
+.st-key-oldlook_bench_surface > div[data-testid="stVerticalBlock"] { gap: 0 !important; }
+
+.st-key-team_player_overlay {
+    position: absolute !important;
+    z-index: 50 !important;
+    top: 36px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: min(760px, 88%) !important;
+    max-height: min(620px, 78vh) !important;
+    overflow-y: auto !important;
+    background: #f4f3ee !important;
+    border: 3px solid #111111 !important;
+    border-radius: 14px !important;
+    box-shadow: 8px 8px 0 #111111 !important;
+    padding: 18px !important;
+}
+
+.st-key-team_visualiser_shell:has(.st-key-team_player_overlay)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    background: rgba(17, 17, 17, 0.28);
+    border-radius: 18px;
+    pointer-events: none;
+}
+
+.st-key-team_player_overlay { pointer-events: auto; }
+.st-key-team_player_overlay [data-testid="stExpander"] { margin-top: 12px !important; }
+
+@media (max-width: 640px) {
+    .st-key-oldlook_pitch_surface,
+    .st-key-oldlook_bench_surface {
+        width: calc(100% - 6px) !important;
+        max-width: none !important;
+    }
+
+    .st-key-oldlook_pitch_surface {
+        padding: 9px 6px !important;
+        border-width: 2px !important;
+        border-radius: 12px !important;
+        box-shadow: 3px 3px 0 #111111 !important;
+    }
+
+    .st-key-oldlook_bench_surface {
+        padding: 7px 6px !important;
+        border-width: 2px !important;
+        border-radius: 12px !important;
+        box-shadow: 3px 3px 0 #111111 !important;
+    }
+
+    [class*="st-key-cardrow_"] div[data-testid="stHorizontalBlock"] {
+        justify-content: space-evenly !important;
+        gap: 0 !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Row-specific mobile card widths keep the formation centered instead of
+       stretching a one-player row across the field. */
+    [class*="st-key-cardrow_"][class*="_n1"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+    [class*="st-key-cardrow_"][class*="_n1"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+        flex: 0 0 28% !important; width: 28% !important; max-width: 28% !important; min-width: 0 !important;
+    }
+    [class*="st-key-cardrow_"][class*="_n2"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+    [class*="st-key-cardrow_"][class*="_n2"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+        flex: 0 0 38% !important; width: 38% !important; max-width: 38% !important; min-width: 0 !important;
+    }
+    [class*="st-key-cardrow_"][class*="_n3"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+    [class*="st-key-cardrow_"][class*="_n3"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+        flex: 0 0 29% !important; width: 29% !important; max-width: 29% !important; min-width: 0 !important;
+    }
+    [class*="st-key-cardrow_"][class*="_n4"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+    [class*="st-key-cardrow_"][class*="_n4"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+        flex: 0 0 22% !important; width: 22% !important; max-width: 22% !important; min-width: 0 !important;
+    }
+    [class*="st-key-cardrow_"][class*="_n5"] div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+    [class*="st-key-cardrow_"][class*="_n5"] div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+        flex: 0 0 17% !important; width: 17% !important; max-width: 17% !important; min-width: 0 !important;
+    }
+
+    [class*="st-key-cardrow_"] [class*="st-key-oldlook_card_"],
+    [class*="st-key-cardrow_"] .player-card,
+    [class*="st-key-cardrow_"] .player-card-bench {
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+    }
+
+    [class*="st-key-cardrow_"] .player-card,
+    [class*="st-key-cardrow_"] .player-card-bench {
+        min-height: 64px !important;
+        padding: 5px 2px !important;
+    }
+
+    [class*="st-key-cardrow_"] .player-name { font-size: 0.60rem !important; margin-bottom: 1px !important; }
+    [class*="st-key-cardrow_"] .player-pos-team { font-size: 0.45rem !important; margin-bottom: 3px !important; }
+    
+
+    .st-key-team_player_overlay {
+        top: 18px !important;
+        width: 94% !important;
+        max-height: 72vh !important;
+        padding: 12px !important;
+        border-width: 2px !important;
+        box-shadow: 4px 4px 0 #111111 !important;
+    }
+}
+
+
+/* =====================================================================
+   v16 — PITCH INTERNAL GAP FIX
+   Bench remains unchanged.
+   ===================================================================== */
+
+.st-key-oldlook_pitch_surface [class*="st-key-cardrow_"]
+div[data-testid="stHorizontalBlock"] {
+    justify-content: center !important;
+    gap: 18px !important;
+    column-gap: 18px !important;
+}
+
+.st-key-oldlook_bench_surface [class*="st-key-cardrow_"]
+div[data-testid="stHorizontalBlock"] {
+    justify-content: space-evenly !important;
+    gap: 0 !important;
+    column-gap: 0 !important;
+}
+
+@media (max-width: 640px) {
+    .st-key-oldlook_pitch_surface [class*="st-key-cardrow_"]
+    div[data-testid="stHorizontalBlock"] {
+        justify-content: center !important;
+        gap: 6px !important;
+        column-gap: 6px !important;
+    }
+
+    .st-key-oldlook_bench_surface [class*="st-key-cardrow_"]
+    div[data-testid="stHorizontalBlock"] {
+        justify-content: space-evenly !important;
+        gap: 0 !important;
+        column-gap: 0 !important;
+    }
+}
+
+
+/* =====================================================================
+   v17 — REAL SPACER-COLUMN LAYOUT
+   This renderer intentionally uses "spacedrow_" rather than "cardrow_",
+   so the legacy fixed-column CSS cannot affect it.
+   ===================================================================== */
+
+[class*="st-key-spacedrow_"] {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+[class*="st-key-spacedrow_"] div[data-testid="stHorizontalBlock"] {
+    width: 100% !important;
+    gap: 0 !important;
+    column-gap: 0 !important;
+    align-items: center !important;
+}
+
+/* IMPORTANT: do not assign a fixed width to stColumn here.
+   st.columns(specs) owns both the card tracks and the real spacer tracks. */
+[class*="st-key-spacedrow_"] div[data-testid="stHorizontalBlock"]
+> div[data-testid="stColumn"],
+[class*="st-key-spacedrow_"] div[data-testid="stHorizontalBlock"]
+> div[data-testid="column"] {
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* Only the columns that actually contain a card are filled by the card.
+   Spacer columns remain empty and therefore become true visible gaps. */
+[class*="st-key-spacedrow_"] [class*="st-key-oldlook_card_"] {
+    position: relative !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+}
+
+[class*="st-key-spacedrow_"] [class*="st-key-oldlook_card_"]
+> div[data-testid="stVerticalBlock"] {
+    position: relative !important;
+    width: 100% !important;
+    gap: 0 !important;
+}
+
+[class*="st-key-spacedrow_"] .player-card,
+[class*="st-key-spacedrow_"] .player-card-bench {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    min-height: 86px !important;
+    margin: 0 !important;
+    padding: 9px 7px 6px !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+}
+
+/* Weekly breakdown remains hidden on the compact card. */
+[class*="st-key-spacedrow_"] .gw-breakdown-box {
+    display: none !important;
+}
+
+[class*="st-key-spacedrow_"] .player-name {
+    margin-bottom: 3px !important;
+}
+
+[class*="st-key-spacedrow_"] .player-pos-team {
+    margin-bottom: 7px !important;
+}
+
+/* Give the field genuine breathing room above/below all formation rows.
+   Horizontal breathing room comes from the real spacer columns themselves. */
+.st-key-oldlook_pitch_surface {
+    padding: 30px 0 36px !important;
+}
+
+.st-key-oldlook_bench_surface {
+    padding: 18px 0 26px !important;
+}
+
+
+
+.st-key-oldlook_bench_surface > div[data-testid="stVerticalBlock"] {
+    gap: 0 !important;
+}
+
+@media (max-width: 640px) {
+    [class*="st-key-spacedrow_"] .player-card,
+    [class*="st-key-spacedrow_"] .player-card-bench {
+        min-height: 62px !important;
+        padding: 5px 2px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-name {
+        font-size: 0.60rem !important;
+        margin-bottom: 1px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-pos-team {
+        font-size: 0.45rem !important;
+        margin-bottom: 3px !important;
+    }
+
+    .st-key-oldlook_pitch_surface {
+        padding: 10px 0 14px !important;
+    }
+
+    .st-key-oldlook_bench_surface {
+        padding: 10px 0 16px !important;
+    }
+
+    
+}
+
+
+/* =====================================================================
+   v22 — V19 HORIZONTAL LAYOUT PRESERVED
+   Only vertical rhythm + actual C/VC marker positioning are changed.
+   ===================================================================== */
+
+.st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
+    gap: 28px !important;
+}
+
+[class*="st-key-spacedrow_"] .player-card {
+    position: relative !important;
+}
+
+[class*="st-key-spacedrow_"] .captain-marker,
+[class*="st-key-spacedrow_"] .vice-marker {
+    position: absolute !important;
+    top: 4px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    z-index: 8 !important;
+    margin: 0 !important;
+    line-height: 1 !important;
+}
+
+[class*="st-key-spacedrow_"] .player-card:has(.captain-marker) .player-name,
+[class*="st-key-spacedrow_"] .player-card:has(.vice-marker) .player-name {
+    padding-top: 11px !important;
+}
+
+@media (max-width: 640px) {
+    .st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
+        gap: 14px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .captain-marker,
+    [class*="st-key-spacedrow_"] .vice-marker {
+        top: 2px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-card:has(.captain-marker) .player-name,
+    [class*="st-key-spacedrow_"] .player-card:has(.vice-marker) .player-name {
+        padding-top: 7px !important;
+    }
+}
+
+/* =====================================================================
+   v26 — MATCH GK→DEF GAP ACROSS ALL PITCH ROW TRANSITIONS
+   Add the same extra gap between DEF→MID and MID→FWD.
+   Bench and horizontal spacing remain unchanged.
+   ===================================================================== */
+
+[class*="st-key-spacedrow_gkp_"],
+[class*="st-key-spacedrow_def_"],
+[class*="st-key-spacedrow_mid_"] {
+    margin-bottom: 8px !important;
+}
+
+@media (max-width: 640px) {
+    [class*="st-key-spacedrow_gkp_"],
+    [class*="st-key-spacedrow_def_"],
+    [class*="st-key-spacedrow_mid_"] {
+        margin-bottom: 4px !important;
+    }
+}

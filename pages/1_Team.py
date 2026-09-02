@@ -8,6 +8,7 @@ changing the planning horizon cannot silently replace the user's 15 players."""
 import json
 import os
 import re
+import html
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -2288,6 +2289,43 @@ def _player_opponent_for_gw(player, gw):
     return "N/A"
 
 
+def _player_official_fdr_for_gw(player, gw):
+    """Return the official FPL fixture difficulty for this player/GW (1-5)."""
+    key = f"GW{gw}"
+
+    fixtures = player.get("upcoming_fixtures", {}) or {}
+    if isinstance(fixtures, dict):
+        fixture = fixtures.get(key)
+        if isinstance(fixture, dict):
+            # In the generated player fixture schema, team_fdr is the player's
+            # official FPL fixture difficulty against that opponent.
+            value = fixture.get("team_fdr")
+            if value is not None:
+                try:
+                    return max(1, min(5, int(round(float(value)))))
+                except (TypeError, ValueError):
+                    pass
+
+    # Current-GW / older-file fallback. These fields are official FPL FDR
+    # display fields; Dynamic FDR is intentionally NOT used here.
+    for field in ("team_fdr", "fixture_fdr", "fdr"):
+        value = player.get(field)
+        if value is not None:
+            try:
+                return max(1, min(5, int(round(float(value)))))
+            except (TypeError, ValueError):
+                pass
+
+    return 3
+
+
+def _format_official_fdr_badge(opponent, fdr):
+    """Same badge markup used by app.py: opponent text + official FPL FDR."""
+    safe_opponent = html.escape(str(opponent or "N/A"))
+    fdr = max(1, min(5, int(fdr)))
+    return f'<span class="fdr-badge fdr-{fdr}">{safe_opponent} ({fdr})</span>'
+
+
 def _chip_squad_table(players, gw, label):
     """Create a compact DataFrame for a recommended FH/WC squad section."""
     rows = []
@@ -3648,24 +3686,540 @@ def generate_card_html(
         for gw in target_gws
     )
 
-    return (
-        f'<div class="{card_class}">'
-        f'{captain_marker}'
-        f'<div class="player-name">{p["web_name"]}</div>'
-        f'<div class="player-pos-team">{pos_str} • {p.get("team_name", "N/A")}</div>'
-        f'<div class="gw-breakdown-box">{gw_breakdown_str}</div>'
-        f'<div class="player-badge">'
-        f'<span class="badge-cost">£{cost_val:.1f}M</span>'
-        f'<span class="badge-xp">{selected_horizon_xp:.1f} xP</span>'
-        f'</div>'
-        f'</div>'
+    player_id = str(p.get("id", ""))
+    pending_removed = (
+        str(st.session_state.get("team_pending_removed_player", ""))
+        == player_id
     )
 
+    if pending_removed:
+        inner_html = (
+            '<div class="player-name empty-slot-name">EMPTY SLOT</div>'
+            f'<div class="player-pos-team">{pos_str} • tap to replace</div>'
+            '<div class="player-badge">'
+            '<span class="badge-cost">—</span>'
+            '<span class="badge-xp">Replace</span>'
+            '</div>'
+        )
+    else:
+        inner_html = (
+            f'{captain_marker}'
+            f'<div class="player-name">{p["web_name"]}</div>'
+            f'<div class="player-pos-team">{pos_str} • {p.get("team_name", "N/A")}</div>'
+            f'<div class="player-badge">'
+            f'<span class="badge-cost">£{cost_val:.1f}M</span>'
+            f'<span class="badge-xp">{selected_horizon_xp:.1f} xP</span>'
+            f'</div>'
+        )
+
+    return f'<div class="{card_class}">{inner_html}</div>'
+
+
+def _persist_active_team_state(active_xi, active_bench, squad_data):
+    """Persist one legal 15-player Team-page squad after an interactive edit."""
+    full_squad = list(active_xi) + list(active_bench)
+    ids = [p.get("id") for p in full_squad if p.get("id") is not None]
+
+    if len(ids) != 15 or len(set(str(x) for x in ids)) != 15:
+        return False, "A legal FPL squad must contain 15 unique players."
+
+    # Max three players per club.
+    team_counts = {}
+    for p in full_squad:
+        team_key = str(p.get("team_id") or p.get("team_name") or "")
+        team_counts[team_key] = team_counts.get(team_key, 0) + 1
+        if team_counts[team_key] > 3:
+            return False, f"That change would create more than 3 players from {p.get('team_name', 'one club')}."
+
+    formation = lineup_formation(active_xi)
+    if formation is None:
+        return False, "That change would create an invalid FPL starting formation."
+
+    st.session_state.custom_starting_xi = list(active_xi)
+    st.session_state.custom_bench = list(active_bench)
+    st.session_state.custom_lineup_active = True
+    st.session_state["team_squad_mode"] = "user"
+    st.session_state["persisted_user_team_squad_ids"] = list(ids)
+    st.session_state["persisted_team_squad_ids"] = list(ids)
+
+    if isinstance(squad_data, dict):
+        squad_data["starting_xi"] = list(active_xi)
+        squad_data["bench"] = list(active_bench)
+        squad_data["squad"] = list(full_squad)
+        squad_data["formation"] = formation
+        squad_data["squad_cost"] = round(
+            sum(float(p.get("now_cost", 0) or 0) for p in full_squad) / 10.0,
+            1,
+        )
+        st.session_state.squad_data = squad_data
+
+    for key in (
+        "chip_plan",
+        "chip_opportunities",
+        "chip_plan_range",
+        "manual_chip_strategy",
+        "manual_chip_strategy_signature",
+    ):
+        st.session_state.pop(key, None)
+
+    return True, None
+
+
+def _replace_player_in_active_team(old_player, new_player, active_xi, active_bench, squad_data):
+    """Replace one squad player with another player of the same FPL position."""
+    if old_player is None or new_player is None:
+        return False, "Could not resolve that replacement."
+
+    if int(old_player.get("element_type", 0) or 0) != int(new_player.get("element_type", 0) or 0):
+        return False, "Replacement must be from the same FPL position."
+
+    old_key = lineup_player_key(old_player)
+    new_key = lineup_player_key(new_player)
+
+    existing_keys = {
+        lineup_player_key(p)
+        for p in (list(active_xi) + list(active_bench))
+    }
+    if new_key in existing_keys and new_key != old_key:
+        return False, "That player is already in your squad."
+
+    next_xi = [
+        new_player if lineup_player_key(p) == old_key else p
+        for p in active_xi
+    ]
+    next_bench = [
+        new_player if lineup_player_key(p) == old_key else p
+        for p in active_bench
+    ]
+
+    ok, err = _persist_active_team_state(next_xi, next_bench, squad_data)
+    if ok:
+        st.session_state.pop("team_pending_removed_player", None)
+    return ok, err
+
+
+def _valid_swap_candidates(selected_player, active_xi, active_bench, selected_is_bench):
+    """
+    Return legal counterpart players for a XI/bench swap.
+
+    This is what makes formation changes dynamic: a MID/FWD can be benched for a
+    DEF only when the resulting XI matches one of FPL's legal formations.
+    """
+    selected_key = lineup_player_key(selected_player)
+    candidates = active_xi if selected_is_bench else active_bench
+    valid = []
+
+    for candidate in candidates:
+        candidate_key = lineup_player_key(candidate)
+
+        if selected_is_bench:
+            proposed_xi = [
+                selected_player if lineup_player_key(p) == candidate_key else p
+                for p in active_xi
+            ]
+        else:
+            proposed_xi = [
+                candidate if lineup_player_key(p) == selected_key else p
+                for p in active_xi
+            ]
+
+        if lineup_formation(proposed_xi) is not None:
+            valid.append(candidate)
+
+    return valid
+
+
+def _apply_xi_bench_swap(selected_player, counterpart, active_xi, active_bench, selected_is_bench, squad_data):
+    selected_key = lineup_player_key(selected_player)
+    counterpart_key = lineup_player_key(counterpart)
+
+    if selected_is_bench:
+        next_xi = [
+            selected_player if lineup_player_key(p) == counterpart_key else p
+            for p in active_xi
+        ]
+        next_bench = [
+            counterpart if lineup_player_key(p) == selected_key else p
+            for p in active_bench
+        ]
+    else:
+        next_xi = [
+            counterpart if lineup_player_key(p) == selected_key else p
+            for p in active_xi
+        ]
+        next_bench = [
+            selected_player if lineup_player_key(p) == counterpart_key else p
+            for p in active_bench
+        ]
+
+    return _persist_active_team_state(next_xi, next_bench, squad_data)
+
+
+
+def _open_team_player_actions(player_id):
+    st.session_state["team_selected_player_id"] = str(player_id)
+
+
+def _close_team_player_actions():
+    st.session_state.pop("team_selected_player_id", None)
+
+
+def _render_team_player_overlay(
+    selected_id,
+    active_xi,
+    active_bench,
+    all_players,
+    target_gws,
+    squad_data,
+):
+    selected = next(
+        (
+            p for p in (list(active_xi) + list(active_bench))
+            if str(p.get("id")) == str(selected_id)
+        ),
+        None,
+    )
+    if selected is None:
+        _close_team_player_actions()
+        return
+
+    selected_key = lineup_player_key(selected)
+    is_bench = any(lineup_player_key(p) == selected_key for p in active_bench)
+    action_gw = int(target_gws[0])
+    horizon_xp = lineup_horizon_xp([selected], target_gws)
+
+    with st.container(key="team_player_overlay"):
+        h1, h2 = st.columns([5, 1])
+        h1.markdown(
+            f"### {selected.get('web_name', 'Player')} · "
+            f"{POS_MAP.get(selected.get('element_type'), 'MID')} · "
+            f"{selected.get('team_name', 'N/A')}"
+        )
+        h1.caption(
+            f"{'Bench' if is_bench else 'Starting XI'} · "
+            f"{horizon_xp:.1f} xP over {len(target_gws)} selected GW"
+        )
+
+        if h2.button("✕", key=f"overlay_close_{selected_id}", width="stretch"):
+            _close_team_player_actions()
+            st.rerun(scope="fragment")
+
+        if not is_bench:
+            c1, c2 = st.columns(2)
+
+            if c1.button(
+                f"© Captain · GW{action_gw}",
+                key=f"overlay_c_{selected_id}_{action_gw}",
+                width="stretch",
+            ):
+                _, current_vc, _ = resolve_captaincy_for_gw(
+                    active_xi,
+                    action_gw,
+                    st.session_state.captaincy_choices,
+                )
+                vc_key = (
+                    lineup_player_key(current_vc)
+                    if current_vc and lineup_player_key(current_vc) != selected_key
+                    else next(
+                        (
+                            lineup_player_key(p)
+                            for p in sorted(
+                                active_xi,
+                                key=lambda q: player_gw_xp(q, action_gw),
+                                reverse=True,
+                            )
+                            if lineup_player_key(p) != selected_key
+                        ),
+                        None,
+                    )
+                )
+                st.session_state.captaincy_choices[str(action_gw)] = {
+                    "captain_key": selected_key,
+                    "vice_key": vc_key,
+                }
+                _close_team_player_actions()
+                st.rerun()
+
+            if c2.button(
+                f"VC Vice Captain · GW{action_gw}",
+                key=f"overlay_vc_{selected_id}_{action_gw}",
+                width="stretch",
+            ):
+                current_c, _, _ = resolve_captaincy_for_gw(
+                    active_xi,
+                    action_gw,
+                    st.session_state.captaincy_choices,
+                )
+                c_key = (
+                    lineup_player_key(current_c)
+                    if current_c and lineup_player_key(current_c) != selected_key
+                    else next(
+                        (
+                            lineup_player_key(p)
+                            for p in sorted(
+                                active_xi,
+                                key=lambda q: player_gw_xp(q, action_gw),
+                                reverse=True,
+                            )
+                            if lineup_player_key(p) != selected_key
+                        ),
+                        None,
+                    )
+                )
+                st.session_state.captaincy_choices[str(action_gw)] = {
+                    "captain_key": c_key,
+                    "vice_key": selected_key,
+                }
+                _close_team_player_actions()
+                st.rerun()
+
+        st.markdown("##### Lineup")
+        valid_swaps = _valid_swap_candidates(
+            selected,
+            active_xi,
+            active_bench,
+            selected_is_bench=is_bench,
+        )
+        valid_swaps = sorted(
+            valid_swaps,
+            key=lambda p: lineup_horizon_xp([p], target_gws),
+            reverse=True,
+        )
+
+        if valid_swaps:
+            swap_labels = {
+                (
+                    f"{p.get('web_name')} · "
+                    f"{POS_MAP.get(p.get('element_type'), 'MID')} · "
+                    f"{p.get('team_name')} · "
+                    f"{lineup_horizon_xp([p], target_gws):.1f} xP"
+                ): lineup_player_key(p)
+                for p in valid_swaps
+            }
+            swap_label = st.selectbox(
+                "Starter to bench:" if is_bench else "Bench player to bring on:",
+                options=list(swap_labels.keys()),
+                key=f"overlay_swap_{selected_id}",
+            )
+            if st.button(
+                "⬆ Move to XI" if is_bench else "⬇ Send to Bench",
+                type="primary",
+                key=f"overlay_swap_go_{selected_id}",
+                width="stretch",
+            ):
+                counterpart_key = swap_labels[swap_label]
+                counterpart = next(
+                    p for p in valid_swaps
+                    if lineup_player_key(p) == counterpart_key
+                )
+                ok, err = _apply_xi_bench_swap(
+                    selected,
+                    counterpart,
+                    active_xi,
+                    active_bench,
+                    selected_is_bench=is_bench,
+                    squad_data=squad_data,
+                )
+                if not ok:
+                    st.error(err)
+                else:
+                    _close_team_player_actions()
+                    st.rerun()
+
+        st.markdown("##### Replace Player")
+        current_keys = {
+            lineup_player_key(p)
+            for p in (list(active_xi) + list(active_bench))
+        }
+        candidates = [
+            p for p in all_players
+            if p.get("element_type") == selected.get("element_type")
+            and lineup_player_key(p) not in current_keys
+            and float(p.get("availability_multiplier", 1.0) or 0.0) > 0.0
+        ]
+        candidates = sorted(
+            candidates,
+            key=lambda p: lineup_horizon_xp([p], target_gws),
+            reverse=True,
+        )
+
+        if candidates:
+            repl_labels = {
+                (
+                    f"{p.get('web_name')} · {p.get('team_name')} · "
+                    f"£{(float(p.get('now_cost', 0) or 0)/10.0):.1f}m · "
+                    f"{lineup_horizon_xp([p], target_gws):.1f} xP"
+                ): lineup_player_key(p)
+                for p in candidates
+            }
+            repl_label = st.selectbox(
+                f"{POS_MAP.get(selected.get('element_type'), 'Players')} ranked by xP",
+                options=list(repl_labels.keys()),
+                key=f"overlay_replace_{selected_id}",
+            )
+            r1, r2 = st.columns(2)
+
+            if r1.button(
+                "🔁 Replace",
+                type="primary",
+                key=f"overlay_replace_go_{selected_id}",
+                width="stretch",
+            ):
+                repl_key = repl_labels[repl_label]
+                repl = next(
+                    p for p in candidates
+                    if lineup_player_key(p) == repl_key
+                )
+                ok, err = _replace_player_in_active_team(
+                    selected,
+                    repl,
+                    active_xi,
+                    active_bench,
+                    squad_data,
+                )
+                if not ok:
+                    st.error(err)
+                else:
+                    _close_team_player_actions()
+                    st.rerun()
+
+            pending = (
+                str(st.session_state.get("team_pending_removed_player", ""))
+                == str(selected_id)
+            )
+            if r2.button(
+                "↩ Undo Remove" if pending else "🗑 Remove",
+                key=f"overlay_remove_{selected_id}",
+                width="stretch",
+            ):
+                if pending:
+                    st.session_state.pop("team_pending_removed_player", None)
+                else:
+                    st.session_state["team_pending_removed_player"] = str(selected_id)
+                st.rerun(scope="fragment")
+
+        with st.expander(
+            f"📊 Weekly xP · {horizon_xp:.1f} total",
+            expanded=False,
+        ):
+            weekly_rows_html = []
+            for gw in target_gws:
+                opponent = _player_opponent_for_gw(selected, gw)
+                official_fdr = _player_official_fdr_for_gw(selected, gw)
+                opponent_badge = _format_official_fdr_badge(opponent, official_fdr)
+                weekly_rows_html.append(
+                    "<tr>"
+                    f"<td>GW{int(gw)}</td>"
+                    f"<td>{opponent_badge}</td>"
+                    f"<td>{player_gw_xp(selected, gw):.2f}</td>"
+                    "</tr>"
+                )
+
+            weekly_table_html = (
+                '<div class="weekly-xp-table-wrap">'
+                '<table class="neo-table weekly-xp-table">'
+                '<thead><tr>'
+                '<th>Gameweek</th>'
+                '<th>Opponent</th>'
+                '<th>Predicted xP</th>'
+                '</tr></thead>'
+                '<tbody>'
+                + "".join(weekly_rows_html)
+                + '</tbody></table></div>'
+            )
+            st.markdown(weekly_table_html, unsafe_allow_html=True)
+
+
+def _render_oldlook_card(
+    player,
+    target_gws,
+    *,
+    row_key,
+    is_bench=False,
+    captain_key=None,
+    vice_key=None,
+):
+    player_id = str(player.get("id", ""))
+    with st.container(key=f"oldlook_card_{row_key}_{player_id}"):
+        st.markdown(
+            generate_card_html(
+                player,
+                target_gws,
+                is_bench=is_bench,
+                captain_key=captain_key,
+                vice_key=vice_key,
+            ),
+            unsafe_allow_html=True,
+        )
+        st.button(
+            str(player.get("web_name") or "Player"),
+            key=f"oldlook_action_{row_key}_{player_id}",
+            on_click=_open_team_player_actions,
+            args=(player_id,),
+        )
+
+
+def _render_oldlook_row(
+    players,
+    target_gws,
+    *,
+    row_key,
+    is_bench=False,
+    captain_key=None,
+    vice_key=None,
+):
+    if not players:
+        return
+
+    n = len(players)
+
+    # Real spacer columns, not CSS gaps.
+    #
+    # Virtual row width = 1000 units.
+    # Each player card gets 150 units.
+    # Remaining width is divided into n+1 IDENTICAL spacer columns:
+    # border -> card -> card -> ... -> border.
+    #
+    # Because st.columns preserves these ratios responsively, the same
+    # symmetry scales down on mobile without separate hard-coded positions.
+    virtual_width = 1000.0
+    card_width = 150.0
+    spacer_width = max(
+        12.0,
+        (virtual_width - (n * card_width)) / float(n + 1),
+    )
+
+    specs = [spacer_width]
+    player_slots = []
+
+    for _ in range(n):
+        player_slots.append(len(specs))
+        specs.extend([card_width, spacer_width])
+
+    # New key deliberately avoids all legacy "cardrow_" CSS rules.
+    with st.container(key=f"spacedrow_{row_key}_n{n}"):
+        cols = st.columns(specs, gap=None)
+
+        for player, slot in zip(players, player_slots):
+            with cols[slot]:
+                _render_oldlook_card(
+                    player,
+                    target_gws,
+                    row_key=row_key,
+                    is_bench=is_bench,
+                    captain_key=captain_key,
+                    vice_key=vice_key,
+                )
+
+
 # Render Pitch Visualizer
+@st.fragment
 def render_pitch_visualizer(
     starting_xi,
     bench,
     target_gws,
+    all_players,
+    squad_data,
     captain_key=None,
     vice_key=None,
 ):
@@ -3678,42 +4232,52 @@ def render_pitch_visualizer(
     fwds = [p for p in starting_xi if p['element_type'] == 4]
 
     st.subheader("FC Pitch Visualizer")
-    
-    gkp_html = "".join([
-        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
-        for p in gkp
-    ])
-    defs_html = "".join([
-        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
-        for p in defs
-    ])
-    mids_html = "".join([
-        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
-        for p in mids
-    ])
-    fwds_html = "".join([
-        generate_card_html(p, target_gws, captain_key=captain_key, vice_key=vice_key)
-        for p in fwds
-    ])
 
-    pitch_html = f"""
-    <div class="fpl-pitch-container">
-        <div class="pitch-row">{gkp_html}</div>
-        <div class="pitch-row">{defs_html}</div>
-        <div class="pitch-row">{mids_html}</div>
-        <div class="pitch-row">{fwds_html}</div>
-    </div>
-    """
-    st.markdown(pitch_html, unsafe_allow_html=True)
+    with st.container(key="team_visualiser_shell"):
+        with st.container(key="oldlook_pitch_surface"):
+            _render_oldlook_row(
+                gkp, target_gws,
+                row_key="gkp",
+                captain_key=captain_key,
+                vice_key=vice_key,
+            )
+            _render_oldlook_row(
+                defs, target_gws,
+                row_key="def",
+                captain_key=captain_key,
+                vice_key=vice_key,
+            )
+            _render_oldlook_row(
+                mids, target_gws,
+                row_key="mid",
+                captain_key=captain_key,
+                vice_key=vice_key,
+            )
+            _render_oldlook_row(
+                fwds, target_gws,
+                row_key="fwd",
+                captain_key=captain_key,
+                vice_key=vice_key,
+            )
 
-    st.subheader("🪑 Bench")
-    bench_html_cards = "".join([generate_card_html(p, target_gws, is_bench=True) for p in bench])
-    bench_wrapper = f"""
-    <div class="fpl-bench-container">
-        {bench_html_cards}
-    </div>
-    """
-    st.markdown(bench_wrapper, unsafe_allow_html=True)
+        st.subheader("🪑 Bench")
+        with st.container(key="oldlook_bench_surface"):
+            _render_oldlook_row(
+                bench, target_gws,
+                row_key="bench",
+                is_bench=True,
+            )
+
+        selected_id = st.session_state.get("team_selected_player_id")
+        if selected_id:
+            _render_team_player_overlay(
+                str(selected_id),
+                starting_xi,
+                bench,
+                all_players,
+                target_gws,
+                squad_data,
+            )
 
 # Data Processing & Sidebar Filter
 raw_data = load_raw_data()
@@ -3873,8 +4437,8 @@ if horizon_changed:
 st.divider()
 
 # --- MAIN AREA: PLAYER SELECTION SECTION ---
-selection_card = st.container(border=True)
-selection_card.subheader("📌 Lock In Key Players")
+selection_card = st.expander("⚙️ Squad Setup / Import", expanded=False)
+selection_card.markdown("#### 📌 Build, Import or Reset Squad")
 selection_card.write(
     f"Search and lock mandatory players for **{gw_range_label}**. "
     "If fewer than 15 players are selected, Auto-Fill completes the squad under "
@@ -4317,38 +4881,41 @@ if squad_data:
             f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
         )
 
-    # -------------------------------------------------------------------------
-    # TEAM -> TRANSFERS HANDOFF
-    # -------------------------------------------------------------------------
-    # Streamlit multipage apps share session_state, so the complete 15-player
-    # squad can be passed directly to the Transfers page without asking the user
-    # to select all 15 players again.
-    #
-    # We export stable IDs plus name/team fallbacks because fpl_predictions_latest
-    # is refreshed every pipeline run and object identity must never be relied on.
-    export_squad = list(active_xi) + list(active_bench)
+    # TEAM -> TRANSFERS handoff moved directly below the pitch.
 
-    transfer_handoff = st.container(border=True)
-    transfer_handoff.subheader("🔁 Analyse This Squad in Transfers")
-    transfer_handoff.caption(
-        "Send this exact 15-player squad to the Transfers page. "
-        "The squad will be pre-filled automatically and the transfer route will "
-        "be generated using the same Gameweek horizon."
+    # -------------------------------------------------------------------------
+    # PRIMARY MOBILE-FIRST TEAM VIEW
+    # -------------------------------------------------------------------------
+    primary_gw = int(target_gws[0])
+    primary_captain, primary_vice, _ = resolve_captaincy_for_gw(
+        active_xi,
+        primary_gw,
+        st.session_state.captaincy_choices,
+    )
+    primary_c_key = lineup_player_key(primary_captain) if primary_captain else None
+    primary_vc_key = lineup_player_key(primary_vice) if primary_vice else None
+
+    render_pitch_visualizer(
+        active_xi,
+        active_bench,
+        target_gws,
+        all_players_full,
+        squad_data,
+        captain_key=primary_c_key,
+        vice_key=primary_vc_key,
     )
 
-    if transfer_handoff.button(
-        "📤 Send Squad to Transfers",
-        type="primary",
+    current_squad = active_xi + active_bench
+
+    if st.button(
+        "🔁 Send to Transfers",
         key="send_squad_to_transfers",
-        width="stretch",
+        width="content",
     ):
         squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
-
-        # Exporting is an explicit user action: keep this exact squad as the
-        # user's persistent Team squad when they return from Transfers.
         exported_ids = [
             p.get("id")
-            for p in export_squad
+            for p in current_squad
             if p.get("id") is not None
         ]
         if len(exported_ids) == 15:
@@ -4356,33 +4923,19 @@ if squad_data:
             st.session_state["persisted_user_team_squad_ids"] = list(exported_ids)
             st.session_state["persisted_team_squad_ids"] = list(exported_ids)
 
-        # Refresh the Transfers durable squad immediately. This ensures a new
-        # Team export replaces any older transfer-page selection.
-        st.session_state["persisted_transfer_squad_ids"] = [
-            p.get("id")
-            for p in export_squad
-            if p.get("id") is not None
-        ]
-
-        # Transfer page widgets may still contain the old squad if this page was
-        # visited earlier in the same session. Remove ONLY those widget keys so
-        # Transfers will repopulate them from the durable IDs above.
+        st.session_state["persisted_transfer_squad_ids"] = list(exported_ids)
         for _pos_id in (1, 2, 3, 4):
             st.session_state.pop(f"transfer_team_pos_{_pos_id}", None)
 
         st.session_state["team_to_transfers_payload"] = {
-            "player_ids": [
-                p.get("id")
-                for p in export_squad
-                if p.get("id") is not None
-            ],
+            "player_ids": list(exported_ids),
             "player_fallbacks": [
                 {
                     "web_name": p.get("web_name", ""),
                     "team_name": p.get("team_name", ""),
                     "element_type": p.get("element_type"),
                 }
-                for p in export_squad
+                for p in current_squad
             ],
             "start_gw": int(target_gws[0]),
             "end_gw": int(target_gws[-1]),
@@ -4391,14 +4944,18 @@ if squad_data:
             "auto_build_route": True,
             "source": "Team page",
         }
-
         st.switch_page("pages/2_Transfers.py")
+
+    st.caption(
+        "Tap any player card to captain, vice-captain, bench, replace or remove them. "
+        "XI/bench swaps automatically enforce a valid FPL formation."
+    )
 
     # -------------------------------------------------------------------------
     # MANUAL XI / BENCH SWAP CONTROLS
     # -------------------------------------------------------------------------
-    edit_card = st.container(border=True)
-    edit_card.subheader("🔄 Edit Starting XI")
+    edit_card = st.expander("🔄 Advanced Lineup Editor", expanded=False)
+    edit_card.markdown("#### Edit Starting XI")
     edit_card.caption(
         "The optimizer remains the recommended default. You can manually promote "
         "a bench player and bench one starter. Formation and XI xP recalculate "
@@ -4495,8 +5052,8 @@ if squad_data:
     # -------------------------------------------------------------------------
     # CAPTAIN / VICE-CAPTAIN
     # -------------------------------------------------------------------------
-    captain_card = st.container(border=True)
-    captain_card.subheader("©️ Captain & Vice-Captain")
+    captain_card = st.expander("©️ Advanced Captaincy Planner", expanded=False)
+    captain_card.markdown("#### Captain & Vice-Captain")
     captain_card.caption(
         "The model suggests the highest-xP starter as captain and the next-best "
         "starter as vice-captain for every selected GW. You can override any week. "
@@ -4615,17 +5172,8 @@ if squad_data:
         lineup_player_key(display_vice) if display_vice else None
     )
 
-    st.divider()
 
-    render_pitch_visualizer(
-        active_xi,
-        active_bench,
-        target_gws,
-        captain_key=display_c_key,
-        vice_key=display_vc_key,
-    )
-
-    current_squad = active_xi + active_bench
+    # Advanced controls above are optional; chip planner remains below.
 
     render_chip_planner(
         current_squad=current_squad,

@@ -45,7 +45,7 @@ REQUIRED_FILES = [
     "update_fixture_calibration.py",
     "generate_predictions.py",
     "gen_team.py",
-    "app.py",
+    "predictions.py",
 ]
 
 ODDS_SCRIPT = "odds_calibration.py"
@@ -314,7 +314,7 @@ def validate_streamlit_deprecations() -> None:
     model outputs, calibration files, prediction weights, or archived history.
     """
     ui_files = [
-        ROOT / "app.py",
+        ROOT / "predictions.py",
         ROOT / "pages" / "1_Team.py",
         ROOT / "pages" / "2_Transfers.py",
         ROOT / "pages" / "3_History.py",
@@ -646,7 +646,7 @@ def main() -> None:
                     "-m",
                     "streamlit",
                     "run",
-                    "app.py",
+                    "predictions.py",
                 ],
                 cwd=ROOT,
                 check=False,
