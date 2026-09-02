@@ -70,7 +70,7 @@ Calibration must remain anti-leakage:
 
 ## UI boundaries
 
-`app.py` and the files under `pages/` display or optimize already-generated model
+`predictions.py` and the files under `pages/` display or optimize already-generated model
 outputs. They should not create a second independent football prediction model.
 
 Shared helpers:

@@ -50,7 +50,7 @@ load_css(
 nav1, nav2, nav3 = st.columns(3)
 with nav1:
     try:
-        st.page_link("app.py", label="Back to Main Dashboard", icon="🏠")
+        st.page_link("predictions.py", label="Back to Main Dashboard", icon="🏠")
     except Exception:
         pass
 with nav2:

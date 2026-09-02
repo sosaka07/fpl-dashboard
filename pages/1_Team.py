@@ -39,7 +39,7 @@ load_css("styles/team.css")
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
 # Navigation link matching app structure
-st.page_link("app.py", label="Back to Main Dashboard", icon="🏠")
+st.page_link("predictions.py", label="Back to Main Dashboard", icon="🏠")
 
 st.title("⚽ Interactive Squad Builder & Optimizer")
 st.markdown("Automated squad optimization using Mixed-Integer Linear Programming (MILP) balanced against budget, position, and multi-gameweek horizons.")
@@ -2320,7 +2320,7 @@ def _player_official_fdr_for_gw(player, gw):
 
 
 def _format_official_fdr_badge(opponent, fdr):
-    """Same badge markup used by app.py: opponent text + official FPL FDR."""
+    """Same badge markup used by predictions.py: opponent text + official FPL FDR."""
     safe_opponent = html.escape(str(opponent or "N/A"))
     fdr = max(1, min(5, int(fdr)))
     return f'<span class="fdr-badge fdr-{fdr}">{safe_opponent} ({fdr})</span>'

@@ -115,7 +115,7 @@ def print_progress_bar(current, total, label="", start_time=None, width=32):
 def fetch_fpl_data(output_file="fpl_features.json"):
     """
     Fetches live FPL player metrics.
-    - Stores immediate upcoming fixture at top-level for single-GW views (app.py).
+    - Stores immediate upcoming fixture at top-level for single-GW views (predictions.py).
     - Stores 'upcoming_fixtures' dictionary mapping all future GWs for multi-week models (1_team.py).
     """
     print("--- Fetching Live Data from Official FPL API ---")
@@ -595,7 +595,7 @@ def fetch_fpl_data(output_file="fpl_features.json"):
             web_name = p.get("web_name", "Unknown")
             team_name = teams.get(team_id, "UNKNOWN")
 
-            # A. Extract Next Immediate Fixture (for app.py)
+            # A. Extract Next Immediate Fixture (for predictions.py)
             next_fix_info = all_fixtures_by_gw.get(next_gw, {}).get(team_id, {
                 "team_display": team_name,
                 "opponent_display": "TBD",
@@ -795,7 +795,7 @@ def fetch_fpl_data(output_file="fpl_features.json"):
 
                 "web_name": web_name,
                 "team_name": team_name,
-                # Direct immediate fields for app.py
+                # Direct immediate fields for predictions.py
                 "team_display": next_fix_info["team_display"],
                 "opponent_team": next_fix_info["opponent_display"],
                 "fdr": next_fix_info["opponent_fdr"],

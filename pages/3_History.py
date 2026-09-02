@@ -38,7 +38,7 @@ def render_neo_table(
     empty_message="No data available.",
 ):
     """
-    Render a responsive table using the shared app.py `neo-table` design.
+    Render a responsive table using the shared predictions.py `neo-table` design.
 
     Why not st.dataframe?
     Streamlit's interactive dataframe is largely canvas-rendered, so most of
@@ -125,7 +125,7 @@ table.history-compact-table td:nth-child(2) {
 nav1, nav2, nav3 = st.columns(3)
 with nav1:
     try:
-        st.page_link("app.py", label="Main Dashboard", icon="🏠")
+        st.page_link("predictions.py", label="Main Dashboard", icon="🏠")
     except Exception:
         pass
 with nav2:
@@ -575,7 +575,7 @@ def resolve_fixture_actual(gw, home, away, local_actual=None):
 
 
 def load_current_fixture_predictions():
-    """Exact current fixture rows used by app.py."""
+    """Exact current fixture rows used by predictions.py."""
     raw = load_json("fpl_fixture_predictions.json", [])
     if isinstance(raw, dict):
         raw = raw.get("predictions", raw.get("fixtures", []))
