@@ -994,3 +994,76 @@ div[data-testid="stHorizontalBlock"] {
         padding: 9px !important;
     }
 }
+
+/* =====================================================================
+   v32 — MOBILE VIEWPORT-ANCHORED PLAYER ACTIONS + C/VC POSITION
+   No pitch, bench, card-size, row-gap or desktop layout changes.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* Keep C/VC centred like the earlier badge treatment, but lift it onto the
+       top border so the marker does not consume or cover the player-name row. */
+    [class*="st-key-spacedrow_"] .captain-marker,
+    [class*="st-key-spacedrow_"] .vice-marker {
+        top: -7px !important;
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) !important;
+        min-width: 18px !important;
+        height: 18px !important;
+        padding: 0 4px !important;
+        font-size: 0.56rem !important;
+        z-index: 30 !important;
+        margin: 0 !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-card:has(.captain-marker) .player-name,
+    [class*="st-key-spacedrow_"] .player-card:has(.vice-marker) .player-name {
+        padding-top: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    /* The actions panel is viewport-anchored on phones. It no longer inherits
+       the scroll position of the pitch/bench container, so tapping a player at
+       the top of the pitch always opens the complete panel in the visible
+       screen rather than partly below the fold. */
+    .st-key-team_player_overlay {
+        position: fixed !important;
+        top: 50% !important;
+        left: 50% !important;
+        transform: translate(-50%, -50%) !important;
+        width: 82vw !important;
+        max-width: 420px !important;
+        max-height: 68dvh !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+        padding: 10px !important;
+        z-index: 1001 !important;
+    }
+
+    /* Match the close target to the viewport as well. The overlay itself sits
+       above this layer, leaving a real tap-to-dismiss gutter on every side. */
+    .st-key-team_overlay_backdrop {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100vw !important;
+        height: 100dvh !important;
+        z-index: 1000 !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-team_player_overlay {
+        width: 84vw !important;
+        max-height: 66dvh !important;
+        padding: 9px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .captain-marker,
+    [class*="st-key-spacedrow_"] .vice-marker {
+        top: -6px !important;
+        min-width: 17px !important;
+        height: 17px !important;
+        font-size: 0.52rem !important;
+    }
+}
