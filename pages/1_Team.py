@@ -4117,7 +4117,7 @@ def _render_team_player_overlay(
 
             weekly_table_html = (
                 '<div class="weekly-xp-table-wrap">'
-                '<table class="neo-table weekly-xp-table">'
+                '<table class="weekly-xp-table">'
                 '<thead><tr>'
                 '<th>Gameweek</th>'
                 '<th>Opponent</th>'
@@ -4270,6 +4270,18 @@ def render_pitch_visualizer(
 
         selected_id = st.session_state.get("team_selected_player_id")
         if selected_id:
+            # A real Streamlit button sits behind the player-actions panel and
+            # above the pitch/bench. This gives the dimmed backdrop genuine
+            # click-to-dismiss behaviour on desktop and touch devices without
+            # relying on browser-side JavaScript or changing the visual layout.
+            with st.container(key="team_overlay_backdrop"):
+                st.button(
+                    "Close player actions",
+                    key=f"overlay_backdrop_close_{selected_id}",
+                    on_click=_close_team_player_actions,
+                    width="stretch",
+                )
+
             _render_team_player_overlay(
                 str(selected_id),
                 starting_xi,

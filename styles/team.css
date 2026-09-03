@@ -841,3 +841,156 @@ div[data-testid="stHorizontalBlock"] {
         margin-bottom: 4px !important;
     }
 }
+
+
+/* =====================================================================
+   v30 — MOBILE PLAYER ACTIONS FIX (NO LAYOUT/SPACING CHANGES)
+   ===================================================================== */
+
+/* Real tap target behind the player-actions panel. */
+.st-key-team_overlay_backdrop {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 45 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.st-key-team_overlay_backdrop > div[data-testid="stVerticalBlock"],
+.st-key-team_overlay_backdrop div[data-testid="stElementContainer"],
+.st-key-team_overlay_backdrop div[data-testid="stButton"],
+.st-key-team_overlay_backdrop button {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+.st-key-team_overlay_backdrop button {
+    opacity: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+}
+.st-key-team_visualiser_shell:has(.st-key-team_player_overlay)::before {
+    pointer-events: none !important;
+}
+
+/* Weekly xP uses its own compact table so global neo-table mobile rules cannot
+   make the first column sticky / create an endless horizontal scroll area. */
+.st-key-team_player_overlay .weekly-xp-table-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+}
+.st-key-team_player_overlay table.weekly-xp-table {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    background: #ffffff !important;
+    border: 2px solid #111111 !important;
+    box-shadow: 3px 3px 0 #111111 !important;
+    margin: 0 !important;
+}
+.st-key-team_player_overlay table.weekly-xp-table th,
+.st-key-team_player_overlay table.weekly-xp-table td {
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 8px 7px !important;
+    white-space: normal !important;
+    overflow: hidden !important;
+    text-overflow: clip !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    text-align: left !important;
+    position: static !important;
+    left: auto !important;
+}
+.st-key-team_player_overlay table.weekly-xp-table th {
+    background: #e0e0d8 !important;
+    color: #111111 !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    border-bottom: 2px solid #111111 !important;
+}
+.st-key-team_player_overlay table.weekly-xp-table td {
+    color: #111111 !important;
+    font-weight: 700 !important;
+    border-bottom: 1px solid #dfdfd7 !important;
+}
+.st-key-team_player_overlay table.weekly-xp-table th:nth-child(1),
+.st-key-team_player_overlay table.weekly-xp-table td:nth-child(1) { width: 22% !important; }
+.st-key-team_player_overlay table.weekly-xp-table th:nth-child(2),
+.st-key-team_player_overlay table.weekly-xp-table td:nth-child(2) { width: 48% !important; }
+.st-key-team_player_overlay table.weekly-xp-table th:nth-child(3),
+.st-key-team_player_overlay table.weekly-xp-table td:nth-child(3) { width: 30% !important; }
+
+@media (max-width: 640px) {
+    /* Keep existing card size/spacing exactly as-is. Put C/VC in the top-right
+       corner and reserve text room so it can never overlap the player name. */
+    [class*="st-key-spacedrow_"] .captain-marker,
+    [class*="st-key-spacedrow_"] .vice-marker {
+        top: 3px !important;
+        right: 3px !important;
+        left: auto !important;
+        transform: none !important;
+        min-width: 17px !important;
+        height: 17px !important;
+        padding: 0 3px !important;
+        font-size: 0.50rem !important;
+        z-index: 30 !important;
+        margin: 0 !important;
+    }
+    [class*="st-key-spacedrow_"] .player-card:has(.captain-marker) .player-name,
+    [class*="st-key-spacedrow_"] .player-card:has(.vice-marker) .player-name {
+        padding-top: 0 !important;
+        padding-right: 20px !important;
+    }
+
+    .st-key-team_player_overlay table.weekly-xp-table {
+        font-size: 0.68rem !important;
+    }
+    .st-key-team_player_overlay table.weekly-xp-table th,
+    .st-key-team_player_overlay table.weekly-xp-table td {
+        padding: 6px 4px !important;
+        line-height: 1.2 !important;
+    }
+    .st-key-team_player_overlay table.weekly-xp-table .fdr-badge {
+        display: inline-block !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        padding: 2px 4px !important;
+        font-size: 0.62rem !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        box-shadow: 1px 1px 0 #111111 !important;
+        box-sizing: border-box !important;
+    }
+}
+
+
+/* =====================================================================
+   v31 — MOBILE PLAYER ACTION OVERLAY SIZE ONLY
+   Keep accepted pitch/bench/card spacing and all v30 interaction fixes.
+   Give phones a wider outside-tap gutter and a shorter modal viewport.
+   ===================================================================== */
+@media (max-width: 640px) {
+    .st-key-team_player_overlay {
+        top: 28px !important;
+        width: 86% !important;
+        max-height: 64vh !important;
+        padding: 10px !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-team_player_overlay {
+        width: 88% !important;
+        max-height: 62vh !important;
+        padding: 9px !important;
+    }
+}
