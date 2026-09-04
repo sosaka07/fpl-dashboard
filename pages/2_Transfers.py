@@ -16,7 +16,6 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table
 
 
@@ -191,7 +190,6 @@ st.markdown(
         font-weight: 800;
         overflow-wrap: anywhere;
     }
-    [class*="st-key-transfer_mobile_table_"] .mobile-value-available { color: #08783e !important; }
     [class*="st-key-transfer_mobile_table_"] .mobile-value-flagged { color: #8a6200 !important; }
     [class*="st-key-transfer_mobile_table_"] .mobile-value-out { color: #c32222 !important; }
 }
@@ -585,11 +583,9 @@ def _mobile_transfer_cards_html(display_df):
             status_class = ""
             if str(col).lower() in {"status", "availability"}:
                 v = str(row[col]).strip().upper()
-                if v == "AVAILABLE":
-                    status_class = " mobile-value-available"
-                elif v in {"OUT", "I", "S", "U", "N"}:
+                if v in {"OUT", "I", "S", "U", "N"}:
                     status_class = " mobile-value-out"
-                else:
+                elif v != "AVAILABLE":
                     status_class = " mobile-value-flagged"
             fields.append(
                 '<div class="mobile-transfer-field">'
@@ -644,11 +640,9 @@ def _mobile_native_cards_html(display_df):
             status_class = ""
             if str(col).lower() in {"status", "availability"}:
                 v = raw_value.strip().upper()
-                if v == "AVAILABLE":
-                    status_class = " mobile-value-available"
-                elif v in {"OUT", "I", "S", "U", "N"}:
+                if v in {"OUT", "I", "S", "U", "N"}:
                     status_class = " mobile-value-out"
-                else:
+                elif v != "AVAILABLE":
                     status_class = " mobile-value-flagged"
             fields.append(
                 '<div class="mobile-transfer-field">'
@@ -695,15 +689,75 @@ def _sort_transfer_mobile_df(df, column, descending=True):
     return work
 
 
+def _desktop_transfer_table_html(display_df):
+    """Render the desktop transfer table directly in the Streamlit DOM."""
+    if display_df is None or display_df.empty:
+        return ""
+
+    columns = list(display_df.columns)
+
+    head = "".join(
+        f"<th>{html.escape(str(col))}</th>"
+        for col in columns
+    )
+
+    body_rows = []
+    for _, row in display_df.iterrows():
+        row_classes = []
+        if "Player" in columns and "★ CURRENT" in str(row.get("Player", "")):
+            row_classes.append("current-player-row")
+
+        cells = []
+        for col in columns:
+            raw = str(row[col])
+            cell_classes = []
+            if str(col).lower() in {"status", "availability"}:
+                status = raw.strip().upper()
+                if status in {"OUT", "I", "S", "U", "N"}:
+                    cell_classes.append("status-out")
+                elif status != "AVAILABLE":
+                    cell_classes.append("status-flagged")
+
+            class_attr = (
+                f' class="{" ".join(cell_classes)}"'
+                if cell_classes else ""
+            )
+            cells.append(
+                f"<td{class_attr}>{html.escape(raw)}</td>"
+            )
+
+        row_class_attr = (
+            f' class="{" ".join(row_classes)}"'
+            if row_classes else ""
+        )
+        body_rows.append(
+            f"<tr{row_class_attr}>{''.join(cells)}</tr>"
+        )
+
+    return (
+        '<div class="transfer-table-scroll">'
+        '<table class="neo-table transfer-native-desktop-table">'
+        f"<thead><tr>{head}</tr></thead>"
+        f"<tbody>{''.join(body_rows)}</tbody>"
+        "</table></div>"
+    )
+
+
 def render_sortable_transfer_table(
     df,
     *,
     height=520,
     empty_message="No data available.",
+    default_sort=None,
+    default_desc=True,
 ):
     """
-    Desktop keeps the original sortable HTML table. Phones use native Streamlit
-    cards so the component has natural page height and never leaves iframe whitespace.
+    Render transfer data without custom Streamlit components.
+
+    Desktop uses the existing neo-table visual language inside the normal
+    Streamlit DOM. Mobile uses the compact card view. Both layouts keep native
+    Streamlit sort controls, so this remains compatible with the pipeline's
+    no-components launch check.
     """
     global _TRANSFER_TABLE_INSTANCE
 
@@ -720,156 +774,178 @@ def render_sortable_transfer_table(
     instance = _TRANSFER_TABLE_INSTANCE
     display_df = df.copy().where(pd.notna(df), "—")
 
+    # One shared sort state drives both desktop and mobile renderers. The controls
+    # are duplicated only for layout and hidden responsively by CSS.
+    sort_cols = list(display_df.columns)
+    default_sort = default_sort if default_sort in sort_cols else sort_cols[0]
+    state_col = f"transfer_sort_col_{instance}"
+    state_desc = f"transfer_sort_desc_{instance}"
+    if state_col not in st.session_state:
+        st.session_state[state_col] = default_sort
+    if state_desc not in st.session_state:
+        st.session_state[state_desc] = bool(default_desc)
+
     # ----------------------------- DESKTOP ---------------------------------
-    # Keep the proven desktop iframe/table untouched. The entire host container
-    # is display:none on phones, so its fixed component height cannot reserve
-    # blank space in the mobile page.
-    html_table = display_df.to_html(
-        escape=True,
-        index=False,
-        classes="neo-table",
-        border=0,
-    )
-
-    try:
-        with open("style.css", "r", encoding="utf-8") as f:
-            css_styles = f.read()
-    except FileNotFoundError:
-        css_styles = ""
-
-    full_html = f"""
-    <!DOCTYPE html>
-    <html>
-    <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <style>
-            {css_styles}
-            html, body {{ margin:0; padding:0; background:transparent !important; overflow:hidden; }}
-            .transfer-table-scroll {{
-                width:100%; max-width:100%; max-height:{int(height - 20)}px;
-                overflow:auto; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable;
-            }}
-            table.neo-table {{
-                margin:0 !important; width:max-content !important; min-width:100% !important;
-                table-layout:auto !important; border-collapse:separate !important; border-spacing:0 !important;
-                border:2.5px solid #111111 !important; box-shadow:4px 4px 0 #111111 !important;
-                background:#ffffff !important;
-            }}
-            table.neo-table th {{
-                cursor:pointer; user-select:none; position:sticky; top:0; z-index:10; white-space:nowrap;
-                background:#e0e0d8 !important; color:#111111 !important; font-weight:900 !important;
-                text-transform:uppercase !important; border-right:1px solid #bdbdb6 !important;
-                border-bottom:2.5px solid #111111 !important; padding:9px 11px !important;
-            }}
-            table.neo-table th:last-child {{ border-right:0 !important; }}
-            table.neo-table th:hover {{ background-color:#ffd700 !important; }}
-            table.neo-table td {{
-                white-space:nowrap; background:#ffffff !important; color:#111111 !important; font-weight:700 !important;
-                border-right:1px solid #d4d4cc !important; border-bottom:1px solid #d4d4cc !important;
-                padding:8px 11px !important;
-            }}
-            table.neo-table td:last-child {{ border-right:0 !important; }}
-            table.neo-table tbody tr:last-child td {{ border-bottom:0 !important; }}
-            table.neo-table tbody tr:nth-child(even) td {{ background:#fafaf7 !important; }}
-            table.neo-table tbody tr:hover td {{ background:#fff3e8 !important; }}
-            table.neo-table th:first-child, table.neo-table td:first-child {{ position:sticky; left:0; }}
-            table.neo-table th:first-child {{ z-index:14; background-color:#e0e0d8 !important; }}
-            table.neo-table td:first-child {{
-                z-index:5; background-color:#ffffff !important; font-weight:900 !important;
-                border-right:2px solid #111111 !important;
-            }}
-            table.neo-table tbody tr:nth-child(even) td:first-child {{ background:#fafaf7 !important; }}
-            table.neo-table tbody tr:hover td:first-child {{ background:#fff3e8 !important; }}
-            .sort-icon {{ display:inline-block; margin-left:6px; font-size:0.85em; }}
-            table.neo-table td.status-available {{ background:#9ff7c8 !important; color:#111111 !important; font-weight:900 !important; }}
-            table.neo-table td.status-flagged {{ background:#ffd84d !important; color:#111111 !important; font-weight:900 !important; }}
-            table.neo-table td.status-out {{ background:#ff4b4b !important; color:#ffffff !important; font-weight:900 !important; }}
-            table.neo-table tr.current-player-row td {{
-                background:#fff1c7 !important; border-top:2px solid #111111 !important; border-bottom:2px solid #111111 !important;
-            }}
-            table.neo-table tr.current-player-row td:first-child {{ box-shadow:inset 5px 0 0 #ff6b00; }}
-        </style>
-    </head>
-    <body>
-        <div class="transfer-table-scroll">{html_table}</div>
-        <script>
-            document.addEventListener("DOMContentLoaded", () => {{
-                const table = document.querySelector("table.neo-table");
-                if (!table) return;
-                const tbody = table.querySelector("tbody") || table;
-                const rows = Array.from(tbody.querySelectorAll("tr")).filter(row => !row.querySelector("th"));
-                rows.forEach((row, idx) => row.setAttribute("data-orig-index", idx));
-                const headers = table.querySelectorAll("th");
-                const headerLabels = Array.from(headers).map(h => h.innerText.trim());
-                const statusIndex = headerLabels.indexOf("Status");
-                const playerIndex = headerLabels.indexOf("Player");
-                rows.forEach(row => {{
-                    if (statusIndex >= 0 && row.children[statusIndex]) {{
-                        const statusText = row.children[statusIndex].innerText.trim().toUpperCase();
-                        if (statusText === "AVAILABLE") row.children[statusIndex].classList.add("status-available");
-                        else if (["OUT","I","S","U","N"].includes(statusText)) row.children[statusIndex].classList.add("status-out");
-                        else row.children[statusIndex].classList.add("status-flagged");
-                    }}
-                    if (playerIndex >= 0 && row.children[playerIndex] && row.children[playerIndex].innerText.includes("★ CURRENT"))
-                        row.classList.add("current-player-row");
-                }});
-                headers.forEach((headerCell, columnIndex) => {{
-                    const originalLabel = headerCell.innerText.trim();
-                    headerCell.dataset.label = originalLabel; headerCell.dataset.sortState = "0";
-                    headerCell.addEventListener("click", () => {{
-                        const nextState = (parseInt(headerCell.dataset.sortState || "0", 10) + 1) % 3;
-                        headers.forEach(h => {{ h.dataset.sortState="0"; h.innerText=h.dataset.label; }});
-                        headerCell.dataset.sortState = String(nextState);
-                        const baseLabel = headerCell.dataset.label;
-                        headerCell.innerHTML = nextState === 1 ? `${{baseLabel}} <span class="sort-icon">▼</span>`
-                            : nextState === 2 ? `${{baseLabel}} <span class="sort-icon">▲</span>` : baseLabel;
-                        const currentRows = Array.from(tbody.querySelectorAll("tr")).filter(row => !row.querySelector("th"));
-                        currentRows.sort((a,b) => {{
-                            if (nextState === 0) return parseInt(a.dataset.origIndex)-parseInt(b.dataset.origIndex);
-                            const av=a.children[columnIndex].innerText.trim(), bv=b.children[columnIndex].innerText.trim();
-                            const an=parseFloat(av.replace(/[^0-9.-]+/g,"")), bn=parseFloat(bv.replace(/[^0-9.-]+/g,""));
-                            let cmp=(!isNaN(an)&&!isNaN(bn)) ? an-bn : av.localeCompare(bv,undefined,{{numeric:true,sensitivity:"base"}});
-                            return nextState === 1 ? -cmp : cmp;
-                        }});
-                        currentRows.forEach(row => tbody.appendChild(row));
-                    }});
-                }});
-            }});
-        </script>
-    </body>
-    </html>
-    """
-
     with st.container(key=f"transfer_desktop_table_{instance}"):
-        components.html(full_html, height=height, scrolling=False)
+        st.markdown(
+            f"""
+<style>
+.st-key-transfer_desktop_table_{instance} .transfer-desktop-sort {{
+    margin-bottom: 0.45rem;
+}}
+.st-key-transfer_desktop_table_{instance} .transfer-table-scroll {{
+    width: 100%;
+    max-width: 100%;
+    max-height: {int(height - 20)}px;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-gutter: stable;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table {{
+    margin: 0 !important;
+    width: max-content !important;
+    min-width: 100% !important;
+    table-layout: auto !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border: 2.5px solid #111111 !important;
+    box-shadow: 4px 4px 0 #111111 !important;
+    background: #ffffff !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table th {{
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    white-space: nowrap;
+    background: #e0e0d8 !important;
+    color: #111111 !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    border-right: 1px solid #bdbdb6 !important;
+    border-bottom: 2.5px solid #111111 !important;
+    padding: 9px 11px !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table td {{
+    white-space: nowrap;
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-weight: 700 !important;
+    border-right: 1px solid #d4d4cc !important;
+    border-bottom: 1px solid #d4d4cc !important;
+    padding: 8px 11px !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table th:first-child,
+.st-key-transfer_desktop_table_{instance} table.neo-table td:first-child {{
+    position: sticky;
+    left: 0;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table th:first-child {{
+    z-index: 14;
+    background: #e0e0d8 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table td:first-child {{
+    z-index: 5;
+    background: #ffffff !important;
+    font-weight: 900 !important;
+    border-right: 2px solid #111111 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:nth-child(even) td {{
+    background: #fafaf7 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:nth-child(even) td:first-child {{
+    background: #fafaf7 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:hover td,
+.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:hover td:first-child {{
+    background: #fff3e8 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table td.status-flagged {{
+    background: #ffd84d !important;
+    color: #111111 !important;
+    font-weight: 900 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table td.status-out {{
+    background: #ff4b4b !important;
+    color: #ffffff !important;
+    font-weight: 900 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td {{
+    background: #fff1c7 !important;
+    border-top: 2px solid #111111 !important;
+    border-bottom: 2px solid #111111 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td:first-child {{
+    box-shadow: inset 5px 0 0 #ff6b00;
+}}
+</style>
+""",
+            unsafe_allow_html=True,
+        )
+
+        d1, d2 = st.columns([5, 1], gap="small")
+        with d1:
+            desktop_sort = st.selectbox(
+                "Sort table",
+                sort_cols,
+                index=sort_cols.index(st.session_state.get(state_col, sort_cols[0]))
+                if st.session_state.get(state_col, sort_cols[0]) in sort_cols else 0,
+                key=state_col,
+                label_visibility="collapsed",
+            )
+        with d2:
+            arrow = "↓" if st.session_state[state_desc] else "↑"
+            if st.button(
+                arrow,
+                key=f"transfer_desktop_sort_button_{instance}",
+                width="stretch",
+            ):
+                st.session_state[state_desc] = not st.session_state[state_desc]
+                st.rerun()
+
+        desktop_df = _sort_transfer_mobile_df(
+            display_df,
+            desktop_sort,
+            st.session_state[state_desc],
+        )
+        st.markdown(
+            _desktop_transfer_table_html(desktop_df),
+            unsafe_allow_html=True,
+        )
 
     # ------------------------------ MOBILE ---------------------------------
-    # Native Streamlit/HTML cards: no iframe, no fixed component height, no
-    # desktop-to-mobile layout switch after load.
     with st.container(key=f"transfer_mobile_table_{instance}"):
-        sort_cols = list(display_df.columns)
-        sort_key = f"transfer_mobile_sort_col_{instance}"
-        dir_key = f"transfer_mobile_sort_desc_{instance}"
-        if dir_key not in st.session_state:
-            st.session_state[dir_key] = True
+        mobile_sort_key = f"transfer_mobile_sort_col_{instance}"
+        mobile_dir_key = f"transfer_mobile_sort_desc_{instance}"
+
+        if mobile_sort_key not in st.session_state:
+            st.session_state[mobile_sort_key] = default_sort
+        if mobile_dir_key not in st.session_state:
+            st.session_state[mobile_dir_key] = bool(default_desc)
 
         c1, c2 = st.columns([5, 1], gap="small")
         with c1:
             selected_sort = st.selectbox(
                 "Sort",
                 sort_cols,
-                index=0,
-                key=sort_key,
+                index=sort_cols.index(st.session_state.get(mobile_sort_key, default_sort))
+                if st.session_state.get(mobile_sort_key, default_sort) in sort_cols else 0,
+                key=mobile_sort_key,
                 label_visibility="collapsed",
             )
         with c2:
-            arrow = "↓" if st.session_state[dir_key] else "↑"
-            if st.button(arrow, key=f"transfer_mobile_sort_button_{instance}", width="stretch"):
-                st.session_state[dir_key] = not st.session_state[dir_key]
+            arrow = "↓" if st.session_state[mobile_dir_key] else "↑"
+            if st.button(
+                arrow,
+                key=f"transfer_mobile_sort_button_{instance}",
+                width="stretch",
+            ):
+                st.session_state[mobile_dir_key] = not st.session_state[mobile_dir_key]
                 st.rerun()
 
         mobile_df = _sort_transfer_mobile_df(
-            display_df, selected_sort, st.session_state[dir_key]
+            display_df,
+            selected_sort,
+            st.session_state[mobile_dir_key],
         )
         st.markdown(
             _mobile_native_cards_html(mobile_df),
@@ -1888,6 +1964,8 @@ with tab_popular:
     render_sortable_transfer_table(
         player_rows(popular, target_gws),
         height=500,
+        default_sort="Selected %",
+        default_desc=True,
     )
 
 with tab_diff:
@@ -1909,6 +1987,8 @@ with tab_diff:
     render_sortable_transfer_table(
         player_rows(differentials, target_gws),
         height=500,
+        default_sort="Avg decision xP",
+        default_desc=True,
     )
 
 with tab_enable:
@@ -1919,6 +1999,8 @@ with tab_enable:
     render_sortable_transfer_table(
         player_rows(enablers, target_gws),
         height=500,
+        default_sort="Avg decision xP",
+        default_desc=True,
     )
 
 
@@ -2149,7 +2231,7 @@ if selected_out_label != "Select a player...":
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .direct-mobile-summary .direct-status-available { color: #08783e !important; }
+    .direct-mobile-summary .direct-status-available { color: #111111 !important; }
     .direct-mobile-summary .direct-status-flagged { color: #8a6200 !important; }
     .direct-mobile-summary .direct-status-out { color: #c32222 !important; }
 }
@@ -2218,6 +2300,8 @@ if selected_out_label != "Select a player...":
         render_sortable_transfer_table(
             pd.DataFrame(rows),
             height=480,
+            default_sort="Rank",
+            default_desc=False,
         )
     else:
         st.info("No affordable same-position upgrades found for this horizon.")
