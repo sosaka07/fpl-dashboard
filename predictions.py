@@ -5,8 +5,8 @@ must not independently recalculate the football model. Shared presentation helpe
 live in utils/ui.py; page-specific prediction logic should stay upstream."""
 
 import pandas as pd
-import plotly.express as px
 import re
+import html
 import streamlit as st
 from utils.ui import load_css
 
@@ -956,6 +956,104 @@ else:
 st.divider()
 
 # --- Weekly Fixture Predictions with Robust Fuzzy H2H Integration ---
+st.markdown(
+    """
+<style>
+.fixture-key-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 8px 0 12px;
+}
+.fixture-key-card {
+    border: 2px solid #111111;
+    box-shadow: 2px 2px 0 #111111;
+    background: #f7f7f2;
+    padding: 10px 11px;
+    min-width: 0;
+}
+.fixture-key-label {
+    color: #66665f;
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 5px;
+}
+.fixture-key-value {
+    color: #111111;
+    font-size: 1.02rem;
+    font-weight: 900;
+    line-height: 1.18;
+    overflow-wrap: anywhere;
+}
+.fixture-prob-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 2px solid #111111;
+    background: #ffffff;
+    margin: 6px 0 10px;
+}
+.fixture-prob-item {
+    padding: 8px 9px;
+    text-align: center;
+    min-width: 0;
+}
+.fixture-prob-item + .fixture-prob-item {
+    border-left: 1px solid #bdbdb5;
+}
+.fixture-prob-label {
+    color: #66665f;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 1.1;
+}
+.fixture-prob-value {
+    color: #111111;
+    font-size: 0.94rem;
+    font-weight: 900;
+    margin-top: 3px;
+}
+.fixture-secondary-line {
+    font-size: 0.86rem;
+    line-height: 1.35;
+    margin: 4px 0 8px;
+}
+@media (max-width: 640px) {
+    .fixture-key-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        margin-top: 5px;
+    }
+    .fixture-key-card {
+        padding: 8px 9px;
+    }
+    .fixture-key-label {
+        font-size: 0.62rem;
+    }
+    .fixture-key-value {
+        font-size: 0.88rem;
+    }
+    .fixture-prob-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .fixture-prob-item {
+        padding: 7px 4px;
+    }
+    .fixture-prob-label {
+        font-size: 0.56rem;
+    }
+    .fixture-prob-value {
+        font-size: 0.78rem;
+    }
+    .fixture-secondary-line {
+        font-size: 0.76rem;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
 fixture_card = st.container(border=True)
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
 fixture_card.caption(
@@ -1187,99 +1285,114 @@ if not fixture_df.empty:
         )
 
         with fixture_card.expander(summary):
-            # FINAL values first: this is what downstream FPL logic should use.
+            # Keep the open state focused on the actual prediction. Deeper
+            # diagnostics remain available below in collapsed disclosures.
             st.markdown("### 🎯 Final Calibrated Prediction")
-            st.caption(
-                "Authoritative Score Distribution v3.2 output. The result probabilities use "
-                "the evidence-aware market/model blend; clean sheets are separately "
-                "evidence-calibrated and the final score matrix is fitted to both."
+
+            confidence_label = (
+                "Double-Chance"
+                if outcome_type_label == "Double-Chance Probability"
+                else "Outcome Confidence"
             )
 
-            fcol1, fcol2, fcol3, fcol4 = st.columns(4)
-            fcol1.metric("Predicted Score", display_score)
-            fcol2.metric("Exact Score Probability", f"{exact_score_prob:.1f}%")
-            fcol3.metric("Result Lean", predicted_outcome_label)
-            fcol4.metric(outcome_type_label, f"{outcome_confidence:.1f}%")
-
-            st.write(
-                f"**{home} Win**: {final_hw:.1f}% "
-                f"*(Model Fair Odds: {prob_to_odds(final_hw)})*  ·  "
-                f"**Draw**: {final_dr:.1f}% "
-                f"*(Model Fair Odds: {prob_to_odds(final_dr)})*  ·  "
-                f"**{away} Win**: {final_aw:.1f}% "
-                f"*(Model Fair Odds: {prob_to_odds(final_aw)})*"
+            summary_cards = [
+                ("Predicted Score", display_score),
+                ("Exact Score Probability", f"{exact_score_prob:.1f}%"),
+                ("Result Lean", predicted_outcome_label),
+                (confidence_label, f"{outcome_confidence:.1f}%"),
+            ]
+            summary_html = "".join(
+                '<div class="fixture-key-card">'
+                f'<div class="fixture-key-label">{html.escape(str(label))}</div>'
+                f'<div class="fixture-key-value">{html.escape(str(value))}</div>'
+                '</div>'
+                for label, value in summary_cards
             )
-            st.write(
-                f"**{home} CS**: {final_h_cs:.1f}% "
-                f"*(Model Fair Odds: {prob_to_odds(final_h_cs)})*  ·  "
-                f"**{away} CS**: {final_a_cs:.1f}% "
-                f"*(Model Fair Odds: {prob_to_odds(final_a_cs)})*"
-            )
-            st.caption(
-                f"Expected goals: {safe_num(row.get('predicted_home_xg')):.2f} "
-                f"— {safe_num(row.get('predicted_away_xg')):.2f}"
+            st.markdown(
+                f'<div class="fixture-key-grid">{summary_html}</div>',
+                unsafe_allow_html=True,
             )
 
-            if market_hw > 0 or market_dr > 0 or market_aw > 0:
-                st.markdown("**Market Consensus vs Model**")
-                st.caption(
-                    "Market probabilities are normalized bookmaker-consensus probabilities. "
-                    "The decimal values shown here are no-margin market fair odds, not a "
-                    "specific sportsbook's quoted price."
-                )
-                st.write(
-                    f"**Market:** {home} {market_hw:.1f}% "
-                    f"*(Fair Odds: {prob_to_odds(market_hw)})*  ·  "
-                    f"Draw {market_dr:.1f}% "
-                    f"*(Fair Odds: {prob_to_odds(market_dr)})*  ·  "
-                    f"{away} {market_aw:.1f}% "
-                    f"*(Fair Odds: {prob_to_odds(market_aw)})*"
-                )
-                st.write(
-                    f"**Model edge vs market:** "
-                    f"{home} {final_hw - market_hw:+.1f} pp  ·  "
-                    f"Draw {final_dr - market_dr:+.1f} pp  ·  "
-                    f"{away} {final_aw - market_aw:+.1f} pp"
-                )
+            outcome_items = [
+                (f"{home} Win", final_hw),
+                ("Draw", final_dr),
+                (f"{away} Win", final_aw),
+            ]
+            outcome_html = "".join(
+                '<div class="fixture-prob-item">'
+                f'<div class="fixture-prob-label">{html.escape(str(label))}</div>'
+                f'<div class="fixture-prob-value">{prob:.1f}%</div>'
+                '</div>'
+                for label, prob in outcome_items
+            )
+            st.markdown(
+                f'<div class="fixture-prob-strip">{outcome_html}</div>',
+                unsafe_allow_html=True,
+            )
 
-            if adaptive_market_weight > 0 or adaptive_model_weight > 0:
-                market_pct = (
-                    adaptive_market_weight * 100.0
-                    if adaptive_market_weight <= 1.0
-                    else adaptive_market_weight
-                )
-                model_pct = (
-                    adaptive_model_weight * 100.0
-                    if adaptive_model_weight <= 1.0
-                    else adaptive_model_weight
-                )
-                reason_label = adaptive_weight_reason.replace("_", " ").strip().title()
-                disagreement_label = "Yes" if market_model_disagreement else "No"
+            st.markdown(
+                '<div class="fixture-secondary-line">'
+                f'<strong>Clean sheets:</strong> {html.escape(home)} {final_h_cs:.1f}%'
+                f' &nbsp;·&nbsp; {html.escape(away)} {final_a_cs:.1f}%'
+                f'<br><strong>Expected goals:</strong> '
+                f'{safe_num(row.get("predicted_home_xg")):.2f} – '
+                f'{safe_num(row.get("predicted_away_xg")):.2f}'
+                '</div>',
+                unsafe_allow_html=True,
+            )
 
-                st.caption(
-                    f"Evidence-aware blend: Market {market_pct:.1f}% · "
-                    f"Football model {model_pct:.1f}% · "
-                    f"Model/market disagreement: {disagreement_label} · "
-                    f"Internal signal consistency: "
-                    f"{internal_signal_consistency * 100.0:.0f}% · "
-                    f"Reason: {reason_label}"
-                )
+            # Market detail is useful, but not part of the first-glance mobile view.
+            if (
+                market_hw > 0 or market_dr > 0 or market_aw > 0
+                or adaptive_market_weight > 0 or adaptive_model_weight > 0
+            ):
+                with st.expander("📊 Market & model detail", expanded=False):
+                    if market_hw > 0 or market_dr > 0 or market_aw > 0:
+                        st.write(
+                            f"**Market:** {home} {market_hw:.1f}% "
+                            f"*(Fair Odds {prob_to_odds(market_hw)})* · "
+                            f"Draw {market_dr:.1f}% "
+                            f"*(Fair Odds {prob_to_odds(market_dr)})* · "
+                            f"{away} {market_aw:.1f}% "
+                            f"*(Fair Odds {prob_to_odds(market_aw)})*"
+                        )
+                        st.write(
+                            f"**Model edge:** {home} {final_hw - market_hw:+.1f} pp · "
+                            f"Draw {final_dr - market_dr:+.1f} pp · "
+                            f"{away} {final_aw - market_aw:+.1f} pp"
+                        )
 
-            with st.expander("🛡️ Clean-Sheet Calibration", expanded=False):
-                st.caption(
-                    "The raw score-grid CS probability is no longer the final answer. "
-                    "Score Distribution v3.2 combines market and independent opponent-scoring "
-                    "expectations with small sample-gated live defensive/blank evidence, "
-                    "then softly fits the final score matrix to the resulting CS target."
-                )
+                    if adaptive_market_weight > 0 or adaptive_model_weight > 0:
+                        market_pct = (
+                            adaptive_market_weight * 100.0
+                            if adaptive_market_weight <= 1.0
+                            else adaptive_market_weight
+                        )
+                        model_pct = (
+                            adaptive_model_weight * 100.0
+                            if adaptive_model_weight <= 1.0
+                            else adaptive_model_weight
+                        )
+                        reason_label = adaptive_weight_reason.replace("_", " ").strip().title()
+                        disagreement_label = "Yes" if market_model_disagreement else "No"
 
+                        st.caption(
+                            f"Evidence-aware blend: Market {market_pct:.1f}% · "
+                            f"Football model {model_pct:.1f}% · "
+                            f"Model/market disagreement: {disagreement_label} · "
+                            f"Internal signal consistency: "
+                            f"{internal_signal_consistency * 100.0:.0f}% · "
+                            f"Reason: {reason_label}"
+                        )
+
+            with st.expander("🛡️ Clean-sheet calibration", expanded=False):
                 cs_col1, cs_col2 = st.columns(2)
                 with cs_col1:
-                    st.markdown(f"**{home} clean sheet**")
+                    st.markdown(f"**{home}**")
                     st.write(
-                        f"Raw grid: **{home_cs_raw:.1f}%**  →  "
-                        f"Evidence target: **{home_cs_target:.1f}%**  →  "
-                        f"Final: **{final_h_cs:.1f}%**"
+                        f"Raw **{home_cs_raw:.1f}%** → "
+                        f"Target **{home_cs_target:.1f}%** → "
+                        f"Final **{final_h_cs:.1f}%**"
                     )
                     st.caption(
                         f"Live-evidence authority: "
@@ -1287,11 +1400,11 @@ if not fixture_df.empty:
                     )
 
                 with cs_col2:
-                    st.markdown(f"**{away} clean sheet**")
+                    st.markdown(f"**{away}**")
                     st.write(
-                        f"Raw grid: **{away_cs_raw:.1f}%**  →  "
-                        f"Evidence target: **{away_cs_target:.1f}%**  →  "
-                        f"Final: **{final_a_cs:.1f}%**"
+                        f"Raw **{away_cs_raw:.1f}%** → "
+                        f"Target **{away_cs_target:.1f}%** → "
+                        f"Final **{final_a_cs:.1f}%**"
                     )
                     st.caption(
                         f"Live-evidence authority: "
@@ -1300,21 +1413,17 @@ if not fixture_df.empty:
 
                 st.caption(f"Distribution engine: `{distribution_family}`")
 
-            st.markdown("---")
-            col_a, col_b = st.columns(2)
-
-            with col_a:
+            # Everything below is diagnostic/audit material. It stays available,
+            # but no longer dominates the expanded fixture on a phone.
+            with st.expander(
+                "🧪 Diagnostics: score checks, Monte Carlo & H2H",
+                expanded=False,
+            ):
                 sim_n_val = int(safe_num(row.get('sim_n'), 10000))
-                st.markdown(f"**Monte Carlo Diagnostic** (N={sim_n_val} runs)")
-                st.caption(
-                    "Monte Carlo samples the same final calibrated score matrix. "
-                    "The visible scorelines are filtered to the same selected H/D/A result "
-                    "as the headline, so an overall modal 1-1 is not shown as a competing "
-                    "forecast when the model's selected result is a home or away win."
-                )
 
+                st.markdown(f"**Monte Carlo check** · {sim_n_val:,} runs")
                 st.markdown(
-                    f"**Scorelines within selected result: {predicted_outcome_label}**"
+                    f"Scorelines within **{predicted_outcome_label}**:"
                 )
                 for idx, (score, prob) in enumerate(
                     conditional_sim_scores,
@@ -1323,54 +1432,20 @@ if not fixture_df.empty:
                     if score:
                         marker = " ← headline" if str(score) == display_score else ""
                         st.write(
-                            f"{idx}. **{score}** — {prob:.1f}% of all simulations{marker}"
+                            f"{idx}. **{score}** — {prob:.1f}%{marker}"
                         )
 
-                st.markdown("**Simulated Outcome Check**")
                 st.write(
-                    f"**{home} Win**: {sim_hw:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_hw)})*  ·  "
-                    f"**Draw**: {sim_dr:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_dr)})*  ·  "
-                    f"**{away} Win**: {sim_aw:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_aw)})*"
+                    f"Simulated result: {home} {sim_hw:.1f}% · "
+                    f"Draw {sim_dr:.1f}% · {away} {sim_aw:.1f}%"
                 )
-                st.write(
-                    f"**{home} CS**: {sim_h_cs:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_h_cs)})*  ·  "
-                    f"**{away} CS**: {sim_a_cs:.1f}% *(Sim Fair Odds: {prob_to_odds(sim_a_cs)})*"
+                st.caption(
+                    f"Simulated clean sheets: {home} {sim_h_cs:.1f}% · "
+                    f"{away} {sim_a_cs:.1f}%"
                 )
 
                 st.markdown("---")
-                st.markdown(
-                    f"📜 **Historical Head-to-Head Records** "
-                    f"(N={len(parsed_h2h_list)})"
-                )
-                if parsed_h2h_list:
-                    st.caption(
-                        "H2H is historical context only on this page. "
-                        "Any small H2H xG adjustment has already been applied upstream."
-                    )
-                    st.write(
-                        f"**{home}** Wins: {h2h_home_wins}  ·  "
-                        f"Draws: {h2h_draws}  ·  "
-                        f"**{away}** Wins: {h2h_away_wins}"
-                    )
-                    for item in parsed_h2h_list:
-                        st.caption(
-                            f"• `{item['date']}` — **{item['home_team']}** "
-                            f"{item['home_score']} - {item['away_score']} "
-                            f"**{item['away_team']}**"
-                        )
-                else:
-                    st.caption(
-                        "No past head-to-head records found in "
-                        "`fpl_historical_matches.json`."
-                    )
-
-            with col_b:
-                st.markdown("**Analytic Score Check — Selected Outcome**")
-                st.caption(
-                    "Highest-probability deterministic scorelines inside the SAME selected "
-                    "H/D/A result category as the headline prediction."
-                )
-
+                st.markdown("**Analytic score check**")
                 for idx, (score, prob) in enumerate(
                     conditional_analytic_scores,
                     start=1,
@@ -1378,94 +1453,63 @@ if not fixture_df.empty:
                     if score:
                         marker = " ← headline" if str(score) == display_score else ""
                         st.write(
-                            f"{idx}. **{score}** — {prob:.1f}% probability{marker}"
+                            f"{idx}. **{score}** — {prob:.1f}%{marker}"
                         )
 
                 with st.expander("Technical: raw overall distribution", expanded=False):
-                    st.caption(
-                        "The raw overall modal score can still be 1-1 because it is one "
-                        "individual score cell. It is kept for audit, not shown as a rival "
-                        "forecast to the selected result-category prediction."
-                    )
                     st.write(
                         f"Raw overall mode: **{analytic_score}** — "
-                        f"{analytic_score_prob:.1f}% probability"
+                        f"{analytic_score_prob:.1f}%"
                     )
                     st.write(
-                        f"**Raw {home} Win**: {analytic_hw:.1f}%  ·  "
-                        f"**Raw Draw**: {analytic_dr:.1f}%  ·  "
-                        f"**Raw {away} Win**: {analytic_aw:.1f}%"
+                        f"{home} {analytic_hw:.1f}% · "
+                        f"Draw {analytic_dr:.1f}% · "
+                        f"{away} {analytic_aw:.1f}%"
                     )
-                    st.write(
-                        f"**Raw {home} CS**: {analytic_h_cs:.1f}%  ·  "
-                        f"**Raw {away} CS**: {analytic_a_cs:.1f}%"
+                    st.caption(
+                        f"Raw clean sheets: {home} {analytic_h_cs:.1f}% · "
+                        f"{away} {analytic_a_cs:.1f}%"
                     )
 
                 st.markdown("---")
-                st.markdown("**How to read the confidence values**")
+                st.markdown(
+                    f"**Historical head-to-head** · N={len(parsed_h2h_list)}"
+                )
+                if parsed_h2h_list:
+                    st.write(
+                        f"{home} wins {h2h_home_wins} · "
+                        f"Draws {h2h_draws} · "
+                        f"{away} wins {h2h_away_wins}"
+                    )
+                    for item in parsed_h2h_list:
+                        st.caption(
+                            f"• `{item['date']}` — {item['home_team']} "
+                            f"{item['home_score']}-{item['away_score']} "
+                            f"{item['away_team']}"
+                        )
+                else:
+                    st.caption("No historical H2H records available.")
 
+                st.markdown("---")
+                st.markdown("**How to read the two confidence numbers**")
                 if outcome_type_label == "Double-Chance Probability":
                     st.write(
-                        f"• **Double-Chance Probability ({outcome_confidence:.1f}%)** = "
-                        f"combined probability of **{predicted_outcome_label}**."
+                        f"**{outcome_confidence:.1f}%** is the combined probability "
+                        f"of **{predicted_outcome_label}**."
                     )
-                    st.write(
-                        f"• The highest individual 1X2 outcome is still "
-                        f"**{raw_outcome_label} ({raw_outcome_confidence:.1f}%)**."
+                    st.caption(
+                        f"Highest individual 1X2 outcome: "
+                        f"{raw_outcome_label} {raw_outcome_confidence:.1f}%."
                     )
                 else:
                     st.write(
-                        f"• **Outcome Confidence ({outcome_confidence:.1f}%)** = probability "
-                        f"of the most likely result category ({predicted_outcome_label})."
+                        f"**Outcome confidence {outcome_confidence:.1f}%** = "
+                        f"probability of {predicted_outcome_label}."
                     )
 
                 st.write(
-                    f"• **Exact Score Probability ({exact_score_prob:.1f}%)** = probability "
-                    f"assigned to the displayed scoreline **{display_score}**."
-                )
-                st.caption(
-                    "The headline is a form-aware representative score from the selected "
-                    "result category. The visible Monte Carlo and analytic checks are "
-                    "conditioned on that same category; the raw overall modal score remains "
-                    "available only in Technical details."
+                    f"**Exact score probability {exact_score_prob:.1f}%** = "
+                    f"probability of the displayed **{display_score}** scoreline."
                 )
 else:
     fixture_card.info("No fixture predictions available yet.")
-
-st.divider()
-
-# --- Scatter Plot ---
-scatter_card = st.container(border=True)
-scatter_card.subheader("📈 Price vs Expected Return Analysis")
-
-if not player_df.empty and 'now_cost_m' in player_df.columns and 'predicted_xP' in player_df.columns:
-    plot_df = player_df.dropna(subset=['now_cost_m', 'predicted_xP']).copy()
-    if not plot_df.empty:
-        sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in plot_df.columns]
-        top_plot = plot_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols)).head(25)
-        top_plot['marker_size'] = top_plot['predicted_xP'].apply(lambda x: max(safe_num(x) * 3, 8))
-        color_col = 'position' if 'position' in top_plot.columns else None
-
-        fig = px.scatter(
-            top_plot,
-            x="now_cost_m",
-            y="predicted_xP", 
-            text="web_name",
-            color=color_col,
-            size="marker_size",
-            labels={"now_cost_m": "Cost (£M)", "predicted_xP": "Predicted xP"},
-            title="Top 25 Picks: Price vs Expected Points (xP)"
-        )
-        fig.update_traces(textposition='top center')
-        fig.update_layout(
-            autosize=True,
-            margin=dict(l=20, r=20, t=55, b=35),
-            paper_bgcolor="#f7f7f2",
-            plot_bgcolor="#f7f7f2",
-            font=dict(family="Space Grotesk, sans-serif", color="#111111"),
-            title_font=dict(family="Space Grotesk, sans-serif", color="#111111", size=18),
-            legend=dict(bgcolor="#f7f7f2", bordercolor="#111111", borderwidth=1),
-        )
-        fig.update_xaxes(gridcolor="#dfdfd7", linecolor="#111111", zerolinecolor="#111111")
-        fig.update_yaxes(gridcolor="#dfdfd7", linecolor="#111111", zerolinecolor="#111111")
-        scatter_card.plotly_chart(fig, width="stretch")
