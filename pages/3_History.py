@@ -8,6 +8,7 @@ not a training target for the prediction model."""
 import json
 import os
 import unicodedata
+import html
 from collections import Counter
 
 import numpy as np
@@ -27,6 +28,197 @@ st.set_page_config(
 
 
 load_css("style.css")
+
+
+# Mobile-only History layout. Desktop presentation is intentionally unchanged.
+st.markdown(
+    """
+<style>
+.history-mobile-card-view { display: none; }
+
+@media (max-width: 640px) {
+    div[data-testid="stMainBlockContainer"] {
+        padding-left: 0.65rem !important;
+        padding-right: 0.65rem !important;
+    }
+
+    /* Four/three metric rows become compact two-column grids. */
+    div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"]) {
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+    }
+    div[data-testid="stHorizontalBlock"]:has(div[data-testid="stMetric"])
+    > div[data-testid="stColumn"] {
+        flex: 1 1 calc(50% - 0.3rem) !important;
+        width: calc(50% - 0.3rem) !important;
+        min-width: calc(50% - 0.3rem) !important;
+    }
+    div[data-testid="stMetric"] { padding: 0.45rem 0.55rem !important; }
+    div[data-testid="stMetricLabel"] { font-size: 0.70rem !important; }
+    div[data-testid="stMetricValue"] { font-size: 1.05rem !important; }
+
+    /* Default view is a compact vertical card list, so the user does not have
+       to drag a very wide audit table sideways. Full columns remain available
+       inside the optional 'Full table' disclosure below each card list. */
+    .history-desktop-table { display: none !important; }
+    .history-mobile-card-view { display: block !important; }
+    .history-mobile-card-scroll {
+        width: 100%;
+        max-height: min(var(--history-mobile-max-height, 430px), 56dvh);
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding: 0 3px 4px 0;
+    }
+    .history-mobile-card {
+        background: #ffffff;
+        border: 2px solid #111111;
+        border-radius: 8px;
+        box-shadow: 2px 2px 0 #111111;
+        padding: 7px 8px;
+        margin: 0 3px 7px 0;
+    }
+    .history-mobile-card-title {
+        font-size: 0.78rem;
+        line-height: 1.15;
+        font-weight: 900;
+        margin-bottom: 6px;
+        overflow-wrap: anywhere;
+    }
+    .history-mobile-card-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px 9px;
+    }
+    .history-mobile-card-field { min-width: 0; }
+    .history-mobile-card-label {
+        color: #66665f;
+        font-size: 0.49rem;
+        line-height: 1.05;
+        font-weight: 900;
+        text-transform: uppercase;
+        margin-bottom: 1px;
+    }
+    .history-mobile-card-value {
+        color: #111111;
+        font-size: 0.66rem;
+        line-height: 1.15;
+        font-weight: 800;
+        overflow-wrap: anywhere;
+    }
+    .history-mobile-full-table {
+        margin-top: 7px;
+        border: 2px solid #111111;
+        border-radius: 8px;
+        background: #f4f3ee;
+    }
+    .history-mobile-full-table summary {
+        cursor: pointer;
+        padding: 7px 9px;
+        font-size: 0.68rem;
+        font-weight: 900;
+    }
+    .history-mobile-full-scroll {
+        max-height: 48dvh;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+        border-top: 1px solid #c9c9c2;
+    }
+    .history-mobile-full-scroll table.neo-table {
+        min-width: max-content !important;
+        width: max-content !important;
+        font-size: 0.62rem !important;
+    }
+    .history-mobile-full-scroll table.neo-table th,
+    .history-mobile-full-scroll table.neo-table td {
+        padding: 5px 6px !important;
+        white-space: nowrap !important;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+
+def _history_mobile_columns(df):
+    """Pick the most useful audit fields for the default phone card view."""
+    columns = list(df.columns)
+
+    groups = [
+        ["C", "Player", "Pos", "Team", "Price", "Predicted xP", "Pred xP", "Actual pts", "Actual points", "xP error"],
+        ["GW", "Fixture", "Prediction", "Predicted", "Actual", "Result", "Outcome", "Exact", "Exact?", "Outcome correct"],
+        ["Position", "Team", "N", "Pred Avg", "Actual Avg", "MAE", "RMSE", "Bias"],
+        ["Group", "N", "xG Pred", "xG Actual", "xG Bias", "xA Pred", "xA Actual", "xA Bias"],
+    ]
+
+    selected = []
+    for preferred in groups:
+        overlap = [c for c in preferred if c in columns]
+        if len(overlap) >= 2:
+            selected = overlap
+            break
+
+    if not selected:
+        # Preserve the first identifying column, then favour common audit metrics.
+        preferred = [
+            columns[0] if columns else None,
+            "Player", "Team", "N", "Predicted xP", "Pred xP", "Actual pts",
+            "Actual points", "MAE", "RMSE", "Bias", "Score", "Result",
+        ]
+        selected = [c for c in preferred if c in columns]
+
+    # Fill remaining slots in source order so no table becomes context-free.
+    for col in columns:
+        if col not in selected:
+            selected.append(col)
+        if len(selected) >= 8:
+            break
+
+    return selected[:8]
+
+
+def _history_mobile_cards_html(display_df, max_height):
+    if display_df is None or display_df.empty:
+        return ""
+
+    visible_cols = _history_mobile_columns(display_df)
+    title_col = next(
+        (c for c in ("Player", "Fixture", "GW", "Position", "Team") if c in visible_cols),
+        visible_cols[0],
+    )
+
+    cards = []
+    for _, row in display_df.iterrows():
+        title = html.escape(str(row[title_col]))
+        fields = []
+        for col in visible_cols:
+            if col == title_col:
+                continue
+            fields.append(
+                '<div class="history-mobile-card-field">'
+                f'<div class="history-mobile-card-label">{html.escape(str(col))}</div>'
+                f'<div class="history-mobile-card-value">{html.escape(str(row[col]))}</div>'
+                '</div>'
+            )
+
+        cards.append(
+            '<article class="history-mobile-card">'
+            f'<div class="history-mobile-card-title">{title}</div>'
+            f'<div class="history-mobile-card-grid">{"".join(fields)}</div>'
+            '</article>'
+        )
+
+    return (
+        '<div class="history-mobile-card-view" '
+        f'style="--history-mobile-max-height:{int(max_height)}px;">'
+        '<div class="history-mobile-card-scroll">'
+        + "".join(cards)
+        + '</div>'
+        '</div>'
+    )
 
 
 def render_neo_table(
@@ -80,6 +272,8 @@ def render_neo_table(
         na_rep="—",
     )
 
+    mobile_cards_html = _history_mobile_cards_html(display_df, max_height)
+
     if compact:
         # IMPORTANT: keep this HTML flush-left. Indented triple-quoted HTML can
         # be interpreted by Markdown as a code block, which is why the raw
@@ -109,9 +303,18 @@ table.history-compact-table td:nth-child(2) {
         )
 
     table_wrapper = (
+        '<div class="history-responsive-table">'
+        '<div class="history-desktop-table">'
         '<div class="neo-table-scroll" '
         f'style="--neo-table-max-height:{int(max_height)}px;">'
         f'{table_html}'
+        '</div></div>'
+        f'{mobile_cards_html}'
+        '<details class="history-mobile-card-view history-mobile-full-table">'
+        '<summary>↔ Full table</summary>'
+        '<div class="history-mobile-full-scroll">'
+        f'{table_html}'
+        '</div></details>'
         '</div>'
     )
 
