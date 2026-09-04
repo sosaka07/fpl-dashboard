@@ -447,29 +447,44 @@ if player_df.empty and fixture_df.empty and score_df.empty:
     st.error("🚫 Pipeline Error: All data files are missing or invalid.")
     st.stop()
 
-# --- Banner Metrics ---
+# --- Compact Performance Snapshot ---
 st.subheader("🏆 Performance Snapshot")
-col1, col2, col3 = st.columns(3)
+
+best_pick_name = "N/A"
+best_pick_xp = None
 
 if not player_df.empty and 'predicted_xP' in player_df.columns:
     sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in player_df.columns]
-    top_player = player_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols)).head(1)
+    top_player = player_df.sort_values(
+        by=sort_cols,
+        ascending=[False] * len(sort_cols),
+    ).head(1)
     if not top_player.empty:
         p0 = top_player.iloc[0]
-        col1.metric("Best Single Pick", str(p0.get('web_name', 'N/A')), f"{safe_num(p0.get('predicted_xP', 0.0)):.2f} xP")
-    else:
-        col1.metric("Best Single Pick", "N/A", "-")
-else:
-    col1.metric("Best Single Pick", "N/A", "-")
+        best_pick_name = str(p0.get('web_name', 'N/A'))
+        best_pick_xp = safe_num(p0.get('predicted_xP', 0.0))
+
+featured_match = "Pending Data"
+featured_detail = "Awaiting fixture prediction"
 
 if not fixture_df.empty:
     next_fix = fixture_df.iloc[0]
-    score_pred = next_fix.get('final_predicted_score') or next_fix.get('most_likely_score') or '1-1'
-    score_prob = safe_num(next_fix.get('final_confidence', next_fix.get('most_likely_prob', 0.0)))
+    score_pred = (
+        next_fix.get('final_predicted_score')
+        or next_fix.get('most_likely_score')
+        or '1-1'
+    )
+    score_prob = safe_num(
+        next_fix.get(
+            'final_confidence',
+            next_fix.get('most_likely_prob', 0.0),
+        )
+    )
 
     home_prob = safe_num(next_fix.get('home_win_prob'))
     draw_prob = safe_num(next_fix.get('draw_prob'))
     away_prob = safe_num(next_fix.get('away_win_prob'))
+
     raw_featured = [
         (str(next_fix.get('home_team', 'Home')), home_prob, "home"),
         ("Draw", draw_prob, "draw"),
@@ -482,9 +497,10 @@ if not fixture_df.empty:
 
     try:
         featured_h, featured_a = [
-            int(part.strip()) for part in str(score_pred).split("-", 1)
+            int(part.strip())
+            for part in str(score_pred).split("-", 1)
         ]
-        featured_score_is_draw = (featured_h == featured_a)
+        featured_score_is_draw = featured_h == featured_a
     except Exception:
         featured_score_is_draw = False
 
@@ -495,24 +511,110 @@ if not fixture_df.empty:
         outcome_label = f"{next_fix.get('away_team', 'Away')} or Draw"
         outcome_prob = min(100.0, away_prob + draw_prob)
 
-    likely_label = (
-        f"{score_pred} · Representative score {score_prob:.1f}% · "
+    featured_match = (
+        f"{next_fix.get('home_team', 'Home')} vs "
+        f"{next_fix.get('away_team', 'Away')}"
+    )
+    featured_detail = (
+        f"{score_pred} · {score_prob:.1f}% exact · "
         f"{outcome_label} {outcome_prob:.1f}%"
     )
 
-    col2.metric(
-        "Featured Match",
-        f"{next_fix.get('home_team', 'Home')} vs {next_fix.get('away_team', 'Away')}",
-        likely_label,
-    )
-else:
-    col2.metric("Match Outcome Model", "Pending Data")
+players_in_model = len(player_df) if not player_df.empty else 0
+best_pick_detail = (
+    f"{best_pick_xp:.2f} xP"
+    if best_pick_xp is not None
+    else "No prediction"
+)
 
-if not player_df.empty:
-    top_xp = safe_num(player_df["predicted_xP"].max()) if "predicted_xP" in player_df.columns else 0.0
-    col3.metric("Players in Model", f"{len(player_df)}", f"Top xP {top_xp:.2f}")
-else:
-    col3.metric("Players in Model", "0", "No data loaded")
+st.markdown(
+    """
+<style>
+.performance-snapshot-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.7fr 0.85fr;
+    gap: 10px;
+    margin: 4px 0 2px;
+}
+.performance-snapshot-card {
+    border: 2px solid #111111;
+    box-shadow: 2px 2px 0 #111111;
+    background: #f7f7f2;
+    padding: 10px 12px;
+    min-width: 0;
+}
+.performance-snapshot-label {
+    color: #676761;
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1.05;
+    margin-bottom: 5px;
+    text-transform: uppercase;
+}
+.performance-snapshot-value {
+    color: #111111;
+    font-size: 1.02rem;
+    font-weight: 900;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+.performance-snapshot-detail {
+    color: #55554f;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-top: 4px;
+}
+@media (max-width: 640px) {
+    .performance-snapshot-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 7px;
+    }
+    .performance-snapshot-card {
+        padding: 8px 9px;
+    }
+    .performance-snapshot-card.featured {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+    .performance-snapshot-label {
+        font-size: 0.58rem;
+        margin-bottom: 3px;
+    }
+    .performance-snapshot-value {
+        font-size: 0.86rem;
+    }
+    .performance-snapshot-detail {
+        font-size: 0.67rem;
+        margin-top: 2px;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+snapshot_html = (
+    '<div class="performance-snapshot-grid">'
+    '<div class="performance-snapshot-card">'
+    '<div class="performance-snapshot-label">Best Pick</div>'
+    f'<div class="performance-snapshot-value">{html.escape(best_pick_name)}</div>'
+    f'<div class="performance-snapshot-detail">{html.escape(best_pick_detail)}</div>'
+    '</div>'
+    '<div class="performance-snapshot-card featured">'
+    '<div class="performance-snapshot-label">Featured Match</div>'
+    f'<div class="performance-snapshot-value">{html.escape(featured_match)}</div>'
+    f'<div class="performance-snapshot-detail">{html.escape(featured_detail)}</div>'
+    '</div>'
+    '<div class="performance-snapshot-card">'
+    '<div class="performance-snapshot-label">Players</div>'
+    f'<div class="performance-snapshot-value">{players_in_model}</div>'
+    '<div class="performance-snapshot-detail">in current model</div>'
+    '</div>'
+    '</div>'
+)
+
+st.markdown(snapshot_html, unsafe_allow_html=True)
 
 st.divider()
 
@@ -1334,12 +1436,9 @@ if not fixture_df.empty:
                 with st.expander("📊 Market & model detail", expanded=False):
                     if market_hw > 0 or market_dr > 0 or market_aw > 0:
                         st.write(
-                            f"**Market:** {home} {market_hw:.1f}% "
-                            f"*(Fair Odds {prob_to_odds(market_hw)})* · "
-                            f"Draw {market_dr:.1f}% "
-                            f"*(Fair Odds {prob_to_odds(market_dr)})* · "
-                            f"{away} {market_aw:.1f}% "
-                            f"*(Fair Odds {prob_to_odds(market_aw)})*"
+                            f"**Market:** {home} {market_hw:.1f}% · "
+                            f"Draw {market_dr:.1f}% · "
+                            f"{away} {market_aw:.1f}%"
                         )
                         st.write(
                             f"**Model edge:** {home} {final_hw - market_hw:+.1f} pp · "
