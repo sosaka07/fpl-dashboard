@@ -35,6 +35,7 @@ st.markdown(
     """
 <style>
 .history-mobile-card-view { display: none; }
+.history-mobile-direct-table { display: none; }
 
 @media (max-width: 640px) {
     div[data-testid="stMainBlockContainer"] {
@@ -62,6 +63,10 @@ st.markdown(
        inside the optional 'Full table' disclosure below each card list. */
     .history-desktop-table { display: none !important; }
     .history-mobile-card-view { display: block !important; }
+    .history-mobile-direct-table { display: block !important; width: 100% !important; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .history-mobile-direct-table table.neo-table { width: max-content !important; min-width: 100% !important; font-size: 0.62rem !important; }
+    .history-mobile-direct-table table.neo-table th,
+    .history-mobile-direct-table table.neo-table td { padding: 5px 6px !important; white-space: nowrap !important; }
     .history-mobile-card-scroll {
         width: 100%;
         max-height: min(var(--history-mobile-max-height, 430px), 56dvh);
@@ -228,6 +233,7 @@ def render_neo_table(
     max_height=520,
     compact=False,
     empty_message="No data available.",
+    mobile_direct_table=False,
 ):
     """
     Render a responsive table using the shared predictions.py `neo-table` design.
@@ -302,6 +308,23 @@ table.history-compact-table td:nth-child(2) {
             unsafe_allow_html=True,
         )
 
+    if mobile_direct_table:
+        mobile_view_html = (
+            '<div class="history-mobile-direct-table">'
+            '<div class="history-mobile-full-scroll">'
+            f'{table_html}'
+            '</div></div>'
+        )
+    else:
+        mobile_view_html = (
+            f'{mobile_cards_html}'
+            '<details class="history-mobile-card-view history-mobile-full-table">'
+            '<summary>↔ Full table</summary>'
+            '<div class="history-mobile-full-scroll">'
+            f'{table_html}'
+            '</div></details>'
+        )
+
     table_wrapper = (
         '<div class="history-responsive-table">'
         '<div class="history-desktop-table">'
@@ -309,12 +332,7 @@ table.history-compact-table td:nth-child(2) {
         f'style="--neo-table-max-height:{int(max_height)}px;">'
         f'{table_html}'
         '</div></div>'
-        f'{mobile_cards_html}'
-        '<details class="history-mobile-card-view history-mobile-full-table">'
-        '<summary>↔ Full table</summary>'
-        '<div class="history-mobile-full-scroll">'
-        f'{table_html}'
-        '</div></details>'
+        f'{mobile_view_html}'
         '</div>'
     )
 
@@ -432,10 +450,13 @@ def actual_lookup(actual_rows):
     return {str(p.get("id")): p for p in actual_rows}
 
 
-def snapshot_actual_score(snapshot, actual_rows):
+def snapshot_actual_score(snapshot, actual_rows, opponent_lookup=None, gw=None):
     lookup = actual_lookup(actual_rows)
     xi = snapshot.get("starting_xi", []) or []
     captain_id = str(snapshot.get("captain_id"))
+    opponent_lookup = opponent_lookup or {}
+    opponent_by_id = opponent_lookup.get("opponent_by_id", {})
+    opponent_by_name_team = opponent_lookup.get("opponent_by_name_team", {})
 
     base = 0.0
     rows = []
@@ -445,10 +466,20 @@ def snapshot_actual_score(snapshot, actual_rows):
         actual = lookup.get(pid, {})
         pts = float(actual.get("total_points", 0) or 0)
         base += pts
+
+        opponent = opponent_by_id.get(pid)
+        if not opponent:
+            opponent = opponent_by_name_team.get(_prediction_match_key(p))
+        if not opponent and gw is not None:
+            opponent = historical_opponent_label(p, gw)
+        if not opponent:
+            opponent = "—"
+
         rows.append({
             "Player": p.get("web_name", ""),
             "Pos": p.get("position", POS_MAP.get(p.get("element_type"), "MID")),
             "Team": p.get("team_name", ""),
+            "Opponent": opponent,
             "Predicted xP": round(float(p.get("predicted_xp", 0) or 0), 2),
             "Actual points": int(pts),
             "Captain": "C" if pid == captain_id else "",
@@ -620,16 +651,17 @@ def _prediction_match_key(player):
     )
 
 
-def build_historical_prediction_lookup(player_snapshot):
+def build_historical_prediction_lookup(player_snapshot, gw=None):
     """
-    Build BOTH ID and name+team lookups from the frozen all-player snapshot.
+    Build ID and name+team lookups from the frozen all-player snapshot.
 
-    The actual-history archive and prediction archive can come from different
-    pipeline stages. IDs are preferred, but name+team fallback prevents blank xP
-    cells when an old archive used a different/stale element ID.
+    Alongside archived xP, this also keeps the archived opponent label so every
+    player-history table can show the fixture context for the selected Gameweek.
     """
     by_id = {}
     by_name_team = {}
+    opponent_by_id = {}
+    opponent_by_name_team = {}
 
     for p in player_snapshot_rows(player_snapshot):
         try:
@@ -638,39 +670,61 @@ def build_historical_prediction_lookup(player_snapshot):
             xp = 0.0
 
         pid = p.get("id")
+        key = _prediction_match_key(p)
+
         if pid is not None:
             by_id[str(pid)] = xp
 
-        key = _prediction_match_key(p)
         if any(key):
             by_name_team[key] = xp
+
+        if gw is not None:
+            opponent = historical_opponent_label(p, gw)
+            if pid is not None:
+                opponent_by_id[str(pid)] = opponent
+            if any(key):
+                opponent_by_name_team[key] = opponent
 
     return {
         "by_id": by_id,
         "by_name_team": by_name_team,
+        "opponent_by_id": opponent_by_id,
+        "opponent_by_name_team": opponent_by_name_team,
     }
 
 
-def player_table(players, captain_id=None, predicted_lookup=None):
+def player_table(players, captain_id=None, predicted_lookup=None, gw=None):
     predicted_lookup = predicted_lookup or {}
     by_id = predicted_lookup.get("by_id", predicted_lookup)
     by_name_team = predicted_lookup.get("by_name_team", {})
+    opponent_by_id = predicted_lookup.get("opponent_by_id", {})
+    opponent_by_name_team = predicted_lookup.get("opponent_by_name_team", {})
 
     rows = []
     for p in players:
         pid = str(p.get("id"))
+        match_key = _prediction_match_key(p)
 
         pred_xp = None
         if pid in by_id:
             pred_xp = by_id[pid]
         else:
-            pred_xp = by_name_team.get(_prediction_match_key(p))
+            pred_xp = by_name_team.get(match_key)
+
+        opponent = opponent_by_id.get(pid)
+        if not opponent:
+            opponent = opponent_by_name_team.get(match_key)
+        if not opponent and gw is not None:
+            opponent = historical_opponent_label(p, gw)
+        if not opponent:
+            opponent = "—"
 
         rows.append({
             "C": "C" if captain_id is not None and pid == str(captain_id) else "",
             "Player": p.get("web_name", ""),
             "Pos": p.get("position", POS_MAP.get(p.get("element_type"), "MID")),
             "Team": p.get("team_name", ""),
+            "Opponent": opponent,
             "Price": f"£{float(p.get('value', p.get('now_cost', 0)) or 0)/10.0:.1f}M",
             "Predicted xP": (
                 round(float(pred_xp), 2)
@@ -862,6 +916,52 @@ def player_snapshot_rows(snapshot):
     if isinstance(players, list):
         return [p for p in players if isinstance(p, dict)]
     return []
+
+
+def historical_opponent_label(player, gw):
+    """Best-effort archived opponent label for one player/Gameweek.
+
+    Uses only fields already present in the frozen player/team snapshots. It does
+    not query future data or recalculate predictions.
+    """
+    if not isinstance(player, dict):
+        return "—"
+
+    gw_key = f"GW{int(gw)}"
+
+    # Preferred source: the archived upcoming-fixture block saved with player predictions.
+    upcoming = player.get("upcoming_fixtures", {}) or {}
+    fixture = upcoming.get(gw_key, upcoming.get(str(gw), {})) if isinstance(upcoming, dict) else {}
+    if not isinstance(fixture, dict):
+        fixture = {}
+
+    opponent = (
+        fixture.get("opponent_display")
+        or fixture.get("opponent_name")
+        or fixture.get("opponent_team")
+        or fixture.get("opponent")
+        or player.get("opponent_display")
+        or player.get("opponent_name")
+        or player.get("opponent_team")
+        or player.get("opponent")
+    )
+
+    if not opponent:
+        return "—"
+
+    # Preserve an existing venue suffix if the archive already contains one.
+    text = str(opponent).strip()
+    if text.endswith("(H)") or text.endswith("(A)"):
+        return text
+
+    is_home = fixture.get("is_home")
+    if is_home is None:
+        is_home = player.get("is_home")
+
+    if isinstance(is_home, bool):
+        return f"{text} ({'H' if is_home else 'A'})"
+
+    return text
 
 
 def _history_name_key(value):
@@ -1119,195 +1219,6 @@ if isinstance(model_calibration_data, dict):
     if isinstance(candidate, dict) and candidate.get("status") == "evaluated":
         selected_gw_calibration = candidate
 
-st.divider()
-
-if snapshot:
-    st.markdown(f"### 🤖 Model prediction — GW{selected_gw}")
-    if snapshot.get("_recovered_legacy"):
-        st.caption(
-            "Snapshot: **recovered legacy GW1** — the Team snapshot archive was "
-            "missing for GW1, so History reconstructs the original recommendation "
-            "from the frozen GW1 all-player prediction snapshot and the recorded "
-            "Team-page summary."
-        )
-    else:
-        st.caption(
-            f"Snapshot: **{team_snapshot_kind}** — "
-            + (
-                "Gameweek complete; showing frozen pre-deadline audit."
-                if gw_complete
-                else "Gameweek not complete; showing latest current model run."
-            )
-        )
-
-    predicted_lookup = {
-        str(p.get("id")): float(p.get("predicted_xp", 0) or 0)
-        for p in snapshot.get("squad", [])
-    }
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Formation", snapshot.get("formation", "N/A"))
-    c2.metric("Predicted base XI", f"{float(snapshot.get('base_xi_xp', 0)):.2f} xP")
-    c3.metric(
-        "Predicted incl. captain",
-        f"{float(snapshot.get('captain_adjusted_xp', 0)):.2f} xP",
-    )
-    c4.metric("Captain", snapshot.get("captain_name") or "N/A")
-
-    if actual_rows:
-        actual_base, actual_captain, comparison_rows = snapshot_actual_score(
-            snapshot,
-            actual_rows,
-        )
-
-        st.markdown("### ✅ What that exact predicted team actually scored")
-        a1, a2, a3, a4 = st.columns(4)
-        a1.metric("Actual base XI", f"{actual_base:.0f} pts")
-        a2.metric("Actual incl. captain", f"{actual_captain:.0f} pts")
-        a3.metric(
-            "Prediction error",
-            f"{actual_captain - float(snapshot.get('captain_adjusted_xp', 0)):+.2f}",
-            help="Actual captain-adjusted points minus predicted captain-adjusted xP.",
-        )
-        a4.metric(
-            "Captain actual",
-            f"{next((r['Actual points'] for r in comparison_rows if r['Captain']=='C'), 0)} pts",
-        )
-
-        render_neo_table(
-            pd.DataFrame(comparison_rows),
-            max_height=520,
-        )
-
-        # --------------------------------------------------------------
-        # MODEL-PREDICTED BENCH
-        # --------------------------------------------------------------
-        # The archived Team snapshot contains all 15 players, not only the XI.
-        # Show the four bench players too so the GW audit represents the exact
-        # squad that was recommended before the deadline.
-        bench_players = snapshot.get("bench", []) or []
-        if bench_players:
-            actual_by_id = actual_lookup(actual_rows)
-            bench_rows = []
-
-            for p in bench_players:
-                pid = str(p.get("id"))
-                actual = actual_by_id.get(pid, {})
-                bench_rows.append({
-                    "Player": p.get("web_name", ""),
-                    "Pos": p.get(
-                        "position",
-                        POS_MAP.get(p.get("element_type"), "MID"),
-                    ),
-                    "Team": p.get("team_name", ""),
-                    "Predicted xP": round(
-                        float(p.get("predicted_xp", 0) or 0),
-                        2,
-                    ),
-                    "Actual points": int(
-                        float(actual.get("total_points", 0) or 0)
-                    ),
-                })
-
-            with st.expander(
-                "🪑 Predicted-team bench",
-                expanded=False,
-            ):
-                render_neo_table(
-                    pd.DataFrame(bench_rows),
-                    max_height=300,
-                )
-    else:
-        st.info(
-            "Actual GW points are not archived yet. After this Gameweek has data "
-            "in the FPL API, run `python fetch_fpl_data.py`."
-        )
-else:
-    st.warning(
-        f"No Team-model snapshot was archived for GW{selected_gw}. "
-        "The History page can still show the perfect-hindsight team if actual data exists."
-    )
-
-# ==============================================================================
-# ALL-PLAYER PREDICTION SNAPSHOT
-# ==============================================================================
-if player_snapshot:
-    st.divider()
-    st.markdown(f"### 📊 All-player prediction audit — GW{selected_gw}")
-    st.caption(
-        f"Player snapshot: **{player_snapshot_kind}**. "
-        + (
-            "This is frozen pre-deadline data because the Gameweek is complete."
-            if gw_complete
-            else "This is the latest prediction snapshot and should match the current App page."
-        )
-    )
-
-    actual_by_id = actual_lookup(actual_rows)
-    player_rows = []
-
-    for p in player_snapshot_rows(player_snapshot):
-        pid = str(p.get("id"))
-        actual = actual_by_id.get(pid)
-        pred_xp = float(p.get("predicted_xp", 0) or 0)
-
-        # QoL ordering: prediction and actual sit side-by-side for each metric
-        # so model accuracy can be visually audited without scanning across the
-        # whole table.
-        row = {
-            "Player": p.get("web_name", ""),
-            "Pos": p.get("position", POS_MAP.get(p.get("element_type"), "")),
-            "Team": p.get("team_name", ""),
-
-            "Pred xP": round(pred_xp, 2),
-            "Actual pts": "—",
-            "xP error": "—",
-
-            "Pred xG": p.get("predicted_xg"),
-            "Actual xG": "—",
-
-            "Pred xA": p.get("predicted_xa"),
-            "Actual xA": "—",
-
-            "Pred xDC": p.get("predicted_xdc"),
-
-            "Expected mins": p.get("expected_minutes"),
-            "Actual mins": "—",
-
-            "Availability": p.get("availability_label", ""),
-        }
-
-        if actual is not None:
-            actual_pts = float(actual.get("total_points", 0) or 0)
-            row.update({
-                "Actual pts": int(actual_pts),
-                "xP error": round(pred_xp - actual_pts, 2),
-                "Actual xG": actual.get("expected_goals"),
-                "Actual xA": actual.get("expected_assists"),
-                "Actual mins": int(actual.get("minutes", 0) or 0),
-            })
-
-        player_rows.append(row)
-
-    audit_df = pd.DataFrame(player_rows)
-    if not audit_df.empty:
-        if actual_rows:
-            matched = audit_df[audit_df["Actual pts"] != "—"].copy()
-            if not matched.empty:
-                numeric_err = pd.to_numeric(matched["xP error"], errors="coerce").dropna()
-                if not numeric_err.empty:
-                    a1, a2, a3 = st.columns(3)
-                    a1.metric("Players matched", f"{len(matched)}/{len(audit_df)}")
-                    a2.metric("Player xP MAE", f"{numeric_err.abs().mean():.2f}")
-                    a3.metric("Player xP bias", f"{numeric_err.mean():+.2f}")
-
-        render_neo_table(
-            audit_df.sort_values("Pred xP", ascending=False),
-            max_height=600,
-        )
-
-
-
 def build_calibration_diagnostic_summary(gw_calibration, model_calibration_data):
     """
     Convert existing calibration metrics into a plain-English diagnostic summary.
@@ -1504,451 +1415,120 @@ def active_calibration_factor_table(model_calibration_data):
     return pd.DataFrame(rows)
 
 
-# ==============================================================================
-# PLAYER MODEL CALIBRATION
-# ==============================================================================
-if selected_gw_calibration:
-    st.divider()
-    st.markdown("## 📐 Player Model Calibration")
-    with st.expander("ℹ️ How to read these metrics", expanded=False):
-        st.markdown(
-            """
-**Abbreviations**
+st.divider()
 
-- **xP** = Expected Points — the model's predicted FPL points.
-- **xG** = Expected Goals — expected scoring value.
-- **xA** = Expected Assists — expected assist value.
-- **MAE** = Mean Absolute Error — average size of the prediction error.
-- **RMSE** = Root Mean Squared Error — similar to MAE, but large misses count more.
-- **Bias** = Predicted value − Actual value.
-  - Positive bias = the model **overpredicted**.
-  - Negative bias = the model **underpredicted**.
-- **N** = Number of player observations in that group.
-- **Exp Mins** = Expected Minutes.
-- **Actual Mins** = Minutes actually played.
-
-These tables diagnose where the model is weak. Residual learning is always
-population-level: early Gameweeks have very small authority and strong shrinkage,
-and no player-specific correction is created.
-"""
-        )
-
-    st.caption(
-        "Season-to-date frozen pre-deadline xP versus official FPL points. "
-        "Bias = predicted xP − actual points: positive means overprediction, "
-        "negative means underprediction. Diagnostic only."
-    )
-
-    diagnostic_summary = build_calibration_diagnostic_summary(
-        selected_gw_calibration,
-        model_calibration_data,
-    )
-
-    st.markdown("### 🧭 Diagnostic Summary")
-    st.caption(
-        "Automatic interpretation of the tables below. It highlights what to watch, "
-        "but it does not change the model."
-    )
-
-    s1, s2, s3 = st.columns(3)
-    s1.metric(
-        "Primary watch area",
-        diagnostic_summary["primary_watch"],
-    )
-    s2.metric(
-        "Attacking calibration",
-        diagnostic_summary["attack_status"],
-    )
-    s3.metric(
-        "Action status",
-        diagnostic_summary["overall_status"],
-    )
-
-    with st.expander("Why is the model saying this?", expanded=True):
-        st.markdown(
-            f"""
-**Primary watch area — {diagnostic_summary["primary_watch"]}**
-
-{diagnostic_summary["primary_detail"]}
-
-**Attacking calibration — {diagnostic_summary["attack_status"]}**
-
-{diagnostic_summary["attack_detail"]}
-
-**Action status — {diagnostic_summary["overall_status"]}**
-
-{diagnostic_summary["overall_detail"]}
-
-The evidence gate currently uses **{diagnostic_summary["required_gws"]} completed Gameweeks**.
-"""
-        )
-
-    st.markdown("### ⚙️ Active Calibration Factors")
-    st.caption(
-        "These are the current residual multipliers applied after the raw football model. "
-        "A factor of 1.0000 is neutral. For example, xP Factor 1.0050 means +0.50% xP. "
-        "They are position-level population adjustments, not individual-player boosts."
-    )
-
-    factor_df = active_calibration_factor_table(model_calibration_data)
-    if not factor_df.empty:
-        render_neo_table(
-            factor_df,
-            max_height=280,
+if snapshot:
+    st.markdown(f"### 🤖 Model prediction — GW{selected_gw}")
+    if snapshot.get("_recovered_legacy"):
+        st.caption(
+            "Snapshot: **recovered legacy GW1** — the Team snapshot archive was "
+            "missing for GW1, so History reconstructs the original recommendation "
+            "from the frozen GW1 all-player prediction snapshot and the recorded "
+            "Team-page summary."
         )
     else:
-        st.info("No active calibration factors are available yet.")
+        st.caption(
+            f"Snapshot: **{team_snapshot_kind}** — "
+            + (
+                "Gameweek complete; showing frozen pre-deadline audit."
+                if gw_complete
+                else "Gameweek not complete; showing latest current model run."
+            )
+        )
 
-    overall = selected_gw_calibration.get("all_matched_players", {}) or {}
-    xp = overall.get("xp", {}) or {}
+    predicted_lookup = build_historical_prediction_lookup(player_snapshot, selected_gw)
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Players evaluated", int(overall.get("sample_size", 0) or 0))
-    c2.metric("MAE", f"{float(xp.get('mae', 0.0) or 0.0):.2f}")
-    c3.metric("RMSE", f"{float(xp.get('rmse', 0.0) or 0.0):.2f}")
-    c4.metric(
-        "Bias",
-        f"{float(xp.get('bias_predicted_minus_actual', 0.0) or 0.0):+.2f}",
+    c1.metric("Formation", snapshot.get("formation", "N/A"))
+    c2.metric("Predicted base XI", f"{float(snapshot.get('base_xi_xp', 0)):.2f} xP")
+    c3.metric(
+        "Predicted incl. captain",
+        f"{float(snapshot.get('captain_adjusted_xp', 0)):.2f} xP",
     )
+    c4.metric("Captain", snapshot.get("captain_name") or "N/A")
 
-    st.caption(
-        "Overall: MAE tells you the average miss size, RMSE highlights larger misses, "
-        "and Bias tells you the direction of the error."
-    )
+    if actual_rows:
+        actual_base, actual_captain, comparison_rows = snapshot_actual_score(
+            snapshot,
+            actual_rows,
+            predicted_lookup,
+            selected_gw,
+        )
 
-    # --------------------------------------------------------------------------
-    # PASS 5L — BEFORE VS AFTER CALIBRATION VALIDATION
-    # --------------------------------------------------------------------------
-    impact = selected_gw_calibration.get("calibration_impact", {}) or {}
-    impact_overall = impact.get("overall", {}) or {}
+        st.markdown("### ✅ What that exact predicted team actually scored")
+        a1, a2, a3, a4 = st.columns(4)
+        a1.metric("Actual base XI", f"{actual_base:.0f} pts")
+        a2.metric("Actual incl. captain", f"{actual_captain:.0f} pts")
+        a3.metric(
+            "Prediction error",
+            f"{actual_captain - float(snapshot.get('captain_adjusted_xp', 0)):+.2f}",
+            help="Actual captain-adjusted points minus predicted captain-adjusted xP.",
+        )
+        a4.metric(
+            "Captain actual",
+            f"{next((r['Actual points'] for r in comparison_rows if r['Captain']=='C'), 0)} pts",
+        )
 
-    st.markdown("#### 🧪 Raw model vs calibrated model")
-    st.caption(
-        "RAW = xP before residual calibration. CALIBRATED = xP after the "
-        "position-level calibration factor. MAE/RMSE are better when lower; "
-        "|Bias| is better when closer to zero. Both predictions were frozen "
-        "before the Gameweek finished."
-    )
+        render_neo_table(
+            pd.DataFrame(comparison_rows),
+            max_height=520,
+            mobile_direct_table=True,
+        )
 
-    if (
-        int(impact_overall.get("sample_size", 0) or 0) > 0
-        and int(impact_overall.get("changed_prediction_count", 0) or 0) > 0
-    ):
-        raw = impact_overall.get("raw", {}) or {}
-        calibrated = impact_overall.get("calibrated", {}) or {}
-        change = impact_overall.get("change", {}) or {}
+        # --------------------------------------------------------------
+        # MODEL-PREDICTED BENCH
+        # --------------------------------------------------------------
+        # The archived Team snapshot contains all 15 players, not only the XI.
+        # Show the four bench players too so the GW audit represents the exact
+        # squad that was recommended before the deadline.
+        bench_players = snapshot.get("bench", []) or []
+        if bench_players:
+            actual_by_id = actual_lookup(actual_rows)
+            bench_rows = []
 
-        comparison_df = pd.DataFrame([
-            {
-                "Model": "Raw",
-                "N": int(impact_overall.get("sample_size", 0) or 0),
-                "MAE": round(float(raw.get("mae", 0.0) or 0.0), 3),
-                "RMSE": round(float(raw.get("rmse", 0.0) or 0.0), 3),
-                "Bias": round(float(raw.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
-            },
-            {
-                "Model": "Calibrated",
-                "N": int(impact_overall.get("sample_size", 0) or 0),
-                "MAE": round(float(calibrated.get("mae", 0.0) or 0.0), 3),
-                "RMSE": round(float(calibrated.get("rmse", 0.0) or 0.0), 3),
-                "Bias": round(float(calibrated.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
-            },
-        ])
-        render_neo_table(comparison_df, max_height=210)
-
-        mae_delta = float(change.get("mae_delta_calibrated_minus_raw", 0.0) or 0.0)
-        rmse_delta = float(change.get("rmse_delta_calibrated_minus_raw", 0.0) or 0.0)
-        bias_delta = float(change.get("absolute_bias_delta", 0.0) or 0.0)
-
-        v1, v2, v3 = st.columns(3)
-        v1.metric("MAE change", f"{mae_delta:+.3f}",
-                  help="Calibrated MAE minus Raw MAE. Negative = improvement.")
-        v2.metric("RMSE change", f"{rmse_delta:+.3f}",
-                  help="Calibrated RMSE minus Raw RMSE. Negative = improvement.")
-        v3.metric("|Bias| change", f"{bias_delta:+.3f}",
-                  help="Change in absolute bias. Negative = improvement.")
-
-        if mae_delta < 0:
-            st.success("Residual calibration improved MAE for this completed Gameweek.")
-        elif mae_delta > 0:
-            st.warning(
-                "Residual calibration worsened MAE for this Gameweek. One week is "
-                "not enough to retune aggressively; keep evaluating the rolling evidence."
-            )
-        else:
-            st.info("Residual calibration was effectively neutral on MAE.")
-
-        def _impact_table(blocks, label):
-            rows = []
-            for key, block in (blocks or {}).items():
-                if not isinstance(block, dict):
-                    continue
-                if int(block.get("changed_prediction_count", 0) or 0) <= 0:
-                    continue
-                rb = block.get("raw", {}) or {}
-                cb = block.get("calibrated", {}) or {}
-                ch = block.get("change", {}) or {}
-                rows.append({
-                    label: key,
-                    "N": int(block.get("sample_size", 0) or 0),
-                    "Raw MAE": round(float(rb.get("mae", 0.0) or 0.0), 3),
-                    "Cal MAE": round(float(cb.get("mae", 0.0) or 0.0), 3),
-                    "MAE Δ": round(float(ch.get("mae_delta_calibrated_minus_raw", 0.0) or 0.0), 3),
-                    "Raw Bias": round(float(rb.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
-                    "Cal Bias": round(float(cb.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
+            for p in bench_players:
+                pid = str(p.get("id"))
+                actual = actual_by_id.get(pid, {})
+                bench_rows.append({
+                    "Player": p.get("web_name", ""),
+                    "Pos": p.get(
+                        "position",
+                        POS_MAP.get(p.get("element_type"), "MID"),
+                    ),
+                    "Team": p.get("team_name", ""),
+                    "Opponent": (
+                        predicted_lookup.get("opponent_by_id", {}).get(str(p.get("id")))
+                        or predicted_lookup.get("opponent_by_name_team", {}).get(_prediction_match_key(p))
+                        or historical_opponent_label(p, selected_gw)
+                    ),
+                    "Predicted xP": round(
+                        float(p.get("predicted_xp", 0) or 0),
+                        2,
+                    ),
+                    "Actual points": int(
+                        float(actual.get("total_points", 0) or 0)
+                    ),
                 })
-            return pd.DataFrame(rows)
 
-        by_pos = _impact_table(impact.get("by_position", {}), "Pos")
-        if not by_pos.empty:
-            st.markdown("##### Before/after by position")
-            render_neo_table(by_pos, max_height=300)
-
-        with st.expander("More before/after breakdowns — xP band and expected minutes"):
-            by_xp = _impact_table(impact.get("by_predicted_xp", {}), "Raw xP band")
-            if not by_xp.empty:
-                st.markdown("**By raw predicted xP**")
-                render_neo_table(by_xp, max_height=300)
-
-            by_mins = _impact_table(impact.get("by_expected_minutes", {}), "Expected mins")
-            if not by_mins.empty:
-                st.markdown("**By expected minutes**")
-                render_neo_table(by_mins, max_height=300)
+            with st.expander(
+                "🪑 Predicted-team bench",
+                expanded=False,
+            ):
+                render_neo_table(
+                    pd.DataFrame(bench_rows),
+                    max_height=300,
+                    mobile_direct_table=True,
+                )
     else:
         st.info(
-            "No genuine before/after calibration test exists for this Gameweek yet. "
-            "GW1 was predicted before progressive residual learning was active. "
-            "From this update onward, upcoming snapshots archive both RAW and "
-            "CALIBRATED xP. Once that Gameweek finishes, this section will show "
-            "whether the prior-week learning actually helped."
+            "Actual GW points are not archived yet. After this Gameweek has data "
+            "in the FPL API, run `python fetch_fpl_data.py`."
         )
-
-    # Secondary cohort: players who actually appeared.
-    # This separates football-performance error from non-appearance/minutes misses.
-    played = selected_gw_calibration.get("players_who_played", {}) or {}
-    played_xp = played.get("xp", {}) or {}
-
-    st.markdown("#### Players who actually played")
-    p1, p2, p3, p4 = st.columns(4)
-    p1.metric(
-        "Players who played",
-        int(played.get("sample_size", 0) or 0),
+else:
+    st.warning(
+        f"No Team-model snapshot was archived for GW{selected_gw}. "
+        "The History page can still show the perfect-hindsight team if actual data exists."
     )
-    p2.metric(
-        "Played MAE",
-        f"{float(played_xp.get('mae', 0.0) or 0.0):.2f}",
-    )
-    p3.metric(
-        "Played RMSE",
-        f"{float(played_xp.get('rmse', 0.0) or 0.0):.2f}",
-    )
-    p4.metric(
-        "Played Bias",
-        f"{float(played_xp.get('bias_predicted_minus_actual', 0.0) or 0.0):+.2f}",
-    )
-
-    completed = selected_gw_calibration.get("completed_gameweeks_used", []) or []
-    if completed:
-        st.caption(
-            "Completed Gameweeks used: "
-            + ", ".join(f"GW{int(gw)}" for gw in completed)
-        )
-
-    by_position = calibration_metric_table(
-        selected_gw_calibration.get("by_position", {}),
-        "Position",
-    )
-    if not by_position.empty:
-        st.markdown("#### By position")
-        st.caption(
-            "Compares calibration separately for goalkeepers (GKP), defenders (DEF), "
-            "midfielders (MID) and forwards (FWD). Use this to spot position-specific bias."
-        )
-        render_neo_table(by_position, max_height=300)
-
-    by_xp = calibration_metric_table(
-        selected_gw_calibration.get("by_predicted_xp", {}),
-        "Pred xP band",
-    )
-    if not by_xp.empty:
-        st.markdown("#### By predicted xP")
-        st.caption(
-            "Groups players by the xP range the model assigned before the deadline. "
-            "This shows whether low-, medium- or high-xP predictions are systematically too optimistic or pessimistic."
-        )
-        render_neo_table(by_xp, max_height=300)
-
-    by_minutes = calibration_metric_table(
-        selected_gw_calibration.get("by_expected_minutes", {}),
-        "Expected mins",
-    )
-    if not by_minutes.empty:
-        st.markdown("#### By expected minutes")
-        st.caption(
-            "Groups players by expected playing time. This helps reveal whether uncertain starters "
-            "or near-90-minute players are being valued correctly."
-        )
-        render_neo_table(by_minutes, max_height=300)
-
-    # --------------------------------------------------------------------------
-    # PASS 5F — WHERE IS THE ERROR COMING FROM?
-    # --------------------------------------------------------------------------
-    role_split = selected_gw_calibration.get("role_vs_football", {}) or {}
-
-    if role_split:
-        st.markdown("#### Role/minutes error vs football-event error")
-        st.caption(
-            "Minutes close = expected minutes were within 15 of actual minutes. "
-            "Minutes miss = expected minutes differed by more than 15. "
-            "Compare xP MAE and xP Bias between the two rows: if the Minutes miss row "
-            "is much worse, role/minutes forecasting is a major source of xP error."
-        )
-
-        split_rows = []
-        labels = {
-            "minutes_close": "Minutes close (≤15)",
-            "minutes_miss": "Minutes miss (>15)",
-        }
-
-        for key in ["minutes_close", "minutes_miss"]:
-            block = role_split.get(key, {}) or {}
-            xp_block = block.get("xp", {}) or {}
-            mins_block = block.get("minutes", {}) or {}
-
-            split_rows.append({
-                "Cohort": labels[key],
-                "N": int(block.get("sample_size", 0) or 0),
-                "xP MAE": round(float(xp_block.get("mae", 0.0) or 0.0), 2),
-                "xP RMSE": round(float(xp_block.get("rmse", 0.0) or 0.0), 2),
-                "xP Bias": round(
-                    float(
-                        xp_block.get("bias_predicted_minus_actual", 0.0)
-                        or 0.0
-                    ),
-                    2,
-                ),
-                "Mins MAE": round(float(mins_block.get("mae", 0.0) or 0.0), 1),
-            })
-
-        render_neo_table(
-            pd.DataFrame(split_rows),
-            max_height=250,
-        )
-
-    by_minute_error = calibration_metric_table(
-        selected_gw_calibration.get("by_minute_error", {}),
-        "Minute error",
-    )
-    if not by_minute_error.empty:
-        st.markdown("#### xP error by minutes-prediction accuracy")
-        st.caption(
-            "Players are grouped by the absolute difference between expected minutes and actual minutes. "
-            "If MAE or Bias gets worse as the minute-error band increases, xP accuracy is strongly tied to minutes accuracy."
-        )
-        render_neo_table(
-            by_minute_error,
-            max_height=300,
-        )
-
-    # xG/xA are already archived and evaluated by the calibration engine.
-    # Display them for players who actually played, where attacking-rate comparison
-    # is meaningful and non-appearances do not dominate the sample.
-    played_block = selected_gw_calibration.get("players_who_played", {}) or {}
-    played_xg = played_block.get("xg", {}) or {}
-    played_xa = played_block.get("xa", {}) or {}
-
-    if played_xg or played_xa:
-        st.markdown("#### Attacking forecast calibration — players who played")
-        st.caption(
-            "xG = Expected Goals and xA = Expected Assists. This section uses only players who actually appeared, "
-            "so non-appearances do not distort attacking-rate calibration. Positive bias means the model forecast "
-            "more xG/xA than was recorded; negative bias means it forecast less."
-        )
-
-        attack_df = pd.DataFrame([{
-            "N": int(played_block.get("sample_size", 0) or 0),
-            "xG Pred": round(float(played_xg.get("mean_predicted", 0.0) or 0.0), 3),
-            "xG Actual": round(float(played_xg.get("mean_actual", 0.0) or 0.0), 3),
-            "xG MAE": round(float(played_xg.get("mae", 0.0) or 0.0), 3),
-            "xG Bias": round(
-                float(played_xg.get("bias_predicted_minus_actual", 0.0) or 0.0),
-                3,
-            ),
-            "xA Pred": round(float(played_xa.get("mean_predicted", 0.0) or 0.0), 3),
-            "xA Actual": round(float(played_xa.get("mean_actual", 0.0) or 0.0), 3),
-            "xA MAE": round(float(played_xa.get("mae", 0.0) or 0.0), 3),
-            "xA Bias": round(
-                float(played_xa.get("bias_predicted_minus_actual", 0.0) or 0.0),
-                3,
-            ),
-        }])
-
-        render_neo_table(
-            attack_df,
-            max_height=220,
-        )
-
-    # Directional audit tables keep two different failure modes separate:
-    # overprediction (strong forecast, weak return) and underprediction
-    # (modest forecast, large haul). Neither table changes the model directly.
-    def _miss_table(rows):
-        display_rows = []
-        for row in (rows or [])[:10]:
-            if not isinstance(row, dict):
-                continue
-            display_rows.append({
-                "Player": row.get("player", ""),
-                "Pos": row.get("position", ""),
-                "Team": row.get("team", ""),
-                "Pred xP": round(float(row.get("predicted_xp", 0.0) or 0.0), 2),
-                "Actual": round(float(row.get("actual_points", 0.0) or 0.0), 2),
-                "Error": round(
-                    float(row.get("error_predicted_minus_actual", 0.0) or 0.0),
-                    2,
-                ),
-                "Exp Mins": round(float(row.get("expected_minutes", 0.0) or 0.0), 1),
-                "Actual Mins": round(float(row.get("actual_minutes", 0.0) or 0.0), 1),
-            })
-        return pd.DataFrame(display_rows)
-
-    largest_over = selected_gw_calibration.get("largest_overpredictions", []) or []
-    largest_under = selected_gw_calibration.get("largest_underpredictions", []) or []
-
-    if largest_over or largest_under:
-        st.markdown("#### Largest directional xP misses")
-        st.caption(
-            "Overpredicted = predicted xP was higher than the player's actual FPL points. "
-            "Underpredicted = actual FPL points were higher than predicted xP. "
-            "These are shown separately so one direction cannot crowd out the other."
-        )
-
-        st.info(
-            "Use these rows as case studies, not automatic fixes. Check Expected Minutes vs Actual Minutes first; "
-            "a large minutes gap suggests a role/selection miss, while similar minutes suggest the miss came from "
-            "football events such as goals, assists, clean sheets, bonus, cards or saves."
-        )
-
-        if largest_over:
-            st.markdown("##### 🔻 Overpredicted — expected well, returned less")
-            render_neo_table(
-                _miss_table(largest_over),
-                max_height=390,
-            )
-
-        if largest_under:
-            st.markdown("##### 🔺 Underpredicted — expected less, returned more")
-            render_neo_table(
-                _miss_table(largest_under),
-                max_height=390,
-            )
-
-    readiness = selected_gw_calibration.get("readiness", {}) or {}
-    if readiness:
-        st.caption(
-            "Calibration stage: "
-            f"**{readiness.get('stage', 'UNKNOWN')}** · automatic adjustments: "
-            f"**{'ENABLED' if readiness.get('automatic_adjustments_enabled') else 'DISABLED'}**"
-        )
 
 
 if actual_rows:
@@ -1978,7 +1558,7 @@ if actual_rows:
 
         model_actual = None
         if snapshot:
-            _, model_actual, _ = snapshot_actual_score(snapshot, actual_rows)
+            _, model_actual, _ = snapshot_actual_score(snapshot, actual_rows, build_historical_prediction_lookup(player_snapshot, selected_gw), selected_gw)
 
         if model_actual is not None and best["captain_adjusted_points"] > 0:
             efficiency = 100.0 * model_actual / best["captain_adjusted_points"]
@@ -1997,7 +1577,8 @@ if actual_rows:
         # Predicted xP for hindsight players comes from the frozen all-player
         # snapshot. It should not depend on whether a Team snapshot exists.
         hindsight_predicted_lookup = build_historical_prediction_lookup(
-            player_snapshot
+            player_snapshot,
+            selected_gw,
         )
 
         st.markdown("#### Perfect-hindsight starting XI")
@@ -2007,8 +1588,10 @@ if actual_rows:
                 best["starting_xi"],
                 captain_id=best_cap_id,
                 predicted_lookup=hindsight_predicted_lookup,
+                gw=selected_gw,
             ),
             max_height=440,
+            mobile_direct_table=True,
         )
 
         with st.expander("Perfect-hindsight bench", expanded=False):
@@ -2016,20 +1599,97 @@ if actual_rows:
                 player_table(
                     best["bench"],
                     predicted_lookup=hindsight_predicted_lookup,
+                    gw=selected_gw,
                 ),
                 max_height=320,
+                mobile_direct_table=True,
             )
     else:
         st.warning("Could not solve a legal best-possible squad from the archived actual data.")
 
-else:
-    st.divider()
-    st.markdown("## 📐 Player Model Calibration")
-    st.info(
-        f"GW{selected_gw} has no completed calibration data yet. "
-        "This section will populate after the Gameweek is completed and "
-        "the pipeline archives official actual points."
-    )
+
+# ==============================================================================
+# ALL-PLAYER PREDICTION SNAPSHOT — COLLAPSED BY DEFAULT
+# ==============================================================================
+st.divider()
+with st.expander(f"📊 All-player prediction audit — GW{selected_gw}", expanded=False):
+    if player_snapshot:
+        st.caption(
+            f"Player snapshot: **{player_snapshot_kind}**. "
+            + (
+                "This is frozen pre-deadline data because the Gameweek is complete."
+                if gw_complete
+                else "This is the latest prediction snapshot and should match the current App page."
+            )
+        )
+
+        actual_by_id = actual_lookup(actual_rows)
+        player_rows = []
+
+        for p in player_snapshot_rows(player_snapshot):
+            pid = str(p.get("id"))
+            actual = actual_by_id.get(pid)
+            pred_xp = float(p.get("predicted_xp", 0) or 0)
+
+            # QoL ordering: prediction and actual sit side-by-side for each metric
+            # so model accuracy can be visually audited without scanning across the
+            # whole table.
+            row = {
+                "Player": p.get("web_name", ""),
+                "Pos": p.get("position", POS_MAP.get(p.get("element_type"), "")),
+                "Team": p.get("team_name", ""),
+                "Opponent": historical_opponent_label(p, selected_gw),
+
+                "Pred xP": round(pred_xp, 2),
+                "Actual pts": "—",
+                "xP error": "—",
+
+                "Pred xG": p.get("predicted_xg"),
+                "Actual xG": "—",
+
+                "Pred xA": p.get("predicted_xa"),
+                "Actual xA": "—",
+
+                "Pred xDC": p.get("predicted_xdc"),
+
+                "Expected mins": p.get("expected_minutes"),
+                "Actual mins": "—",
+
+                "Availability": p.get("availability_label", ""),
+            }
+
+            if actual is not None:
+                actual_pts = float(actual.get("total_points", 0) or 0)
+                row.update({
+                    "Actual pts": int(actual_pts),
+                    "xP error": round(pred_xp - actual_pts, 2),
+                    "Actual xG": actual.get("expected_goals"),
+                    "Actual xA": actual.get("expected_assists"),
+                    "Actual mins": int(actual.get("minutes", 0) or 0),
+                })
+
+            player_rows.append(row)
+
+        audit_df = pd.DataFrame(player_rows)
+        if not audit_df.empty:
+            if actual_rows:
+                matched = audit_df[audit_df["Actual pts"] != "—"].copy()
+                if not matched.empty:
+                    numeric_err = pd.to_numeric(matched["xP error"], errors="coerce").dropna()
+                    if not numeric_err.empty:
+                        a1, a2, a3 = st.columns(3)
+                        a1.metric("Players matched", f"{len(matched)}/{len(audit_df)}")
+                        a2.metric("Player xP MAE", f"{numeric_err.abs().mean():.2f}")
+                        a3.metric("Player xP bias", f"{numeric_err.mean():+.2f}")
+
+            render_neo_table(
+                audit_df.sort_values("Pred xP", ascending=False),
+                max_height=600,
+            )
+
+    else:
+        st.info(f"No all-player prediction snapshot is archived for GW{selected_gw}.")
+
 
 # ==============================================================================
 # FIXTURE / SCORELINE MODEL HISTORY
@@ -2151,14 +1811,10 @@ if fixture_history:
 
         rows.append({
             "Fixture": f"{home} vs {away}",
-            "Prediction source": pred_source,
             "Predicted score": pred_score,
             "Actual score": actual_score,
             "Pred xG": pred_xg_display,
             "Exact score %": optional(pred.get("final_confidence")),
-            "Displayed confidence %": optional(
-                pred.get("display_outcome_confidence")
-            ),
             "H win %": optional(pred.get("home_win_prob")),
             "Draw %": optional(pred.get("draw_prob")),
             "A win %": optional(pred.get("away_win_prob")),
@@ -2198,6 +1854,7 @@ if fixture_history:
         render_neo_table(
             pd.DataFrame(rows),
             max_height=560,
+            mobile_direct_table=True,
         )
 
     # Season-to-date probability audit: canonical predictions only.
@@ -2280,6 +1937,473 @@ if fixture_history:
             f"{sum(brier_values) / len(brier_values):.3f}",
             help="Lower is better. Uses the final archived pre-match probabilities for each completed fixture.",
         )
+
+
+
+# ==============================================================================
+# PLAYER MODEL CALIBRATION — LAST AND COLLAPSED BY DEFAULT
+# ==============================================================================
+st.divider()
+with st.expander(f"📐 Player Model Calibration — GW{selected_gw}", expanded=False):
+    if selected_gw_calibration:
+        with st.expander("ℹ️ How to read these metrics", expanded=False):
+            st.markdown(
+                """
+**Abbreviations**
+
+- **xP** = Expected Points — the model's predicted FPL points.
+- **xG** = Expected Goals — expected scoring value.
+- **xA** = Expected Assists — expected assist value.
+- **MAE** = Mean Absolute Error — average size of the prediction error.
+- **RMSE** = Root Mean Squared Error — similar to MAE, but large misses count more.
+- **Bias** = Predicted value − Actual value.
+  - Positive bias = the model **overpredicted**.
+  - Negative bias = the model **underpredicted**.
+- **N** = Number of player observations in that group.
+- **Exp Mins** = Expected Minutes.
+- **Actual Mins** = Minutes actually played.
+
+These tables diagnose where the model is weak. Residual learning is always
+population-level: early Gameweeks have very small authority and strong shrinkage,
+and no player-specific correction is created.
+"""
+            )
+
+        st.caption(
+            "Season-to-date frozen pre-deadline xP versus official FPL points. "
+            "Bias = predicted xP − actual points: positive means overprediction, "
+            "negative means underprediction. Diagnostic only."
+        )
+
+        diagnostic_summary = build_calibration_diagnostic_summary(
+            selected_gw_calibration,
+            model_calibration_data,
+        )
+
+        st.markdown("### 🧭 Diagnostic Summary")
+        st.caption(
+            "Automatic interpretation of the tables below. It highlights what to watch, "
+            "but it does not change the model."
+        )
+
+        s1, s2, s3 = st.columns(3)
+        s1.metric(
+            "Primary watch area",
+            diagnostic_summary["primary_watch"],
+        )
+        s2.metric(
+            "Attacking calibration",
+            diagnostic_summary["attack_status"],
+        )
+        s3.metric(
+            "Action status",
+            diagnostic_summary["overall_status"],
+        )
+
+        with st.expander("Why is the model saying this?", expanded=True):
+            st.markdown(
+                f"""
+**Primary watch area — {diagnostic_summary["primary_watch"]}**
+
+{diagnostic_summary["primary_detail"]}
+
+**Attacking calibration — {diagnostic_summary["attack_status"]}**
+
+{diagnostic_summary["attack_detail"]}
+
+**Action status — {diagnostic_summary["overall_status"]}**
+
+{diagnostic_summary["overall_detail"]}
+
+The evidence gate currently uses **{diagnostic_summary["required_gws"]} completed Gameweeks**.
+"""
+            )
+
+        st.markdown("### ⚙️ Active Calibration Factors")
+        st.caption(
+            "These are the current residual multipliers applied after the raw football model. "
+            "A factor of 1.0000 is neutral. For example, xP Factor 1.0050 means +0.50% xP. "
+            "They are position-level population adjustments, not individual-player boosts."
+        )
+
+        factor_df = active_calibration_factor_table(model_calibration_data)
+        if not factor_df.empty:
+            render_neo_table(
+                factor_df,
+                max_height=280,
+            )
+        else:
+            st.info("No active calibration factors are available yet.")
+
+        overall = selected_gw_calibration.get("all_matched_players", {}) or {}
+        xp = overall.get("xp", {}) or {}
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Players evaluated", int(overall.get("sample_size", 0) or 0))
+        c2.metric("MAE", f"{float(xp.get('mae', 0.0) or 0.0):.2f}")
+        c3.metric("RMSE", f"{float(xp.get('rmse', 0.0) or 0.0):.2f}")
+        c4.metric(
+            "Bias",
+            f"{float(xp.get('bias_predicted_minus_actual', 0.0) or 0.0):+.2f}",
+        )
+
+        st.caption(
+            "Overall: MAE tells you the average miss size, RMSE highlights larger misses, "
+            "and Bias tells you the direction of the error."
+        )
+
+        # --------------------------------------------------------------------------
+        # PASS 5L — BEFORE VS AFTER CALIBRATION VALIDATION
+        # --------------------------------------------------------------------------
+        impact = selected_gw_calibration.get("calibration_impact", {}) or {}
+        impact_overall = impact.get("overall", {}) or {}
+
+        st.markdown("#### 🧪 Raw model vs calibrated model")
+        st.caption(
+            "RAW = xP before residual calibration. CALIBRATED = xP after the "
+            "position-level calibration factor. MAE/RMSE are better when lower; "
+            "|Bias| is better when closer to zero. Both predictions were frozen "
+            "before the Gameweek finished."
+        )
+
+        if (
+            int(impact_overall.get("sample_size", 0) or 0) > 0
+            and int(impact_overall.get("changed_prediction_count", 0) or 0) > 0
+        ):
+            raw = impact_overall.get("raw", {}) or {}
+            calibrated = impact_overall.get("calibrated", {}) or {}
+            change = impact_overall.get("change", {}) or {}
+
+            comparison_df = pd.DataFrame([
+                {
+                    "Model": "Raw",
+                    "N": int(impact_overall.get("sample_size", 0) or 0),
+                    "MAE": round(float(raw.get("mae", 0.0) or 0.0), 3),
+                    "RMSE": round(float(raw.get("rmse", 0.0) or 0.0), 3),
+                    "Bias": round(float(raw.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
+                },
+                {
+                    "Model": "Calibrated",
+                    "N": int(impact_overall.get("sample_size", 0) or 0),
+                    "MAE": round(float(calibrated.get("mae", 0.0) or 0.0), 3),
+                    "RMSE": round(float(calibrated.get("rmse", 0.0) or 0.0), 3),
+                    "Bias": round(float(calibrated.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
+                },
+            ])
+            render_neo_table(comparison_df, max_height=210)
+
+            mae_delta = float(change.get("mae_delta_calibrated_minus_raw", 0.0) or 0.0)
+            rmse_delta = float(change.get("rmse_delta_calibrated_minus_raw", 0.0) or 0.0)
+            bias_delta = float(change.get("absolute_bias_delta", 0.0) or 0.0)
+
+            v1, v2, v3 = st.columns(3)
+            v1.metric("MAE change", f"{mae_delta:+.3f}",
+                      help="Calibrated MAE minus Raw MAE. Negative = improvement.")
+            v2.metric("RMSE change", f"{rmse_delta:+.3f}",
+                      help="Calibrated RMSE minus Raw RMSE. Negative = improvement.")
+            v3.metric("|Bias| change", f"{bias_delta:+.3f}",
+                      help="Change in absolute bias. Negative = improvement.")
+
+            if mae_delta < 0:
+                st.success("Residual calibration improved MAE for this completed Gameweek.")
+            elif mae_delta > 0:
+                st.warning(
+                    "Residual calibration worsened MAE for this Gameweek. One week is "
+                    "not enough to retune aggressively; keep evaluating the rolling evidence."
+                )
+            else:
+                st.info("Residual calibration was effectively neutral on MAE.")
+
+            def _impact_table(blocks, label):
+                rows = []
+                for key, block in (blocks or {}).items():
+                    if not isinstance(block, dict):
+                        continue
+                    if int(block.get("changed_prediction_count", 0) or 0) <= 0:
+                        continue
+                    rb = block.get("raw", {}) or {}
+                    cb = block.get("calibrated", {}) or {}
+                    ch = block.get("change", {}) or {}
+                    rows.append({
+                        label: key,
+                        "N": int(block.get("sample_size", 0) or 0),
+                        "Raw MAE": round(float(rb.get("mae", 0.0) or 0.0), 3),
+                        "Cal MAE": round(float(cb.get("mae", 0.0) or 0.0), 3),
+                        "MAE Δ": round(float(ch.get("mae_delta_calibrated_minus_raw", 0.0) or 0.0), 3),
+                        "Raw Bias": round(float(rb.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
+                        "Cal Bias": round(float(cb.get("bias_predicted_minus_actual", 0.0) or 0.0), 3),
+                    })
+                return pd.DataFrame(rows)
+
+            by_pos = _impact_table(impact.get("by_position", {}), "Pos")
+            if not by_pos.empty:
+                st.markdown("##### Before/after by position")
+                render_neo_table(by_pos, max_height=300)
+
+            with st.expander("More before/after breakdowns — xP band and expected minutes"):
+                by_xp = _impact_table(impact.get("by_predicted_xp", {}), "Raw xP band")
+                if not by_xp.empty:
+                    st.markdown("**By raw predicted xP**")
+                    render_neo_table(by_xp, max_height=300)
+
+                by_mins = _impact_table(impact.get("by_expected_minutes", {}), "Expected mins")
+                if not by_mins.empty:
+                    st.markdown("**By expected minutes**")
+                    render_neo_table(by_mins, max_height=300)
+        else:
+            st.info(
+                "No genuine before/after calibration test exists for this Gameweek yet. "
+                "GW1 was predicted before progressive residual learning was active. "
+                "From this update onward, upcoming snapshots archive both RAW and "
+                "CALIBRATED xP. Once that Gameweek finishes, this section will show "
+                "whether the prior-week learning actually helped."
+            )
+
+        # Secondary cohort: players who actually appeared.
+        # This separates football-performance error from non-appearance/minutes misses.
+        played = selected_gw_calibration.get("players_who_played", {}) or {}
+        played_xp = played.get("xp", {}) or {}
+
+        st.markdown("#### Players who actually played")
+        p1, p2, p3, p4 = st.columns(4)
+        p1.metric(
+            "Players who played",
+            int(played.get("sample_size", 0) or 0),
+        )
+        p2.metric(
+            "Played MAE",
+            f"{float(played_xp.get('mae', 0.0) or 0.0):.2f}",
+        )
+        p3.metric(
+            "Played RMSE",
+            f"{float(played_xp.get('rmse', 0.0) or 0.0):.2f}",
+        )
+        p4.metric(
+            "Played Bias",
+            f"{float(played_xp.get('bias_predicted_minus_actual', 0.0) or 0.0):+.2f}",
+        )
+
+        completed = selected_gw_calibration.get("completed_gameweeks_used", []) or []
+        if completed:
+            st.caption(
+                "Completed Gameweeks used: "
+                + ", ".join(f"GW{int(gw)}" for gw in completed)
+            )
+
+        by_position = calibration_metric_table(
+            selected_gw_calibration.get("by_position", {}),
+            "Position",
+        )
+        if not by_position.empty:
+            st.markdown("#### By position")
+            st.caption(
+                "Compares calibration separately for goalkeepers (GKP), defenders (DEF), "
+                "midfielders (MID) and forwards (FWD). Use this to spot position-specific bias."
+            )
+            render_neo_table(by_position, max_height=300)
+
+        by_xp = calibration_metric_table(
+            selected_gw_calibration.get("by_predicted_xp", {}),
+            "Pred xP band",
+        )
+        if not by_xp.empty:
+            st.markdown("#### By predicted xP")
+            st.caption(
+                "Groups players by the xP range the model assigned before the deadline. "
+                "This shows whether low-, medium- or high-xP predictions are systematically too optimistic or pessimistic."
+            )
+            render_neo_table(by_xp, max_height=300)
+
+        by_minutes = calibration_metric_table(
+            selected_gw_calibration.get("by_expected_minutes", {}),
+            "Expected mins",
+        )
+        if not by_minutes.empty:
+            st.markdown("#### By expected minutes")
+            st.caption(
+                "Groups players by expected playing time. This helps reveal whether uncertain starters "
+                "or near-90-minute players are being valued correctly."
+            )
+            render_neo_table(by_minutes, max_height=300)
+
+        # --------------------------------------------------------------------------
+        # PASS 5F — WHERE IS THE ERROR COMING FROM?
+        # --------------------------------------------------------------------------
+        role_split = selected_gw_calibration.get("role_vs_football", {}) or {}
+
+        if role_split:
+            st.markdown("#### Role/minutes error vs football-event error")
+            st.caption(
+                "Minutes close = expected minutes were within 15 of actual minutes. "
+                "Minutes miss = expected minutes differed by more than 15. "
+                "Compare xP MAE and xP Bias between the two rows: if the Minutes miss row "
+                "is much worse, role/minutes forecasting is a major source of xP error."
+            )
+
+            split_rows = []
+            labels = {
+                "minutes_close": "Minutes close (≤15)",
+                "minutes_miss": "Minutes miss (>15)",
+            }
+
+            for key in ["minutes_close", "minutes_miss"]:
+                block = role_split.get(key, {}) or {}
+                xp_block = block.get("xp", {}) or {}
+                mins_block = block.get("minutes", {}) or {}
+
+                split_rows.append({
+                    "Cohort": labels[key],
+                    "N": int(block.get("sample_size", 0) or 0),
+                    "xP MAE": round(float(xp_block.get("mae", 0.0) or 0.0), 2),
+                    "xP RMSE": round(float(xp_block.get("rmse", 0.0) or 0.0), 2),
+                    "xP Bias": round(
+                        float(
+                            xp_block.get("bias_predicted_minus_actual", 0.0)
+                            or 0.0
+                        ),
+                        2,
+                    ),
+                    "Mins MAE": round(float(mins_block.get("mae", 0.0) or 0.0), 1),
+                })
+
+            render_neo_table(
+                pd.DataFrame(split_rows),
+                max_height=250,
+            )
+
+        by_minute_error = calibration_metric_table(
+            selected_gw_calibration.get("by_minute_error", {}),
+            "Minute error",
+        )
+        if not by_minute_error.empty:
+            st.markdown("#### xP error by minutes-prediction accuracy")
+            st.caption(
+                "Players are grouped by the absolute difference between expected minutes and actual minutes. "
+                "If MAE or Bias gets worse as the minute-error band increases, xP accuracy is strongly tied to minutes accuracy."
+            )
+            render_neo_table(
+                by_minute_error,
+                max_height=300,
+            )
+
+        # xG/xA are already archived and evaluated by the calibration engine.
+        # Display them for players who actually played, where attacking-rate comparison
+        # is meaningful and non-appearances do not dominate the sample.
+        played_block = selected_gw_calibration.get("players_who_played", {}) or {}
+        played_xg = played_block.get("xg", {}) or {}
+        played_xa = played_block.get("xa", {}) or {}
+
+        if played_xg or played_xa:
+            st.markdown("#### Attacking forecast calibration — players who played")
+            st.caption(
+                "xG = Expected Goals and xA = Expected Assists. This section uses only players who actually appeared, "
+                "so non-appearances do not distort attacking-rate calibration. Positive bias means the model forecast "
+                "more xG/xA than was recorded; negative bias means it forecast less."
+            )
+
+            attack_df = pd.DataFrame([{
+                "N": int(played_block.get("sample_size", 0) or 0),
+                "xG Pred": round(float(played_xg.get("mean_predicted", 0.0) or 0.0), 3),
+                "xG Actual": round(float(played_xg.get("mean_actual", 0.0) or 0.0), 3),
+                "xG MAE": round(float(played_xg.get("mae", 0.0) or 0.0), 3),
+                "xG Bias": round(
+                    float(played_xg.get("bias_predicted_minus_actual", 0.0) or 0.0),
+                    3,
+                ),
+                "xA Pred": round(float(played_xa.get("mean_predicted", 0.0) or 0.0), 3),
+                "xA Actual": round(float(played_xa.get("mean_actual", 0.0) or 0.0), 3),
+                "xA MAE": round(float(played_xa.get("mae", 0.0) or 0.0), 3),
+                "xA Bias": round(
+                    float(played_xa.get("bias_predicted_minus_actual", 0.0) or 0.0),
+                    3,
+                ),
+            }])
+
+            render_neo_table(
+                attack_df,
+                max_height=220,
+            )
+
+        # Directional audit tables keep two different failure modes separate:
+        # overprediction (strong forecast, weak return) and underprediction
+        # (modest forecast, large haul). Neither table changes the model directly.
+        def _miss_table(rows):
+            display_rows = []
+            for row in (rows or [])[:10]:
+                if not isinstance(row, dict):
+                    continue
+                _miss_context_key = (
+                    _history_name_key(row.get("player", "")),
+                    _history_name_key(row.get("team", "")),
+                )
+                _miss_opponent = (
+                    build_historical_prediction_lookup(player_snapshot, selected_gw)
+                    .get("opponent_by_name_team", {})
+                    .get(_miss_context_key, "—")
+                )
+                display_rows.append({
+                    "Player": row.get("player", ""),
+                    "Pos": row.get("position", ""),
+                    "Team": row.get("team", ""),
+                    "Opponent": _miss_opponent,
+                    "Pred xP": round(float(row.get("predicted_xp", 0.0) or 0.0), 2),
+                    "Actual": round(float(row.get("actual_points", 0.0) or 0.0), 2),
+                    "Error": round(
+                        float(row.get("error_predicted_minus_actual", 0.0) or 0.0),
+                        2,
+                    ),
+                    "Exp Mins": round(float(row.get("expected_minutes", 0.0) or 0.0), 1),
+                    "Actual Mins": round(float(row.get("actual_minutes", 0.0) or 0.0), 1),
+                })
+            return pd.DataFrame(display_rows)
+
+        largest_over = selected_gw_calibration.get("largest_overpredictions", []) or []
+        largest_under = selected_gw_calibration.get("largest_underpredictions", []) or []
+
+        if largest_over or largest_under:
+            st.markdown("#### Largest directional xP misses")
+            st.caption(
+                "Overpredicted = predicted xP was higher than the player's actual FPL points. "
+                "Underpredicted = actual FPL points were higher than predicted xP. "
+                "These are shown separately so one direction cannot crowd out the other."
+            )
+
+            st.info(
+                "Use these rows as case studies, not automatic fixes. Check Expected Minutes vs Actual Minutes first; "
+                "a large minutes gap suggests a role/selection miss, while similar minutes suggest the miss came from "
+                "football events such as goals, assists, clean sheets, bonus, cards or saves."
+            )
+
+            if largest_over:
+                st.markdown("##### 🔻 Overpredicted — expected well, returned less")
+                render_neo_table(
+                    _miss_table(largest_over),
+                    max_height=390,
+                )
+
+            if largest_under:
+                st.markdown("##### 🔺 Underpredicted — expected less, returned more")
+                render_neo_table(
+                    _miss_table(largest_under),
+                    max_height=390,
+                )
+
+        readiness = selected_gw_calibration.get("readiness", {}) or {}
+        if readiness:
+            st.caption(
+                "Calibration stage: "
+                f"**{readiness.get('stage', 'UNKNOWN')}** · automatic adjustments: "
+                f"**{'ENABLED' if readiness.get('automatic_adjustments_enabled') else 'DISABLED'}**"
+            )
+
+
+    else:
+        st.info(
+            f"GW{selected_gw} has no completed calibration data yet. "
+            "This section will populate after the Gameweek is completed and "
+            "the pipeline archives official actual points."
+        )
+
 
 st.divider()
 st.caption(
