@@ -509,9 +509,10 @@ else:
     col2.metric("Match Outcome Model", "Pending Data")
 
 if not player_df.empty:
-    col3.metric("Pipeline Status", "Fully Synchronized", f"{len(player_df)} Players Evaluated")
+    top_xp = safe_num(player_df["predicted_xP"].max()) if "predicted_xP" in player_df.columns else 0.0
+    col3.metric("Players in Model", f"{len(player_df)}", f"Top xP {top_xp:.2f}")
 else:
-    col3.metric("Pipeline Status", "Awaiting Data")
+    col3.metric("Players in Model", "0", "No data loaded")
 
 st.divider()
 
@@ -575,7 +576,7 @@ if not player_filtered_df.empty:
 
     display_df['team_venue'] = player_filtered_df.apply(
         lambda row: format_fdr_badge(
-            str(row.get('team_display', row.get('team_venue', 'N/A'))).replace(" (H)", "").replace(" (A)", "").strip(), 
+            str(row.get('team_display', row.get('team_venue', 'N/A'))).replace(" (H)", "").replace(" (A)", "").strip(),
             int(safe_num(row.get('fdr', row.get('opponent_fdr', 3)), 3))
         ),
         axis=1
@@ -584,9 +585,6 @@ if not player_filtered_df.empty:
     def format_opponent_badge(row):
         opp_name = str(row.get('opponent_team', 'N/A'))
 
-        # Show the player's own venue in the opponent label.
-        # Arsenal home vs Coventry -> COVENTRY CITY (H)
-        # Man City away vs Bournemouth -> BOURNEMOUTH (A)
         if '(H)' in opp_name or ' (H)' in opp_name:
             venue_tag = "(H)"
         elif '(A)' in opp_name or ' (A)' in opp_name:
@@ -608,8 +606,7 @@ if not player_filtered_df.empty:
 
     display_df['opponent_team'] = player_filtered_df.apply(format_opponent_badge, axis=1)
 
-    # Surface current injury/doubt information directly in the Player column so
-    # a 0.00 xP is immediately understandable without horizontal scrolling.
+    # Surface injury/doubt information directly in Player. Fully available players stay plain.
     display_df['web_name'] = player_filtered_df.apply(
         format_player_name_with_availability,
         axis=1,
@@ -617,25 +614,13 @@ if not player_filtered_df.empty:
 
     display_df.columns = [
         'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent',
-
-        # Next-fixture forecasts / decision diagnostics.
         'Pred xP', 'Expected Mins',
         'Pred xG', 'Pred xA', 'Pred xDC',
-
-        # Actual current-season totals.
         'Goals', 'Assists', 'DefCon',
-
-        # Pure observed 26/27 rates / role.
         '26/27 xG/90', '26/27 xA/90', '26/27 DC/90',
         'Mins', 'Starts',
-
-        # Goalkeeper-only context (hidden for every other position).
         'Saves', 'Clean Sheets',
-
-        # Current Gameweek and season output.
         'GW Pts', 'Total Pts', 'Form', 'PPM',
-
-        # Supporting live context.
         'CBI', 'Tackles', 'Selected %', 'xGI', 'ICT Index',
         'Status', 'Chance %', 'News', 'Raw Status'
     ]
@@ -647,70 +632,84 @@ if not player_filtered_df.empty:
         errors='ignore',
     )
 
-    # ----------------------------------------------------------------------
-    # POSITION-AWARE GOALKEEPER COLUMNS
-    # ----------------------------------------------------------------------
-    # Saves and clean sheets are far more useful when inspecting goalkeepers,
-    # while they add unnecessary width for DEF/MID/FWD/ALL tables.
-    #
-    # Therefore:
-    #   Position = GKP -> show Saves + Clean Sheets
-    #   everything else -> hide them
-    # ----------------------------------------------------------------------
-    # POSITION-AWARE SCORING COLUMNS
-    # ----------------------------------------------------------------------
-    # Show the columns that actually explain where each position's FPL points
-    # can come from, while keeping the table compact.
+    # Default table: decision-useful information only.
+    default_columns = [
+        'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent',
+        'Pred xP', 'Expected Mins', 'Form', 'Selected %'
+    ]
+
+    # Position-specific columns that are genuinely useful in the default view.
     pos_filter = str(selected_pos).upper()
-
     if pos_filter == "GKP":
-        # Keeper scoring: clean sheets + saves are the useful live outputs.
-        display_df = display_df.drop(
-            columns=[
-                'Pred xG',
-                'Pred xA',
-                'Pred xDC',
-                'Goals',
-                'Assists',
-                'DefCon',
-                '26/27 xG/90',
-                '26/27 xA/90',
-                '26/27 DC/90',
-            ],
-            errors='ignore',
-        )
-
+        default_columns += ['Saves', 'Clean Sheets']
     elif pos_filter == "DEF":
-        # Defender scoring: attacking returns + defensive contributions + CS.
-        display_df = display_df.drop(
-            columns=['Saves'],
-            errors='ignore',
-        )
-
+        default_columns += ['Pred xDC', 'DefCon']
     elif pos_filter == "MID":
-        # Midfielder scoring: goals, assists, DefCon and the 1-point CS route.
-        display_df = display_df.drop(
-            columns=['Saves'],
-            errors='ignore',
-        )
-
+        default_columns += ['Pred xG', 'Pred xA', 'Pred xDC']
     elif pos_filter == "FWD":
-        # Forward scoring: goals/assists plus DefCon. Clean sheets and saves do
-        # not contribute to forward scoring, so keep those hidden.
-        display_df = display_df.drop(
-            columns=['Saves', 'Clean Sheets'],
-            errors='ignore',
-        )
+        default_columns += ['Pred xG', 'Pred xA']
 
+    default_columns = [c for c in default_columns if c in display_df.columns]
+    compact_display_df = display_df[default_columns].copy()
+
+    show_advanced_stats = st.toggle(
+        "Advanced stats",
+        value=False,
+        help=(
+            "Show deeper model/season diagnostics such as xG/xA, defensive contribution, "
+            "current-season rates, PPM, xGI and ICT."
+        ),
+        key="predictions_advanced_stats_toggle",
+    )
+
+    if show_advanced_stats:
+        advanced_columns = [
+            'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent',
+            'Pred xP', 'Expected Mins',
+            'Pred xG', 'Pred xA', 'Pred xDC',
+            'Goals', 'Assists', 'DefCon',
+            '26/27 xG/90', '26/27 xA/90', '26/27 DC/90',
+            'Mins', 'Starts',
+            'Saves', 'Clean Sheets',
+            'GW Pts', 'Total Pts', 'Form', 'PPM',
+            'CBI', 'Tackles', 'Selected %', 'xGI', 'ICT Index',
+            'Status', 'Chance %'
+        ]
+
+        # Avoid obviously irrelevant keeper-only / outfield-only columns.
+        if pos_filter == "GKP":
+            advanced_columns = [
+                c for c in advanced_columns
+                if c not in {
+                    'Pred xG', 'Pred xA', 'Pred xDC',
+                    'Goals', 'Assists', 'DefCon',
+                    '26/27 xG/90', '26/27 xA/90', '26/27 DC/90',
+                    'CBI', 'Tackles', 'xGI', 'ICT Index'
+                }
+            ]
+        elif pos_filter == "DEF":
+            advanced_columns = [c for c in advanced_columns if c != 'Saves']
+        elif pos_filter == "MID":
+            advanced_columns = [c for c in advanced_columns if c != 'Saves']
+        elif pos_filter == "FWD":
+            advanced_columns = [c for c in advanced_columns if c not in {'Saves', 'Clean Sheets'}]
+        else:
+            advanced_columns = [c for c in advanced_columns if c not in {'Saves', 'Clean Sheets'}]
+
+        advanced_columns = [c for c in advanced_columns if c in display_df.columns]
+        display_df = display_df[advanced_columns].copy()
     else:
-        # ALL view stays compact: position-specific keeper/CS detail is better
-        # inspected after filtering to a position.
-        display_df = display_df.drop(
-            columns=['Saves', 'Clean Sheets'],
-            errors='ignore',
-        )
-
-    html_table = display_df.to_html(escape=False, index=False, classes="neo-table")
+        display_df = compact_display_df
+    table_classes = (
+        "neo-table predictions-advanced-table"
+        if show_advanced_stats
+        else "neo-table predictions-default-table"
+    )
+    html_table = display_df.to_html(
+        escape=False,
+        index=False,
+        classes=table_classes,
+    )
 
     try:
         with open("style.css", "r", encoding="utf-8") as f:
@@ -768,6 +767,113 @@ if not player_filtered_df.empty:
             .availability-doubt {{
                 background: #ffd84d;
                 color: #111111;
+            }}
+
+            /* --------------------------------------------------------------
+               Compact default Predictions table
+               --------------------------------------------------------------
+               The shared stylesheet gives the first table column generous room,
+               which is useful for some desktop tables but made Player consume
+               most of a phone viewport. Keep the advanced table untouched and
+               explicitly size only the compact/default table.
+            */
+            table.predictions-default-table {{
+                width: max-content !important;
+                min-width: 900px !important;
+                table-layout: fixed !important;
+            }}
+
+            table.predictions-default-table th,
+            table.predictions-default-table td {{
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+            }}
+
+            table.predictions-default-table th:nth-child(1),
+            table.predictions-default-table td:nth-child(1) {{
+                width: 120px !important;
+                min-width: 120px !important;
+                max-width: 120px !important;
+            }}
+            table.predictions-default-table th:nth-child(2),
+            table.predictions-default-table td:nth-child(2) {{
+                width: 48px !important;
+                min-width: 48px !important;
+                max-width: 48px !important;
+            }}
+            table.predictions-default-table th:nth-child(3),
+            table.predictions-default-table td:nth-child(3) {{
+                width: 72px !important;
+                min-width: 72px !important;
+                max-width: 72px !important;
+            }}
+            table.predictions-default-table th:nth-child(4),
+            table.predictions-default-table td:nth-child(4) {{
+                width: 118px !important;
+                min-width: 118px !important;
+                max-width: 118px !important;
+            }}
+            table.predictions-default-table th:nth-child(5),
+            table.predictions-default-table td:nth-child(5) {{
+                width: 145px !important;
+                min-width: 145px !important;
+                max-width: 145px !important;
+            }}
+
+            @media (max-width: 640px) {{
+                table.predictions-default-table {{
+                    min-width: 760px !important;
+                    font-size: 0.68rem !important;
+                }}
+
+                table.predictions-default-table th,
+                table.predictions-default-table td {{
+                    padding: 5px 5px !important;
+                }}
+
+                table.predictions-default-table th:nth-child(1),
+                table.predictions-default-table td:nth-child(1) {{
+                    width: 92px !important;
+                    min-width: 92px !important;
+                    max-width: 92px !important;
+                }}
+                table.predictions-default-table th:nth-child(2),
+                table.predictions-default-table td:nth-child(2) {{
+                    width: 40px !important;
+                    min-width: 40px !important;
+                    max-width: 40px !important;
+                }}
+                table.predictions-default-table th:nth-child(3),
+                table.predictions-default-table td:nth-child(3) {{
+                    width: 58px !important;
+                    min-width: 58px !important;
+                    max-width: 58px !important;
+                }}
+                table.predictions-default-table th:nth-child(4),
+                table.predictions-default-table td:nth-child(4) {{
+                    width: 92px !important;
+                    min-width: 92px !important;
+                    max-width: 92px !important;
+                }}
+                table.predictions-default-table th:nth-child(5),
+                table.predictions-default-table td:nth-child(5) {{
+                    width: 118px !important;
+                    min-width: 118px !important;
+                    max-width: 118px !important;
+                }}
+
+                .player-name-wrap {{
+                    max-width: 88px !important;
+                    gap: 3px !important;
+                    overflow: hidden !important;
+                }}
+
+                .availability-badge {{
+                    padding: 1px 4px !important;
+                    font-size: 0.62em !important;
+                    flex: 0 0 auto;
+                }}
             }}
         </style>
     </head>
