@@ -778,47 +778,32 @@ if not player_filtered_df.empty:
                explicitly size only the compact/default table.
             */
             table.predictions-default-table {{
-                width: max-content !important;
-                min-width: 900px !important;
-                table-layout: fixed !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                table-layout: auto !important;
             }}
 
             table.predictions-default-table th,
             table.predictions-default-table td {{
                 white-space: nowrap !important;
-                overflow: hidden !important;
-                text-overflow: ellipsis !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
             }}
 
+            /* Desktop gets the space it has available instead of inheriting the
+               narrow mobile caps. This removes the dead gap to the right and
+               keeps Team/Opponent labels readable. */
             table.predictions-default-table th:nth-child(1),
             table.predictions-default-table td:nth-child(1) {{
-                width: 120px !important;
                 min-width: 120px !important;
-                max-width: 120px !important;
-            }}
-            table.predictions-default-table th:nth-child(2),
-            table.predictions-default-table td:nth-child(2) {{
-                width: 48px !important;
-                min-width: 48px !important;
-                max-width: 48px !important;
-            }}
-            table.predictions-default-table th:nth-child(3),
-            table.predictions-default-table td:nth-child(3) {{
-                width: 72px !important;
-                min-width: 72px !important;
-                max-width: 72px !important;
             }}
             table.predictions-default-table th:nth-child(4),
             table.predictions-default-table td:nth-child(4) {{
-                width: 118px !important;
-                min-width: 118px !important;
-                max-width: 118px !important;
+                min-width: 130px !important;
             }}
             table.predictions-default-table th:nth-child(5),
             table.predictions-default-table td:nth-child(5) {{
-                width: 145px !important;
-                min-width: 145px !important;
-                max-width: 145px !important;
+                min-width: 155px !important;
             }}
 
             @media (max-width: 640px) {{
