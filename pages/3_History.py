@@ -1751,6 +1751,7 @@ with st.expander(f"📊 All-player prediction audit — GW{selected_gw}", expand
             render_neo_table(
                 audit_df.sort_values("Pred xP", ascending=False),
                 max_height=600,
+                mobile_direct_table=True,
             )
 
     else:
