@@ -8,6 +8,7 @@ import pandas as pd
 import re
 import html
 import streamlit as st
+import streamlit.components.v1 as components
 from utils.ui import load_css
 
 # --- 1. MUST BE FIRST STREAMLIT COMMAND ---
@@ -650,6 +651,16 @@ else:
 player_card = st.container(border=True)
 player_card.subheader("📊 Player Expected Points Rankings")
 
+player_search = st.text_input(
+    "Search player",
+    placeholder="Search player name...",
+    label_visibility="collapsed",
+    key="predictions_player_search",
+)
+
+# Keep the full already-filtered table on the page. Player-name searching is
+# applied client-side below so rows update immediately on every keystroke,
+# without rerunning the Streamlit app/model pipeline.
 player_filtered_df = player_df.copy()
 
 if selected_pos != "ALL" and not player_filtered_df.empty:
@@ -1127,6 +1138,77 @@ if not player_filtered_df.empty:
     """
 
     st.iframe(full_html, height=540)
+
+    # Instant player-name filtering: listen directly to the visible Streamlit
+    # search box and hide/show rows inside the table iframe in the browser.
+    # This avoids a full Streamlit rerun, so results appear as the user types.
+    components.html(
+        r"""
+        <script>
+        (() => {
+            const parentDoc = window.parent.document;
+
+            function findTableDocument() {
+                const frames = Array.from(parentDoc.querySelectorAll('iframe'));
+                for (const frame of frames) {
+                    try {
+                        const doc = frame.contentDocument || frame.contentWindow.document;
+                        if (doc && doc.querySelector('table.neo-table')) return doc;
+                    } catch (_) {}
+                }
+                return null;
+            }
+
+            function applyFilter(input, tableDoc) {
+                const query = (input.value || '').trim().toLowerCase();
+                const table = tableDoc.querySelector('table.neo-table');
+                if (!table) return;
+
+                const tbody = table.querySelector('tbody');
+                if (!tbody) return;
+
+                // Avoid doing a large DOM update for a single character.
+                // Filtering begins from 2 characters, which keeps typing smooth.
+                const effectiveQuery = query.length >= 2 ? query : '';
+
+                Array.from(tbody.querySelectorAll('tr')).forEach(row => {
+                    const playerCell = row.children[0];
+                    if (!playerCell) return;
+                    const playerName = (playerCell.innerText || '').trim().toLowerCase();
+                    row.style.display = (!effectiveQuery || playerName.includes(effectiveQuery)) ? '' : 'none';
+                });
+            }
+
+            function bind() {
+                const input = parentDoc.querySelector('input[placeholder="Search player name..."]');
+                const tableDoc = findTableDocument();
+
+                if (!input || !tableDoc) {
+                    setTimeout(bind, 50);
+                    return;
+                }
+
+                if (input.dataset.instantPlayerSearch !== '1') {
+                    input.dataset.instantPlayerSearch = '1';
+                    let searchTimer = null;
+                    input.addEventListener('input', () => {
+                        clearTimeout(searchTimer);
+                        searchTimer = setTimeout(() => {
+                            applyFilter(input, findTableDocument() || tableDoc);
+                        }, 150);
+                    });
+                }
+
+                applyFilter(input, tableDoc);
+            }
+
+            bind();
+        })();
+        </script>
+        """,
+        height=0,
+        width=0,
+    )
 else:
     player_card.warning("No players match the selected filters or dataset is missing required columns.")
 
