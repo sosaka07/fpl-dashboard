@@ -140,6 +140,11 @@ st.markdown(
         padding: 5px 6px !important;
         white-space: nowrap !important;
     }
+
+    /* Keep the mobile-only Clear FPL Team ID action from sitting against the table. */
+    .st-key-clear_history_fpl_entry_id_button {
+        margin-top: 0.75rem !important;
+    }
 }
 </style>
 """,
@@ -429,6 +434,216 @@ with nav3:
 
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 POS_SQUAD = {1: 2, 2: 5, 3: 5, 4: 3}
+FPL_API_BASE = "https://fantasy.premierleague.com/api"
+
+
+def normalize_fpl_entry_id(value):
+    """Return a positive integer FPL Entry ID, or None for invalid input."""
+    try:
+        entry_id = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return entry_id if entry_id > 0 else None
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def fetch_historical_fpl_picks(entry_id, gw):
+    """Fetch one manager's published picks for one exact historical Gameweek."""
+    entry_id = normalize_fpl_entry_id(entry_id)
+    try:
+        gw = int(gw)
+    except (TypeError, ValueError):
+        return None, "Invalid Gameweek."
+
+    if entry_id is None:
+        return None, "Enter a valid positive FPL Team ID / Entry ID."
+    if gw < 1:
+        return None, "Invalid Gameweek."
+
+    try:
+        entry_response = requests.get(
+            f"{FPL_API_BASE}/entry/{entry_id}/",
+            timeout=10,
+        )
+    except requests.RequestException as exc:
+        return None, f"Could not connect to the FPL API: {exc}"
+
+    if entry_response.status_code == 404:
+        return None, "That FPL Team ID / Entry ID was not found."
+    if entry_response.status_code != 200:
+        return None, (
+            f"FPL API returned HTTP {entry_response.status_code} while "
+            "checking that Entry ID."
+        )
+
+    try:
+        entry_data = entry_response.json()
+    except ValueError:
+        return None, "FPL API returned an unreadable response for that Entry ID."
+
+    try:
+        picks_response = requests.get(
+            f"{FPL_API_BASE}/entry/{entry_id}/event/{gw}/picks/",
+            timeout=10,
+        )
+    except requests.RequestException as exc:
+        return None, f"Could not connect to the FPL API: {exc}"
+
+    if picks_response.status_code == 404:
+        return None, f"No published FPL squad was found for GW{gw}."
+    if picks_response.status_code != 200:
+        return None, (
+            f"FPL API returned HTTP {picks_response.status_code} while loading GW{gw}."
+        )
+
+    try:
+        picks_data = picks_response.json()
+    except ValueError:
+        return None, f"FPL API returned an unreadable GW{gw} picks response."
+
+    picks = picks_data.get("picks", []) if isinstance(picks_data, dict) else []
+    if len(picks) != 15:
+        return None, f"No complete 15-player squad is publicly available for GW{gw}."
+
+    return {
+        "entry_id": entry_id,
+        "entry_name": entry_data.get("name") or "",
+        "player_first_name": entry_data.get("player_first_name") or "",
+        "player_last_name": entry_data.get("player_last_name") or "",
+        "gameweek": gw,
+        "active_chip": picks_data.get("active_chip"),
+        "automatic_subs": picks_data.get("automatic_subs", []) or [],
+        "entry_history": picks_data.get("entry_history", {}) or {},
+        "picks": picks,
+    }, None
+
+
+def build_manager_history_comparison(imported, actual_rows, player_snapshot, gw):
+    """Join a manager's exact GW picks to frozen model xP and actual FPL points."""
+    if not imported:
+        return pd.DataFrame(), {}
+
+    actual_by_id = actual_lookup(actual_rows)
+    predicted_lookup = build_historical_prediction_lookup(player_snapshot, gw)
+    pred_by_id = predicted_lookup.get("by_id", {})
+    pred_by_name_team = predicted_lookup.get("by_name_team", {})
+    opponent_by_id = predicted_lookup.get("opponent_by_id", {})
+    opponent_by_name_team = predicted_lookup.get("opponent_by_name_team", {})
+
+    rows = []
+    predicted_total = 0.0
+    actual_total = 0.0
+    missing_active_predictions = 0
+
+    for pick in imported.get("picks", []) or []:
+        if not isinstance(pick, dict):
+            continue
+
+        pid_raw = pick.get("element")
+        pid = str(pid_raw)
+        actual = actual_by_id.get(pid, {})
+
+        # Historical player snapshots from early GWs can have missing IDs, so
+        # resolve xP by ID first and then by the archived player name + club.
+        match_player = {
+            "web_name": actual.get("web_name", ""),
+            "team_name": actual.get("team_name", ""),
+        }
+        match_key = _prediction_match_key(match_player)
+
+        pred_xp = pred_by_id.get(pid)
+        if pred_xp is None:
+            pred_xp = pred_by_name_team.get(match_key)
+
+        opponent = opponent_by_id.get(pid)
+        if not opponent:
+            opponent = opponent_by_name_team.get(match_key)
+        if not opponent and actual:
+            opponent = historical_opponent_label(actual, gw)
+        if not opponent:
+            opponent = "—"
+
+        try:
+            multiplier = int(pick.get("multiplier", 0) or 0)
+        except (TypeError, ValueError):
+            multiplier = 0
+
+        actual_points = int(float(actual.get("total_points", 0) or 0))
+        predicted_contribution = (
+            float(pred_xp) * multiplier if pred_xp is not None else None
+        )
+        actual_contribution = actual_points * multiplier
+
+        if predicted_contribution is not None:
+            predicted_total += predicted_contribution
+        elif multiplier > 0:
+            missing_active_predictions += 1
+        actual_total += actual_contribution
+
+        is_captain = bool(pick.get("is_captain"))
+        is_vice = bool(pick.get("is_vice_captain"))
+        if is_captain:
+            status = "Captain"
+        elif multiplier > 0:
+            status = "Starting XI"
+        else:
+            status = "Bench"
+
+        marker = "C" if is_captain else ("VC" if is_vice else "")
+        position = pick.get("position")
+        try:
+            position = int(position)
+        except (TypeError, ValueError):
+            position = 99
+
+        rows.append({
+            "_pick_position": position,
+            "Player": actual.get("web_name") or f"Player {pid_raw}",
+            "Status": status,
+            "C": marker,
+            "Pos": actual.get("position", POS_MAP.get(actual.get("element_type"), "")),
+            "Team": actual.get("team_name", ""),
+            "Opponent": opponent,
+            "Model xP": round(float(pred_xp), 2) if pred_xp is not None else "—",
+            "Actual pts": actual_points,
+            "Multiplier": f"×{multiplier}",
+            "Predicted contribution": (
+                round(predicted_contribution, 2)
+                if predicted_contribution is not None else "—"
+            ),
+            "Actual contribution": int(actual_contribution),
+            "Difference": (
+                round(actual_contribution - predicted_contribution, 2)
+                if predicted_contribution is not None else "—"
+            ),
+        })
+
+    if rows:
+        rows = sorted(rows, key=lambda r: r.get("_pick_position", 99))
+        for row in rows:
+            row.pop("_pick_position", None)
+
+    entry_history = imported.get("entry_history", {}) or {}
+    official_points = entry_history.get("points")
+    transfer_cost = entry_history.get("event_transfers_cost", 0)
+    try:
+        official_points = int(official_points) if official_points is not None else None
+    except (TypeError, ValueError):
+        official_points = None
+    try:
+        transfer_cost = int(transfer_cost or 0)
+    except (TypeError, ValueError):
+        transfer_cost = 0
+
+    summary = {
+        "predicted_total": predicted_total,
+        "actual_player_total": actual_total,
+        "official_points": official_points,
+        "transfer_cost": transfer_cost,
+        "active_chip": imported.get("active_chip"),
+        "missing_active_predictions": missing_active_predictions,
+    }
+    return pd.DataFrame(rows), summary
 
 
 def load_json(path, default):
@@ -1483,195 +1698,358 @@ def active_calibration_factor_table(model_calibration_data):
 
 st.divider()
 
-if snapshot:
-    st.markdown(f"### 🤖 Model prediction — GW{selected_gw}")
-    if snapshot.get("_recovered_legacy"):
-        st.caption(
-            "Snapshot: **recovered legacy GW1** — the Team snapshot archive was "
-            "missing for GW1, so History reconstructs the original recommendation "
-            "from the frozen GW1 all-player prediction snapshot and the recorded "
-            "Team-page summary."
-        )
-    else:
-        st.caption(
-            f"Snapshot: **{team_snapshot_kind}** — "
-            + (
-                "Gameweek complete; showing frozen pre-deadline audit."
-                if gw_complete
-                else "Gameweek not complete; showing latest current model run."
-            )
-        )
-
-    predicted_lookup = build_historical_prediction_lookup(player_snapshot, selected_gw)
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Formation", snapshot.get("formation", "N/A"))
-    c2.metric("Predicted base XI", f"{float(snapshot.get('base_xi_xp', 0)):.2f} xP")
-    c3.metric(
-        "Predicted incl. captain",
-        f"{float(snapshot.get('captain_adjusted_xp', 0)):.2f} xP",
+# ==============================================================================
+# PERSONAL FPL TEAM HISTORY — EXACT MANAGER SQUAD VS FROZEN MODEL xP
+# ==============================================================================
+with st.expander(f"👤 My FPL team — GW{selected_gw}", expanded=False):
+    st.caption(
+        "Enter your public FPL Team ID once. History then uses the exact 15-player "
+        "squad, captaincy and scoring multipliers published for the selected Gameweek, "
+        "and compares them with this app's frozen pre-deadline player xP snapshot."
     )
-    c4.metric("Captain", snapshot.get("captain_name") or "N/A")
 
-    if actual_rows:
-        actual_base, actual_captain, comparison_rows = snapshot_actual_score(
-            snapshot,
-            actual_rows,
-            predicted_lookup,
-            selected_gw,
-        )
-
-        st.markdown("### ✅ What that exact predicted team actually scored")
-        a1, a2, a3, a4 = st.columns(4)
-        a1.metric("Actual base XI", f"{actual_base:.0f} pts")
-        a2.metric("Actual incl. captain", f"{actual_captain:.0f} pts")
-        a3.metric(
-            "Prediction error",
-            f"{actual_captain - float(snapshot.get('captain_adjusted_xp', 0)):+.2f}",
-            help="Actual captain-adjusted points minus predicted captain-adjusted xP.",
-        )
-        a4.metric(
-            "Captain actual",
-            f"{next((r['Actual points'] for r in comparison_rows if r['Captain']=='C'), 0)} pts",
-        )
-
-        render_neo_table(
-            pd.DataFrame(comparison_rows),
-            max_height=520,
-            mobile_direct_table=True,
-        )
-
-        # --------------------------------------------------------------
-        # MODEL-PREDICTED BENCH
-        # --------------------------------------------------------------
-        # The archived Team snapshot contains all 15 players, not only the XI.
-        # Show the four bench players too so the GW audit represents the exact
-        # squad that was recommended before the deadline.
-        bench_players = snapshot.get("bench", []) or []
-        if bench_players:
-            actual_by_id = actual_lookup(actual_rows)
-            bench_rows = []
-
-            for p in bench_players:
-                pid = str(p.get("id"))
-                actual = actual_by_id.get(pid, {})
-                bench_rows.append({
-                    "Player": p.get("web_name", ""),
-                    "Pos": p.get(
-                        "position",
-                        POS_MAP.get(p.get("element_type"), "MID"),
-                    ),
-                    "Team": p.get("team_name", ""),
-                    "Opponent": (
-                        predicted_lookup.get("opponent_by_id", {}).get(str(p.get("id")))
-                        or predicted_lookup.get("opponent_by_name_team", {}).get(_prediction_match_key(p))
-                        or historical_opponent_label(p, selected_gw)
-                    ),
-                    "Predicted xP": round(
-                        float(p.get("predicted_xp", 0) or 0),
-                        2,
-                    ),
-                    "Actual points": int(
-                        float(actual.get("total_points", 0) or 0)
-                    ),
-                })
-
-            with st.expander(
-                "🪑 Predicted-team bench",
-                expanded=False,
-            ):
-                render_neo_table(
-                    pd.DataFrame(bench_rows),
-                    max_height=300,
-                    mobile_direct_table=True,
+    history_id_col, history_button_col = st.columns([3, 1])
+    with history_id_col:
+        history_fpl_entry_input = st.text_input(
+            "FPL Team ID / Entry ID",
+            value=str(
+                st.session_state.get(
+                    "history_fpl_entry_id",
+                    st.session_state.get("last_fpl_entry_id", ""),
                 )
-    else:
-        st.info(
-            "Actual GW points are not archived yet. After this Gameweek has data "
-            "in the FPL API, run `python fetch_fpl_data.py`."
+                or ""
+            ),
+            placeholder="e.g. 1234567",
+            key="history_fpl_entry_id_input",
+            help=(
+                "The numeric ID from your public FPL team URL/profile. "
+                "It is not a footballer's player ID."
+            ),
         )
-else:
-    st.warning(
-        f"No Team-model snapshot was archived for GW{selected_gw}. "
-        "The History page can still show the perfect-hindsight team if actual data exists."
+
+    with history_button_col:
+        st.write("")
+        st.write("")
+        load_history_team_clicked = st.button(
+            "Load Team History",
+            type="primary",
+            width="stretch",
+            key="load_history_fpl_team_button",
+        )
+
+    if load_history_team_clicked:
+        normalized_history_entry = normalize_fpl_entry_id(history_fpl_entry_input)
+        if normalized_history_entry is None:
+            st.error("Enter a valid positive FPL Team ID / Entry ID.")
+        else:
+            st.session_state["history_fpl_entry_id"] = normalized_history_entry
+            # Reuse the same ID on the Team page without changing any Team-page logic.
+            st.session_state["last_fpl_entry_id"] = normalized_history_entry
+            st.rerun()
+
+    loaded_history_entry = normalize_fpl_entry_id(
+        st.session_state.get("history_fpl_entry_id")
     )
+
+    if loaded_history_entry is not None:
+        if not player_snapshot:
+            st.info(
+                f"No frozen all-player prediction snapshot is available for GW{selected_gw}, "
+                "so this team comparison cannot be built for that week."
+            )
+        elif not actual_rows:
+            st.info(
+                f"Actual FPL player points are not archived for GW{selected_gw} yet. "
+                "The personalised comparison will appear once that Gameweek has actual data."
+            )
+        else:
+            with st.spinner(f"Loading FPL Team ID {loaded_history_entry} for GW{selected_gw}..."):
+                imported_history_team, history_import_error = fetch_historical_fpl_picks(
+                    loaded_history_entry,
+                    selected_gw,
+                )
+
+            if history_import_error or not imported_history_team:
+                st.error(
+                    history_import_error
+                    or f"Could not load FPL Team ID {loaded_history_entry} for GW{selected_gw}."
+                )
+            else:
+                manager_table, manager_summary = build_manager_history_comparison(
+                    imported_history_team,
+                    actual_rows,
+                    player_snapshot,
+                    selected_gw,
+                )
+
+                entry_name = imported_history_team.get("entry_name") or ""
+                manager_name = " ".join(
+                    x
+                    for x in [
+                        imported_history_team.get("player_first_name") or "",
+                        imported_history_team.get("player_last_name") or "",
+                    ]
+                    if x
+                ).strip()
+
+                loaded_label = f"FPL Team ID **{loaded_history_entry}**"
+                if entry_name:
+                    loaded_label += f" · **{entry_name}**"
+                if manager_name:
+                    loaded_label += f" · {manager_name}"
+                st.success(f"✅ {loaded_label} · GW{selected_gw}")
+
+                predicted_total = float(manager_summary.get("predicted_total", 0.0) or 0.0)
+                actual_player_total = int(manager_summary.get("actual_player_total", 0) or 0)
+                official_points = manager_summary.get("official_points")
+                comparison_actual = (
+                    int(official_points)
+                    if official_points is not None
+                    else actual_player_total
+                )
+                difference = comparison_actual - predicted_total
+
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Model predicted team", f"{predicted_total:.2f} xP")
+                m2.metric("Actual FPL score", f"{comparison_actual} pts")
+                m3.metric("Difference", f"{difference:+.2f}")
+
+                active_chip = manager_summary.get("active_chip")
+                chip_labels = {
+                    "bboost": "Bench Boost",
+                    "3xc": "Triple Captain",
+                    "freehit": "Free Hit",
+                    "wildcard": "Wildcard",
+                }
+                m4.metric("Chip", chip_labels.get(active_chip, active_chip or "None"))
+
+                missing_active = int(
+                    manager_summary.get("missing_active_predictions", 0) or 0
+                )
+                if missing_active:
+                    st.warning(
+                        f"{missing_active} scoring player(s) could not be matched to the "
+                        "frozen model snapshot, so the predicted team total is incomplete."
+                    )
+
+                transfer_cost = int(manager_summary.get("transfer_cost", 0) or 0)
+                if transfer_cost:
+                    st.caption(
+                        f"FPL recorded a {transfer_cost}-point transfer cost in GW{selected_gw}. "
+                        "The table shows player contributions; the headline Actual FPL score "
+                        "uses the official Gameweek score returned by FPL."
+                    )
+                else:
+                    st.caption(
+                        "Predicted and actual contributions use the exact FPL multiplier for "
+                        "each pick, so captaincy, Triple Captain and Bench Boost are respected."
+                    )
+
+                render_neo_table(
+                    manager_table,
+                    max_height=620,
+                    mobile_direct_table=True,
+                    empty_message="No player rows were returned for this Gameweek.",
+                )
+
+                if st.button(
+                    "Clear FPL Team ID",
+                    key="clear_history_fpl_entry_id_button",
+                ):
+                    st.session_state.pop("history_fpl_entry_id", None)
+                    st.session_state.pop("history_fpl_entry_id_input", None)
+                    st.rerun()
+st.divider()
+
+with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
+    if snapshot:
+        if snapshot.get("_recovered_legacy"):
+            st.caption(
+                "Snapshot: **recovered legacy GW1** — the Team snapshot archive was "
+                "missing for GW1, so History reconstructs the original recommendation "
+                "from the frozen GW1 all-player prediction snapshot and the recorded "
+                "Team-page summary."
+            )
+        else:
+            st.caption(
+                f"Snapshot: **{team_snapshot_kind}** — "
+                + (
+                    "Gameweek complete; showing frozen pre-deadline audit."
+                    if gw_complete
+                    else "Gameweek not complete; showing latest current model run."
+                )
+            )
+
+        predicted_lookup = build_historical_prediction_lookup(player_snapshot, selected_gw)
+
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Formation", snapshot.get("formation", "N/A"))
+        c2.metric("Predicted base XI", f"{float(snapshot.get('base_xi_xp', 0)):.2f} xP")
+        c3.metric(
+            "Predicted incl. captain",
+            f"{float(snapshot.get('captain_adjusted_xp', 0)):.2f} xP",
+        )
+        c4.metric("Captain", snapshot.get("captain_name") or "N/A")
+
+        if actual_rows:
+            actual_base, actual_captain, comparison_rows = snapshot_actual_score(
+                snapshot,
+                actual_rows,
+                predicted_lookup,
+                selected_gw,
+            )
+
+            st.markdown("### ✅ What that exact predicted team actually scored")
+            a1, a2, a3, a4 = st.columns(4)
+            a1.metric("Actual base XI", f"{actual_base:.0f} pts")
+            a2.metric("Actual incl. captain", f"{actual_captain:.0f} pts")
+            a3.metric(
+                "Prediction error",
+                f"{actual_captain - float(snapshot.get('captain_adjusted_xp', 0)):+.2f}",
+                help="Actual captain-adjusted points minus predicted captain-adjusted xP.",
+            )
+            a4.metric(
+                "Captain actual",
+                f"{next((r['Actual points'] for r in comparison_rows if r['Captain']=='C'), 0)} pts",
+            )
+
+            render_neo_table(
+                pd.DataFrame(comparison_rows),
+                max_height=520,
+                mobile_direct_table=True,
+            )
+
+            # --------------------------------------------------------------
+            # MODEL-PREDICTED BENCH
+            # --------------------------------------------------------------
+            # The archived Team snapshot contains all 15 players, not only the XI.
+            # Show the four bench players too so the GW audit represents the exact
+            # squad that was recommended before the deadline.
+            bench_players = snapshot.get("bench", []) or []
+            if bench_players:
+                actual_by_id = actual_lookup(actual_rows)
+                bench_rows = []
+
+                for p in bench_players:
+                    pid = str(p.get("id"))
+                    actual = actual_by_id.get(pid, {})
+                    bench_rows.append({
+                        "Player": p.get("web_name", ""),
+                        "Pos": p.get(
+                            "position",
+                            POS_MAP.get(p.get("element_type"), "MID"),
+                        ),
+                        "Team": p.get("team_name", ""),
+                        "Opponent": (
+                            predicted_lookup.get("opponent_by_id", {}).get(str(p.get("id")))
+                            or predicted_lookup.get("opponent_by_name_team", {}).get(_prediction_match_key(p))
+                            or historical_opponent_label(p, selected_gw)
+                        ),
+                        "Predicted xP": round(
+                            float(p.get("predicted_xp", 0) or 0),
+                            2,
+                        ),
+                        "Actual points": int(
+                            float(actual.get("total_points", 0) or 0)
+                        ),
+                    })
+
+                with st.expander(
+                    "🪑 Predicted-team bench",
+                    expanded=False,
+                ):
+                    render_neo_table(
+                        pd.DataFrame(bench_rows),
+                        max_height=300,
+                        mobile_direct_table=True,
+                    )
+        else:
+            st.info(
+                "Actual GW points are not archived yet. After this Gameweek has data "
+                "in the FPL API, run `python fetch_fpl_data.py`."
+            )
+    else:
+        st.warning(
+            f"No Team-model snapshot was archived for GW{selected_gw}. "
+            "The History page can still show the perfect-hindsight team if actual data exists."
+        )
 
 
 if actual_rows:
     st.divider()
-    st.markdown(f"### 🥇 Best possible legal team — GW{selected_gw}")
-    st.caption(
-        "Perfect hindsight using the actual FPL points from that Gameweek: £100m "
-        "budget, 2 GKP / 5 DEF / 5 MID / 3 FWD, max 3 per club, legal XI, normal captaincy, no chip."
-    )
-
-    best = optimize_best_possible_actual_team(actual_rows)
-
-    if best:
-        b1, b2, b3, b4 = st.columns(4)
-        b1.metric("Formation", best["formation"])
-        b2.metric("Base XI points", f"{best['base_points']:.0f}")
-        b3.metric("With captain", f"{best['captain_adjusted_points']:.0f}")
-        b4.metric("Squad cost", f"£{best['cost']:.1f}M")
-
-        captain = best.get("captain")
-        if captain:
-            st.success(
-                f"Best captain: **{captain.get('web_name')}** — "
-                f"{int(captain.get('total_points', 0) or 0)} actual points "
-                f"({int(captain.get('total_points', 0) or 0) * 2} with captaincy)."
-            )
-
-        model_actual = None
-        if snapshot:
-            _, model_actual, _ = snapshot_actual_score(snapshot, actual_rows, build_historical_prediction_lookup(player_snapshot, selected_gw), selected_gw)
-
-        if model_actual is not None and best["captain_adjusted_points"] > 0:
-            efficiency = 100.0 * model_actual / best["captain_adjusted_points"]
-            gap = best["captain_adjusted_points"] - model_actual
-
-            c1, c2 = st.columns(2)
-            c1.metric(
-                "Model vs perfect score",
-                f"{efficiency:.1f}%",
-            )
-            c2.metric(
-                "Points left vs hindsight optimum",
-                f"{gap:.0f} pts",
-            )
-
-        # Predicted xP for hindsight players comes from the frozen all-player
-        # snapshot. It should not depend on whether a Team snapshot exists.
-        hindsight_predicted_lookup = build_historical_prediction_lookup(
-            player_snapshot,
-            selected_gw,
+    with st.expander(f"🥇 Best possible legal team — GW{selected_gw}", expanded=False):
+        st.caption(
+            "Perfect hindsight using the actual FPL points from that Gameweek: £100m "
+            "budget, 2 GKP / 5 DEF / 5 MID / 3 FWD, max 3 per club, legal XI, normal captaincy, no chip."
         )
 
-        st.markdown("#### Perfect-hindsight starting XI")
-        best_cap_id = best["captain"].get("id") if best.get("captain") else None
-        render_neo_table(
-            player_table(
-                best["starting_xi"],
-                captain_id=best_cap_id,
-                predicted_lookup=hindsight_predicted_lookup,
-                gw=selected_gw,
-            ),
-            max_height=440,
-            mobile_direct_table=True,
-        )
+        best = optimize_best_possible_actual_team(actual_rows)
 
-        with st.expander("Perfect-hindsight bench", expanded=False):
+        if best:
+            b1, b2, b3, b4 = st.columns(4)
+            b1.metric("Formation", best["formation"])
+            b2.metric("Base XI points", f"{best['base_points']:.0f}")
+            b3.metric("With captain", f"{best['captain_adjusted_points']:.0f}")
+            b4.metric("Squad cost", f"£{best['cost']:.1f}M")
+
+            captain = best.get("captain")
+            if captain:
+                st.success(
+                    f"Best captain: **{captain.get('web_name')}** — "
+                    f"{int(captain.get('total_points', 0) or 0)} actual points "
+                    f"({int(captain.get('total_points', 0) or 0) * 2} with captaincy)."
+                )
+
+            model_actual = None
+            if snapshot:
+                _, model_actual, _ = snapshot_actual_score(snapshot, actual_rows, build_historical_prediction_lookup(player_snapshot, selected_gw), selected_gw)
+
+            if model_actual is not None and best["captain_adjusted_points"] > 0:
+                efficiency = 100.0 * model_actual / best["captain_adjusted_points"]
+                gap = best["captain_adjusted_points"] - model_actual
+
+                c1, c2 = st.columns(2)
+                c1.metric(
+                    "Model vs perfect score",
+                    f"{efficiency:.1f}%",
+                )
+                c2.metric(
+                    "Points left vs hindsight optimum",
+                    f"{gap:.0f} pts",
+                )
+
+            # Predicted xP for hindsight players comes from the frozen all-player
+            # snapshot. It should not depend on whether a Team snapshot exists.
+            hindsight_predicted_lookup = build_historical_prediction_lookup(
+                player_snapshot,
+                selected_gw,
+            )
+
+            st.markdown("#### Perfect-hindsight starting XI")
+            best_cap_id = best["captain"].get("id") if best.get("captain") else None
             render_neo_table(
                 player_table(
-                    best["bench"],
+                    best["starting_xi"],
+                    captain_id=best_cap_id,
                     predicted_lookup=hindsight_predicted_lookup,
                     gw=selected_gw,
                 ),
-                max_height=320,
+                max_height=440,
                 mobile_direct_table=True,
             )
-    else:
-        st.warning("Could not solve a legal best-possible squad from the archived actual data.")
+
+            with st.expander("Perfect-hindsight bench", expanded=False):
+                render_neo_table(
+                    player_table(
+                        best["bench"],
+                        predicted_lookup=hindsight_predicted_lookup,
+                        gw=selected_gw,
+                    ),
+                    max_height=320,
+                    mobile_direct_table=True,
+                )
+        else:
+            st.warning("Could not solve a legal best-possible squad from the archived actual data.")
 
 
 # ==============================================================================
