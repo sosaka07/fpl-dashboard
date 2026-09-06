@@ -179,6 +179,24 @@ HOME_ADVANTAGE = 1.05
 SCORE_MARKET_WEIGHT = 0.40
 SCORE_MODEL_WEIGHT = 0.60
 
+# The football-model side of the 60/40 model-market blend is itself an
+# ensemble of two genuinely different engines:
+#   - analytical distribution model
+#   - independent Monte Carlo model
+# Monte Carlo does NOT sample the analytical/calibrated score matrix.
+FOOTBALL_ANALYTIC_WEIGHT = 0.55
+FOOTBALL_MONTE_CARLO_WEIGHT = 0.45
+
+# Independent Monte Carlo input model. These weights construct MC-only scoring
+# rates from football evidence before the stochastic Gamma-Poisson simulation.
+# No market input is used here.
+MC_DYNAMIC_FDR_WEIGHT = 0.30
+MC_LIVE_FORM_WEIGHT = 0.25
+MC_INDEPENDENT_ATTACK_WEIGHT = 0.25
+MC_PLAYER_PROFILE_WEIGHT = 0.10
+MC_H2H_WEIGHT = 0.05
+MC_HOME_ADVANTAGE_WEIGHT = 0.05
+
 # Maximum number of proportional-fitting passes used to make the
 # scoreline matrix consistent with the final 1X2 probabilities.
 SCORE_CALIBRATION_ITERATIONS = 8
@@ -2394,37 +2412,166 @@ def summarize_conditioned_scores(matrix, outcome, prefix):
     return result
 
 
-def simulate_from_score_matrix(matrix, n_sims=N_SIMS):
-    """
-    Monte Carlo from the SAME final calibrated matrix used for the headline.
-    """
-    if not matrix:
-        return {}, {}
+def build_independent_mc_lambdas(
+    lam_h_independent,
+    lam_a_independent,
+    *,
+    league_home_avg,
+    league_away_avg,
+    model_fdr_home_team,
+    model_fdr_away_team,
+    live_h=None,
+    live_a=None,
+    player_profile_h=None,
+    player_profile_a=None,
+    h2h_info=None,
+):
+    """Build Monte Carlo-only scoring rates from football evidence.
 
-    keys = list(matrix.keys())
-    probabilities = np.array(
-        [max(0.0, safe_float(matrix[k], 0.0)) for k in keys],
-        dtype=float,
+    The stochastic model deliberately has no direct market input. Its scoring
+    rates are a transparent weighted blend of Dynamic FDR, current-season form,
+    the existing football-only attack model, player attacking quality, H2H and
+    a small home-advantage component.
+    """
+    lg_h = max(0.25, safe_float(league_home_avg, 1.45))
+    lg_a = max(0.25, safe_float(league_away_avg, 1.20))
+    neutral = 0.5 * (lg_h + lg_a)
+
+    home_strength = safe_float(model_fdr_home_team, 3.0)
+    away_strength = safe_float(model_fdr_away_team, 3.0)
+    strength_gap = home_strength - away_strength
+    fdr_h = lg_h * clamp(math.exp(0.18 * strength_gap), 0.65, 1.45)
+    fdr_a = lg_a * clamp(math.exp(-0.18 * strength_gap), 0.65, 1.45)
+
+    live_h_weight = clamp(safe_float((live_h or {}).get("weight", 0.0), 0.0), 0.0, 1.0)
+    live_a_weight = clamp(safe_float((live_a or {}).get("weight", 0.0), 0.0), 0.0, 1.0)
+    live_authority = 0.5 * (live_h_weight + live_a_weight)
+
+    raw_live_h = 0.5 * (
+        safe_float((live_h or {}).get("gf_per_match", lg_h), lg_h)
+        + safe_float((live_a or {}).get("ga_per_match", lg_h), lg_h)
     )
-    total = probabilities.sum()
-    if total <= 0:
-        return {}, {}
-    probabilities = probabilities / total
+    raw_live_a = 0.5 * (
+        safe_float((live_a or {}).get("gf_per_match", lg_a), lg_a)
+        + safe_float((live_h or {}).get("ga_per_match", lg_a), lg_a)
+    )
+    live_lambda_h = (1.0 - live_authority) * lg_h + live_authority * raw_live_h
+    live_lambda_a = (1.0 - live_authority) * lg_a + live_authority * raw_live_a
+
+    attack_lambda_h = max(0.05, safe_float(lam_h_independent, lg_h))
+    attack_lambda_a = max(0.05, safe_float(lam_a_independent, lg_a))
+
+    profile_h = clamp(
+        safe_float((player_profile_h or {}).get("quality_index", 1.0), 1.0),
+        0.70,
+        1.35,
+    )
+    profile_a = clamp(
+        safe_float((player_profile_a or {}).get("quality_index", 1.0), 1.0),
+        0.70,
+        1.35,
+    )
+    player_lambda_h = lg_h * profile_h
+    player_lambda_a = lg_a * profile_a
+
+    h2h_lambda_h = lg_h
+    h2h_lambda_a = lg_a
+    h2h_authority = 0.0
+    if isinstance(h2h_info, dict) and int(h2h_info.get("matches", 0) or 0) > 0:
+        n_h2h = int(h2h_info.get("matches", 0) or 0)
+        h2h_authority = clamp(n_h2h / 6.0, 0.0, 1.0)
+        avg_h2h_h = max(0.05, safe_float(h2h_info.get("avg_home_goals"), lg_h))
+        avg_h2h_a = max(0.05, safe_float(h2h_info.get("avg_away_goals"), lg_a))
+        h2h_lambda_h = (1.0 - h2h_authority) * lg_h + h2h_authority * avg_h2h_h
+        h2h_lambda_a = (1.0 - h2h_authority) * lg_a + h2h_authority * avg_h2h_a
+
+    # Keep this component deliberately small. League home/away averages already
+    # contain venue effects, so this is only a modest extra directional nudge.
+    home_adv_h = neutral * HOME_ADVANTAGE
+    home_adv_a = neutral / HOME_ADVANTAGE
+
+    mc_h = (
+        MC_DYNAMIC_FDR_WEIGHT * fdr_h
+        + MC_LIVE_FORM_WEIGHT * live_lambda_h
+        + MC_INDEPENDENT_ATTACK_WEIGHT * attack_lambda_h
+        + MC_PLAYER_PROFILE_WEIGHT * player_lambda_h
+        + MC_H2H_WEIGHT * h2h_lambda_h
+        + MC_HOME_ADVANTAGE_WEIGHT * home_adv_h
+    )
+    mc_a = (
+        MC_DYNAMIC_FDR_WEIGHT * fdr_a
+        + MC_LIVE_FORM_WEIGHT * live_lambda_a
+        + MC_INDEPENDENT_ATTACK_WEIGHT * attack_lambda_a
+        + MC_PLAYER_PROFILE_WEIGHT * player_lambda_a
+        + MC_H2H_WEIGHT * h2h_lambda_a
+        + MC_HOME_ADVANTAGE_WEIGHT * home_adv_a
+    )
+
+    diagnostics = {
+        "sim_dynamic_fdr_home_lambda": round(fdr_h, 3),
+        "sim_dynamic_fdr_away_lambda": round(fdr_a, 3),
+        "sim_live_form_home_lambda": round(live_lambda_h, 3),
+        "sim_live_form_away_lambda": round(live_lambda_a, 3),
+        "sim_attack_home_lambda": round(attack_lambda_h, 3),
+        "sim_attack_away_lambda": round(attack_lambda_a, 3),
+        "sim_player_home_lambda": round(player_lambda_h, 3),
+        "sim_player_away_lambda": round(player_lambda_a, 3),
+        "sim_h2h_home_lambda": round(h2h_lambda_h, 3),
+        "sim_h2h_away_lambda": round(h2h_lambda_a, 3),
+        "sim_h2h_authority": round(h2h_authority, 4),
+        "sim_live_authority": round(live_authority, 4),
+    }
+    return max(0.05, mc_h), max(0.05, mc_a), diagnostics
+
+
+def simulate_independent_match(
+    lam_h_independent,
+    lam_a_independent,
+    *,
+    live_h=None,
+    live_a=None,
+    n_sims=N_SIMS,
+):
+    """
+    Independent Monte Carlo football model.
+
+    Unlike the analytical engine, this does NOT sample from the final calibrated
+    score matrix and does not use market 1X2, market lambdas, Dixon-Coles,
+    clean-sheet raking or the final analytical score probabilities.
+
+    It starts from the football-only independent scoring rates and simulates
+    match-to-match scoring intensity with a Gamma-Poisson mixture. The Gamma
+    layer creates realistic over-dispersion before goals are drawn independently
+    for the two teams.
+    """
+    base_h = max(0.05, safe_float(lam_h_independent, 0.05))
+    base_a = max(0.05, safe_float(lam_a_independent, 0.05))
+
+    home_var = safe_float((live_h or {}).get("goal_variance", 0.0), 0.0)
+    away_var = safe_float((live_a or {}).get("goal_variance", 0.0), 0.0)
+
+    alpha_h = clamp(0.10 + 0.025 * max(0.0, home_var), 0.10, 0.35)
+    alpha_a = clamp(0.10 + 0.025 * max(0.0, away_var), 0.10, 0.35)
 
     rng = np.random.default_rng(RANDOM_SEED)
-    draws_idx = rng.choice(
-        len(keys),
-        size=int(n_sims),
-        replace=True,
-        p=probabilities,
-    )
+    n = max(int(n_sims), 1)
+
+    shape_h = 1.0 / max(alpha_h, 1e-9)
+    shape_a = 1.0 / max(alpha_a, 1e-9)
+
+    latent_h = rng.gamma(shape_h, base_h * alpha_h, size=n)
+    latent_a = rng.gamma(shape_a, base_a * alpha_a, size=n)
+
+    home_goals = rng.poisson(latent_h)
+    away_goals = rng.poisson(latent_a)
 
     tally = {}
     home_wins = draws = away_wins = 0
     home_cs = away_cs = 0
 
-    for idx in draws_idx:
-        hg, ag = keys[int(idx)]
+    for hg, ag in zip(home_goals, away_goals):
+        hg = int(hg)
+        ag = int(ag)
         tally[(hg, ag)] = tally.get((hg, ag), 0) + 1
 
         if hg > ag:
@@ -2439,7 +2586,6 @@ def simulate_from_score_matrix(matrix, n_sims=N_SIMS):
         if hg == 0:
             away_cs += 1
 
-    n = max(int(n_sims), 1)
     ranked = sorted(tally.items(), key=lambda kv: kv[1], reverse=True)
     while len(ranked) < 3:
         ranked.append(((0, 0), 0))
@@ -2452,7 +2598,12 @@ def simulate_from_score_matrix(matrix, n_sims=N_SIMS):
     sim_matrix = {key: count / n for key, count in tally.items()}
 
     return {
+        "sim_model_version": "independent_gamma_poisson_v2",
         "sim_n": n,
+        "sim_input_home_lambda": round(base_h, 3),
+        "sim_input_away_lambda": round(base_a, 3),
+        "sim_home_dispersion_alpha": round(alpha_h, 4),
+        "sim_away_dispersion_alpha": round(alpha_a, 4),
         "sim_top1_score": f"{top1[0][0]}-{top1[0][1]}",
         "sim_top1_prob": round(p1, 1),
         "sim_top2_score": f"{top2[0][0]}-{top2[0][1]}",
@@ -4817,20 +4968,60 @@ def predict_team_match_outcomes():
             analytic_outcome = summarize_score_matrix(analytic_matrix)
 
             # ------------------------------------------------
-            # MARKET + MODEL 1X2 ENSEMBLE
+            # TWO-MODEL FOOTBALL ENSEMBLE + MARKET 1X2 CALIBRATION
             # ------------------------------------------------
-            model_probs = normalize_probs([
+            analytic_model_probs = normalize_probs([
                 sum(p for (hg, ag), p in analytic_matrix.items() if hg > ag),
                 sum(p for (hg, ag), p in analytic_matrix.items() if hg == ag),
                 sum(p for (hg, ag), p in analytic_matrix.items() if hg < ag),
             ])
 
+            # Independent Monte Carlo: construct its OWN football-only scoring
+            # rates. Dynamic FDR is the largest single input; current form, the
+            # independent attack model, player quality, H2H and home advantage
+            # provide the remaining evidence. No market input is used.
+            mc_lam_h, mc_lam_a, mc_lambda_diag = build_independent_mc_lambdas(
+                lam_h_independent,
+                lam_a_independent,
+                league_home_avg=league_home_avg,
+                league_away_avg=league_away_avg,
+                model_fdr_home_team=model_fdr_home_team,
+                model_fdr_away_team=model_fdr_away_team,
+                live_h=live_h,
+                live_a=live_a,
+                player_profile_h=player_profile_h,
+                player_profile_a=player_profile_a,
+                h2h_info=h2h_info,
+            )
+            sim_outcome, sim_matrix = simulate_independent_match(
+                mc_lam_h,
+                mc_lam_a,
+                live_h=live_h,
+                live_a=live_a,
+                n_sims=N_SIMS,
+            )
+            sim_outcome.update(mc_lambda_diag)
+
+            monte_carlo_probs = normalize_probs([
+                safe_float(sim_outcome.get("sim_home_win_prob"), 0.0),
+                safe_float(sim_outcome.get("sim_draw_prob"), 0.0),
+                safe_float(sim_outcome.get("sim_away_win_prob"), 0.0),
+            ])
+
+            model_probs = normalize_probs([
+                FOOTBALL_ANALYTIC_WEIGHT * analytic_model_probs[0]
+                + FOOTBALL_MONTE_CARLO_WEIGHT * monte_carlo_probs[0],
+                FOOTBALL_ANALYTIC_WEIGHT * analytic_model_probs[1]
+                + FOOTBALL_MONTE_CARLO_WEIGHT * monte_carlo_probs[1],
+                FOOTBALL_ANALYTIC_WEIGHT * analytic_model_probs[2]
+                + FOOTBALL_MONTE_CARLO_WEIGHT * monte_carlo_probs[2],
+            ])
+
             if market is not None:
                 market_probs = market_1x2_probability_dict(market)
 
-                # Final 1X2 is model-led. Market has already influenced xG
-                # upstream, so here it acts as a 40% calibration signal rather
-                # than becoming the dominant vote for a second time.
+                # Final 1X2 is model-led. The 60% football-model side is itself
+                # 55% analytical / 45% independent Monte Carlo.
                 outcome_market_weight = SCORE_MARKET_WEIGHT
                 outcome_model_weight = SCORE_MODEL_WEIGHT
 
@@ -4890,11 +5081,9 @@ def predict_team_match_outcomes():
                 away_cs_target,
             )
 
-            # Monte Carlo is now a sampling check of this exact final matrix.
-            sim_outcome, sim_matrix = simulate_from_score_matrix(
-                calibrated_matrix,
-                N_SIMS,
-            )
+            # Independent Monte Carlo was already generated above from its own
+            # football-only stochastic model. It is intentionally NOT re-sampled
+            # from this calibrated analytical matrix.
 
             # ------------------------------------------------
             # FORM-AWARE REPRESENTATIVE OUTCOME + SCORE

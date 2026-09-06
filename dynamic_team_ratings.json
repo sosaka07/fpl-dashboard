@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "generated_at_utc": "2026-09-06T12:56:24.697640+00:00",
+  "generated_at_utc": "2026-09-06T15:09:10.139230+00:00",
   "target_gameweek": 4,
   "anti_leakage_rule": "prediction_model_fdr uses completed fixtures with event < target_gameweek only; market inputs must come from archived snapshots saved before kickoff",
   "completed_result_source": "official_fpl_api",
-  "completed_fixture_count": 28,
+  "completed_fixture_count": 29,
   "config": {
     "effective_rating_min": 1.0,
     "effective_rating_max": 5.0,
@@ -113,12 +113,12 @@
       "team_name": "Everton",
       "official_prior_fdr": 3.0,
       "model_start_fdr": 3.0,
-      "prediction_model_fdr": 3.0488,
-      "live_model_fdr": 3.0488,
-      "prediction_matches_used": 2,
-      "live_matches_used": 2,
-      "prediction_dynamic_weight": 0.1875,
-      "live_dynamic_weight": 0.1875
+      "prediction_model_fdr": 3.0609,
+      "live_model_fdr": 3.0609,
+      "prediction_matches_used": 3,
+      "live_matches_used": 3,
+      "prediction_dynamic_weight": 0.225,
+      "live_dynamic_weight": 0.225
     },
     "fulham": {
       "team_name": "Fulham",
@@ -190,12 +190,12 @@
       "team_name": "Man Utd",
       "official_prior_fdr": 4.0,
       "model_start_fdr": 4.0,
-      "prediction_model_fdr": 3.9726,
-      "live_model_fdr": 3.9726,
-      "prediction_matches_used": 2,
-      "live_matches_used": 2,
-      "prediction_dynamic_weight": 0.1875,
-      "live_dynamic_weight": 0.1875
+      "prediction_model_fdr": 3.9605,
+      "live_model_fdr": 3.9605,
+      "prediction_matches_used": 3,
+      "live_matches_used": 3,
+      "prediction_dynamic_weight": 0.225,
+      "live_dynamic_weight": 0.225
     },
     "newcastle": {
       "team_name": "Newcastle",
@@ -830,6 +830,27 @@
       "home_rating_after": 2.1595,
       "away_rating_before": 3.4361,
       "away_rating_after": 3.414
+    },
+    {
+      "gw": 3,
+      "home_team": "Everton",
+      "away_team": "Man Utd",
+      "score": "2-2",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_22",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.4225,
+      "actual_home_result": 0.5,
+      "result_surprise": 0.0775,
+      "market_expected_margin": -0.323,
+      "actual_margin": 0.0,
+      "margin_surprise_signal": 0.1285,
+      "k_factor": 0.13,
+      "rating_delta_home": 0.0121,
+      "home_rating_before": 3.0488,
+      "home_rating_after": 3.0609,
+      "away_rating_before": 3.9726,
+      "away_rating_after": 3.9605
     }
   ],
   "live_updates": [
@@ -1420,6 +1441,27 @@
       "home_rating_after": 2.1595,
       "away_rating_before": 3.4361,
       "away_rating_after": 3.414
+    },
+    {
+      "gw": 3,
+      "home_team": "Everton",
+      "away_team": "Man Utd",
+      "score": "2-2",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_22",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.4225,
+      "actual_home_result": 0.5,
+      "result_surprise": 0.0775,
+      "market_expected_margin": -0.323,
+      "actual_margin": 0.0,
+      "margin_surprise_signal": 0.1285,
+      "k_factor": 0.13,
+      "rating_delta_home": 0.0121,
+      "home_rating_before": 3.0488,
+      "home_rating_after": 3.0609,
+      "away_rating_before": 3.9726,
+      "away_rating_after": 3.9605
     }
   ]
 }
