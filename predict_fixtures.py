@@ -176,8 +176,8 @@ HOME_ADVANTAGE = 1.05
 # Market 1X2 is a strong external calibration signal, but it does
 # not replace the football model. These weights determine how much
 # the market outcome distribution influences the final distribution.
-SCORE_MARKET_WEIGHT = 0.60
-SCORE_MODEL_WEIGHT = 0.40
+SCORE_MARKET_WEIGHT = 0.40
+SCORE_MODEL_WEIGHT = 0.60
 
 # Maximum number of proportional-fitting passes used to make the
 # scoreline matrix consistent with the final 1X2 probabilities.
@@ -4828,19 +4828,11 @@ def predict_team_match_outcomes():
             if market is not None:
                 market_probs = market_1x2_probability_dict(market)
 
-                # Keep the xG ensemble and outcome ensemble coherent. A fixture
-                # whose football components earn extra authority in the xG blend
-                # should not immediately be pushed back to a fixed 60/40 market
-                # blend at the 1X2 layer.
-                outcome_market_weight = clamp(
-                    safe_float(
-                        market_blend_diag.get("market_weight"),
-                        SCORE_MARKET_WEIGHT,
-                    ),
-                    ADAPTIVE_MARKET_WEIGHT_MIN,
-                    ADAPTIVE_MARKET_WEIGHT_MAX,
-                )
-                outcome_model_weight = 1.0 - outcome_market_weight
+                # Final 1X2 is model-led. Market has already influenced xG
+                # upstream, so here it acts as a 40% calibration signal rather
+                # than becoming the dominant vote for a second time.
+                outcome_market_weight = SCORE_MARKET_WEIGHT
+                outcome_model_weight = SCORE_MODEL_WEIGHT
 
                 final_probs = normalize_probs([
                     outcome_market_weight * market_probs["home"]
@@ -4912,15 +4904,10 @@ def predict_team_match_outcomes():
             # penalty here.
             #
             # First decide whether the football evidence genuinely leans home,
-            # draw or away. The directional conviction combines:
-            #   - final calibrated 1X2 edge (market + model),
-            #   - independent model 1X2 edge,
-            #   - final xG margin,
-            #   - Dynamic-FDR strength gap,
-            #   - sample-weighted live attack/defence edge.
-            #
-            # This lets the model form an opinion in close markets without
-            # mechanically converting every close fixture to 1-1.
+            # draw or away. Dynamic FDR is the largest directional component,
+            # supported by the independent model, final xG margin, live form and
+            # sample-weighted H2H. Market remains upstream in xG and final 1X2
+            # calibration, but does not get another dominant vote here.
 
             final_home, final_draw, final_away = final_probs
             model_home, model_draw, model_away = model_probs
@@ -4951,12 +4938,32 @@ def predict_team_match_outcomes():
             )
             live_direction = math.tanh(live_raw_direction) * live_authority
 
+            # H2H contributes only when it exists and is sample-weighted.
+            h2h_direction = 0.0
+            h2h_direction_authority = 0.0
+            if h2h_info is not None:
+                h2h_matches_for_direction = int(h2h_info.get("matches", 0) or 0)
+                h2h_goal_edge = (
+                    safe_float(h2h_info.get("avg_home_goals"), 0.0)
+                    - safe_float(h2h_info.get("avg_away_goals"), 0.0)
+                )
+                h2h_direction_authority = clamp(
+                    h2h_matches_for_direction / 6.0,
+                    0.0,
+                    1.0,
+                )
+                h2h_direction = (
+                    math.tanh(h2h_goal_edge / 1.50)
+                    * h2h_direction_authority
+                )
+
+            # Dynamic FDR is the primary headline-direction signal.
             directional_conviction = (
-                0.40 * final_direction
-                + 0.20 * model_direction
-                + 0.18 * xg_direction
-                + 0.14 * dynamic_strength_direction
-                + 0.08 * live_direction
+                0.35 * dynamic_strength_direction
+                + 0.25 * model_direction
+                + 0.20 * xg_direction
+                + 0.10 * live_direction
+                + 0.10 * h2h_direction
             )
 
             strongest_side_prob = max(final_home, final_away)
@@ -4985,6 +4992,10 @@ def predict_team_match_outcomes():
                     and abs(directional_conviction) < REPRESENTATIVE_CONVICTION_MIN
                 )
             )
+
+            # Do not force a draw just because 1-1 is the single most probable
+            # exact-score cell. Poisson-family matrices often have a 1-1 mode even
+            # when the aggregate football evidence favours one side.
 
             if draw_is_genuine:
                 representative_outcome = "draw"
@@ -5600,6 +5611,12 @@ def predict_team_match_outcomes():
                     "representative_outcome": representative_outcome,
                     "representative_reason": representative_reason,
                     "directional_conviction": round(directional_conviction, 4),
+                    "direction_dynamic_fdr": round(dynamic_strength_direction, 4),
+                    "direction_independent_model": round(model_direction, 4),
+                    "direction_final_xg": round(xg_direction, 4),
+                    "direction_live_form": round(live_direction, 4),
+                    "direction_h2h": round(h2h_direction, 4),
+                    "direction_h2h_authority": round(h2h_direction_authority, 4),
                     "representative_side_gap": round(side_gap, 4),
                     "representative_xg_gap": round(xg_gap, 4),
                     "representative_razor_close": bool(razor_close_match),
