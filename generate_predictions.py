@@ -2810,80 +2810,12 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # ----------------------------------------------------------------------
         # [KEYWORD: REALIZED_ATTACKING_RETURNS]
         #
-        # Goals/assists tell us HOW points were earned, but they are much noisier
-        # than xG/xA. We therefore use them only as a SMALL, Bayesian-shrunk
-        # realization signal on the live attacking stream.
-        #
-        # Examples:
-        #   high xG + goal      -> supports the attacking signal
-        #   low xG + lucky goal -> only a tiny lift, not a huge xG rewrite
-        #   high xA + assists   -> supports creative involvement
-        #
-        # One GW can move these rates slightly; it cannot dominate them.
+        # Realised goals/assists are deliberately NOT folded directly into the
+        # live xG/xA stream here. The live stream should remain a chance-quality
+        # estimate. A separate, sample-bounded realization layer is applied after
+        # the historical/preseason/live rate blend so repeated over/under-
+        # performance can matter without being diluted away by the prior.
         # ----------------------------------------------------------------------
-        if has_current_data and history_profile["minutes"] > 0:
-            recent_live_minutes = max(
-                1.0,
-                float(history_profile["minutes"]),
-            )
-
-            observed_goals90 = max(
-                0.0,
-                float(history_profile.get("recent_goals90", 0.0) or 0.0),
-            )
-            observed_assists90 = max(
-                0.0,
-                float(history_profile.get("recent_assists90", 0.0) or 0.0),
-            )
-            observed_xg90 = max(
-                0.0,
-                float(history_profile.get("recent_xg90", 0.0) or 0.0),
-            )
-            observed_xa90 = max(
-                0.0,
-                float(history_profile.get("recent_xa90", 0.0) or 0.0),
-            )
-
-            # Equivalent prior minutes keep one match from becoming a direct
-            # "scored last week -> huge xG" rule.
-            RETURN_SIGNAL_PRIOR_MINUTES = 270.0
-            return_signal_weight = min(
-                0.25,
-                recent_live_minutes
-                / (RETURN_SIGNAL_PRIOR_MINUTES + recent_live_minutes),
-            )
-
-            # Finishing realization: actual goals relative to chance quality.
-            # Clamp heavily because finishing is noisy.
-            if observed_xg90 > 0.02:
-                goal_realization_ratio = observed_goals90 / observed_xg90
-                goal_realization_factor = max(
-                    0.90,
-                    min(
-                        1.10,
-                        1.0
-                        + (goal_realization_ratio - 1.0)
-                        * 0.10
-                        * return_signal_weight,
-                    ),
-                )
-                current_xg_90 *= goal_realization_factor
-
-            # Creative realization: actual assists relative to xA.
-            # Assists depend on teammate finishing, so cap even more tightly.
-            if observed_xa90 > 0.02:
-                assist_realization_ratio = observed_assists90 / observed_xa90
-                assist_realization_factor = max(
-                    0.92,
-                    min(
-                        1.08,
-                        1.0
-                        + (assist_realization_ratio - 1.0)
-                        * 0.08
-                        * return_signal_weight,
-                    ),
-                )
-                current_xa_90 *= assist_realization_factor
 
         # ----------------------------------------------------------------------
         # [KEYWORD: DYNAMIC_RATE_BLENDING]
@@ -3188,6 +3120,72 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         base_xg_90 = blended_xg_90 * min_confidence
         base_xa_90 = blended_xa_90 * min_confidence
+
+        # ----------------------------------------------------------------------
+        # [KEYWORD: CURRENT_SEASON_REALIZATION_LAYER]
+        #
+        # xG/xA remain the primary predictive signals, but once a player has
+        # accumulated real current-season minutes we also ask whether those
+        # chances are consistently being converted into actual goals/assists.
+        #
+        # This is generic and sample-shrunk:
+        #   0-90 mins    -> effectively neutral
+        #   180 mins     -> max +/-4% on finishing
+        #   360 mins     -> max +/-6%
+        #   540 mins     -> max +/-8%
+        #   900+ mins    -> max +/-10%
+        #
+        # Creation realization is capped more tightly because assists depend on
+        # teammate finishing. The modifiers affect attacking rates only; they do
+        # not touch appearance points, clean sheets, DC, saves or availability.
+        # ----------------------------------------------------------------------
+        finishing_realization_multiplier = 1.0
+        creation_realization_multiplier = 1.0
+        finishing_realization_signal = 0.0
+        creation_realization_signal = 0.0
+        realization_max_effect = 0.0
+
+        if has_current_data and minutes_26_27 >= 90.0 and pos in {"FWD", "MID", "DEF"}:
+            season_goals = max(0.0, float(row.get("goals_scored", 0.0) or 0.0))
+            season_assists = max(0.0, float(row.get("assists", 0.0) or 0.0))
+            season_xg = max(0.0, float(row.get("expected_goals", 0.0) or 0.0))
+            season_xa = max(0.0, float(row.get("expected_assists", 0.0) or 0.0))
+
+            # Residual against expected output, scaled so tiny xG/xA samples do
+            # not create extreme ratios. A full miss of a meaningful xG sample
+            # tends toward -1; sustained overperformance tends toward +1.
+            if season_xg >= 0.35:
+                finishing_realization_signal = max(
+                    -1.0,
+                    min(1.0, (season_goals - season_xg) / max(1.0, season_xg)),
+                )
+
+            if season_xa >= 0.20:
+                creation_realization_signal = max(
+                    -1.0,
+                    min(1.0, (season_assists - season_xa) / max(0.75, season_xa)),
+                )
+
+            if minutes_26_27 <= 180.0:
+                realization_max_effect = 0.04 * (minutes_26_27 / 180.0)
+            elif minutes_26_27 <= 360.0:
+                realization_max_effect = 0.04 + (0.02 * ((minutes_26_27 - 180.0) / 180.0))
+            elif minutes_26_27 <= 540.0:
+                realization_max_effect = 0.06 + (0.02 * ((minutes_26_27 - 360.0) / 180.0))
+            elif minutes_26_27 <= 900.0:
+                realization_max_effect = 0.08 + (0.02 * ((minutes_26_27 - 540.0) / 360.0))
+            else:
+                realization_max_effect = 0.10
+
+            finishing_realization_multiplier = 1.0 + (
+                finishing_realization_signal * realization_max_effect
+            )
+            creation_realization_multiplier = 1.0 + (
+                creation_realization_signal * realization_max_effect * 0.60
+            )
+
+            base_xg_90 *= finishing_realization_multiplier
+            base_xa_90 *= creation_realization_multiplier
 
         # ----------------------------------------------------------------------
         # [KEYWORD: RAW_DC_METRICS]
@@ -3506,9 +3504,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
         #
         # Once live 26/27 minutes exist:
         # - FPL form becomes a SMALL confirmation/correction signal.
-        # - Maximum final effect is +/-8%.
-        # - Influence ramps to full strength over 450 live minutes.
-        # - A single early haul/blank therefore cannot dominate the model.
+        # - Authority grows progressively with real current-season minutes.
+        # - The cap is +/-8% by 180 mins, +/-10% by 360 mins, and +/-12% by 540 mins.
+        # - This lets persistent multi-match form matter without allowing one early
+        #   haul/blank to dominate underlying xG/xA, role and fixture quality.
         # ----------------------------------------------------------------------
         if has_current_data and minutes_26_27 > 0:
             current_form = max(
@@ -3563,21 +3562,28 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 ),
             )
 
-            # One strong full/near-full match should register a little sooner
-            # without allowing raw FPL points to dominate the model. Full form
-            # authority still needs roughly two match-equivalents of minutes,
-            # and the final effect remains capped at +/-8%.
-            live_form_weight = min(
-                1.0,
-                minutes_26_27 / 180.0,
-            )
+            # Progressive live-form authority:
+            #   0-180 mins   -> ramps from 0% to an 8% maximum effect
+            #   180-360 mins -> maximum effect grows from 8% to 10%
+            #   360-540 mins -> maximum effect grows from 10% to 12%
+            #   540+ mins    -> remains capped at 12%
+            #
+            # The signal itself is still bounded to [-1, +1], so even sustained
+            # realised FPL form cannot overwhelm the underlying chance-quality model.
+            if minutes_26_27 <= 180.0:
+                form_max_effect = 0.08 * (minutes_26_27 / 180.0)
+            elif minutes_26_27 <= 360.0:
+                form_max_effect = 0.08 + (0.02 * ((minutes_26_27 - 180.0) / 180.0))
+            elif minutes_26_27 <= 540.0:
+                form_max_effect = 0.10 + (0.02 * ((minutes_26_27 - 360.0) / 180.0))
+            else:
+                form_max_effect = 0.12
 
             form_multiplier = (
                 1.0
                 + (
                     bounded_form_signal
-                    * 0.08
-                    * live_form_weight
+                    * form_max_effect
                 )
             )
 
@@ -4143,6 +4149,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 round(immediate_fixture_opponent_xg, 3),
                 round(immediate_optimizer_xp, 2),
                 optimizer_gw_xp_map,
+                round(finishing_realization_multiplier, 4),
+                round(creation_realization_multiplier, 4),
+                round(finishing_realization_signal, 4),
+                round(creation_realization_signal, 4),
+                round(realization_max_effect, 4),
                 round(defensive_reliability, 3),
                 round(
                     defensive_team_strength_by_gw.get(f"GW{start_gw}", 3.0),
@@ -4182,6 +4193,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "fixture_opponent_xg",
             "optimizer_xP",
             "optimizer_xp_by_gw",
+            "finishing_realization_multiplier",
+            "creation_realization_multiplier",
+            "finishing_realization_signal",
+            "creation_realization_signal",
+            "realization_max_effect",
             "team_defensive_reliability",
             "team_defensive_strength",
             "defensive_team_strength_by_gw",

@@ -332,8 +332,27 @@ def player_gw_xp(player, gw, optimizer=True):
 
 
 def fixture_fdr(player, gw):
-    fix = (player.get("upcoming_fixtures", {}) or {}).get(f"GW{int(gw)}", {}) or {}
-    raw = fix.get("team_fdr", fix.get("fdr", player.get("team_fdr", player.get("fdr", 3.0))))
+    """
+    Transfer-side fixture difficulty.
+
+    Prefer the player model's prediction-safe EFFECTIVE/DYNAMIC FDR for that GW,
+    because it already blends the official FPL prior with our Dynamic FDR state.
+    Fall back to official FPL FDR for backwards compatibility.
+    """
+    key = f"GW{int(gw)}"
+
+    dynamic_map = player.get("dynamic_opponent_fdr_by_gw", {}) or {}
+    if key in dynamic_map:
+        try:
+            return float(dynamic_map[key])
+        except Exception:
+            pass
+
+    fix = (player.get("upcoming_fixtures", {}) or {}).get(key, {}) or {}
+    raw = fix.get(
+        "team_fdr",
+        fix.get("fdr", player.get("team_fdr", player.get("fdr", 3.0))),
+    )
     try:
         return float(raw)
     except Exception:
@@ -476,6 +495,76 @@ def opportunity_score(player, gws):
     fixture_bonus = (3.0 - fdr) * 0.18
     minutes_bonus = (min(90.0, get_expected_minutes(player)) / 90.0) * 0.25
     return avg_xp + 0.18 * form_score(player) + fixture_bonus + minutes_bonus
+
+
+def sell_urgency_score(player):
+    """
+    Bounded transfer-out urgency for OWNED players.
+
+    This does not change the player's xP. It only helps the route engine prioritise
+    fragile squad spots when two transfers have similar projected gains.
+
+    Signals are deliberately generic:
+      - low expected minutes;
+      - a recent benching / very short appearance;
+      - a clear recent minutes decline;
+      - official availability uncertainty;
+      - persistently weak form after a meaningful live sample.
+
+    The score is capped so role risk cannot overwhelm a genuinely much larger
+    horizon-xP upgrade elsewhere.
+    """
+    urgency = 0.0
+
+    expected_minutes = get_expected_minutes(player)
+    if expected_minutes < 82.0:
+        # 82+ mins: effectively nailed. 45 mins or less: strong role concern.
+        urgency += min(0.75, max(0.0, (82.0 - expected_minutes) / 37.0) * 0.75)
+
+    history = player.get("current_season_history", []) or []
+    history = [h for h in history if isinstance(h, dict)]
+    if history:
+        history = sorted(history, key=lambda h: int(h.get("round", 0) or 0))
+        latest = history[-1]
+        latest_started = int(latest.get("starts", 0) or 0) > 0
+        latest_minutes = float(latest.get("minutes", 0.0) or 0.0)
+
+        if not latest_started:
+            urgency += 0.70
+            if latest_minutes < 30.0:
+                urgency += 0.20
+
+        if len(history) >= 2:
+            prior = history[:-1][-2:]
+            prior_minutes = [float(h.get("minutes", 0.0) or 0.0) for h in prior]
+            prior_avg = sum(prior_minutes) / max(len(prior_minutes), 1)
+            if prior_avg >= 60.0 and latest_minutes <= prior_avg - 25.0:
+                urgency += 0.20
+
+    chance_value = player.get("availability_chance")
+    if chance_value is None:
+        chance_value = player.get("chance_of_playing_next_round")
+    if chance_value is None:
+        chance_value = player.get("chance_of_playing_this_round")
+    try:
+        chance = float(chance_value) if chance_value is not None else 100.0
+    except Exception:
+        chance = 100.0
+    chance = max(0.0, min(100.0, chance))
+    if chance < 100.0:
+        urgency += (100.0 - chance) / 100.0 * 1.00
+
+    try:
+        live_minutes = float(player.get("minutes", 0.0) or 0.0)
+        form = float(player.get("form", 0.0) or 0.0)
+    except Exception:
+        live_minutes = 0.0
+        form = 0.0
+
+    if live_minutes >= 180.0 and form < 2.0:
+        urgency += min(0.20, (2.0 - max(0.0, form)) * 0.10)
+
+    return min(1.50, max(0.0, urgency))
 
 
 def available_gameweeks(players):
@@ -1039,13 +1128,22 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
         gain = in_xp - out_xp
         new_bank = bank_m + out_cost - get_cost_m(p)
 
+        sell_urgency = sell_urgency_score(player_out)
+
         candidates.append({
             "player": p,
             "gain": gain,
             "in_xp": in_xp,
             "out_xp": out_xp,
             "new_bank": new_bank,
-            "score": gain + 0.08 * opportunity_score(p, gws),
+            "sell_urgency": sell_urgency,
+            # Pure horizon gain remains the main signal. Role/availability urgency
+            # is a bounded tie-break / prioritisation layer for owned players.
+            "score": (
+                gain
+                + 0.08 * opportunity_score(p, gws)
+                + 0.90 * sell_urgency
+            ),
         })
 
     candidates.sort(key=lambda x: x["score"], reverse=True)

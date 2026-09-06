@@ -33,6 +33,64 @@ def extract_optimizer_xp(p):
                 pass
     return extract_xp(p)
 
+
+
+def _safe_float(value, default=0.0):
+    try:
+        value = float(value)
+        if np.isnan(value) or np.isinf(value):
+            return float(default)
+        return value
+    except (TypeError, ValueError):
+        return float(default)
+
+
+def selection_risk_adjusted_xp(p, base_xp):
+    """
+    Decision-only downside adjustment for the Team optimizer.
+
+    The public/displayed prediction remains ``predicted_points``. This function
+    only decides between close alternatives. It is deliberately asymmetric:
+    strong recent scoring never boosts a player above the football model, while
+    persistent under-performance can apply a small, evidence-weighted haircut.
+
+    The penalty is capped at 8% and needs current-season minutes before it gains
+    authority, so a single blank does not cause the optimizer to chase points.
+    """
+    base_xp = max(0.0, _safe_float(base_xp, 0.0))
+    if base_xp <= 0.0:
+        return 0.0
+
+    expected_minutes = max(0.0, min(90.0, _safe_float(p.get('expected_minutes'), 90.0)))
+    minutes = max(0.0, _safe_float(p.get('minutes'), 0.0))
+    starts = max(0.0, _safe_float(p.get('starts'), 0.0))
+    form = max(0.0, _safe_float(p.get('form'), 0.0))
+
+    history = p.get('current_season_history')
+    if isinstance(history, list) and history:
+        observed_games = len(history)
+    else:
+        # Conservative fallback when the per-GW history is not exported.
+        observed_games = max(int(round(minutes / 90.0)), int(starts))
+
+    # Current-season evidence grows gradually. Five full matches gives full
+    # authority; GW1-GW3 therefore cannot dominate the underlying model.
+    evidence_authority = min(1.0, minutes / 450.0)
+
+    # Only downside is penalised. If form is above xP, leave the model untouched.
+    shortfall_ratio = max(0.0, min(1.0, (base_xp - form) / max(base_xp, 1.0)))
+    performance_penalty = 0.08 * evidence_authority * shortfall_ratio
+
+    # A small role-confidence haircut only for genuinely uncertain starters.
+    # This is intentionally mild because expected minutes are already embedded
+    # upstream in xP. Nailed 80-90 minute players are effectively untouched.
+    role_penalty = 0.0
+    if observed_games >= 2 and expected_minutes < 75.0:
+        role_penalty = min(0.03, (75.0 - expected_minutes) / 75.0 * 0.03)
+
+    total_penalty = min(0.10, performance_penalty + role_penalty)
+    return base_xp * (1.0 - total_penalty)
+
 def build_dynamic_team_map(raw_data):
     """Dynamically construct ID-to-Name mapping from raw data if present."""
     team_map = {}
@@ -214,6 +272,13 @@ def solve_current_gw_joint(players, budget=1000):
         coeff[:n] = mask
         add_row(coeff, 0, 3)
 
+        # Diversify the XI: at most two starters from one club. The 15-player
+        # squad may still contain the normal FPL maximum of three. This prevents
+        # one incorrect fixture read from simultaneously sinking three starters.
+        starter_coeff = np.zeros(total_vars)
+        starter_coeff[n:] = mask
+        add_row(starter_coeff, 0, 2)
+
     # ---------- starting XI ----------
     coeff = np.zeros(total_vars)
     coeff[n:] = 1.0
@@ -295,8 +360,34 @@ def solve_current_gw_joint(players, budget=1000):
         ),
         "starting_xi": starting_xi,
         "bench": bench,
-        "optimization_method": "joint_squad_xi_risk_adjusted_v3",
+        "optimization_method": "joint_squad_xi_downside_diversified_v4",
     }
+
+
+def _best_fallback_starters(pool, count, existing=None, max_per_team=2):
+    """Greedy fallback selector using optimizer score and starter diversification."""
+    chosen = list(existing or [])
+    result = []
+    ranked = sorted(
+        pool,
+        key=lambda p: (
+            float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0),
+            float(p.get('expected_minutes', 0.0) or 0.0),
+            float(p.get('predicted_points', 0.0) or 0.0),
+        ),
+        reverse=True,
+    )
+
+    for p in ranked:
+        team = str(p.get('team_id'))
+        current_team_count = sum(1 for x in chosen + result if str(x.get('team_id')) == team)
+        if current_team_count >= max_per_team:
+            continue
+        result.append(p)
+        if len(result) >= count:
+            break
+
+    return result
 
 
 def build_optimal_squad():
@@ -343,7 +434,12 @@ def build_optimal_squad():
         p_copy['team_id'] = team_id
         p_copy['team_name'] = team_name
         p_copy['predicted_points'] = extract_xp(p)
-        p_copy['optimizer_points'] = extract_optimizer_xp(p)
+        upstream_optimizer_xp = extract_optimizer_xp(p)
+        p_copy['upstream_optimizer_points'] = upstream_optimizer_xp
+        p_copy['optimizer_points'] = selection_risk_adjusted_xp(
+            p_copy,
+            upstream_optimizer_xp,
+        )
         p_copy['team_defensive_reliability'] = float(
             p.get('team_defensive_reliability', 1.0) or 1.0
         )
@@ -413,7 +509,7 @@ def build_optimal_squad():
 
         starting_gkp = max(
             s_gkps,
-            key=lambda x: x['predicted_points'],
+            key=lambda x: x.get('optimizer_points', x['predicted_points']),
         )
         bench_gkp = next(
             (g for g in s_gkps if g != starting_gkp),
@@ -426,23 +522,24 @@ def build_optimal_squad():
         best_formation_str = ""
 
         for d_count, m_count, f_count in valid_formations:
-            top_defs = sorted(
-                s_defs,
-                key=lambda x: x['predicted_points'],
-                reverse=True,
-            )[:d_count]
-            top_mids = sorted(
-                s_mids,
-                key=lambda x: x['predicted_points'],
-                reverse=True,
-            )[:m_count]
-            top_fwds = sorted(
-                s_fwds,
-                key=lambda x: x['predicted_points'],
-                reverse=True,
-            )[:f_count]
+            current_xi = [starting_gkp]
+            top_defs = _best_fallback_starters(
+                s_defs, d_count, existing=current_xi, max_per_team=2
+            )
+            current_xi += top_defs
+            top_mids = _best_fallback_starters(
+                s_mids, m_count, existing=current_xi, max_per_team=2
+            )
+            current_xi += top_mids
+            top_fwds = _best_fallback_starters(
+                s_fwds, f_count, existing=current_xi, max_per_team=2
+            )
+            current_xi += top_fwds
 
-            current_xi = [starting_gkp] + top_defs + top_mids + top_fwds
+            # Skip a formation if diversification left it incomplete.
+            if len(current_xi) != 11:
+                continue
+
             current_xp = sum(
                 p.get('optimizer_points', p['predicted_points']) for p in current_xi
             )
@@ -468,7 +565,10 @@ def build_optimal_squad():
 
         result = {
             "formation": best_formation_str,
-            "total_xp": round(max_xi_xp, 2),
+            "total_xp": round(
+                sum(float(p.get('predicted_points', 0.0) or 0.0) for p in best_xi),
+                2,
+            ),
             "squad_cost": round(
                 sum(p['now_cost'] for p in squad) / 10.0,
                 1,
