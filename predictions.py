@@ -8,7 +8,6 @@ import pandas as pd
 import re
 import html
 import streamlit as st
-import streamlit.components.v1 as components
 from utils.ui import load_css
 
 # --- 1. MUST BE FIRST STREAMLIT COMMAND ---
@@ -1142,11 +1141,11 @@ if not player_filtered_df.empty:
     # Instant player-name filtering: listen directly to the visible Streamlit
     # search box and hide/show rows inside the table iframe in the browser.
     # This avoids a full Streamlit rerun, so results appear as the user types.
-    components.html(
+    st.html(
         r"""
         <script>
         (() => {
-            const parentDoc = window.parent.document;
+            const parentDoc = document;
 
             function findTableDocument() {
                 const frames = Array.from(parentDoc.querySelectorAll('iframe'));
@@ -1206,8 +1205,7 @@ if not player_filtered_df.empty:
         })();
         </script>
         """,
-        height=0,
-        width=0,
+        unsafe_allow_javascript=True,
     )
 else:
     player_card.warning("No players match the selected filters or dataset is missing required columns.")
