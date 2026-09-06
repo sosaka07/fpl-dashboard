@@ -537,9 +537,9 @@ st.markdown(
     margin: 4px 0 2px;
 }
 .performance-snapshot-card {
-    border: 2px solid #111111;
-    box-shadow: 2px 2px 0 #111111;
-    background: #f7f7f2;
+    border: 2px solid var(--fpl-border);
+    box-shadow: 2px 2px 0 var(--fpl-border);
+    background: var(--fpl-card);
     padding: 10px 12px;
     min-width: 0;
 }
@@ -552,7 +552,7 @@ st.markdown(
     text-transform: uppercase;
 }
 .performance-snapshot-value {
-    color: #111111;
+    color: var(--fpl-text);
     font-size: 1.02rem;
     font-weight: 900;
     line-height: 1.15;
@@ -824,7 +824,28 @@ if not player_filtered_df.empty:
     <html>
     <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
         <style>
+            :root {{
+                --fpl-bg: #e8e8e3;
+                --fpl-card: #f7f7f2;
+                --fpl-text: #111111;
+                --fpl-muted: #555555;
+                --fpl-border: #111111;
+                --fpl-border-soft: #dfdfd7;
+                --fpl-table-head: #e0e0d8;
+                --fpl-accent: #ff6b00;
+                --fpl-fdr3-bg: #e7e7e7;
+
+                --bg-color: var(--fpl-bg);
+                --card-bg: var(--fpl-card);
+                --text-main: var(--fpl-text);
+                --border-main: var(--fpl-border);
+                --accent-orange: var(--fpl-accent);
+            }}
+
             {css_styles}
             table.neo-table th {{
                 cursor: pointer;
@@ -842,6 +863,28 @@ if not player_filtered_df.empty:
                 font-size: 0.85em;
             }}
 
+
+            /* v14b: keep original FDR backgrounds; use black label text on badges. */
+            .fdr-badge,
+            .fdr-1,
+            .fdr-2,
+            .fdr-3,
+            .fdr-4,
+            .fdr-5 {{
+                color: #111111 !important;
+                -webkit-text-fill-color: #111111 !important;
+            }}
+
+
+            /* v14c: FDR 3 must stay grey even inside the isolated Predictions iframe. */
+            .fdr-3 {{
+                background: #d9d9d9 !important;
+                background-color: #d9d9d9 !important;
+                color: #111111 !important;
+                -webkit-text-fill-color: #111111 !important;
+                border-color: #555555 !important;
+            }}
+
             /* Injury / availability badges shown directly beside player names. */
             .player-name-wrap {{
                 display: inline-flex;
@@ -853,12 +896,12 @@ if not player_filtered_df.empty:
             .availability-badge {{
                 display: inline-block;
                 padding: 2px 6px;
-                border: 1.5px solid #111111;
+                border: 1.5px solid var(--fpl-border);
                 border-radius: 999px;
                 font-size: 0.70em;
                 font-weight: 900;
                 line-height: 1.2;
-                box-shadow: 1px 1px 0 #111111;
+                box-shadow: 1px 1px 0 var(--fpl-border);
             }}
 
             .availability-out {{
@@ -868,8 +911,9 @@ if not player_filtered_df.empty:
 
             .availability-doubt {{
                 background: #ffd84d;
-                color: #111111;
+                color: var(--fpl-text);
             }}
+
 
             /* --------------------------------------------------------------
                Compact default Predictions table
@@ -910,13 +954,15 @@ if not player_filtered_df.empty:
 
             @media (max-width: 640px) {{
                 table.predictions-default-table {{
-                    min-width: 760px !important;
-                    font-size: 0.68rem !important;
+                    min-width: 920px !important;
+                    font-size: 0.72rem !important;
                 }}
 
                 table.predictions-default-table th,
                 table.predictions-default-table td {{
                     padding: 5px 5px !important;
+                    overflow: hidden !important;
+                    text-overflow: ellipsis !important;
                 }}
 
                 table.predictions-default-table th:nth-child(1),
@@ -939,15 +985,27 @@ if not player_filtered_df.empty:
                 }}
                 table.predictions-default-table th:nth-child(4),
                 table.predictions-default-table td:nth-child(4) {{
-                    width: 92px !important;
-                    min-width: 92px !important;
-                    max-width: 92px !important;
+                    width: 132px !important;
+                    min-width: 132px !important;
+                    max-width: 132px !important;
                 }}
                 table.predictions-default-table th:nth-child(5),
                 table.predictions-default-table td:nth-child(5) {{
-                    width: 118px !important;
-                    min-width: 118px !important;
-                    max-width: 118px !important;
+                    width: 158px !important;
+                    min-width: 158px !important;
+                    max-width: 158px !important;
+                }}
+
+
+                table.predictions-default-table td:nth-child(4) .fdr-badge,
+                table.predictions-default-table td:nth-child(5) .fdr-badge {{
+                    display: inline-block !important;
+                    max-width: 100% !important;
+                    overflow: hidden !important;
+                    text-overflow: ellipsis !important;
+                    white-space: nowrap !important;
+                    vertical-align: middle !important;
+                    box-sizing: border-box !important;
                 }}
 
                 .player-name-wrap {{
@@ -1032,6 +1090,38 @@ if not player_filtered_df.empty:
                 }});
             }});
         </script>
+    
+        <script>
+        (() => {{
+            const root = document.documentElement;
+            const names = [
+                "--fpl-bg",
+                "--fpl-card",
+                "--fpl-text",
+                "--fpl-muted",
+                "--fpl-border",
+                "--fpl-border-soft",
+                "--fpl-table-head",
+                "--fpl-accent",
+                "--fpl-fdr3-bg"
+            ];
+
+            function syncTheme() {{
+                try {{
+                    const parentRoot = window.parent.document.documentElement;
+                    const cs = getComputedStyle(parentRoot);
+                    for (const name of names) {{
+                        const value = cs.getPropertyValue(name).trim();
+                        if (value) root.style.setProperty(name, value);
+                    }}
+                }} catch (_) {{}}
+            }}
+
+            syncTheme();
+            window.setInterval(syncTheme, 100);
+        }})();
+        </script>
+
     </body>
     </html>
     """
@@ -1053,9 +1143,9 @@ st.markdown(
     margin: 8px 0 12px;
 }
 .fixture-key-card {
-    border: 2px solid #111111;
-    box-shadow: 2px 2px 0 #111111;
-    background: #f7f7f2;
+    border: 2px solid var(--fpl-border);
+    box-shadow: 2px 2px 0 var(--fpl-border);
+    background: var(--fpl-card);
     padding: 10px 11px;
     min-width: 0;
 }
@@ -1067,7 +1157,7 @@ st.markdown(
     margin-bottom: 5px;
 }
 .fixture-key-value {
-    color: #111111;
+    color: var(--fpl-text);
     font-size: 1.02rem;
     font-weight: 900;
     line-height: 1.18;
@@ -1076,8 +1166,8 @@ st.markdown(
 .fixture-prob-strip {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    border: 2px solid #111111;
-    background: #ffffff;
+    border: 2px solid var(--fpl-border);
+    background: var(--fpl-card);
     margin: 6px 0 10px;
 }
 .fixture-prob-item {
@@ -1095,7 +1185,7 @@ st.markdown(
     line-height: 1.1;
 }
 .fixture-prob-value {
-    color: #111111;
+    color: var(--fpl-text);
     font-size: 0.94rem;
     font-weight: 900;
     margin-top: 3px;

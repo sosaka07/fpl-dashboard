@@ -9,9 +9,14 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from utils.theme import install_theme_bridge
+
 
 def load_css(file_name="style.css", *, missing_warning=None):
     """Load the external stylesheet while preserving each page's old fallback."""
+    if str(file_name).replace("\\", "/").endswith("style.css"):
+        install_theme_bridge()
+
     try:
         with open(file_name, "r", encoding="utf-8") as f:
             st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)

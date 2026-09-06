@@ -1,8 +1,8 @@
 .transfer-status-card {
     min-height: 79px;
-    background: #f7f7f2;
-    border: 2.5px solid #111111;
-    box-shadow: 4px 4px 0 #111111;
+    background: var(--fpl-card);
+    border: 2.5px solid var(--fpl-border);
+    box-shadow: 4px 4px 0 var(--fpl-border);
     padding: 12px 14px;
     box-sizing: border-box;
 }
@@ -11,15 +11,15 @@
     font-family: 'Space Grotesk', sans-serif;
     font-size: 0.78rem;
     font-weight: 700;
-    color: #4f4f49;
+    color: var(--fpl-muted);
     margin-bottom: 9px;
 }
 
 .transfer-status-pill {
     display: inline-block;
-    border: 1.5px solid #111111;
+    border: 1.5px solid var(--fpl-border);
     border-radius: 999px;
-    box-shadow: 2px 2px 0 #111111;
+    box-shadow: 2px 2px 0 var(--fpl-border);
     padding: 4px 9px;
     font-family: 'Space Grotesk', sans-serif;
     font-size: 0.92rem;
@@ -43,11 +43,11 @@
     min-height: 38px !important;
     height: auto !important;
     padding: 7px 12px !important;
-    border: 2px solid #111111 !important;
+    border: 2px solid var(--fpl-border) !important;
     border-radius: 5px !important;
-    background: #f7f7f2 !important;
+    background: var(--fpl-card) !important;
     color: #111111 !important;
-    box-shadow: 2px 2px 0 #111111 !important;
+    box-shadow: 2px 2px 0 var(--fpl-border) !important;
     font-weight: 800 !important;
     text-transform: none !important;
     margin: 0 !important;
@@ -55,11 +55,11 @@
 
 [data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] {
     background: #ff6b00 !important;
-    color: #ffffff !important;
+    color: var(--fpl-card) !important;
 }
 
 [data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] * {
-    color: #ffffff !important;
+    color: var(--fpl-card) !important;
 }
 
 [data-testid="stTabs"] [data-baseweb="tab"]:hover {
@@ -71,7 +71,7 @@
     .transfer-status-card {
         min-height: 72px;
         padding: 10px 11px;
-        box-shadow: 2px 2px 0 #111111;
+        box-shadow: 2px 2px 0 var(--fpl-border);
     }
 
     [data-testid="stTabs"] [data-baseweb="tab-list"] {

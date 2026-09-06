@@ -1,12 +1,25 @@
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800;900&display=swap');
 
 :root {
-    --bg-color: #e8e8e3;
-    --sidebar-bg: #e8e8e3;
-    --card-bg: #f7f7f2;
-    --text-main: #111111;
-    --border-main: #111111;
-    --accent-orange: #ff6b00;
+    --fpl-bg: #e8e8e3;
+    --fpl-card: #f7f7f2;
+    --fpl-text: #111111;
+    --fpl-muted: #555555;
+    --fpl-border: #111111;
+    --fpl-border-soft: #dfdfd7;
+    --fpl-table-head: #e0e0d8;
+    --fpl-accent: #ff6b00;
+    --fpl-green: #00ff87;
+    --fpl-positive-bg: #d1fae5;
+    --fpl-positive-text: #065f46;
+    --fpl-fdr3-bg: #e7e7e7;
+
+    --bg-color: var(--fpl-bg);
+    --sidebar-bg: var(--fpl-bg);
+    --card-bg: var(--fpl-card);
+    --text-main: var(--fpl-text);
+    --border-main: var(--fpl-border);
+    --accent-orange: var(--fpl-accent);
 }
 
 /* --- Global Canvas Reset --- */
@@ -48,7 +61,7 @@ section[data-testid="stSidebar"],
 }
 
 section[data-testid="stSidebar"] {
-    border-right: 3px solid #111111 !important;
+    border-right: 3px solid var(--fpl-border) !important;
 }
 
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"] > div::before,
@@ -69,94 +82,8 @@ section[data-testid="stSidebar"] {
     font-size: 1.1rem !important;
 }
 
-/* --- Input Fields & Selectboxes (Main Area & Sidebar) --- */
-[data-baseweb="select"] > div {
-    background-color: #ffffff !important;
-    border: 2.5px solid var(--border-main) !important;
-    box-shadow: 3px 3px 0px var(--border-main) !important;
-    border-radius: 6px !important;
-}
-
-/* Closed Box Text & Icons */
-[data-baseweb="select"] span,
-[data-baseweb="select"] input,
-[data-baseweb="select"] div {
-    color: var(--text-main) !important;
-    font-weight: 700 !important;
-}
-
-[data-baseweb="select"] svg {
-    fill: var(--text-main) !important;
-}
-
-/* --- Expanded Dropdown Portal (BaseWeb) --- */
-
-/* 1. Container bounds, border, shadow, and sharpness engine */
-div[data-baseweb="popover"],
-div[data-baseweb="popover"] > div,
-div[data-baseweb="menu"],
-ul[role="listbox"],
-[data-testid="stSelectboxVirtualDropdown"] {
-    background-color: #ffffff !important;
-    border: 2.5px solid var(--border-main) !important;
-    box-shadow: 4px 4px 0px var(--border-main) !important;
-    border-radius: 6px !important;
-    
-    /* Prevent low-res compositor caching while preserving dynamic positioning */
-    contain: paint !important;
-    filter: perspective(1px) translateZ(0) !important;
-    will-change: auto !important;
-    -webkit-font-smoothing: antialiased !important;
-    -moz-osx-font-smoothing: grayscale !important;
-    text-rendering: optimizeLegibility !important;
-    backface-visibility: hidden !important;
-}
-
-/* 2. Virtualized List DOM Sharpness Override */
-div[data-baseweb="popover"] [data-baseweb="menu"],
-div[data-baseweb="popover"] ul[role="listbox"],
-[data-testid="stSelectboxVirtualDropdown"] > div {
-    transform: translateZ(0) !important;
-    isolation: isolate !important;
-    backface-visibility: hidden !important;
-    perspective: 1000px !important;
-}
-
-/* 3. Individual Option Sharpness & Color Defaults */
-div[data-baseweb="popover"] [role="option"],
-div[data-baseweb="popover"] ul li,
-[data-testid="stSelectboxVirtualDropdown"] [role="option"] {
-    background-color: #ffffff !important;
-    color: #111111 !important;
-    font-weight: 700 !important;
-    font-size: 0.95rem !important;
-    -webkit-text-fill-color: #111111 !important;
-    -webkit-font-smoothing: subpixel-antialiased !important;
-    -moz-osx-font-smoothing: grayscale !important;
-    text-rendering: geometricPrecision !important;
-    transform: translateZ(0) !important;
-}
-
-/* Ensure inner option elements remain crisp and dark */
-div[data-baseweb="popover"] [role="option"] *,
-div[data-baseweb="popover"] ul li * {
-    color: #111111 !important;
-    -webkit-text-fill-color: #111111 !important;
-    -webkit-font-smoothing: subpixel-antialiased !important;
-    -moz-osx-font-smoothing: grayscale !important;
-    text-rendering: geometricPrecision !important;
-}
-
-/* 4. Hover / Active Selected State Override */
-div[data-baseweb="popover"] [role="option"]:hover,
-div[data-baseweb="popover"] [role="option"]:hover *,
-div[data-baseweb="popover"] [aria-selected="true"],
-div[data-baseweb="popover"] [aria-selected="true"] * {
-    background-color: var(--accent-orange) !important;
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-}
-
+/* --- Native Streamlit widgets --- */
+/* Native selectboxes, open dropdowns and inputs are controlled by config.toml. */
 
 /* --- Sidebar Range Slider --- */
 [data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {
@@ -201,7 +128,7 @@ div[data-baseweb="popover"] [aria-selected="true"] * {
 [data-testid="stMetricLabel"] p {
     font-size: 0.95rem !important;
     font-weight: 700 !important;
-    color: #555555 !important;
+    color: var(--fpl-muted) !important;
     margin-bottom: 4px !important;
 }
 
@@ -213,7 +140,7 @@ div[data-baseweb="popover"] [aria-selected="true"] * {
 }
 
 [data-testid="stMetricDelta"] {
-    background-color: #d1fae5 !important;
+    background-color: var(--fpl-positive-bg) !important;
     border: 1.5px solid var(--border-main) !important;
     box-shadow: 2px 2px 0px var(--border-main) !important;
     border-radius: 20px !important;
@@ -227,12 +154,12 @@ div[data-baseweb="popover"] [aria-selected="true"] * {
 [data-testid="stMetricDelta"] span {
     font-weight: 800 !important;
     font-size: 0.85rem !important;
-    color: #065f46 !important;
+    color: var(--fpl-positive-text) !important;
 }
 
 [data-testid="stMetricDelta"] svg {
-    fill: #065f46 !important;
-    color: #065f46 !important;
+    fill: var(--fpl-positive-text) !important;
+    color: var(--fpl-positive-text) !important;
 }
 
 /* --- Section Container Cards --- */
@@ -248,7 +175,7 @@ div[data-baseweb="popover"] [aria-selected="true"] * {
 /* --- Tables & Dataframes --- */
 [data-testid="stDataFrame"],
 [data-testid="stTable"] {
-    background-color: #ffffff !important;
+    background-color: var(--fpl-card) !important;
     border: 2.5px solid var(--border-main) !important;
     box-shadow: 4px 4px 0px var(--border-main) !important;
     border-radius: 0px !important;
@@ -256,7 +183,7 @@ div[data-baseweb="popover"] [aria-selected="true"] * {
 
 [data-testid="stDataFrame"] [role="columnheader"],
 [data-testid="stDataFrame"] [data-testid="stTable"] th {
-    background-color: #e0e0d8 !important;
+    background-color: var(--fpl-table-head) !important;
     color: var(--text-main) !important;
     font-weight: 900 !important;
     text-transform: uppercase !important;
@@ -273,7 +200,7 @@ div[data-baseweb="popover"] [aria-selected="true"] * {
 
 /* --- Match Prediction Expanders --- */
 [data-testid="stExpander"] {
-    background-color: #e8e8e3 !important;
+    background-color: var(--fpl-card) !important;
     border: 2.5px solid var(--border-main) !important;
     box-shadow: 4px 4px 0px var(--border-main) !important;
     border-radius: 0px !important;
@@ -285,14 +212,14 @@ div[data-baseweb="popover"] [aria-selected="true"] * {
 [data-testid="stExpander"] summary:focus-visible,
 [data-testid="stExpander"] summary:active,
 [data-testid="stExpander"] details[open] > summary {
-    background-color: #e8e8e3 !important;
+    background-color: var(--fpl-card) !important;
     color: var(--text-main) !important;
     outline: none !important;
     padding: 12px 16px !important;
 }
 
 [data-testid="stExpander"] summary:hover {
-    background-color: #ffffff !important;
+    background-color: var(--fpl-card) !important;
 }
 
 [data-testid="stExpander"] summary p,
@@ -336,9 +263,9 @@ hr {
     font-size: 0.85rem;
     font-weight: 800;
     font-family: 'Space Grotesk', sans-serif;
-    border: 2px solid #111111;
+    border: 2px solid var(--fpl-border);
     border-radius: 4px;
-    box-shadow: 2px 2px 0px #111111;
+    box-shadow: 2px 2px 0px var(--fpl-border);
     text-align: center;
     text-transform: uppercase;
     white-space: nowrap;
@@ -355,19 +282,19 @@ table.neo-table {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    background-color: #ffffff;
-    border: 2.5px solid #111111;
-    box-shadow: 4px 4px 0px #111111;
+    background-color: var(--fpl-card);
+    border: 2.5px solid var(--fpl-border);
+    box-shadow: 4px 4px 0px var(--fpl-border);
     margin-bottom: 20px;
 }
 
 table.neo-table th {
-    background-color: #e0e0d8;
+    background-color: var(--fpl-table-head);
     color: #111111;
     font-weight: 900;
     text-transform: uppercase;
     padding: 10px 14px;
-    border-bottom: 2.5px solid #111111;
+    border-bottom: 2.5px solid var(--fpl-border);
     text-align: left;
 }
 
@@ -479,12 +406,12 @@ button,
         position: sticky;
         left: 0;
         z-index: 4;
-        background-color: #ffffff;
-        box-shadow: 2px 0 0 #111111;
+        background-color: var(--fpl-card);
+        box-shadow: 2px 0 0 var(--fpl-border);
     }
 
     table.neo-table th:first-child {
-        background-color: #e0e0d8;
+        background-color: var(--fpl-table-head);
         z-index: 12;
     }
 }
@@ -607,7 +534,7 @@ button,
         padding: 2px 5px;
         font-size: 0.70rem;
         border-width: 1.5px;
-        box-shadow: 1px 1px 0px #111111;
+        box-shadow: 1px 1px 0px var(--fpl-border);
     }
 
     hr {
@@ -621,7 +548,7 @@ button,
         min-width: 720px;
         margin-bottom: 8px;
         border-width: 2px;
-        box-shadow: 2px 2px 0px #111111;
+        box-shadow: 2px 2px 0px var(--fpl-border);
     }
 
     table.neo-table th,
@@ -758,7 +685,7 @@ small {
     font-weight: 900 !important;
     text-transform: uppercase !important;
     color: var(--text-main) !important;
-    background: #f7f7f2 !important;
+    background: var(--fpl-card) !important;
     border: 2px solid var(--border-main) !important;
     border-bottom: none !important;
     border-radius: 5px 5px 0 0 !important;
@@ -784,7 +711,7 @@ small {
     font-family: 'Space Grotesk', sans-serif !important;
     font-weight: 700 !important;
     color: var(--text-main) !important;
-    background: #ffffff !important;
+    background: var(--fpl-card) !important;
     border: 2px solid var(--border-main) !important;
     border-radius: 5px !important;
 }
@@ -799,7 +726,7 @@ small {
     overflow: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    background: #ffffff;
+    background: var(--fpl-card);
     border: 2.5px solid var(--border-main);
     box-shadow: 4px 4px 0 var(--border-main);
     margin: 8px 0 20px 0;
@@ -826,18 +753,18 @@ small {
     position: sticky;
     top: 0;
     z-index: 8;
-    background: #e0e0d8 !important;
+    background: var(--fpl-table-head) !important;
     color: #111111 !important;
     font-weight: 900 !important;
     text-transform: uppercase !important;
     letter-spacing: -0.15px;
     padding: 9px 11px;
     border-right: 1px solid #bdbdb6;
-    border-bottom: 2.5px solid #111111;
+    border-bottom: 2.5px solid var(--fpl-border);
 }
 
 .neo-table-scroll table.neo-table.unified-page-table td {
-    background: #ffffff;
+    background: var(--fpl-card);
     color: #111111 !important;
     font-weight: 700 !important;
     padding: 8px 11px;
@@ -855,16 +782,16 @@ small {
     position: sticky;
     left: 0;
     z-index: 6;
-    box-shadow: 2px 0 0 #111111;
+    box-shadow: 2px 0 0 var(--fpl-border);
 }
 
 .neo-table-scroll table.neo-table.unified-page-table th:first-child {
     z-index: 12;
-    background: #e0e0d8 !important;
+    background: var(--fpl-table-head) !important;
 }
 
 .neo-table-scroll table.neo-table.unified-page-table td:first-child {
-    background: #ffffff !important;
+    background: var(--fpl-card) !important;
     font-weight: 900 !important;
 }
 
@@ -1033,7 +960,7 @@ small {
 }
 
 [data-testid="stTabs"] [data-baseweb="tab"]:hover {
-    background: #ffffff !important;
+    background: var(--fpl-card) !important;
     transform: translate(-1px, -1px);
     box-shadow: 4px 4px 0 var(--border-main) !important;
 }
@@ -1060,16 +987,16 @@ small {
 .neo-table-scroll {
     border: 2.5px solid var(--border-main) !important;
     box-shadow: 4px 4px 0 var(--border-main) !important;
-    background: #ffffff !important;
+    background: var(--fpl-card) !important;
 }
 
 .neo-table-scroll table.neo-table.unified-page-table thead th {
-    background: #e0e0d8 !important;
+    background: var(--fpl-table-head) !important;
     color: #111111 !important;
 }
 
 .neo-table-scroll table.neo-table.unified-page-table tbody td {
-    background: #ffffff !important;
+    background: var(--fpl-card) !important;
     color: #111111 !important;
 }
 
@@ -1093,4 +1020,146 @@ small {
         border-width: 2px !important;
         box-shadow: 2px 2px 0 var(--border-main) !important;
     }
+}
+
+
+/* ===== Custom surfaces synced to current Streamlit theme ===== */
+table.neo-table {
+    background: var(--fpl-card) !important;
+    border-color: var(--fpl-border) !important;
+    box-shadow: 4px 4px 0 var(--fpl-border) !important;
+}
+table.neo-table th {
+    background: var(--fpl-table-head) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+}
+table.neo-table td {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border-soft) !important;
+}
+table.neo-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-accent)) !important;
+}
+
+[data-testid="stMetric"] {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+    box-shadow: 4px 4px 0 var(--fpl-border) !important;
+}
+[data-testid="stMetricLabel"],
+[data-testid="stMetricLabel"] p {
+    color: var(--fpl-muted) !important;
+}
+[data-testid="stMetricDelta"] {
+    background: var(--fpl-positive-bg) !important;
+    border-color: var(--fpl-border) !important;
+}
+[data-testid="stMetricDelta"] *,
+[data-testid="stMetricDelta"] svg {
+    color: var(--fpl-positive-text) !important;
+    fill: var(--fpl-positive-text) !important;
+    -webkit-text-fill-color: var(--fpl-positive-text) !important;
+}
+
+.fdr-3 {
+    background: var(--fpl-fdr3-bg) !important;
+    color: var(--fpl-text) !important;
+}
+.fdr-1 { color: #ffffff !important; }
+.fdr-2 { color: #111111 !important; }
+.fdr-4, .fdr-5 { color: #ffffff !important; }
+.availability-out { color: #ffffff !important; }
+.availability-doubt { color: #111111 !important; }
+
+
+/* ===== Readability fix: all Streamlit expanders follow active theme ===== */
+[data-testid="stExpander"],
+[data-testid="stExpander"] details {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+}
+
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary:focus,
+[data-testid="stExpander"] summary:focus-visible,
+[data-testid="stExpander"] summary:active,
+[data-testid="stExpander"] details[open] > summary {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+}
+
+[data-testid="stExpander"] summary:hover {
+    background: color-mix(in srgb, var(--fpl-card) 90%, var(--fpl-text)) !important;
+}
+
+[data-testid="stExpander"] summary p,
+[data-testid="stExpander"] summary span,
+[data-testid="stExpander"] summary div {
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+}
+
+[data-testid="stExpander"] summary svg {
+    fill: var(--fpl-text) !important;
+    color: var(--fpl-text) !important;
+}
+
+/* Streamlit helper/caption text: keep it subdued, but readable. */
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] *,
+.stCaption,
+.stCaption * {
+    color: var(--fpl-muted) !important;
+}
+
+/* Generic markdown text using Streamlit's muted semantic classes. */
+[data-testid="stMarkdownContainer"] small {
+    color: var(--fpl-muted) !important;
+}
+
+
+/* v14b — preserve FDR colours, only standardise badge text contrast */
+.fdr-badge,
+.fdr-1,
+.fdr-2,
+.fdr-3,
+.fdr-4,
+.fdr-5 {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+
+
+/* v14c — FDR 3 remains grey in both light and dark modes */
+.fdr-3 {
+    background: #d9d9d9 !important;
+    background-color: #d9d9d9 !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    border-color: #555555 !important;
+}
+
+
+/* v15 — uniform table body rows in both themes.
+   Header stays distinct; every normal data row uses the same card surface. */
+table.neo-table tbody tr td,
+table.neo-table tbody tr:nth-child(odd) td,
+table.neo-table tbody tr:nth-child(even) td {
+    background: var(--fpl-card) !important;
+}
+
+table.neo-table tbody tr td:first-child,
+table.neo-table tbody tr:nth-child(odd) td:first-child,
+table.neo-table tbody tr:nth-child(even) td:first-child {
+    background: var(--fpl-card) !important;
+}
+
+/* Headers remain visually separate from the data rows. */
+table.neo-table thead th {
+    background: var(--fpl-table-head) !important;
 }

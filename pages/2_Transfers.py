@@ -120,78 +120,56 @@ st.markdown(
 st.markdown(
     r"""
 <style>
+/* Mobile now uses the same sortable TABLE renderer as desktop.
+   The old phone card renderer remains in the file for safety, but is hidden. */
 [class*="st-key-transfer_mobile_table_"] { display: none !important; }
 
 @media (max-width: 640px) {
-    [class*="st-key-transfer_desktop_table_"] { display: none !important; }
-    [class*="st-key-transfer_mobile_table_"] {
+    [class*="st-key-transfer_desktop_table_"] {
         display: block !important;
         width: 100% !important;
+        min-width: 0 !important;
         margin: 0 !important;
         padding: 0 !important;
     }
 
-    [class*="st-key-transfer_mobile_table_"] > div[data-testid="stVerticalBlock"] {
-        gap: 0.45rem !important;
+    [class*="st-key-transfer_mobile_table_"] {
+        display: none !important;
     }
 
-    [class*="st-key-transfer_mobile_table_"] .mobile-native-sort-row {
-        margin-bottom: 0.35rem;
+    [class*="st-key-transfer_desktop_table_"] .transfer-table-scroll {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: min(390px, 52dvh) !important;
+        overflow-x: auto !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior: contain !important;
+        scrollbar-gutter: stable !important;
     }
 
-    [class*="st-key-transfer_mobile_table_"] .mobile-transfer-card-scroll {
-        width: 100%;
-        max-height: min(320px, 46dvh);
-        overflow-y: auto;
-        overflow-x: hidden;
-        -webkit-overflow-scrolling: touch;
-        overscroll-behavior: contain;
-        padding: 0 3px 4px 0;
-        box-sizing: border-box;
+    [class*="st-key-transfer_desktop_table_"] table.neo-table {
+        width: max-content !important;
+        min-width: 760px !important;
+        table-layout: auto !important;
+        font-size: 0.70rem !important;
     }
 
-    [class*="st-key-transfer_mobile_table_"] .mobile-transfer-card {
-        background: #ffffff;
-        border: 2px solid #111111;
-        border-radius: 8px;
-        box-shadow: 2px 2px 0 #111111;
-        padding: 7px 8px;
-        margin: 0 3px 6px 0;
-        box-sizing: border-box;
+    [class*="st-key-transfer_desktop_table_"] table.neo-table th,
+    [class*="st-key-transfer_desktop_table_"] table.neo-table td {
+        padding: 6px 8px !important;
+        white-space: nowrap !important;
     }
 
-    [class*="st-key-transfer_mobile_table_"] .mobile-transfer-card-title {
-        font-size: 0.82rem;
-        line-height: 1.15;
-        font-weight: 900;
-        margin-bottom: 5px;
-        overflow-wrap: anywhere;
+    [class*="st-key-transfer_desktop_table_"] table.neo-table th:first-child,
+    [class*="st-key-transfer_desktop_table_"] table.neo-table td:first-child {
+        min-width: 104px !important;
     }
 
-    [class*="st-key-transfer_mobile_table_"] .mobile-transfer-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 5px 10px;
+    /* Keep the sort controls compact above the mobile table. */
+    [class*="st-key-transfer_desktop_table_"] div[data-testid="stHorizontalBlock"] {
+        gap: 0.35rem !important;
     }
-
-    [class*="st-key-transfer_mobile_table_"] .mobile-transfer-field { min-width: 0; }
-    [class*="st-key-transfer_mobile_table_"] .mobile-transfer-label {
-        color: #66665f;
-        font-size: 0.50rem;
-        line-height: 1.05;
-        font-weight: 900;
-        text-transform: uppercase;
-        margin-bottom: 1px;
-    }
-    [class*="st-key-transfer_mobile_table_"] .mobile-transfer-value {
-        color: #111111;
-        font-size: 0.68rem;
-        line-height: 1.16;
-        font-weight: 800;
-        overflow-wrap: anywhere;
-    }
-    [class*="st-key-transfer_mobile_table_"] .mobile-value-flagged { color: #8a6200 !important; }
-    [class*="st-key-transfer_mobile_table_"] .mobile-value-out { color: #c32222 !important; }
 }
 </style>
 """,
@@ -808,30 +786,30 @@ def render_sortable_transfer_table(
     table-layout: auto !important;
     border-collapse: separate !important;
     border-spacing: 0 !important;
-    border: 2.5px solid #111111 !important;
-    box-shadow: 4px 4px 0 #111111 !important;
-    background: #ffffff !important;
+    border: 2.5px solid var(--fpl-border) !important;
+    box-shadow: 4px 4px 0 var(--fpl-border) !important;
+    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table th {{
     position: sticky;
     top: 0;
     z-index: 10;
     white-space: nowrap;
-    background: #e0e0d8 !important;
-    color: #111111 !important;
+    background: color-mix(in srgb, var(--fpl-table-head) 68%, var(--fpl-bg)) !important;
+    color: var(--fpl-text) !important;
     font-weight: 900 !important;
     text-transform: uppercase !important;
-    border-right: 1px solid #bdbdb6 !important;
-    border-bottom: 2.5px solid #111111 !important;
+    border-right: 1px solid var(--fpl-border-soft) !important;
+    border-bottom: 2.5px solid var(--fpl-border) !important;
     padding: 9px 11px !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table td {{
     white-space: nowrap;
-    background: #ffffff !important;
-    color: #111111 !important;
+    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
+    color: var(--fpl-text) !important;
     font-weight: 700 !important;
-    border-right: 1px solid #d4d4cc !important;
-    border-bottom: 1px solid #d4d4cc !important;
+    border-right: 1px solid var(--fpl-border-soft) !important;
+    border-bottom: 1px solid var(--fpl-border-soft) !important;
     padding: 8px 11px !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table th:first-child,
@@ -841,27 +819,21 @@ def render_sortable_transfer_table(
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table th:first-child {{
     z-index: 14;
-    background: #e0e0d8 !important;
+    background: color-mix(in srgb, var(--fpl-table-head) 68%, var(--fpl-bg)) !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table td:first-child {{
     z-index: 5;
-    background: #ffffff !important;
+    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
     font-weight: 900 !important;
-    border-right: 2px solid #111111 !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:nth-child(even) td {{
-    background: #fafaf7 !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:nth-child(even) td:first-child {{
-    background: #fafaf7 !important;
+    border-right: 2px solid var(--fpl-border) !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:hover td,
 .st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:hover td:first-child {{
-    background: #fff3e8 !important;
+    background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-accent)) !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table td.status-flagged {{
     background: #ffd84d !important;
-    color: #111111 !important;
+    color: var(--fpl-text) !important;
     font-weight: 900 !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table td.status-out {{
@@ -870,9 +842,9 @@ def render_sortable_transfer_table(
     font-weight: 900 !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td {{
-    background: #fff1c7 !important;
-    border-top: 2px solid #111111 !important;
-    border-bottom: 2px solid #111111 !important;
+    background: color-mix(in srgb, var(--fpl-bg) 84%, var(--fpl-accent)) !important;
+    border-top: 2px solid var(--fpl-border) !important;
+    border-bottom: 2px solid var(--fpl-border) !important;
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td:first-child {{
     box-shadow: inset 5px 0 0 #ff6b00;
@@ -1699,10 +1671,10 @@ def render_transfer_brief(insights, target_gws):
     .st-key-transfer_brief_mobile > div[data-testid="stVerticalBlock"] { gap: 0 !important; }
     .brief-mobile-list { display: grid; gap: 7px; }
     .brief-mobile-card {
-        border: 2px solid #111;
+        border: 2px solid var(--fpl-border);
         border-radius: 9px;
-        box-shadow: 2px 2px 0 #111;
-        background: #fff;
+        box-shadow: 2px 2px 0 var(--fpl-border);
+        background: var(--fpl-card);
         padding: 8px 9px;
     }
     .brief-mobile-head {
@@ -1726,7 +1698,7 @@ def render_transfer_brief(insights, target_gws):
         overflow-wrap: anywhere;
     }
     .brief-mobile-summary {
-        color: #66665f;
+        color: var(--fpl-muted);
         font-size: .60rem;
         line-height: 1.25;
         margin-bottom: 6px;
@@ -1738,12 +1710,12 @@ def render_transfer_brief(insights, target_gws):
     }
     .brief-mobile-metric {
         min-width: 0;
-        border-top: 1px solid #d1d1c9;
+        border-top: 1px solid var(--fpl-border-soft);
         padding-top: 4px;
     }
     .brief-mobile-metric span {
         display: block;
-        color: #686861;
+        color: var(--fpl-muted);
         font-size: .44rem;
         line-height: 1.05;
         font-weight: 900;
@@ -1754,7 +1726,7 @@ def render_transfer_brief(insights, target_gws):
     }
     .brief-mobile-metric strong {
         display: block;
-        color: #111;
+        color: var(--fpl-text);
         font-size: .66rem;
         line-height: 1.12;
         font-weight: 900;
@@ -1767,8 +1739,8 @@ def render_transfer_brief(insights, target_gws):
         margin-top: 6px;
         padding: 4px 6px;
         border-radius: 5px;
-        background: #edf0e9;
-        color: #333;
+        background: var(--fpl-positive-bg);
+        color: var(--fpl-text);
         font-size: .52rem;
         line-height: 1.15;
         font-weight: 800;
@@ -2144,11 +2116,17 @@ if selected_out_label != "Select a player...":
             )
 
             status_bg = {
-                "available": "#9ff7c8",
+                "available": "#7fd7a7",
                 "flagged": "#ffd84d",
                 "out": "#ff4b4b",
-            }.get(current_status_group, "#f7f7f2")
-            status_fg = "#ffffff" if current_status_group == "out" else "#111111"
+            }.get(current_status_group, "var(--fpl-card)")
+
+            # Any coloured status fill gets high-contrast text.
+            status_fg = {
+                "available": "#111111",
+                "flagged": "#111111",
+                "out": "#111111",
+            }.get(current_status_group, "var(--fpl-text)")
 
             r2.markdown(
                 f"""
@@ -2196,22 +2174,22 @@ if selected_out_label != "Select a player...":
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0;
-        border: 2px solid #111;
+        border: 2px solid var(--fpl-border);
         border-radius: 9px;
-        box-shadow: 2px 2px 0 #111;
-        background: #fff;
+        box-shadow: 2px 2px 0 var(--fpl-border);
+        background: var(--fpl-card);
         overflow: hidden;
         margin: 4px 0 7px;
     }
     .direct-mobile-summary > div {
         min-width: 0;
         padding: 6px 5px;
-        border-right: 1px solid #d5d5cd;
+        border-right: 1px solid var(--fpl-border-soft);
     }
     .direct-mobile-summary > div:last-child { border-right: 0; }
     .direct-mobile-summary span {
         display: block;
-        color: #6a6a63;
+        color: var(--fpl-muted);
         font-size: .43rem;
         font-weight: 900;
         line-height: 1.05;
@@ -2223,7 +2201,7 @@ if selected_out_label != "Select a player...":
     .direct-mobile-summary strong {
         display: block;
         margin-top: 2px;
-        color: #111;
+        color: var(--fpl-text);
         font-size: .66rem;
         line-height: 1.1;
         font-weight: 900;
@@ -2231,9 +2209,9 @@ if selected_out_label != "Select a player...":
         overflow: hidden;
         text-overflow: ellipsis;
     }
-    .direct-mobile-summary .direct-status-available { color: #111111 !important; }
-    .direct-mobile-summary .direct-status-flagged { color: #8a6200 !important; }
-    .direct-mobile-summary .direct-status-out { color: #c32222 !important; }
+    .direct-mobile-summary .direct-status-available { color: var(--fpl-text) !important; }
+    .direct-mobile-summary .direct-status-flagged { color: #d9a928 !important; }
+    .direct-mobile-summary .direct-status-out { color: #ff6b6b !important; }
 }
 </style>
 """,
@@ -2245,13 +2223,16 @@ if selected_out_label != "Select a player...":
 
         if current_rank == 1:
             with st.container(key="direct_finder_note_desktop"):
-                st.success(
-                    "Your selected player ranks first in this affordable same-position "
-                    "comparison — the model currently favours a HOLD."
+                st.markdown(
+                    '<div class="direct-neutral-note">'
+                    'Your selected player ranks first in this affordable same-position '
+                    'comparison — the model currently favours a <b>HOLD</b>.'
+                    '</div>',
+                    unsafe_allow_html=True,
                 )
             with st.container(key="direct_finder_note_mobile"):
                 st.markdown(
-                    '<div class="direct-mobile-note">✅ <b>HOLD:</b> your player ranks first among affordable same-position options.</div>',
+                    '<div class="direct-neutral-note">✅ <b>HOLD:</b> your player ranks first among affordable same-position options.</div>',
                     unsafe_allow_html=True,
                 )
         elif players_above <= 3:
@@ -2277,10 +2258,10 @@ if selected_out_label != "Select a player...":
     .direct-mobile-note {
         margin: 3px 0 7px;
         padding: 6px 8px;
-        border: 1.5px solid #111;
+        border: 1.5px solid var(--fpl-border);
         border-radius: 7px;
-        background: #e7f2e5;
-        color: #222;
+        background: var(--fpl-positive-bg);
+        color: var(--fpl-positive-text);
         font-size: .60rem;
         line-height: 1.25;
     }
@@ -2607,3 +2588,270 @@ if route and signature == current_signature:
                 pd.DataFrame(squad_rows),
                 height=480,
             )
+
+
+st.markdown(
+    """
+<style>
+
+/* v10 — transfer tables on phone: balanced table typography */
+@media (max-width: 640px) {
+    [class*="st-key-transfer_desktop_table_"] table.neo-table {
+        font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont,
+                     "Segoe UI", Roboto, sans-serif !important;
+    }
+
+    [class*="st-key-transfer_desktop_table_"] table.neo-table th {
+        font-weight: 800 !important;
+        letter-spacing: 0 !important;
+    }
+
+    [class*="st-key-transfer_desktop_table_"] table.neo-table td {
+        font-weight: 500 !important;
+    }
+
+    [class*="st-key-transfer_desktop_table_"] table.neo-table td:first-child {
+        font-weight: 700 !important;
+    }
+}
+
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+# v7 mobile transfer readability — presentation only
+st.markdown(
+    """
+<style>
+@media (max-width: 640px) {
+    /* Explanatory text was too dim in Dark mode. */
+    .st-key-transfer_brief_mobile [data-testid="stCaptionContainer"],
+    .st-key-transfer_brief_mobile [data-testid="stCaptionContainer"] *,
+    .st-key-direct_finder_note_mobile + div [data-testid="stCaptionContainer"],
+    .st-key-direct_finder_note_mobile + div [data-testid="stCaptionContainer"] *,
+    [class*="st-key-transfer_mobile_table_"] [data-testid="stCaptionContainer"],
+    [class*="st-key-transfer_mobile_table_"] [data-testid="stCaptionContainer"] * {
+        color: color-mix(in srgb, var(--fpl-text) 74%, var(--fpl-bg)) !important;
+        -webkit-text-fill-color: color-mix(in srgb, var(--fpl-text) 74%, var(--fpl-bg)) !important;
+    }
+
+    /* Direct Transfer Finder intro + long ranking explanation. */
+    .st-key-direct_finder_summary_mobile ~ div [data-testid="stCaptionContainer"],
+    .st-key-direct_finder_summary_mobile ~ div [data-testid="stCaptionContainer"] * {
+        color: color-mix(in srgb, var(--fpl-text) 74%, var(--fpl-bg)) !important;
+        -webkit-text-fill-color: color-mix(in srgb, var(--fpl-text) 74%, var(--fpl-bg)) !important;
+    }
+
+    .direct-mobile-summary {
+        border-color: var(--fpl-border) !important;
+        background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
+        box-shadow: 2px 2px 0 var(--fpl-border) !important;
+    }
+    .direct-mobile-summary span {
+        color: var(--fpl-muted) !important;
+    }
+    .direct-mobile-summary strong {
+        color: var(--fpl-text) !important;
+    }
+
+    .brief-mobile-card {
+        border-color: var(--fpl-border) !important;
+        background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
+        box-shadow: 2px 2px 0 var(--fpl-border) !important;
+    }
+    .brief-mobile-kicker,
+    .brief-mobile-player,
+    .brief-mobile-metric strong {
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+    .brief-mobile-summary,
+    .brief-mobile-metric span {
+        color: var(--fpl-muted) !important;
+        -webkit-text-fill-color: var(--fpl-muted) !important;
+    }
+
+    .direct-mobile-note {
+        border-color: var(--fpl-border) !important;
+        background: var(--fpl-positive-bg) !important;
+        color: var(--fpl-positive-text) !important;
+        -webkit-text-fill-color: var(--fpl-positive-text) !important;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+
+# v11 — darker Transfers dark-mode surfaces + neutral HOLD notice
+st.markdown(
+    """
+<style>
+/* Direct Finder status message: deliberately neutral, no green success fill. */
+.direct-neutral-note {
+    background: color-mix(in srgb, var(--fpl-card) 56%, var(--fpl-bg));
+    color: var(--fpl-text);
+    border: 1.5px solid var(--fpl-border);
+    border-left: 4px solid var(--fpl-accent);
+    box-shadow: 2px 2px 0 color-mix(in srgb, var(--fpl-border) 55%, transparent);
+    padding: 10px 12px;
+    line-height: 1.35;
+    box-sizing: border-box;
+}
+
+/* The four Direct Finder metric cards were brighter than the surrounding page. */
+.st-key-direct_finder_metrics [data-testid="stMetric"],
+.st-key-direct_finder_summary_desktop [data-testid="stMetric"] {
+    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
+}
+
+/* Restored transfer tables: deeper charcoal while retaining row separation. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table {
+    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
+}
+
+[class*="st-key-transfer_desktop_table_"] table.neo-table th {
+    background: color-mix(in srgb, var(--fpl-table-head) 68%, var(--fpl-bg)) !important;
+}
+
+[class*="st-key-transfer_desktop_table_"] table.neo-table td {
+    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
+}
+
+/* Alternate rows stay subtle instead of becoming bright grey. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--fpl-card) 64%, var(--fpl-bg)) !important;
+}
+
+/* Current-player row: subdued accent, not a bright block. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table tr.current-player-row td {
+    background: color-mix(in srgb, var(--fpl-bg) 86%, var(--fpl-accent)) !important;
+}
+
+/* Keep the status text neutral for AVAILABLE. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-available {
+    color: var(--fpl-text) !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+
+# v13 — status-cell contrast
+st.markdown(
+    """
+<style>
+/* Transfer table status colours: coloured background = high-contrast text. */
+table.neo-table td.status-available,
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-available {
+    background: inherit !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+    font-weight: inherit !important;
+}
+
+table.neo-table td.status-flagged,
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-flagged {
+    background: #ffd84d !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    font-weight: 800 !important;
+}
+
+table.neo-table td.status-out,
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-out {
+    background: #ff4b4b !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    font-weight: 800 !important;
+}
+
+/* Direct Finder current-status pill follows the same rule. */
+.transfer-status-pill {
+    font-weight: 800 !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+# v14b — table status rules: AVAILABLE stays neutral; warnings/errors are coloured
+st.markdown(
+    """
+<style>
+/* AVAILABLE in tables should look like ordinary table content. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-available,
+table.neo-table td.status-available {
+    background: transparent !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+}
+
+/* Partial availability / probability warning. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-flagged,
+table.neo-table td.status-flagged {
+    background: #ffd84d !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+
+/* Unavailable / out. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-out,
+table.neo-table td.status-out {
+    background: #ff4b4b !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+# v15 — uniform transfer-table row surfaces
+st.markdown(
+    """
+<style>
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr td,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(odd) td,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(even) td,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr td:first-child,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(odd) td:first-child,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(even) td:first-child {
+    background: var(--fpl-card) !important;
+}
+
+/* Do not tint the selected/current row; keep it on the same body surface. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table tr.current-player-row td {
+    background: var(--fpl-card) !important;
+}
+
+/* Header stays distinct. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table thead th {
+    background: var(--fpl-table-head) !important;
+}
+
+/* Status exceptions: AVAILABLE stays normal; flagged/out keep their warning colours. */
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-available {
+    background: var(--fpl-card) !important;
+}
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-flagged {
+    background: #ffd84d !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+[class*="st-key-transfer_desktop_table_"] table.neo-table td.status-out {
+    background: #ff4b4b !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)

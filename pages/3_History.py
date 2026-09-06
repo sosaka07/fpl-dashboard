@@ -147,6 +147,72 @@ st.markdown(
 )
 
 
+# History table surfaces must follow the active Streamlit light/dark palette.
+# Keep this local to History so the rest of the app remains untouched.
+st.markdown(
+    """
+<style>
+/* Desktop + direct-mobile History tables.  These selectors intentionally beat
+   the older shared .neo-table-scroll rules that hard-coded black body text. */
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table thead th,
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table thead th {
+    background: var(--fpl-table-head) !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+}
+
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table tbody td,
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table tbody td,
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table tbody tr:nth-child(even) td,
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table tbody tr:nth-child(even) td {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+    border-color: var(--fpl-border-soft) !important;
+}
+
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table tbody tr:hover td,
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--fpl-card) 92%, var(--fpl-accent)) !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+}
+
+/* The outer table frame follows the same theme as its cells. */
+.history-responsive-table .neo-table-scroll,
+.history-responsive-table .history-mobile-full-scroll {
+    background: var(--fpl-card) !important;
+    border-color: var(--fpl-border) !important;
+}
+
+/* Mobile audit cards also inherit the active palette instead of being fixed white. */
+.history-mobile-card {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+    box-shadow: 2px 2px 0 var(--fpl-border) !important;
+}
+.history-mobile-card-title,
+.history-mobile-card-value {
+    color: var(--fpl-text) !important;
+}
+.history-mobile-card-label {
+    color: var(--fpl-muted) !important;
+}
+.history-mobile-full-table {
+    background: var(--fpl-card) !important;
+    border-color: var(--fpl-border) !important;
+}
+.history-mobile-full-table summary {
+    color: var(--fpl-text) !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
 
 def _history_mobile_columns(df):
     """Pick the most useful audit fields for the default phone card view."""

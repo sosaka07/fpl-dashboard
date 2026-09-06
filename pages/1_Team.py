@@ -2485,7 +2485,7 @@ def render_chip_squad_details(item, current_squad):
                             'Opponent': _player_opponent_for_gw(p, gw),
                             f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
                         })
-                    render_neo_table(
+                    render_chip_plan_table(
                         pd.DataFrame(out_rows),
                         max_height=360,
                         compact=True,
@@ -2511,7 +2511,7 @@ def render_chip_squad_details(item, current_squad):
                             'Opponent': _player_opponent_for_gw(p, gw),
                             f'GW{gw} xP': round(player_gw_xp(p, gw), 2),
                         })
-                    render_neo_table(
+                    render_chip_plan_table(
                         pd.DataFrame(in_rows),
                         max_height=360,
                         compact=True,
@@ -2526,7 +2526,7 @@ def render_chip_squad_details(item, current_squad):
             "XI",
         )
         if not xi_df.empty:
-            render_neo_table(
+            render_chip_plan_table(
                 xi_df,
                 max_height=420,
                 compact=True,
@@ -2539,7 +2539,7 @@ def render_chip_squad_details(item, current_squad):
             "Bench",
         )
         if not bench_df.empty:
-            render_neo_table(
+            render_chip_plan_table(
                 bench_df,
                 max_height=320,
                 compact=True,
@@ -2624,7 +2624,7 @@ def render_triple_captain_squad_details(item, current_squad):
             })
 
         if xi_rows:
-            render_neo_table(
+            render_chip_plan_table(
                 pd.DataFrame(xi_rows),
                 max_height=420,
                 compact=True,
@@ -2637,7 +2637,7 @@ def render_triple_captain_squad_details(item, current_squad):
             "Bench",
         )
         if not bench_df.empty:
-            render_neo_table(
+            render_chip_plan_table(
                 bench_df,
                 max_height=320,
                 compact=True,
@@ -2787,7 +2787,7 @@ def render_chip_week_lineup_table(result, squad, gw, title, captain_id=None):
         })
 
     st.markdown(f'###### {title}')
-    render_neo_table(
+    render_chip_plan_table(
         pd.DataFrame(rows),
         max_height=420,
         compact=True,
@@ -2956,7 +2956,7 @@ def render_planned_strategy_total_summary(strategy, target_gws):
     )
 
     with st.expander('View projected score by Gameweek', expanded=False):
-        render_neo_table(
+        render_chip_plan_table(
             pd.DataFrame(totals['weekly_rows']),
             max_height=460,
             compact=True,
@@ -3045,7 +3045,7 @@ def render_planned_chip_impact_summary(strategy, current_squad):
                         'xP': round(player_gw_xp(p, gw), 2),
                     })
                 if bench_rows:
-                    render_neo_table(
+                    render_chip_plan_table(
                         pd.DataFrame(bench_rows),
                         max_height=320,
                         compact=True,
@@ -3181,6 +3181,85 @@ def render_planned_special_squad(item, current_squad):
         'comparison_window': item.get('comparison_window', [gw]),
     }
     render_chip_squad_details(payload, current_squad)
+
+
+def render_chip_plan_table(
+    df,
+    *,
+    max_height=520,
+    compact=True,
+    target=None,
+):
+    """
+    Render only the Team chip-planner audit tables with theme-aware text.
+
+    The shared dashboard table CSS intentionally stays untouched. This local
+    renderer gives these two chip tables one extra class and uses a selector
+    that is more specific than the shared ``unified-page-table`` text rule, so
+    Light mode keeps dark text and Dark mode gets readable light text.
+    """
+    host = target if target is not None else st
+
+    if df is None:
+        host.info("No data available.")
+        return
+
+    if not isinstance(df, pd.DataFrame):
+        df = pd.DataFrame(df)
+
+    if df.empty:
+        host.info("No data available.")
+        return
+
+    display_df = df.copy()
+    display_df = display_df.where(pd.notna(display_df), "—")
+
+    classes = "neo-table unified-page-table chip-plan-theme-table"
+    if compact:
+        classes += " unified-page-table-compact"
+
+    table_html = display_df.to_html(
+        index=False,
+        border=0,
+        classes=classes,
+        escape=True,
+        na_rep="—",
+    )
+
+    host.markdown(
+        """
+<style>
+/* Team chip-planner only.
+   Deliberately more specific than the shared table rule that otherwise forces
+   black text in Dark mode. */
+html body .neo-table-scroll table.neo-table.unified-page-table.chip-plan-theme-table th,
+html body .neo-table-scroll table.neo-table.unified-page-table.chip-plan-theme-table td,
+html body .neo-table-scroll table.neo-table.unified-page-table.chip-plan-theme-table th:first-child,
+html body .neo-table-scroll table.neo-table.unified-page-table.chip-plan-theme-table td:first-child {
+    color: var(--text-color) !important;
+}
+
+/* Keep chip-plan rows readable on hover in both Streamlit themes.
+   The shared table hover rule was applying a very light background while
+   these cells correctly switched to white text in Dark mode. */
+html body .neo-table-scroll table.neo-table.unified-page-table.chip-plan-theme-table tbody tr:hover td,
+html body .neo-table-scroll table.neo-table.unified-page-table.chip-plan-theme-table tbody tr:hover td:first-child {
+    background: var(--secondary-background-color) !important;
+    color: var(--text-color) !important;
+}
+</style>
+""",
+        unsafe_allow_html=True,
+    )
+
+    host.markdown(
+        (
+            '<div class="neo-table-scroll" '
+            f'style="--neo-table-max-height:{int(max_height)}px;">'
+            f"{table_html}</div>"
+        ),
+        unsafe_allow_html=True,
+    )
 
 
 def render_chip_planner(
@@ -3477,7 +3556,7 @@ def render_chip_planner(
             'Expected Gain xP': round(float(item['gain']), 2),
             'Reason': item['detail'],
         })
-    render_neo_table(
+    render_chip_plan_table(
         pd.DataFrame(plan_rows),
         max_height=520,
         compact=True,
@@ -3495,7 +3574,7 @@ def render_chip_planner(
         # Always show the opportunity map in true chronological order.
         pivot = pivot.sort_index()
         pivot.index = [f'GW{int(gw)}' for gw in pivot.index]
-        render_neo_table(
+        render_chip_plan_table(
             pivot.round(1).reset_index().rename(columns={"index": "Gameweek"}),
             max_height=500,
             compact=True,
@@ -5164,7 +5243,7 @@ if squad_data:
     captain_adjusted_xp = round(active_xi_xp + captain_bonus_xp, 2)
 
     captain_card.markdown("##### Captaincy Plan")
-    render_neo_table(
+    render_chip_plan_table(
         pd.DataFrame(captaincy_rows),
         max_height=360,
         compact=True,
