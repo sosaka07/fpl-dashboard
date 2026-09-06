@@ -1064,6 +1064,11 @@ table.neo-table tbody tr:hover td {
     -webkit-text-fill-color: var(--fpl-positive-text) !important;
 }
 
+/* Hide Streamlit's delta direction icon. The numeric delta text remains visible. */
+[data-testid="stMetricDelta"] svg {
+    display: none !important;
+}
+
 .fdr-3 {
     background: var(--fpl-fdr3-bg) !important;
     color: var(--fpl-text) !important;
