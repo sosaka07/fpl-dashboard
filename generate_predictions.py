@@ -343,6 +343,48 @@ def get_player_availability(row):
     return 1.0, "AVAILABLE", 100.0
 
 
+def get_latest_completed_role_observation(history):
+    """Return the latest completed-GW start/minutes observation for one player.
+
+    The official FPL element-summary history does not expose a tactical lineup
+    object, but its completed-GW rows are enough to reconstruct broad FPL
+    position-group selection (GKP/DEF/MID/FWD): who started, who appeared, and
+    who recorded zero minutes in the latest completed fixture.
+    """
+    if not isinstance(history, list):
+        return {"round": 0, "started": False, "minutes": 0.0}
+
+    latest = None
+    for entry in history:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            rnd = int(entry.get("round", 0) or 0)
+        except (TypeError, ValueError):
+            rnd = 0
+        if rnd <= 0:
+            continue
+        if latest is None or rnd > latest[0]:
+            try:
+                mins = max(0.0, float(entry.get("minutes", 0.0) or 0.0))
+            except (TypeError, ValueError):
+                mins = 0.0
+            try:
+                starts = int(entry.get("starts", 0) or 0)
+            except (TypeError, ValueError):
+                starts = 0
+            latest = (rnd, starts > 0, mins)
+
+    if latest is None:
+        return {"round": 0, "started": False, "minutes": 0.0}
+
+    return {
+        "round": int(latest[0]),
+        "started": bool(latest[1]),
+        "minutes": float(latest[2]),
+    }
+
+
 def get_historical_starts_from_row(row):
     """Historical starts used only for generic replacement opportunity."""
     past_entry = row.get("_past_entry")
@@ -2318,6 +2360,78 @@ def generate_predictions(start_gw=None, max_horizon=None):
         unavailable_regulars[key] = unavailable_regulars.get(key, 0) + 1
 
     # ==========================================================================
+    # [KEYWORD: TEAM_SELECTION_ROLE_CONTEXT]
+    # Reconstruct the latest broad team/position selection pattern from official
+    # FPL element-summary history. This is NOT an exact CB/LB/RB tactical map --
+    # the public FPL API only supplies GKP/DEF/MID/FWD -- but it lets the model
+    # recognise recent starters, replacement opportunities and role changes.
+    # ==========================================================================
+    role_opportunity_pressure = {}
+    for _, role_row in df.iterrows():
+        historical_starts = get_historical_starts_from_row(role_row)
+        if historical_starts < 8.0:
+            continue
+        availability_mult, _, _ = get_player_availability(role_row)
+        key = (
+            normalize_team_name(role_row.get("team_name", "")),
+            str(role_row.get("position", "MID")).upper(),
+        )
+        # Confirmed absences count fully; doubts contribute proportionally.
+        pressure = max(0.0, min(1.0, 1.0 - float(availability_mult)))
+        if pressure > 0.0:
+            role_opportunity_pressure[key] = (
+                role_opportunity_pressure.get(key, 0.0) + pressure
+            )
+
+    latest_role_observation_by_index = {}
+    team_position_latest_round = {}
+
+    for idx, role_row in df.iterrows():
+        obs = get_latest_completed_role_observation(
+            role_row.get("current_season_history", [])
+        )
+        latest_role_observation_by_index[idx] = obs
+        key = (
+            normalize_team_name(role_row.get("team_name", "")),
+            str(role_row.get("position", "MID")).upper(),
+        )
+        team_position_latest_round[key] = max(
+            int(team_position_latest_round.get(key, 0) or 0),
+            int(obs.get("round", 0) or 0),
+        )
+
+    team_position_latest_starters = {}
+    team_position_latest_appearances = {}
+    team_position_latest_regular_absences = {}
+
+    for idx, role_row in df.iterrows():
+        key = (
+            normalize_team_name(role_row.get("team_name", "")),
+            str(role_row.get("position", "MID")).upper(),
+        )
+        obs = latest_role_observation_by_index.get(idx, {})
+        latest_round = int(team_position_latest_round.get(key, 0) or 0)
+        if latest_round <= 0 or int(obs.get("round", 0) or 0) != latest_round:
+            continue
+
+        if bool(obs.get("started", False)):
+            team_position_latest_starters[key] = (
+                team_position_latest_starters.get(key, 0) + 1
+            )
+        if float(obs.get("minutes", 0.0) or 0.0) > 0.0:
+            team_position_latest_appearances[key] = (
+                team_position_latest_appearances.get(key, 0) + 1
+            )
+
+        if (
+            get_historical_starts_from_row(role_row) >= 10.0
+            and float(obs.get("minutes", 0.0) or 0.0) <= 0.0
+        ):
+            team_position_latest_regular_absences[key] = (
+                team_position_latest_regular_absences.get(key, 0) + 1
+            )
+
+    # ==========================================================================
     # Existing fixture / historical match loading.
     # ==========================================================================
     fixture_df = pd.DataFrame()
@@ -2753,6 +2867,36 @@ def generate_predictions(start_gw=None, max_horizon=None):
             get_player_availability(row)
         )
 
+        # Latest team-selection evidence reconstructed from the completed-GW
+        # element-summary rows for the player's current club and FPL position.
+        role_key = (norm_team, pos)
+        latest_role_observation = latest_role_observation_by_index.get(
+            row.name,
+            {"round": 0, "started": False, "minutes": 0.0},
+        )
+        latest_role_round = int(latest_role_observation.get("round", 0) or 0)
+        latest_role_started = bool(latest_role_observation.get("started", False))
+        latest_role_minutes = max(
+            0.0,
+            min(90.0, float(latest_role_observation.get("minutes", 0.0) or 0.0)),
+        )
+        latest_team_role_round = int(
+            team_position_latest_round.get(role_key, 0) or 0
+        )
+        latest_role_is_current_team_sample = (
+            latest_role_round > 0
+            and latest_role_round == latest_team_role_round
+        )
+        latest_position_starters = int(
+            team_position_latest_starters.get(role_key, 0) or 0
+        )
+        latest_regular_absences = int(
+            team_position_latest_regular_absences.get(role_key, 0) or 0
+        )
+        positional_opportunity_pressure = float(
+            role_opportunity_pressure.get(role_key, 0.0) or 0.0
+        )
+
         past_player_data = row.get("_past_entry")
         if not isinstance(past_player_data, dict):
             past_player_data = {}
@@ -3176,6 +3320,40 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         min_confidence = max(0.0, min(1.0, min_confidence))
 
+        # ------------------------------------------------------------------
+        # [KEYWORD: LATEST_TEAM_SELECTION_ROLE_BOOST]
+        # A start in the latest completed team fixture is direct evidence of the
+        # manager's current selection. It gets extra authority when a regular in
+        # the same broad position group is absent/flagged. This is generic: no
+        # player-specific replacement mapping is hard-coded.
+        # ------------------------------------------------------------------
+        team_selection_role_floor = 0.0
+        if (
+            start_gw > 1
+            and latest_role_is_current_team_sample
+            and latest_role_started
+            and current_availability_mult > 0.0
+        ):
+            latest_minute_share = latest_role_minutes / 90.0
+            team_selection_role_floor = (
+                0.58
+                + 0.20 * latest_minute_share
+                + 0.05 * min(1.0, positional_opportunity_pressure)
+                + 0.03 * min(1, latest_regular_absences)
+            )
+            # Repeated current-season starts make the latest start more durable.
+            if starts_26_27 >= 2.0:
+                team_selection_role_floor += 0.04
+            if starts_26_27 >= 3.0:
+                team_selection_role_floor += 0.03
+
+            team_selection_role_floor = max(
+                0.0, min(0.88, team_selection_role_floor)
+            )
+            min_confidence = max(min_confidence, team_selection_role_floor)
+
+        min_confidence = max(0.0, min(1.0, min_confidence))
+
         # ----------------------------------------------------------------------
         # [KEYWORD: FAST_EXPECTED_MINUTES_LEARNING]
         #
@@ -3257,6 +3435,31 @@ def generate_predictions(start_gw=None, max_horizon=None):
             min_confidence = max(
                 0.0,
                 min(1.0, expected_minutes / 90.0)
+            )
+
+        # The latest actual start should also create a sensible minutes floor.
+        # This prevents a newly selected replacement from remaining projected at
+        # fringe-player minutes simply because his historical prior belongs to a
+        # previous club/role. The floor is bounded and disappears immediately if
+        # the latest evidence changes.
+        latest_selection_minutes_floor = 0.0
+        if team_selection_role_floor > 0.0:
+            latest_selection_minutes_floor = (
+                58.0
+                + 20.0 * (latest_role_minutes / 90.0)
+                + 4.0 * min(1.0, positional_opportunity_pressure)
+                + 3.0 * min(1, latest_regular_absences)
+            )
+            if starts_26_27 >= 2.0:
+                latest_selection_minutes_floor += 3.0
+            latest_selection_minutes_floor = max(
+                0.0, min(86.0, latest_selection_minutes_floor)
+            )
+            expected_minutes = max(
+                expected_minutes, latest_selection_minutes_floor
+            )
+            min_confidence = max(
+                0.0, min(1.0, expected_minutes / 90.0)
             )
 
         base_xg_90 = blended_xg_90 * min_confidence
@@ -4283,6 +4486,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 ),
                 round(raw_saves_per_90, 2),
                 round(expected_minutes, 1),
+                latest_role_round,
+                bool(latest_role_started),
+                round(latest_role_minutes, 1),
+                latest_position_starters,
+                latest_regular_absences,
+                round(positional_opportunity_pressure, 3),
+                round(team_selection_role_floor, 3),
+                round(latest_selection_minutes_floor, 1),
                 round(history_profile["recent_xg90"], 3),
                 round(history_profile["recent_xa90"], 3),
                 round(immediate_fixture_cs_prob * 100.0, 2),
@@ -4327,6 +4538,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "predicted_dc_xP",
             "predicted_saves_per_90",
             "expected_minutes",
+            "latest_role_round",
+            "latest_role_started",
+            "latest_role_minutes",
+            "latest_position_starters",
+            "latest_regular_absences",
+            "positional_opportunity_pressure",
+            "team_selection_role_floor",
+            "latest_selection_minutes_floor",
             "recent_xg_per_90",
             "recent_xa_per_90",
             "fixture_cs_prob",

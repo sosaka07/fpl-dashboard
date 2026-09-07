@@ -285,7 +285,7 @@ def solve_current_gw_joint(players, budget=1000):
             availability = 1.0
 
         availability = max(0.0, min(1.0, availability))
-        bench_weight = (0.04 if p.get('element_type') == 1 else 0.10) * availability
+        bench_weight = (0.025 if p.get('element_type') == 1 else 0.06) * availability
 
         # Benched player: small insurance value.
         objective[i] += xp[i] * bench_weight
@@ -299,6 +299,16 @@ def solve_current_gw_joint(players, budget=1000):
         bench_bonus = bench_squad_utility(p)
         objective[i] += bench_bonus
         objective[n + i] -= bench_bonus
+
+        # Penalize money parked on a one-GW bench, but cancel that penalty if
+        # the player is selected in the XI. Price never changes displayed xP.
+        pos = int(p.get('element_type', 0) or 0)
+        cheap_baseline_m = {1: 4.0, 2: 4.0, 3: 4.5, 4: 4.5}
+        cost_m = cost[i] / 10.0
+        excess_cost_m = max(0.0, cost_m - cheap_baseline_m.get(pos, 4.5))
+        bench_budget_penalty = 0.22 * excess_cost_m
+        objective[i] -= bench_budget_penalty
+        objective[n + i] += bench_budget_penalty
 
         # Tiny efficiency tie-break only.
         objective[i] -= cost[i] * 0.00015
@@ -423,7 +433,7 @@ def solve_current_gw_joint(players, budget=1000):
         ),
         "starting_xi": starting_xi,
         "bench": bench,
-        "optimization_method": "joint_squad_xi_downside_diversified_v4",
+        "optimization_method": "joint_squad_xi_budget_efficiency_v5",
     }
 
 

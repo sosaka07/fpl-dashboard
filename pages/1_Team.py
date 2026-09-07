@@ -619,7 +619,9 @@ def bench_insurance_weight(player):
     availability = max(0.0, min(1.0, availability))
     pos = player.get('element_type')
 
-    base = 0.04 if pos == 1 else 0.10
+    # Keep genuine autosub/rotation insurance, but do not let a strong expensive
+    # player earn too much objective value merely by sitting on the bench.
+    base = 0.025 if pos == 1 else 0.06
     return base * availability
 
 
@@ -898,9 +900,52 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 xp_val * gw_w * captain_multiplier
             )
 
+    # ------------------------------------------------------------------
+    # BENCH BUDGET EFFICIENCY
+    #
+    # A fixed multi-GW squad can legitimately contain a £6m defender who is on
+    # the GW4 bench if he starts often later in the horizon. What we want to
+    # discourage is *money parked on the bench for most of the horizon*.
+    #
+    # Charge a small penalty only on spend above a cheap viable positional
+    # baseline, then rebate that penalty in proportion to weighted GW starts.
+    # Therefore:
+    #   - starts essentially every selected GW -> penalty cancels;
+    #   - rotates in regularly                -> partial penalty only;
+    #   - expensive permanent bench player    -> full penalty.
+    #
+    # This is decision-only and never changes displayed player xP.
+    # ------------------------------------------------------------------
+    cost = np.array([float(p.get('now_cost', 0) or 0) for p in players], dtype=float)
+    total_horizon_weight = max(
+        1e-9,
+        sum(float(weights.get(f"GW{gw}", 1.0)) for gw in target_gws),
+    )
+    cheap_baseline_m = {1: 4.0, 2: 4.0, 3: 4.5, 4: 4.5}
+    bench_budget_penalty_per_m = 0.22
+
+    for i, p in enumerate(players):
+        pos = int(p.get('element_type', 0) or 0)
+        cost_m = cost[i] / 10.0
+        excess_cost_m = max(0.0, cost_m - cheap_baseline_m.get(pos, 4.5))
+        full_bench_cost_penalty = bench_budget_penalty_per_m * excess_cost_m
+
+        if full_bench_cost_penalty <= 0:
+            continue
+
+        # Squad selection pays the full "luxury reserve" cost first.
+        weighted_xi_coeff[i] -= full_bench_cost_penalty
+
+        # Every weighted start earns back its proportional share.
+        for gi, gw in enumerate(target_gws):
+            gw_w = float(weights.get(f"GW{gw}", 1.0))
+            start = starter_offset + gi * n
+            weighted_xi_coeff[start + i] += (
+                full_bench_cost_penalty * (gw_w / total_horizon_weight)
+            )
+
     # Tiny tie-breakers.
     var = value_above_replacement(players)
-    cost = np.array([float(p.get('now_cost', 0) or 0) for p in players], dtype=float)
     weighted_xi_coeff[:n] += var * 0.003
     weighted_xi_coeff[:n] -= cost * 0.00015
 
@@ -1175,7 +1220,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_chip_aware_role_v11",
+        "optimization_method": "joint_squad_weekly_xi_chip_aware_role_budget_v12",
         "planned_chip_schedule": {
             str(gw): chip for gw, chip in sorted(chip_schedule.items())
         },
