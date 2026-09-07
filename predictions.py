@@ -775,16 +775,21 @@ if not player_filtered_df.empty:
     )
 
     if show_advanced_stats:
+        # Put the most decision-useful live FPL outputs near the front, then
+        # deeper model / underlying diagnostics afterwards.
         advanced_columns = [
             'Player', 'Pos', 'Price (£M)', 'Team', 'Opponent',
-            'Pred xP', 'Expected Mins',
+            'Pred xP', 'Form',
             'Pred xG', 'Pred xA', 'Pred xDC',
+            'Total Pts',
             'Goals', 'Assists', 'DefCon',
+            'GW Pts',
+            'Expected Mins',
             '26/27 xG/90', '26/27 xA/90', '26/27 DC/90',
             'Mins', 'Starts',
             'Saves', 'Clean Sheets',
-            'GW Pts', 'Total Pts', 'Form', 'PPM',
-            'CBI', 'Tackles', 'Selected %', 'xGI', 'ICT Index',
+            'PPM', 'CBI', 'Tackles',
+            'Selected %', 'xGI', 'ICT Index',
             'Status', 'Chance %'
         ]
 

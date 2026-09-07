@@ -91,6 +91,62 @@ def selection_risk_adjusted_xp(p, base_xp):
     total_penalty = min(0.10, performance_penalty + role_penalty)
     return base_xp * (1.0 - total_penalty)
 
+def bench_squad_utility(p):
+    """Small decision-only bonus for useful cheap bench GKP/DEF assets.
+
+    Price never changes displayed xP. The bonus applies only when the player is
+    actually benched (it is cancelled if selected in the XI), so it can prefer a
+    cheap, reliable, high-form defensive reserve without distorting starter choice.
+    """
+    pos = int(p.get('element_type', 0) or 0)
+    if pos not in {1, 2}:
+        return 0.0
+
+    cost_m = max(3.5, _safe_float(p.get('now_cost'), 45.0) / 10.0)
+    expected_minutes = max(0.0, min(90.0, _safe_float(p.get('expected_minutes'), 0.0)))
+    form = max(0.0, _safe_float(p.get('form'), 0.0))
+    dc90 = max(0.0, _safe_float(p.get('current_dc_per_90'), 0.0))
+    reliability = max(0.0, min(1.0, _safe_float(p.get('team_defensive_reliability'), 0.65)))
+
+    horizon_map = p.get('optimizer_xp_by_gw')
+    if not isinstance(horizon_map, dict) or not horizon_map:
+        horizon_map = p.get('predicted_xp_by_gw')
+    horizon_vals = []
+    if isinstance(horizon_map, dict):
+        def _gw_num(item):
+            try:
+                return int(str(item[0]).upper().replace('GW', ''))
+            except Exception:
+                return 999
+        for _gw, val in sorted(horizon_map.items(), key=_gw_num)[:5]:
+            v = _safe_float(val, -1.0)
+            if v >= 0:
+                horizon_vals.append(v)
+
+    future_avg = float(np.mean(horizon_vals)) if horizon_vals else _safe_float(p.get('optimizer_points'), 0.0)
+
+    # Each component is 0..1. Cheap price and future usability matter most; form
+    # and DC provide supporting live evidence. Expected minutes prevents bench
+    # utility from rewarding a cheap player who is unlikely to appear.
+    cheap_score = max(0.0, min(1.0, (5.0 - cost_m) / 1.0))
+    future_score = max(0.0, min(1.0, future_avg / 4.5))
+    form_score = max(0.0, min(1.0, form / 6.0))
+    dc_score = max(0.0, min(1.0, dc90 / 10.0)) if pos == 2 else reliability
+    minutes_score = max(0.0, min(1.0, expected_minutes / 75.0))
+
+    quality = (
+        0.30 * cheap_score
+        + 0.30 * future_score
+        + 0.15 * form_score
+        + 0.15 * dc_score
+        + 0.10 * reliability
+    ) * minutes_score
+
+    # Max half an objective point: enough to break meaningful bench decisions,
+    # nowhere near enough to overpower a clearly superior starting asset.
+    return min(0.50, 0.50 * quality)
+
+
 def build_dynamic_team_map(raw_data):
     """Dynamically construct ID-to-Name mapping from raw data if present."""
     team_map = {}
@@ -236,6 +292,13 @@ def solve_current_gw_joint(players, budget=1000):
 
         # Starter: total value becomes full xP.
         objective[n + i] += xp[i] * (1.0 - bench_weight)
+
+        # Useful cheap defensive reserves receive a small squad-value bonus.
+        # It is cancelled on the starter variable, so it only matters if the
+        # player is actually selected for the bench.
+        bench_bonus = bench_squad_utility(p)
+        objective[i] += bench_bonus
+        objective[n + i] -= bench_bonus
 
         # Tiny efficiency tie-break only.
         objective[i] -= cost[i] * 0.00015
@@ -444,6 +507,11 @@ def build_optimal_squad():
             p.get('team_defensive_reliability', 1.0) or 1.0
         )
         p_copy['now_cost'] = extract_cost(p)
+        p_copy['expected_minutes'] = p.get('expected_minutes', 0.0)
+        p_copy['form'] = p.get('form', 0.0)
+        p_copy['current_dc_per_90'] = p.get('current_dc_per_90', 0.0)
+        p_copy['predicted_xp_by_gw'] = p.get('predicted_xp_by_gw', {})
+        p_copy['optimizer_xp_by_gw'] = p.get('optimizer_xp_by_gw', {})
 
         p_copy['status'] = p.get('status', 'a')
         p_copy['availability_multiplier'] = p.get(
