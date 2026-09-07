@@ -4391,24 +4391,69 @@ if not available_gws:
 current_prediction_gw = min(available_gws)
 last_prediction_gw = max(available_gws)
 
+# -----------------------------------------------------------------------------
+# TRANSFERS -> TEAM HANDOFF
+# -----------------------------------------------------------------------------
+# Transfers can send the final squad produced at the end of its selected route.
+# Consume the payload once, preserve the exact 15 players as a USER squad and
+# seed Team's horizon to the same range used by the Transfer Planner.
+_transfers_payload = st.session_state.pop("transfers_to_team_payload", None)
+if isinstance(_transfers_payload, dict):
+    _incoming_ids = [
+        pid for pid in (_transfers_payload.get("player_ids", []) or [])
+        if pid is not None
+    ]
+    if len(_incoming_ids) == 15:
+        st.session_state["team_squad_mode"] = "user"
+        st.session_state["persisted_user_team_squad_ids"] = list(_incoming_ids)
+        st.session_state["persisted_team_squad_ids"] = list(_incoming_ids)
+
+    try:
+        _incoming_start = int(_transfers_payload.get("start_gw"))
+    except (TypeError, ValueError):
+        _incoming_start = current_prediction_gw
+    if _incoming_start not in available_gws:
+        _incoming_start = current_prediction_gw
+
+    _valid_ends = [gw for gw in available_gws if gw >= _incoming_start]
+    try:
+        _incoming_end = int(_transfers_payload.get("end_gw"))
+    except (TypeError, ValueError):
+        _incoming_end = _valid_ends[min(4, len(_valid_ends) - 1)]
+    if _incoming_end not in _valid_ends:
+        _incoming_end = _valid_ends[min(4, len(_valid_ends) - 1)]
+
+    st.session_state["team_start_gw"] = _incoming_start
+    st.session_state["team_end_gw"] = _incoming_end
+    st.session_state.pop("squad_data", None)
+    st.session_state.pop("active_gw_key", None)
+
 st.sidebar.header("🗓️ Gameweek Horizon Range")
+
+if st.session_state.get("team_start_gw") not in available_gws:
+    st.session_state["team_start_gw"] = current_prediction_gw
 
 start_gw = st.sidebar.selectbox(
     "Start Gameweek:",
     options=available_gws,
     format_func=lambda x: f"Gameweek {x}",
     index=0,
+    key="team_start_gw",
 )
 
 end_options = [gw for gw in available_gws if gw >= start_gw]
 default_end = min(start_gw + 4, end_options[-1])
 default_end_index = end_options.index(default_end) if default_end in end_options else 0
 
+if st.session_state.get("team_end_gw") not in end_options:
+    st.session_state["team_end_gw"] = default_end
+
 end_gw = st.sidebar.selectbox(
     "End Gameweek:",
     options=end_options,
     format_func=lambda x: f"Gameweek {x}",
     index=default_end_index,
+    key="team_end_gw",
 )
 
 target_gws = [gw for gw in available_gws if start_gw <= gw <= end_gw]

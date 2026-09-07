@@ -10,8 +10,11 @@ import os
 import json
 import math
 import html
+import re
 import unicodedata
 from collections import Counter
+
+import requests
 
 import numpy as np
 import pandas as pd
@@ -433,12 +436,26 @@ def transfer_availability_display(player):
 
 
 
+# Request-local memoization. Streamlit reruns this module when inputs change, so
+# these caches are automatically refreshed for a new squad/horizon while avoiding
+# thousands of repeated horizon calculations inside one route build.
+_HORIZON_WEIGHT_CACHE = {}
+_WEIGHTED_XP_CACHE = {}
+_AVG_FDR_CACHE = {}
+_OPPORTUNITY_CACHE = {}
+_SELL_URGENCY_CACHE = {}
+
+
 def horizon_weights(gws):
-    gws = list(gws)
+    gws = tuple(gws)
+    if gws in _HORIZON_WEIGHT_CACHE:
+        return _HORIZON_WEIGHT_CACHE[gws]
     if not gws:
         return {}
     if len(gws) == 1:
-        return {gws[0]: 1.0}
+        result = {gws[0]: 1.0}
+        _HORIZON_WEIGHT_CACHE[gws] = result
+        return result
 
     # Transfer decisions should care most about the next few weeks without
     # ignoring the rest of the selected route.
@@ -446,17 +463,31 @@ def horizon_weights(gws):
     decay = terminal_retention ** (1.0 / max(len(gws) - 1, 1))
     raw = {gw: decay ** i for i, gw in enumerate(gws)}
     mean = sum(raw.values()) / len(raw)
-    return {gw: w / mean for gw, w in raw.items()}
+    result = {gw: w / mean for gw, w in raw.items()}
+    _HORIZON_WEIGHT_CACHE[gws] = result
+    return result
 
 
 def weighted_horizon_xp(player, gws):
+    gws = tuple(gws)
+    key = (player_key(player), gws)
+    if key in _WEIGHTED_XP_CACHE:
+        return _WEIGHTED_XP_CACHE[key]
     weights = horizon_weights(gws)
-    return sum(player_gw_xp(player, gw) * weights.get(gw, 1.0) for gw in gws)
+    value = sum(player_gw_xp(player, gw) * weights.get(gw, 1.0) for gw in gws)
+    _WEIGHTED_XP_CACHE[key] = value
+    return value
 
 
 def avg_fdr(player, gws):
+    gws = tuple(gws)
+    key = (player_key(player), gws)
+    if key in _AVG_FDR_CACHE:
+        return _AVG_FDR_CACHE[key]
     vals = [fixture_fdr(player, gw) for gw in gws]
-    return sum(vals) / max(len(vals), 1)
+    value = sum(vals) / max(len(vals), 1)
+    _AVG_FDR_CACHE[key] = value
+    return value
 
 
 def form_score(player):
@@ -487,14 +518,20 @@ def opportunity_score(player, gws):
     Universal ranking score for browse cards:
       projected xP + form + fixture friendliness + expected minutes.
     """
+    gws = tuple(gws)
     if not gws:
         return 0.0
+    key = (player_key(player), gws)
+    if key in _OPPORTUNITY_CACHE:
+        return _OPPORTUNITY_CACHE[key]
 
     avg_xp = sum(player_gw_xp(player, gw) for gw in gws) / len(gws)
     fdr = avg_fdr(player, gws)
     fixture_bonus = (3.0 - fdr) * 0.18
     minutes_bonus = (min(90.0, get_expected_minutes(player)) / 90.0) * 0.25
-    return avg_xp + 0.18 * form_score(player) + fixture_bonus + minutes_bonus
+    value = avg_xp + 0.18 * form_score(player) + fixture_bonus + minutes_bonus
+    _OPPORTUNITY_CACHE[key] = value
+    return value
 
 
 def sell_urgency_score(player):
@@ -514,6 +551,10 @@ def sell_urgency_score(player):
     The score is capped so role risk cannot overwhelm a genuinely much larger
     horizon-xP upgrade elsewhere.
     """
+    key = player_key(player)
+    if key in _SELL_URGENCY_CACHE:
+        return _SELL_URGENCY_CACHE[key]
+
     urgency = 0.0
 
     expected_minutes = get_expected_minutes(player)
@@ -564,7 +605,9 @@ def sell_urgency_score(player):
     if live_minutes >= 180.0 and form < 2.0:
         urgency += min(0.20, (2.0 - max(0.0, form)) * 0.10)
 
-    return min(1.50, max(0.0, urgency))
+    value = min(1.50, max(0.0, urgency))
+    _SELL_URGENCY_CACHE[key] = value
+    return value
 
 
 def available_gameweeks(players):
@@ -783,14 +826,72 @@ def _desktop_transfer_table_html(display_df):
                 if status in {"OUT", "I", "S", "U", "N"}:
                     cell_classes.append("status-out")
                 elif status != "AVAILABLE":
-                    cell_classes.append("status-flagged")
+                    pct_match = re.search(r"(\d+(?:\.\d+)?)\s*%", status)
+                    pct = float(pct_match.group(1)) if pct_match else None
+                    if pct is not None and pct <= 25:
+                        cell_classes.append("status-out")
+                    elif pct is not None and pct <= 50:
+                        cell_classes.append("status-orange")
+                    else:
+                        cell_classes.append("status-flagged")
 
             class_attr = (
                 f' class="{" ".join(cell_classes)}"'
                 if cell_classes else ""
             )
+
+            # Keep availability colours reliable across both light/dark themes.
+            # Inline !important styles prevent general table/row theme rules from
+            # washing out warning cells such as 50% or 75%.
+            status_style = ""
+            if "status-out" in cell_classes:
+                status_style = (
+                    ' style="background:#ff4b4b !important;'
+                    'color:#ffffff !important;'
+                    '-webkit-text-fill-color:#ffffff !important;'
+                    'font-weight:900 !important;"'
+                )
+            elif "status-orange" in cell_classes:
+                status_style = (
+                    ' style="background:#ff9f1c !important;'
+                    'color:#111111 !important;'
+                    '-webkit-text-fill-color:#111111 !important;'
+                    'font-weight:900 !important;"'
+                )
+            elif "status-flagged" in cell_classes:
+                status_style = (
+                    ' style="background:#ffd84d !important;'
+                    'color:#111111 !important;'
+                    '-webkit-text-fill-color:#111111 !important;'
+                    'font-weight:900 !important;"'
+                )
+
+            cell_content = html.escape(raw)
+            if str(col).lower() in {"status", "availability"} and cell_classes:
+                # Render the warning itself as a coloured badge.  This is more
+                # robust than relying on the <td> background because later
+                # table/theme rules intentionally repaint row surfaces.
+                if "status-out" in cell_classes:
+                    badge_bg, badge_fg = "#ff4b4b", "#ffffff"
+                elif "status-orange" in cell_classes:
+                    badge_bg, badge_fg = "#ff9f1c", "#111111"
+                else:
+                    badge_bg, badge_fg = "#ffd84d", "#111111"
+                cell_content = (
+                    f'<span class="transfer-status-badge" '
+                    f'style="display:inline-block !important;'
+                    f'background:{badge_bg} !important;'
+                    f'color:{badge_fg} !important;'
+                    f'-webkit-text-fill-color:{badge_fg} !important;'
+                    f'border:2px solid #111111 !important;'
+                    f'border-radius:999px !important;'
+                    f'padding:2px 8px !important;'
+                    f'line-height:1.15 !important;'
+                    f'font-weight:900 !important;">{html.escape(raw)}</span>'
+                )
+
             cells.append(
-                f"<td{class_attr}>{html.escape(raw)}</td>"
+                f"<td{class_attr}{status_style}>{cell_content}</td>"
             )
 
         row_class_attr = (
@@ -920,16 +1021,6 @@ def render_sortable_transfer_table(
 .st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:hover td:first-child {{
     background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-accent)) !important;
 }}
-.st-key-transfer_desktop_table_{instance} table.neo-table td.status-flagged {{
-    background: #ffd84d !important;
-    color: var(--fpl-text) !important;
-    font-weight: 900 !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table td.status-out {{
-    background: #ff4b4b !important;
-    color: #ffffff !important;
-    font-weight: 900 !important;
-}}
 .st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td {{
     background: color-mix(in srgb, var(--fpl-bg) 84%, var(--fpl-accent)) !important;
     border-top: 2px solid var(--fpl-border) !important;
@@ -937,6 +1028,26 @@ def render_sortable_transfer_table(
 }}
 .st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td:first-child {{
     box-shadow: inset 5px 0 0 #ff6b00;
+}}
+/* Availability colours must come after row highlighting so they remain visible
+   in both light and dark themes, including on the selected/current-player row. */
+.st-key-transfer_desktop_table_{instance} table.neo-table td.status-flagged,
+.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td.status-flagged {{
+    background: #ffd84d !important;
+    color: #111111 !important;
+    font-weight: 900 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table td.status-orange,
+.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td.status-orange {{
+    background: #ff9f1c !important;
+    color: #111111 !important;
+    font-weight: 900 !important;
+}}
+.st-key-transfer_desktop_table_{instance} table.neo-table td.status-out,
+.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td.status-out {{
+    background: #ff4b4b !important;
+    color: #ffffff !important;
+    font-weight: 900 !important;
 }}
 </style>
 """,
@@ -1150,8 +1261,9 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
     return candidates[:top_n]
 
 
-def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35):
-    best = None
+def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out=5):
+    """Return legal one-transfer candidates using the existing horizon score."""
+    candidates = []
 
     for player_out in squad:
         replacements = best_replacement_for_player(
@@ -1160,20 +1272,115 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35):
             pool,
             bank_m,
             gws,
-            top_n=5,
+            top_n=per_out,
         )
 
         for rec in replacements:
             if rec["gain"] < min_gain:
                 continue
-            if best is None or rec["score"] > best["score"]:
-                best = {
-                    "out": player_out,
-                    "in": rec["player"],
-                    **rec,
-                }
+            candidates.append({
+                "out": player_out,
+                "in": rec["player"],
+                **rec,
+            })
 
-    return best
+    candidates.sort(key=lambda x: x["score"], reverse=True)
+    return candidates
+
+
+def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahead=True):
+    """
+    Pick the best transfer now, with a shallow one-Gameweek lookahead.
+
+    For a multi-GW horizon, compare not only "A now" versus "B now", but also:
+      A now -> best remaining move next GW
+      B now -> best remaining move next GW
+
+    This measures the real cost of delaying an urgent sale by one Gameweek instead
+    of relying only on a static urgency bonus. It is deliberately only one step
+    deep so the route remains stable, fast and easy to audit.
+    """
+    gws = list(gws)
+    first_candidates = _single_transfer_candidates(
+        squad, pool, bank_m, gws, min_gain=min_gain, per_out=5
+    )
+
+    if not first_candidates:
+        return None
+
+    # A one-GW request has no future transfer to compare against.
+    if not use_delay_lookahead or len(gws) < 2:
+        return first_candidates[0]
+
+    next_gws = gws[1:]
+    best = None
+
+    # Evaluate only the strongest first-move candidates. Long horizons used to
+    # re-run a full second-transfer search for 18 alternatives, which was the main
+    # source of the GW4->GW19 slowdown. The first-pass ranking already removes weak
+    # options, so a smaller adaptive shortlist preserves the useful delay comparison.
+    horizon_len = len(gws)
+    lookahead_limit = 8 if horizon_len >= 10 else (10 if horizon_len >= 6 else 12)
+
+    # If the top first move is already far ahead of the field, there is little value
+    # in deeply simulating many clearly weaker alternatives. Still compare at least
+    # four so urgent-sale ordering can overturn a superficial first-pass lead.
+    if len(first_candidates) > 1:
+        lead = float(first_candidates[0]["score"]) - float(first_candidates[1]["score"])
+        if lead >= 4.0:
+            lookahead_limit = min(lookahead_limit, 4)
+
+    for first in first_candidates[:lookahead_limit]:
+        squad_after = apply_transfer(squad, first["out"], first["in"])
+        bank_after = float(first["new_bank"])
+
+        second_candidates = _single_transfer_candidates(
+            squad_after,
+            pool,
+            bank_after,
+            next_gws,
+            min_gain=0.0,
+            per_out=2,
+        )
+        second = second_candidates[0] if second_candidates else None
+
+        # Combined projected gain of the two-step plan. The second move is valued
+        # only over future GWs, so delaying it naturally loses its current-GW gain.
+        combined_gain = float(first["gain"])
+        combined_score = float(first["score"])
+        if second is not None:
+            combined_gain += float(second["gain"])
+            combined_score += float(second["score"])
+
+        # Small explicit penalty for postponing a genuinely fragile owned player.
+        # This does NOT alter xP; it only breaks near-ties in transfer order.
+        delayed_urgency = 0.0
+        first_out_key = player_key(first["out"])
+        for owned in squad:
+            if player_key(owned) == first_out_key:
+                continue
+            urgency = sell_urgency_score(owned)
+            if urgency <= 0.0:
+                continue
+            # If the likely next transfer fixes this player, the cost of waiting is
+            # proportional to one GW of role/availability risk.
+            if second is not None and player_key(second["out"]) == player_key(owned):
+                delayed_urgency += 0.55 * urgency
+
+        planning_score = combined_score - delayed_urgency
+
+        candidate = {
+            **first,
+            "planning_score": planning_score,
+            "lookahead_gain": combined_gain,
+            "delay_penalty": delayed_urgency,
+            "lookahead_next": second,
+        }
+
+        if best is None or candidate["planning_score"] > best["planning_score"]:
+            best = candidate
+
+    return best if best is not None else first_candidates[0]
 
 
 def route_projected_total(route):
@@ -1190,6 +1397,84 @@ def route_projected_total(route):
         for step in (route or [])
     )
 
+
+
+
+def best_gameweek_lineup(squad, gw):
+    """Return the highest-xP legal XI, bench, captain and captain-adjusted total.
+
+    This is display-only for the transfer route preview. It does not change the
+    transfer decisions themselves.
+    """
+    players = [dict(p) for p in (squad or [])]
+    by_pos = {1: [], 2: [], 3: [], 4: []}
+    for p in players:
+        pos_id = get_position_id(p)
+        if pos_id in by_pos:
+            by_pos[pos_id].append(p)
+
+    for group in by_pos.values():
+        group.sort(key=lambda p: player_gw_xp(p, gw, optimizer=True), reverse=True)
+
+    # FPL-valid outfield formations: 3-5 DEF, 2-5 MID, 1-3 FWD, 10 outfield.
+    best = None
+    for n_def in range(3, 6):
+        for n_mid in range(2, 6):
+            n_fwd = 10 - n_def - n_mid
+            if not (1 <= n_fwd <= 3):
+                continue
+            if (
+                len(by_pos[1]) < 1
+                or len(by_pos[2]) < n_def
+                or len(by_pos[3]) < n_mid
+                or len(by_pos[4]) < n_fwd
+            ):
+                continue
+
+            xi = (
+                by_pos[1][:1]
+                + by_pos[2][:n_def]
+                + by_pos[3][:n_mid]
+                + by_pos[4][:n_fwd]
+            )
+            base_xp = sum(player_gw_xp(p, gw, optimizer=True) for p in xi)
+            if best is None or base_xp > best[0]:
+                best = (base_xp, xi, f"{n_def}-{n_mid}-{n_fwd}")
+
+    if best is None:
+        # Defensive fallback for any malformed/manual squad.
+        xi = sorted(
+            players,
+            key=lambda p: player_gw_xp(p, gw, optimizer=True),
+            reverse=True,
+        )[:11]
+        base_xp = sum(player_gw_xp(p, gw, optimizer=True) for p in xi)
+        formation = "—"
+    else:
+        base_xp, xi, formation = best
+
+    xi_ids = {int(p.get("id", p.get("element", -1)) or -1) for p in xi}
+    bench = [
+        p for p in players
+        if int(p.get("id", p.get("element", -1)) or -1) not in xi_ids
+    ]
+    bench.sort(key=lambda p: player_gw_xp(p, gw, optimizer=True), reverse=True)
+
+    captain = max(
+        xi,
+        key=lambda p: player_gw_xp(p, gw, optimizer=True),
+        default=None,
+    )
+    captain_xp = player_gw_xp(captain, gw, optimizer=True) if captain else 0.0
+
+    return {
+        "xi": xi,
+        "bench": bench,
+        "captain": captain,
+        "formation": formation,
+        "base_xp": float(base_xp),
+        "total_xp": float(base_xp + captain_xp),
+    }
 
 def build_transfer_route(
     starting_squad,
@@ -1851,6 +2136,112 @@ def render_transfer_brief(insights, target_gws):
 
 
 # ==============================================================================
+# PUBLIC FPL SQUAD IMPORT
+# ==============================================================================
+FPL_API_BASE = "https://fantasy.premierleague.com/api"
+TOTAL_GAMEWEEKS = 38
+
+
+def normalize_fpl_entry_id(value):
+    """Return a positive integer FPL Entry ID, or None for invalid input."""
+    try:
+        entry_id = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return entry_id if entry_id > 0 else None
+
+
+def fetch_public_fpl_squad(entry_id, preferred_gw=None):
+    """Load the latest publicly published 15-player squad for an FPL Entry ID."""
+    entry_id = normalize_fpl_entry_id(entry_id)
+    if entry_id is None:
+        return None, "Enter a valid positive FPL Team ID / Entry ID."
+
+    try:
+        entry_response = requests.get(f"{FPL_API_BASE}/entry/{entry_id}/", timeout=10)
+    except requests.RequestException as exc:
+        return None, f"Could not connect to the FPL API: {exc}"
+
+    if entry_response.status_code == 404:
+        return None, "That FPL Team ID / Entry ID was not found."
+    if entry_response.status_code != 200:
+        return None, f"FPL API returned HTTP {entry_response.status_code} while checking that Entry ID."
+
+    try:
+        entry_data = entry_response.json()
+    except ValueError:
+        return None, "FPL API returned an unreadable response for that Entry ID."
+
+    try:
+        start_gw = int(preferred_gw) if preferred_gw is not None else TOTAL_GAMEWEEKS
+    except (TypeError, ValueError):
+        start_gw = TOTAL_GAMEWEEKS
+    start_gw = max(1, min(TOTAL_GAMEWEEKS, start_gw))
+
+    for gw in range(start_gw, 0, -1):
+        try:
+            picks_response = requests.get(
+                f"{FPL_API_BASE}/entry/{entry_id}/event/{gw}/picks/", timeout=10
+            )
+        except requests.RequestException as exc:
+            return None, f"Could not connect to the FPL API: {exc}"
+
+        if picks_response.status_code != 200:
+            continue
+        try:
+            picks_data = picks_response.json()
+        except ValueError:
+            continue
+
+        picks = picks_data.get("picks", []) if isinstance(picks_data, dict) else []
+        element_ids = [
+            p.get("element") for p in picks
+            if isinstance(p, dict) and p.get("element") is not None
+        ]
+        unique_ids = list(dict.fromkeys(element_ids))
+        if len(unique_ids) != 15:
+            continue
+
+        return {
+            "entry_id": entry_id,
+            "entry_name": entry_data.get("name") or "",
+            "gameweek": gw,
+            "element_ids": unique_ids,
+        }, None
+
+    return None, (
+        "No publicly available 15-player squad was found for this entry yet. "
+        "This can happen before a deadline when the newest picks are not public."
+    )
+
+
+def apply_transfer_fpl_squad(import_result, all_players):
+    """Validate an imported FPL squad and make it the Transfers-page owned squad."""
+    imported_ids = list((import_result or {}).get("element_ids", []) or [])
+    if len(imported_ids) != 15:
+        return False, "The imported FPL squad does not contain exactly 15 players."
+
+    available_ids = {str(p.get("id")) for p in (all_players or []) if p.get("id") is not None}
+    missing = [pid for pid in imported_ids if str(pid) not in available_ids]
+    if missing:
+        return False, (
+            "The FPL squad was found, but one or more players are missing from the "
+            "current prediction dataset. Run the normal pipeline and try again."
+        )
+
+    st.session_state["persisted_transfer_squad_ids"] = list(imported_ids)
+    st.session_state["last_transfer_fpl_entry_id"] = import_result.get("entry_id")
+    st.session_state["transfer_fpl_import_info"] = {
+        "entry_id": import_result.get("entry_id"),
+        "entry_name": import_result.get("entry_name", ""),
+        "gameweek": import_result.get("gameweek"),
+    }
+    for pos_id in [1, 2, 3, 4]:
+        st.session_state.pop(f"transfer_team_pos_{pos_id}", None)
+    return True, None
+
+
+# ==============================================================================
 # UI
 # ==============================================================================
 st.markdown("## 🔁 Transfer Planner")
@@ -2231,7 +2622,7 @@ if selected_out_label != "Select a player...":
                 <div class="transfer-status-card">
                     <div class="transfer-status-label">CURRENT STATUS</div>
                     <div class="transfer-status-pill"
-                         style="background:{status_bg}; color:{status_fg};">
+                         style="background:{status_bg} !important; color:#111111 !important; -webkit-text-fill-color:#111111 !important;">
                         {current_status}
                     </div>
                 </div>
@@ -2394,6 +2785,63 @@ st.caption(
     "FTs in one week, and can optionally take paid -4 transfers when their projected "
     "net value justifies the hit."
 )
+
+with st.container(key="transfer_fpl_import_card"):
+    st.markdown("#### 🔗 Load My FPL Squad")
+    fpl_id_col, fpl_load_col = st.columns([3, 1])
+    with fpl_id_col:
+        transfer_fpl_entry = st.text_input(
+            "FPL Team ID / Entry ID",
+            value=str(st.session_state.get("last_transfer_fpl_entry_id", "") or ""),
+            placeholder="e.g. 1234567",
+            key="transfer_fpl_entry_input",
+            help="The numeric ID from your FPL team/profile URL — not a footballer's player ID.",
+        )
+    with fpl_load_col:
+        st.write("")
+        st.write("")
+        transfer_load_fpl = st.button(
+            "Load FPL Team",
+            type="primary",
+            width="stretch",
+            key="transfer_load_fpl_team_button",
+        )
+
+    if transfer_load_fpl:
+        normalized_entry = normalize_fpl_entry_id(transfer_fpl_entry)
+        if normalized_entry is None:
+            st.error("Enter a valid positive FPL Team ID / Entry ID.")
+        else:
+            with st.spinner("Loading the latest public FPL squad..."):
+                imported_squad, import_error = fetch_public_fpl_squad(
+                    normalized_entry, preferred_gw=start_gw
+                )
+            if import_error or not imported_squad:
+                st.error(import_error or "Could not load that FPL squad.")
+            else:
+                imported_ok, validation_error = apply_transfer_fpl_squad(imported_squad, players)
+                if not imported_ok:
+                    st.error(validation_error)
+                else:
+                    st.session_state["transfer_fpl_import_flash"] = (
+                        f"Loaded 15 players from FPL Team ID {normalized_entry} "
+                        f"(latest public squad: GW{imported_squad['gameweek']})."
+                    )
+                    st.rerun()
+
+    transfer_import_flash = st.session_state.pop("transfer_fpl_import_flash", None)
+    if transfer_import_flash:
+        st.success(f"✅ {transfer_import_flash}")
+
+    transfer_import_info = st.session_state.get("transfer_fpl_import_info")
+    if isinstance(transfer_import_info, dict) and transfer_import_info.get("entry_id"):
+        import_label = (
+            f"FPL Team ID **{transfer_import_info['entry_id']}** · "
+            f"Imported from **GW{transfer_import_info.get('gameweek', '?')}**"
+        )
+        if transfer_import_info.get("entry_name"):
+            import_label += f" · **{transfer_import_info['entry_name']}**"
+        st.caption(import_label)
 
 # --------------------------------------------------------------------------
 # PERSISTED TRANSFER SQUAD
@@ -2661,6 +3109,8 @@ if route and signature == current_signature:
     render_sortable_transfer_table(
         pd.DataFrame(route_rows),
         height=540,
+        default_sort="GW",
+        default_desc=False,
     )
 
     st.caption(
@@ -2670,22 +3120,105 @@ if route and signature == current_signature:
         "plus an additional safety margin; unused free transfers still roll."
     )
 
-    with st.expander("View squad after each Gameweek", expanded=False):
-        for step in route:
-            st.markdown(f"#### GW{step['gw']} — {step['description']}")
-            squad_rows = []
-            for p in step["squad"]:
-                squad_rows.append({
-                    "Player": p.get("web_name", ""),
-                    "Pos": POS_MAP.get(get_position_id(p), "MID"),
-                    "Team": p.get("team_name", ""),
-                    "Cost": f"£{get_cost_m(p):.1f}M",
-                    f"GW{step['gw']} xP": round(player_gw_xp(p, step["gw"]), 2),
-                })
-            render_sortable_transfer_table(
-                pd.DataFrame(squad_rows),
-                height=480,
+    # ----------------------------------------------------------------------
+    # TRANSFERS -> TEAM HANDOFF
+    # ----------------------------------------------------------------------
+    # Send the final 15-player squad after the LAST Gameweek in the selected
+    # transfer horizon back to Team. Team then evaluates that exact squad using
+    # its normal lineup/captain/player-card functionality over the same horizon.
+    final_route_squad = list(route[-1].get("squad", []) or []) if route else []
+    final_route_ids = [
+        p.get("id") for p in final_route_squad if p.get("id") is not None
+    ]
+
+    if len(final_route_ids) == 15:
+        # Match the subtle Team -> Transfers handoff style: compact, secondary,
+        # and tucked into the left side rather than spanning the whole page.
+        send_team_col, _send_team_spacer = st.columns([0.22, 0.78])
+        with send_team_col:
+            send_final_squad = st.button(
+                "↩ ⚽ Send to Team",
+                key="send_final_transfer_squad_to_team",
+                help=(
+                    f"Send the squad after GW{target_gws[-1]} to Team and evaluate "
+                    f"it across GW{target_gws[0]}–GW{target_gws[-1]}."
+                ),
             )
+
+        if send_final_squad:
+            # The Team page already treats these durable IDs as an explicit user
+            # squad, so it will optimize XI/captain/bench without replacing players.
+            st.session_state["team_squad_mode"] = "user"
+            st.session_state["persisted_user_team_squad_ids"] = list(final_route_ids)
+            st.session_state["persisted_team_squad_ids"] = list(final_route_ids)
+
+            # Pass the horizon explicitly. Team consumes this once on arrival.
+            st.session_state["transfers_to_team_payload"] = {
+                "player_ids": list(final_route_ids),
+                "start_gw": int(target_gws[0]),
+                "end_gw": int(target_gws[-1]),
+                "source": "Transfers page",
+                "final_route_gw": int(route[-1].get("gw", target_gws[-1])),
+            }
+
+            # Force Team to rebuild its squad/lineup for the incoming final squad.
+            st.session_state.pop("squad_data", None)
+            st.session_state.pop("active_gw_key", None)
+            st.session_state.pop("custom_starting_xi", None)
+            st.session_state.pop("custom_bench", None)
+            st.session_state.pop("custom_lineup_active", None)
+
+            # Prevent an older Team -> Transfers handoff from being re-applied later.
+            st.session_state.pop("team_to_transfers_payload", None)
+            st.session_state.pop("_team_import_token", None)
+            st.session_state.pop("_auto_route_import_token", None)
+
+            st.switch_page("pages/1_Team.py")
+
+    with st.expander("View squad after each Gameweek", expanded=False):
+        for idx, step in enumerate(route):
+            gw = int(step["gw"])
+            lineup = best_gameweek_lineup(step["squad"], gw)
+            captain = lineup["captain"]
+
+            st.markdown(f"#### GW{gw} — {step['description']}")
+
+            # One clean lineup block on every screen size. Keeping desktop and mobile
+            # identical makes the post-transfer squad easier to scan consistently.
+            with st.container(key=f"transfer_lineup_card_{gw}"):
+                cap_name = captain.get("web_name", "—") if captain else "—"
+                pos_rows = []
+                for pos_id in [1, 2, 3, 4]:
+                    pos_players = [p for p in lineup["xi"] if get_position_id(p) == pos_id]
+                    names = ", ".join(
+                        f"{html.escape(str(p.get('web_name', '')))} ({player_gw_xp(p, gw, optimizer=True):.1f})"
+                        for p in pos_players
+                    ) or "—"
+                    pos_rows.append(
+                        f'<div class="transfer-mobile-lineup-row"><strong>{POS_MAP[pos_id]}:</strong> {names}</div>'
+                    )
+
+                bench_line = ", ".join(
+                    f"{html.escape(str(p.get('web_name', '')))} ({player_gw_xp(p, gw, optimizer=True):.1f})"
+                    for p in lineup["bench"]
+                ) or "—"
+                captain_bonus = lineup['total_xp'] - lineup['base_xp']
+
+                st.markdown(
+                    '<div class="transfer-mobile-lineup-card">'
+                    f'<div class="transfer-mobile-lineup-summary"><strong>{html.escape(str(lineup["formation"]))}</strong>'
+                    f'<span>Captain: <strong>{html.escape(str(cap_name))}</strong></span>'
+                    f'<span>Total: <strong>{lineup["total_xp"]:.2f} xP</strong></span></div>'
+                    '<div class="transfer-mobile-lineup-label">Starting XI</div>'
+                    + ''.join(pos_rows)
+                    + f'<div class="transfer-mobile-lineup-bench"><strong>Bench:</strong> {bench_line}</div>'
+                    + f'<div class="transfer-mobile-lineup-foot">Base XI: {lineup["base_xp"]:.2f} xP · Captain bonus: +{captain_bonus:.2f} xP</div>'
+                    + '</div>',
+                    unsafe_allow_html=True,
+                )
+
+            if idx < len(route) - 1:
+                st.divider()
 
 
 st.markdown(
@@ -2948,6 +3481,148 @@ st.markdown(
     background: #ff4b4b !important;
     color: #111111 !important;
     -webkit-text-fill-color: #111111 !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+# v15b — final availability colour override.
+# The uniform odd/even row rules above have high selector specificity, so this
+# block deliberately comes afterwards and is even more specific. This keeps
+# warning colours visible for EVERY row, not only the selected/current player.
+st.markdown(
+    """
+<style>
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr td.status-flagged,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(odd) td.status-flagged,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(even) td.status-flagged,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr.current-player-row td.status-flagged {
+    background: #ffd84d !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    font-weight: 900 !important;
+}
+
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr td.status-orange,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(odd) td.status-orange,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(even) td.status-orange,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr.current-player-row td.status-orange {
+    background: #ff9f1c !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    font-weight: 900 !important;
+}
+
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr td.status-out,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(odd) td.status-out,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr:nth-child(even) td.status-out,
+[class*="st-key-transfer_desktop_table_"] table.neo-table tbody tr.current-player-row td.status-out {
+    background: #ff4b4b !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    font-weight: 900 !important;
+}
+
+/* Any coloured status badge/pill always uses black text, including dark mode. */
+.transfer-status-badge,
+.transfer-status-pill {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+# v13 transfer squad/lineup compactness — same clean format on desktop and mobile
+st.markdown(
+    """
+<style>
+.transfer-mobile-lineup-card {
+    display: block !important;
+    width: 100% !important;
+    margin: 0.15rem 0 0.45rem 0 !important;
+    font-size: 0.86rem !important;
+    line-height: 1.45 !important;
+    color: var(--fpl-text) !important;
+}
+.transfer-mobile-lineup-summary {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 0.3rem 1rem !important;
+    margin-bottom: 0.5rem !important;
+}
+.transfer-mobile-lineup-label {
+    display: block !important;
+    font-weight: 800 !important;
+    margin: 0 0 0.2rem 0 !important;
+}
+.transfer-mobile-lineup-row,
+.transfer-mobile-lineup-bench,
+.transfer-mobile-lineup-foot {
+    display: block !important;
+    position: static !important;
+    clear: both !important;
+    margin: 0.18rem 0 !important;
+    padding: 0 !important;
+    line-height: 1.45 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+}
+.transfer-mobile-lineup-bench {
+    margin-top: 0.45rem !important;
+}
+.transfer-mobile-lineup-foot {
+    margin-top: 0.5rem !important;
+    color: var(--fpl-muted) !important;
+    font-size: 0.78rem !important;
+}
+
+@media (min-width: 900px) {
+    .transfer-mobile-lineup-card {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+        column-gap: 2.4rem !important;
+        row-gap: 0.12rem !important;
+        align-items: start !important;
+    }
+    .transfer-mobile-lineup-summary,
+    .transfer-mobile-lineup-label,
+    .transfer-mobile-lineup-bench,
+    .transfer-mobile-lineup-foot {
+        grid-column: 1 / -1 !important;
+    }
+    .transfer-mobile-lineup-row {
+        margin: 0.12rem 0 !important;
+    }
+    .transfer-mobile-lineup-bench {
+        margin-top: 0.55rem !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .transfer-mobile-lineup-card {
+        font-size: 0.78rem !important;
+        line-height: 1.38 !important;
+    }
+    .transfer-mobile-lineup-summary {
+        gap: 0.25rem 0.7rem !important;
+        margin-bottom: 0.45rem !important;
+    }
+    .transfer-mobile-lineup-row,
+    .transfer-mobile-lineup-bench,
+    .transfer-mobile-lineup-foot {
+        line-height: 1.38 !important;
+    }
+    .transfer-mobile-lineup-foot {
+        font-size: 0.72rem !important;
+    }
+    .st-key-transfer_fpl_import_card [data-testid="stHorizontalBlock"] {
+        gap: 0.4rem !important;
+    }
 }
 </style>
 """,
