@@ -2202,11 +2202,18 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
         if len(unique_ids) != 15:
             continue
 
+        entry_history = picks_data.get("entry_history", {}) if isinstance(picks_data, dict) else {}
+        try:
+            bank_m = float(entry_history.get("bank", 0) or 0) / 10.0
+        except (TypeError, ValueError):
+            bank_m = 0.0
+
         return {
             "entry_id": entry_id,
             "entry_name": entry_data.get("name") or "",
             "gameweek": gw,
             "element_ids": unique_ids,
+            "bank_m": bank_m,
         }, None
 
     return None, (
@@ -2231,11 +2238,20 @@ def apply_transfer_fpl_squad(import_result, all_players):
 
     st.session_state["persisted_transfer_squad_ids"] = list(imported_ids)
     st.session_state["last_transfer_fpl_entry_id"] = import_result.get("entry_id")
+    imported_bank_m = float(import_result.get("bank_m", 0.0) or 0.0)
     st.session_state["transfer_fpl_import_info"] = {
         "entry_id": import_result.get("entry_id"),
         "entry_name": import_result.get("entry_name", ""),
         "gameweek": import_result.get("gameweek"),
+        "bank_m": imported_bank_m,
     }
+    # Keep the imported official bank in a durable non-widget key. Streamlit
+    # may remove widget state when navigating to another page, but this value
+    # survives and can repopulate the sidebar when the user returns.
+    st.session_state["persisted_transfer_starting_itb"] = imported_bank_m
+
+    # Apply on the next rerun, before the sidebar number_input is instantiated.
+    st.session_state["_pending_transfer_starting_itb"] = imported_bank_m
     for pos_id in [1, 2, 3, 4]:
         st.session_state.pop(f"transfer_team_pos_{pos_id}", None)
     return True, None
@@ -2306,12 +2322,34 @@ if team_import_payload and imported_team_players:
 
         st.session_state["transfer_start_gw"] = valid_start
         st.session_state["transfer_end_gw"] = valid_end
-        st.session_state["transfer_starting_itb"] = float(
+        handoff_bank_m = float(
             team_import_payload.get("bank_m", 0.0) or 0.0
         )
+        st.session_state["transfer_starting_itb"] = handoff_bank_m
+        st.session_state["persisted_transfer_starting_itb"] = handoff_bank_m
         st.session_state["transfer_starting_ft"] = int(
             team_import_payload.get("starting_ft", 1) or 1
         )
+
+# If an FPL-ID import just loaded, sync its official bank value before the
+# sidebar widget is instantiated. This keeps manual Transfers and imported
+# Transfers on the same effective budget automatically.
+if "_pending_transfer_starting_itb" in st.session_state:
+    imported_itb = float(
+        st.session_state.pop("_pending_transfer_starting_itb") or 0.0
+    )
+    st.session_state["transfer_starting_itb"] = imported_itb
+    st.session_state["persisted_transfer_starting_itb"] = imported_itb
+
+# Streamlit can remove page-widget keys while navigating between pages.
+# Restore Money in the bank from our durable copy whenever Transfers is opened.
+if (
+    "transfer_starting_itb" not in st.session_state
+    and "persisted_transfer_starting_itb" in st.session_state
+):
+    st.session_state["transfer_starting_itb"] = float(
+        st.session_state.get("persisted_transfer_starting_itb", 0.0) or 0.0
+    )
 
 with st.sidebar:
     st.markdown("### 📅 Transfer horizon")
@@ -2353,6 +2391,10 @@ with st.sidebar:
         step=0.1,
         key="transfer_starting_itb",
     )
+    st.session_state["persisted_transfer_starting_itb"] = float(
+        starting_itb or 0.0
+    )
+
     starting_ft = st.number_input(
         "Free transfers available now",
         min_value=1,
@@ -2825,7 +2867,8 @@ with st.container(key="transfer_fpl_import_card"):
                 else:
                     st.session_state["transfer_fpl_import_flash"] = (
                         f"Loaded 15 players from FPL Team ID {normalized_entry} "
-                        f"(latest public squad: GW{imported_squad['gameweek']})."
+                        f"(latest public squad: GW{imported_squad['gameweek']}) "
+                        f"with £{float(imported_squad.get('bank_m', 0.0) or 0.0):.1f}m in the bank."
                     )
                     st.rerun()
 
@@ -2841,6 +2884,9 @@ with st.container(key="transfer_fpl_import_card"):
         )
         if transfer_import_info.get("entry_name"):
             import_label += f" · **{transfer_import_info['entry_name']}**"
+        import_label += (
+            f" · Bank **£{float(transfer_import_info.get('bank_m', 0.0) or 0.0):.1f}m**"
+        )
         st.caption(import_label)
 
 # --------------------------------------------------------------------------

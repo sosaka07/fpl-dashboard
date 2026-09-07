@@ -2578,6 +2578,33 @@ def generate_predictions(start_gw=None, max_horizon=None):
     gw_start_fixture_lookup = {}
     future_fixture_lookup = {gw: {} for gw in target_gws}
 
+    # League-normalized attacking baseline for the immediate calibrated GW.
+    # Using a per-team historical venue fallback here can saturate when the local
+    # teams archive is unavailable (many clubs collapse to the same 0.40 floor).
+    # The calibrated fixture xG itself is a safer cross-team anchor.
+    immediate_fixture_side_xg_mean = 1.45
+    if not fixture_df.empty:
+        try:
+            _gw_fixture_rows = fixture_df[
+                pd.to_numeric(
+                    fixture_df.get("event", fixture_df.get("gameweek", start_gw)),
+                    errors="coerce",
+                ).fillna(start_gw).astype(int) == int(start_gw)
+            ]
+            _side_xg = []
+            for _col in ("predicted_home_xg", "predicted_away_xg"):
+                if _col in _gw_fixture_rows.columns:
+                    _side_xg.extend(
+                        pd.to_numeric(_gw_fixture_rows[_col], errors="coerce")
+                        .dropna()
+                        .astype(float)
+                        .tolist()
+                    )
+            if _side_xg:
+                immediate_fixture_side_xg_mean = max(0.90, float(np.mean(_side_xg)))
+        except Exception:
+            immediate_fixture_side_xg_mean = 1.45
+
     if not fixture_df.empty and "home_team" in fixture_df.columns and "away_team" in fixture_df.columns:
         for _, f in fixture_df.iterrows():
             event = int(f.get("event", f.get("gameweek", start_gw)))
@@ -2650,23 +2677,17 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 home_cs_prob = max(0.0, min(1.0, home_cs_prob))
                 away_cs_prob = max(0.0, min(1.0, away_cs_prob))
 
-                # Fixture attack context compares the calibrated team xG with
-                # that club's own venue scoring baseline. This lets the player
-                # model react to the new market-informed fixture xG without
-                # replacing long-run player quality.
+                # Fixture attack context is normalized to the league-wide
+                # calibrated xG environment for this GW. This keeps a weak side's
+                # player attacking rates appropriately suppressed in a low-team-xG
+                # fixture and avoids the old local-baseline saturation problem.
                 home_attack_context = max(
                     0.72,
-                    min(
-                        1.35,
-                        h_xg / max(float(h_stats.get("home_att", 1.35)), 0.50),
-                    ),
+                    min(1.30, h_xg / max(immediate_fixture_side_xg_mean, 0.90)),
                 )
                 away_attack_context = max(
                     0.72,
-                    min(
-                        1.35,
-                        a_xg / max(float(a_stats.get("away_att", 1.10)), 0.50),
-                    ),
+                    min(1.30, a_xg / max(immediate_fixture_side_xg_mean, 0.90)),
                 )
 
                 gw_start_fixture_lookup[norm_h] = {
@@ -4050,8 +4071,28 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if gw == start_gw and norm_team in gw_start_fixture_lookup:
                 ctx = gw_start_fixture_lookup[norm_team]
 
-                # Authoritative final fixture-model CS probability.
-                cs_prob = float(ctx["cs_prob"])
+                # Calibrated fixture-model CS is the primary current-GW signal,
+                # but blend a bounded share of the team's own defensive prior so
+                # recent/structural team defending is not discarded entirely.
+                # This keeps market/fixture information dominant while letting
+                # strong or weak defensive teams differentiate similar fixtures.
+                fixture_cs_prob = float(ctx["cs_prob"])
+                historical_cs_prob = float(
+                    historical_defensive_prior.get(
+                        "home_cs_rate" if bool(ctx.get("is_home", True)) else "away_cs_rate",
+                        historical_defensive_prior.get("cs_rate", fixture_cs_prob),
+                    )
+                    or fixture_cs_prob
+                )
+                historical_cs_prob = max(0.05, min(0.70, historical_cs_prob))
+                defensive_prior_weight = max(
+                    0.15,
+                    min(0.35, 0.35 * float(defensive_reliability)),
+                )
+                cs_prob = (
+                    fixture_cs_prob * (1.0 - defensive_prior_weight)
+                    + historical_cs_prob * defensive_prior_weight
+                )
                 calibrated_fixture = bool(ctx.get("calibrated_fixture", False))
                 fixture_team_xg = ctx.get("expected_xg")
                 fixture_opponent_xg = ctx.get("opponent_xg")

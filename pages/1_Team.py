@@ -204,6 +204,16 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
             None,
         )
 
+        entry_history = (
+            picks_data.get("entry_history", {})
+            if isinstance(picks_data, dict)
+            else {}
+        )
+        try:
+            bank_m = float(entry_history.get("bank", 0) or 0) / 10.0
+        except (TypeError, ValueError):
+            bank_m = 0.0
+
         return {
             "entry_id": entry_id,
             "entry_name": entry_data.get("name") or "",
@@ -213,6 +223,7 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
             "element_ids": unique_ids,
             "captain_id": captain_id,
             "vice_captain_id": vice_captain_id,
+            "bank_m": bank_m,
             "raw_picks": picks,
         }, None
 
@@ -271,12 +282,15 @@ def apply_imported_fpl_squad(import_result, all_players):
     st.session_state["team_squad_mode"] = "user"
     st.session_state["persisted_user_team_squad_ids"] = list(imported_ids)
     st.session_state["persisted_team_squad_ids"] = list(imported_ids)
+    imported_bank_m = float(import_result.get("bank_m", 0.0) or 0.0)
     st.session_state["fpl_import_info"] = {
         "entry_id": import_result.get("entry_id"),
         "entry_name": import_result.get("entry_name", ""),
         "gameweek": import_result.get("gameweek"),
         "captain_id": import_result.get("captain_id"),
         "vice_captain_id": import_result.get("vice_captain_id"),
+        "bank_m": imported_bank_m,
+        "element_ids": list(imported_ids),
     }
 
     # Force the existing horizon-change block to rebuild squad_data from these
@@ -4681,7 +4695,8 @@ if load_fpl_clicked:
                 st.session_state["last_fpl_entry_id"] = normalized_entry
                 st.session_state["fpl_import_flash"] = (
                     f"Loaded 15 players from FPL Team ID {normalized_entry} "
-                    f"(latest public squad: GW{imported_squad['gameweek']})."
+                    f"(latest public squad: GW{imported_squad['gameweek']}) "
+                    f"with £{float(imported_squad.get('bank_m', 0.0) or 0.0):.1f}m in the bank."
                 )
                 st.rerun()
 
@@ -4701,6 +4716,9 @@ if (
     )
     if saved_import.get("entry_name"):
         imported_label += f" · **{saved_import['entry_name']}**"
+    imported_label += (
+        f" · Bank **£{float(saved_import.get('bank_m', 0.0) or 0.0):.1f}m**"
+    )
     selection_card.info(
         f"Current owned squad source: {imported_label}. "
         "Manual changes below remain available."
@@ -5108,6 +5126,29 @@ if squad_data:
         for _pos_id in (1, 2, 3, 4):
             st.session_state.pop(f"transfer_team_pos_{_pos_id}", None)
 
+        # If this is still the exact squad loaded from an FPL Team ID, carry
+        # the OFFICIAL bank value from FPL rather than inferring bank as
+        # £100m - current squad cost. The latter is not equivalent once player
+        # prices have moved.
+        exported_id_set = {str(pid) for pid in exported_ids if pid is not None}
+        saved_fpl_import = st.session_state.get("fpl_import_info") or {}
+        imported_id_set = {
+            str(pid)
+            for pid in (saved_fpl_import.get("element_ids", []) or [])
+            if pid is not None
+        }
+        use_official_bank = bool(
+            imported_id_set
+            and exported_id_set == imported_id_set
+            and saved_fpl_import.get("bank_m") is not None
+        )
+
+        handoff_bank_m = (
+            float(saved_fpl_import.get("bank_m", 0.0) or 0.0)
+            if use_official_bank
+            else round(max(0.0, 100.0 - squad_cost_m), 1)
+        )
+
         st.session_state["team_to_transfers_payload"] = {
             "player_ids": list(exported_ids),
             "player_fallbacks": [
@@ -5120,10 +5161,14 @@ if squad_data:
             ],
             "start_gw": int(target_gws[0]),
             "end_gw": int(target_gws[-1]),
-            "bank_m": round(max(0.0, 100.0 - squad_cost_m), 1),
+            "bank_m": round(handoff_bank_m, 1),
             "starting_ft": 1,
             "auto_build_route": True,
-            "source": "Team page",
+            "source": (
+                "Team page · official FPL bank"
+                if use_official_bank
+                else "Team page"
+            ),
         }
         st.switch_page("pages/2_Transfers.py")
 
