@@ -4436,6 +4436,28 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         else "future_team_defence_model"
                     )
                 ),
+
+                # Exact current calculation state retained for the team-attack
+                # reconciliation pass below. These are not alternative models;
+                # they simply let the player layer respect the fixture model's
+                # total team attacking budget without losing player shares.
+                "attack_goal_expectation_pre_reconcile": round(
+                    (
+                        component_goal
+                        / (4.0 if pos == "FWD" else 5.0 if pos == "MID" else 6.0 if pos == "DEF" else 1.0)
+                    )
+                    * float(pedigree_multiplier)
+                    * float(form_multiplier)
+                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    6,
+                ) if pos != "GKP" else 0.0,
+                "attack_assist_expectation_pre_reconcile": round(
+                    (component_assist / 3.0)
+                    * float(pedigree_multiplier)
+                    * float(form_multiplier)
+                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    6,
+                ) if pos != "GKP" else 0.0,
             }
 
             if gw == start_gw:
@@ -4686,6 +4708,230 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "xp_components_by_gw",
         ]
     ] = df.apply(calculate_horizon_metrics, axis=1)
+
+    # ==========================================================================
+    # [KEYWORD: CURRENT_GW_TEAM_ATTACK_BUDGET_RECONCILIATION]
+    #
+    # The fixture model is the authoritative source for CURRENT-GW team xG.
+    # Individual player goal/assist expectations may be generated from personal
+    # rates, role, minutes, FDR and form, but their aggregate cannot be allowed to
+    # imply more attacking output than the fixture model gives the team.
+    #
+    # This is a CEILING-ONLY reconciliation:
+    #   - if player xG shares already sum below team xG, nothing is inflated;
+    #   - if they exceed team xG, all player goal expectations are scaled
+    #     proportionally, preserving relative player shares;
+    #   - assists are independently capped at team xG (never inflated), which is
+    #     deliberately conservative and avoids inventing an arbitrary assist-rate.
+    #
+    # Only the immediate calibrated fixture is reconciled. Future GWs do not yet
+    # have the same full market/model score distribution, so their existing
+    # prediction-safe Dynamic-FDR logic remains unchanged.
+    # ==========================================================================
+    def _safe_component_map(value):
+        return value if isinstance(value, dict) else {}
+
+    current_gw_key = f"GW{start_gw}"
+
+    # Build exact fixture-model team xG budgets keyed by normalized team name.
+    current_team_xg_budget = {}
+    for _team_key, _ctx in gw_start_fixture_lookup.items():
+        try:
+            _budget = float(_ctx.get("expected_xg"))
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if math.isfinite(_budget) and _budget >= 0.0:
+            current_team_xg_budget[_team_key] = _budget
+
+    # Aggregate each team's appearance/role-weighted individual goal + assist
+    # expectations before reconciliation.
+    attack_totals = {}
+    for _idx, _row in df.iterrows():
+        _norm_team = normalize_team_name(_row.get("team_name", ""))
+        if _norm_team not in current_team_xg_budget:
+            continue
+
+        _components_all = _safe_component_map(_row.get("xp_components_by_gw"))
+        _components = _safe_component_map(_components_all.get(current_gw_key))
+
+        try:
+            _gx = max(
+                0.0,
+                float(_components.get("attack_goal_expectation_pre_reconcile", 0.0) or 0.0),
+            )
+        except (TypeError, ValueError):
+            _gx = 0.0
+        try:
+            _ax = max(
+                0.0,
+                float(_components.get("attack_assist_expectation_pre_reconcile", 0.0) or 0.0),
+            )
+        except (TypeError, ValueError):
+            _ax = 0.0
+
+        _bucket = attack_totals.setdefault(
+            _norm_team,
+            {"goal": 0.0, "assist": 0.0},
+        )
+        _bucket["goal"] += _gx
+        _bucket["assist"] += _ax
+
+    attack_scales = {}
+    for _team_key, _totals in attack_totals.items():
+        _budget = max(0.0, float(current_team_xg_budget.get(_team_key, 0.0)))
+
+        _goal_total = max(0.0, float(_totals.get("goal", 0.0)))
+        _assist_total = max(0.0, float(_totals.get("assist", 0.0)))
+
+        _goal_scale = (
+            min(1.0, _budget / _goal_total)
+            if _goal_total > 1e-9
+            else 1.0
+        )
+        _assist_scale = (
+            min(1.0, _budget / _assist_total)
+            if _assist_total > 1e-9
+            else 1.0
+        )
+
+        attack_scales[_team_key] = {
+            "goal_scale": _goal_scale,
+            "assist_scale": _assist_scale,
+            "team_xg_budget": _budget,
+            "raw_goal_total": _goal_total,
+            "raw_assist_total": _assist_total,
+        }
+
+    # Apply the scales back to CURRENT-GW player components and xP only.
+    for _idx, _row in df.iterrows():
+        _norm_team = normalize_team_name(_row.get("team_name", ""))
+        _scale_ctx = attack_scales.get(_norm_team)
+        if not _scale_ctx:
+            continue
+
+        _goal_scale = float(_scale_ctx["goal_scale"])
+        _assist_scale = float(_scale_ctx["assist_scale"])
+
+        # If the team was already coherent, retain the player's exact output.
+        if _goal_scale >= 0.999999 and _assist_scale >= 0.999999:
+            _components_all = _safe_component_map(_row.get("xp_components_by_gw"))
+            _components = _safe_component_map(_components_all.get(current_gw_key))
+            if _components:
+                _components["team_attack_xg_budget"] = round(
+                    float(_scale_ctx["team_xg_budget"]), 4
+                )
+                _components["team_player_xg_sum_before_reconcile"] = round(
+                    float(_scale_ctx["raw_goal_total"]), 4
+                )
+                _components["team_player_xa_sum_before_reconcile"] = round(
+                    float(_scale_ctx["raw_assist_total"]), 4
+                )
+                _components["team_attack_goal_scale"] = 1.0
+                _components["team_attack_assist_scale"] = 1.0
+                _components["team_attack_budget_reconciled"] = False
+                _components_all[current_gw_key] = _components
+                df.at[_idx, "xp_components_by_gw"] = _components_all
+            continue
+
+        _components_all = _safe_component_map(_row.get("xp_components_by_gw"))
+        _components = _safe_component_map(_components_all.get(current_gw_key))
+        if not _components:
+            continue
+
+        _old_goal_component = float(_components.get("goal", 0.0) or 0.0)
+        _old_assist_component = float(_components.get("assist", 0.0) or 0.0)
+        _new_goal_component = _old_goal_component * _goal_scale
+        _new_assist_component = _old_assist_component * _assist_scale
+
+        _old_pre = float(_components.get("pre_multiplier_xp", 0.0) or 0.0)
+        _new_pre = (
+            _old_pre
+            - _old_goal_component
+            - _old_assist_component
+            + _new_goal_component
+            + _new_assist_component
+        )
+
+        _ped = float(_components.get("pedigree_multiplier", 1.0) or 1.0)
+        _form = float(_components.get("form_multiplier", 1.0) or 1.0)
+        _avail = float(_components.get("availability_multiplier", 1.0) or 1.0)
+
+        _pos = str(_row.get("position", "") or "").upper()
+        _ceiling = {
+            "FWD": 10.5,
+            "MID": 8.5,
+            "DEF": 8.0,
+            "GKP": 7.5,
+        }.get(_pos, 8.5)
+
+        _new_model_xp = min(
+            _ceiling,
+            max(0.0, _new_pre * _ped * _form),
+        )
+        _new_model_xp *= _avail
+        _new_model_xp = max(0.0, _new_model_xp)
+
+        _components["goal"] = round(_new_goal_component, 4)
+        _components["assist"] = round(_new_assist_component, 4)
+        _components["pre_multiplier_xp"] = round(_new_pre, 4)
+        _components["final_xp_before_player_calibration"] = round(_new_model_xp, 4)
+        _components["team_attack_xg_budget"] = round(
+            float(_scale_ctx["team_xg_budget"]), 4
+        )
+        _components["team_player_xg_sum_before_reconcile"] = round(
+            float(_scale_ctx["raw_goal_total"]), 4
+        )
+        _components["team_player_xa_sum_before_reconcile"] = round(
+            float(_scale_ctx["raw_assist_total"]), 4
+        )
+        _components["team_attack_goal_scale"] = round(_goal_scale, 4)
+        _components["team_attack_assist_scale"] = round(_assist_scale, 4)
+        _components["team_attack_budget_reconciled"] = True
+        _components_all[current_gw_key] = _components
+        df.at[_idx, "xp_components_by_gw"] = _components_all
+
+        # Immediate display attacking expectations must describe the same
+        # reconciled probabilities consumed by xP.
+        try:
+            df.at[_idx, "predicted_xg"] = round(
+                max(0.0, float(_row.get("predicted_xg", 0.0) or 0.0) * _goal_scale),
+                2,
+            )
+        except (TypeError, ValueError):
+            pass
+        try:
+            df.at[_idx, "predicted_xa"] = round(
+                max(0.0, float(_row.get("predicted_xa", 0.0) or 0.0) * _assist_scale),
+                2,
+            )
+        except (TypeError, ValueError):
+            pass
+
+        _gw_map = dict(_row.get("predicted_xp_by_gw", {}) or {})
+        _gw_map[current_gw_key] = round(_new_model_xp, 2)
+        df.at[_idx, "predicted_xp_by_gw"] = _gw_map
+        df.at[_idx, "predicted_xP"] = round(_new_model_xp, 2)
+
+        # Rebuild optimizer xP from the same reconciled player xP. MID/FWD pass
+        # through unchanged; DEF/GKP retain their existing defensive-reliability
+        # shrink toward appearance value.
+        _appearance_floor = (
+            float(_components.get("appearance", 0.0) or 0.0)
+            * _ped
+            * _form
+            * _avail
+        )
+        _reliability = float(_row.get("team_defensive_reliability", 1.0) or 1.0)
+        _new_optimizer = risk_adjust_defensive_xp(
+            round(_new_model_xp, 2),
+            _appearance_floor,
+            _reliability,
+            _pos,
+        )
+        _opt_map = dict(_row.get("optimizer_xp_by_gw", {}) or {})
+        _opt_map[current_gw_key] = round(max(0.0, _new_optimizer), 2)
+        df.at[_idx, "optimizer_xp_by_gw"] = _opt_map
+        df.at[_idx, "optimizer_xP"] = round(max(0.0, _new_optimizer), 2)
 
     df["predicted_points"] = df["predicted_xP"]
 
