@@ -1240,6 +1240,20 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
         new_bank = bank_m + out_cost - get_cost_m(p)
 
         sell_urgency = sell_urgency_score(player_out)
+        opportunity_delta = (
+            opportunity_score(p, gws)
+            - opportunity_score(player_out, gws)
+        )
+
+        # Transfer ranking must compare IN versus OUT symmetrically. Previously
+        # the candidate received an opportunity/form/minutes bonus without
+        # subtracting the owned player's equivalent value, which made marginal
+        # sales look better than they really were.
+        decision_score = (
+            gain
+            + 0.08 * opportunity_delta
+            + 0.90 * sell_urgency
+        )
 
         candidates.append({
             "player": p,
@@ -1248,17 +1262,64 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
             "out_xp": out_xp,
             "new_bank": new_bank,
             "sell_urgency": sell_urgency,
-            # Pure horizon gain remains the main signal. Role/availability urgency
-            # is a bounded tie-break / prioritisation layer for owned players.
-            "score": (
-                gain
-                + 0.08 * opportunity_score(p, gws)
-                + 0.90 * sell_urgency
-            ),
+            "opportunity_delta": opportunity_delta,
+            "score": decision_score,
         })
 
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates[:top_n]
+
+
+def free_transfer_required_gain(
+    gws,
+    ft_bank=1,
+    saved_ft_cap=5,
+    base_min_gain=0.40,
+):
+    """
+    Minimum projected horizon gain required to SPEND a free transfer.
+
+    Why this exists:
+      - a free transfer is not strategically costless because it can be banked;
+      - forecast uncertainty grows with the number of future Gameweeks;
+      - when the FT bank is close to its cap, holding becomes less valuable
+        because another roll may waste transfer capacity.
+
+    The hurdle is generic and player-agnostic. It does not alter player xP.
+    """
+    horizon_len = max(1, len(list(gws)))
+    ft_bank = max(0, int(ft_bank))
+    saved_ft_cap = max(1, int(saved_ft_cap))
+    base_min_gain = max(0.0, float(base_min_gain))
+
+    # Require a meaningful average edge across short horizons, but cap the
+    # absolute hurdle so long-range planning does not become inert.
+    horizon_hurdle = min(
+        4.00,
+        max(base_min_gain, 0.65 * horizon_len),
+    )
+
+    # Banking is most valuable with only 1 FT. As the bank fills, reduce the
+    # hurdle because rolling again has less marginal value.
+    if saved_ft_cap <= 1:
+        bank_fill = 1.0
+    else:
+        bank_fill = max(
+            0.0,
+            min(1.0, (ft_bank - 1) / (saved_ft_cap - 1)),
+        )
+
+    bank_multiplier = 1.0 - 0.45 * bank_fill
+
+    # On the last Gameweek in the selected horizon there is no future route
+    # value to banking, so keep only the ordinary minimum-gain protection.
+    if horizon_len == 1:
+        return max(base_min_gain, 0.65)
+
+    return max(
+        base_min_gain,
+        horizon_hurdle * bank_multiplier,
+    )
 
 
 def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out=5):
@@ -1517,6 +1578,12 @@ def build_transfer_route(
         hits_used = 0
         gross_horizon_gain = 0.0
         bank_before_gw = bank_m
+        free_transfer_hurdle = free_transfer_required_gain(
+            remaining,
+            ft_bank=max(1, ft_bank),
+            saved_ft_cap=saved_ft_cap,
+            base_min_gain=free_transfer_min_gain,
+        )
 
         free_slots_at_start = ft_bank
         max_moves_this_gw = free_slots_at_start + max_hits_per_gw
@@ -1524,11 +1591,19 @@ def build_transfer_route(
         for move_idx in range(max_moves_this_gw):
             paid = move_idx >= free_slots_at_start
 
-            min_gain = (
-                hit_cost_points + paid_transfer_extra_margin
-                if paid
-                else free_transfer_min_gain
-            )
+            if paid:
+                min_gain = hit_cost_points + paid_transfer_extra_margin
+            else:
+                free_ft_remaining_before_move = max(
+                    1,
+                    free_slots_at_start - move_idx,
+                )
+                min_gain = free_transfer_required_gain(
+                    remaining,
+                    ft_bank=free_ft_remaining_before_move,
+                    saved_ft_cap=saved_ft_cap,
+                    base_min_gain=free_transfer_min_gain,
+                )
 
             rec = best_one_transfer(
                 squad,
@@ -1599,6 +1674,7 @@ def build_transfer_route(
             "hit_cost": hit_cost,
             "gross_gain": gross_horizon_gain,
             "gain": net_horizon_gain,
+            "free_transfer_hurdle": free_transfer_hurdle,
             "gw_before": before_score,
             "gw_after": after_score,
             "gw_after_net": after_score - hit_cost,
@@ -2567,32 +2643,38 @@ if selected_out_label != "Select a player...":
     # Rank the selected/current player in the SAME comparison universe as the
     # suggested replacements. This makes "hold vs sell" immediately visible.
     #
-    # Candidate score in best_replacement_for_player:
-    #   gain vs current + 0.08 * opportunity_score(candidate)
-    #
-    # Current-player score therefore has zero gain plus its own opportunity
-    # context. No separate player-specific rule is introduced.
+    # Rank PLAYER QUALITY consistently for every row. Previously replacements
+    # were ranked by "gain vs current + candidate bonus", while the owned player
+    # had zero gain. That made "Current player rank" look much worse than the
+    # player's actual projected standing.
     current_horizon_xp = weighted_horizon_xp(player_out, target_gws)
-    current_rank_score = 0.08 * opportunity_score(player_out, target_gws)
 
     ranked_entries = [
         {
             "player": player_out,
             "gain": 0.0,
             "in_xp": current_horizon_xp,
-            "score": current_rank_score,
+            "rank_score": (
+                current_horizon_xp
+                + 0.08 * opportunity_score(player_out, target_gws)
+            ),
             "is_current": True,
         }
     ]
 
     for rec in recs:
+        p = rec["player"]
         ranked_entries.append({
             **rec,
+            "rank_score": (
+                float(rec["in_xp"])
+                + 0.08 * opportunity_score(p, target_gws)
+            ),
             "is_current": False,
         })
 
     ranked_entries.sort(
-        key=lambda item: item.get("score", float("-inf")),
+        key=lambda item: item.get("rank_score", float("-inf")),
         reverse=True,
     )
 
@@ -3160,10 +3242,11 @@ if route and signature == current_signature:
     )
 
     st.caption(
-        "Transfer decisions are horizon-aware. A move may slightly reduce the "
-        "current Gameweek score if it creates a larger projected gain across the "
-        "selected future Gameweeks. Paid transfers must clear the 4-point hit cost "
-        "plus an additional safety margin; unused free transfers still roll."
+        "Transfer decisions are horizon-aware. Free transfers are not treated as "
+        "costless: a move must clear a horizon-aware projected-gain hurdle because "
+        "banking an FT has future value. The hurdle falls as the FT bank approaches "
+        "its cap. Paid transfers must still clear the 4-point hit cost plus an "
+        "additional safety margin."
     )
 
     # ----------------------------------------------------------------------

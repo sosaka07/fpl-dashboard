@@ -3970,6 +3970,8 @@ def build_live_team_form_from_fpl_fixtures(fixtures, team_id_to_name, target_gw)
             'wins': row['wins'],
             'draws': row['draws'],
             'losses': row['losses'],
+            'points_per_game': (3.0 * row['wins'] + row['draws']) / n,
+            'goal_difference_per_game': (row['gf'] - row['ga']) / n,
             'clean_sheets': row['clean_sheets'],
             'clean_sheet_rate': row['clean_sheets'] / n,
             'failed_to_score': row['failed_to_score'],
@@ -3998,6 +4000,65 @@ def blend_live_team_factor(prior_factor, live_factor, weight):
     live = max(0.05, safe_float(live_factor, 1.0))
     w = clamp(safe_float(weight, 0.0), 0.0, LIVE_TEAM_WEIGHT_MAX)
     return (1.0 - w) * prior + w * live
+
+
+def current_result_form_direction(live_h, live_a):
+    """Return a bounded, sample-gated current-results direction in [-1, 1].
+
+    Positive values favour the home side; negative values favour the away side.
+    This deliberately uses actual current-season results (PPG), goal difference,
+    scoring rate and failure-to-score rate rather than reusing market-derived
+    information. Three matches are enough to matter, but not enough to dominate.
+    """
+    if not isinstance(live_h, dict) or not isinstance(live_a, dict):
+        return 0.0, 0.0
+
+    n_h = max(0, int(live_h.get("matches", 0) or 0))
+    n_a = max(0, int(live_a.get("matches", 0) or 0))
+    if n_h <= 0 or n_a <= 0:
+        return 0.0, 0.0
+
+    ppg_h = (3.0 * safe_float(live_h.get("wins"), 0.0) + safe_float(live_h.get("draws"), 0.0)) / n_h
+    ppg_a = (3.0 * safe_float(live_a.get("wins"), 0.0) + safe_float(live_a.get("draws"), 0.0)) / n_a
+
+    gd_h = safe_float(live_h.get("gf_per_match"), 0.0) - safe_float(live_h.get("ga_per_match"), 0.0)
+    gd_a = safe_float(live_a.get("gf_per_match"), 0.0) - safe_float(live_a.get("ga_per_match"), 0.0)
+
+    gf_h = safe_float(live_h.get("gf_per_match"), 0.0)
+    gf_a = safe_float(live_a.get("gf_per_match"), 0.0)
+    fts_h = safe_float(live_h.get("failed_to_score_rate"), 0.0)
+    fts_a = safe_float(live_a.get("failed_to_score_rate"), 0.0)
+
+    ppg_edge = clamp((ppg_h - ppg_a) / 3.0, -1.0, 1.0)
+    gd_edge = math.tanh((gd_h - gd_a) / 2.0)
+    scoring_edge = math.tanh((gf_h - gf_a) / 1.5)
+    scoring_reliability_edge = clamp(fts_a - fts_h, -1.0, 1.0)
+
+    raw = (
+        0.45 * ppg_edge
+        + 0.30 * gd_edge
+        + 0.15 * scoring_edge
+        + 0.10 * scoring_reliability_edge
+    )
+
+    # Faster than the xG-factor blend because W/D/L form is a separate
+    # directional signal, but still capped so early-season noise cannot rule.
+    authority = clamp(min(n_h, n_a) / 5.0, 0.0, 1.0)
+    direction = math.tanh(1.35 * raw) * authority
+    return clamp(direction, -1.0, 1.0), authority
+
+
+def scoreline_outcome(score):
+    """Map an 'H-A' score string to home/draw/away; return None if invalid."""
+    try:
+        hg, ag = [int(x) for x in str(score).split("-", 1)]
+    except (TypeError, ValueError):
+        return None
+    if hg > ag:
+        return "home"
+    if hg < ag:
+        return "away"
+    return "draw"
 
 
 
@@ -4752,14 +4813,14 @@ def predict_team_match_outcomes():
                     live_a_weight,
                 )
 
-            # Base historical defence is a conceding ratio (>1 = weaker).
-            # Blend it with the current-season conceding factor using the same
+            # Base historical defence is a GOALS-CONCEDED ratio:
+            #   < 1.0 = stronger defence / concedes less than average
+            #   > 1.0 = weaker defence / concedes more than average
+            #
+            # Blend it with current-season conceding evidence using the same
             # bounded team-specific live authority.
-            effective_home_defense = a_stats.get('home_defense', 1.0)
-            effective_away_defense = a_stats.get('away_defense', 1.0)
-
-            # Correct home side base source after initialisation.
             effective_home_defense = h_stats.get('home_defense', 1.0)
+            effective_away_defense = a_stats.get('away_defense', 1.0)
 
             if live_h:
                 effective_home_defense = blend_live_team_factor(
@@ -4775,9 +4836,33 @@ def predict_team_match_outcomes():
                     live_a_weight,
                 )
 
+            # Do not allow a tiny early-season sample (or an extreme historical
+            # ratio) to explode/collapse the independent attack model.
+            effective_home_defense = clamp(
+                effective_home_defense,
+                0.65,
+                1.45,
+            )
+            effective_away_defense = clamp(
+                effective_away_defense,
+                0.65,
+                1.45,
+            )
+
             # ------------------------------------------------
             # INDEPENDENT EXPECTED GOALS
             # ------------------------------------------------
+            #
+            # IMPORTANT:
+            # Because these are CONCEDING ratios, they must multiply the
+            # opponent's attacking rate directly:
+            #   strong defence (<1) -> suppress opponent xG
+            #   weak defence (>1)   -> raise opponent xG
+            #
+            # The previous implementation inverted these ratios, which meant
+            # a strong defence could *increase* the opponent's attack lambda.
+            # That is what produced cases such as Man Utd's attack component
+            # becoming abnormally large against Man City's strong defence.
 
             lam_h_independent = max(
                 0.10,
@@ -4785,15 +4870,7 @@ def predict_team_match_outcomes():
                 league_home_avg
                 * blended_attack_h
                 * fdr_home_mod
-
-                * (
-                    1.0
-                    / max(
-                        0.20,
-                        effective_away_defense,
-                    )
-                )
-
+                * effective_away_defense
                 * HOME_ADVANTAGE,
             )
 
@@ -4803,15 +4880,7 @@ def predict_team_match_outcomes():
                 league_away_avg
                 * blended_attack_a
                 * fdr_away_mod
-
-                * (
-                    1.0
-                    / max(
-                        0.20,
-                        effective_home_defense,
-                    )
-                )
-
+                * effective_home_defense
                 / HOME_ADVANTAGE,
             )
 
@@ -5017,13 +5086,48 @@ def predict_team_match_outcomes():
                 + FOOTBALL_MONTE_CARLO_WEIGHT * monte_carlo_probs[2],
             ])
 
+            # Current-results form is available from the same completed-match
+            # stream used elsewhere in the fixture model. Use it to decide
+            # whether bookmaker 1X2 should be allowed to pull the final result
+            # distribution in its direction.
+            result_form_direction, result_form_authority = current_result_form_direction(
+                live_h,
+                live_a,
+            )
+
+            market_form_alignment = "no_market"
+            market_direction = 0.0
+
             if market is not None:
                 market_probs = market_1x2_probability_dict(market)
+                market_direction = (
+                    safe_float(market_probs.get("home"), 0.0)
+                    - safe_float(market_probs.get("away"), 0.0)
+                )
 
-                # Final 1X2 is model-led. The 60% football-model side is itself
-                # 55% analytical / 45% independent Monte Carlo.
-                outcome_market_weight = SCORE_MARKET_WEIGHT
-                outcome_model_weight = SCORE_MODEL_WEIGHT
+                # Full market influence is allowed only when meaningful current
+                # W/D/L form points the same way as the market. If the two
+                # directly conflict, outcome probabilities become football-only.
+                # If form is still weak/neutral, keep a reduced market anchor.
+                informative_form = (
+                    result_form_authority >= 0.40
+                    and abs(result_form_direction) >= 0.08
+                )
+                directional_market = abs(market_direction) >= 0.03
+
+                if informative_form and directional_market:
+                    aligned = result_form_direction * market_direction > 0.0
+                    if aligned:
+                        outcome_market_weight = SCORE_MARKET_WEIGHT
+                        market_form_alignment = "aligned_full_market"
+                    else:
+                        outcome_market_weight = 0.0
+                        market_form_alignment = "conflict_market_removed"
+                else:
+                    outcome_market_weight = min(SCORE_MARKET_WEIGHT, 0.20)
+                    market_form_alignment = "form_neutral_reduced_market"
+
+                outcome_model_weight = 1.0 - outcome_market_weight
 
                 final_probs = normalize_probs([
                     outcome_market_weight * market_probs["home"]
@@ -5146,13 +5250,21 @@ def predict_team_match_outcomes():
                     * h2h_direction_authority
                 )
 
-            # Dynamic FDR is the primary headline-direction signal.
+            # Current W/D/L form is a separate football signal from the
+            # attack/defence-rate blend above. This matters when a team is
+            # clearly struggling or outperforming its prior, while remaining
+            # sample-gated so three early matches cannot dominate everything.
+            # Representative outcome direction. Market is already present
+            # upstream in xG/final 1X2, so this layer is football-led and gives
+            # explicit current-results form enough authority to resolve cases
+            # where priors/market and what has actually happened diverge.
             directional_conviction = (
-                0.35 * dynamic_strength_direction
-                + 0.25 * model_direction
-                + 0.20 * xg_direction
-                + 0.10 * live_direction
-                + 0.10 * h2h_direction
+                0.30 * dynamic_strength_direction
+                + 0.22 * model_direction
+                + 0.18 * xg_direction
+                + 0.20 * result_form_direction
+                + 0.05 * live_direction
+                + 0.05 * h2h_direction
             )
 
             strongest_side_prob = max(final_home, final_away)
@@ -5170,6 +5282,33 @@ def predict_team_match_outcomes():
                 and xg_gap <= REPRESENTATIVE_RAZOR_CLOSE_XG_GAP
             )
 
+            raw_analytic_outcome = scoreline_outcome(
+                analytic_outcome.get("most_likely_score")
+            )
+            raw_mc_outcome = scoreline_outcome(
+                sim_outcome.get("sim_top1_score")
+            )
+            raw_draw_support = (
+                raw_analytic_outcome == "draw"
+                or raw_mc_outcome == "draw"
+            )
+
+            form_conflicts_with_side_leader = (
+                (side_leader == "home" and result_form_direction <= -0.25)
+                or (side_leader == "away" and result_form_direction >= 0.25)
+            )
+
+            # A strong current-form disagreement can turn a weak market/prior
+            # side lean into a draw when at least one independent score engine
+            # also has a draw as its raw mode. This prevents the display layer
+            # from manufacturing a confident-looking win against the live form.
+            form_conflict_draw_guard = (
+                form_conflicts_with_side_leader
+                and raw_draw_support
+                and abs(directional_conviction) < 0.05
+                and side_leader_prob - final_draw <= 0.22
+            )
+
             draw_is_genuine = (
                 final_draw >= strongest_side_prob
                 or (
@@ -5180,27 +5319,44 @@ def predict_team_match_outcomes():
                     razor_close_match
                     and abs(directional_conviction) < REPRESENTATIVE_CONVICTION_MIN
                 )
+                or form_conflict_draw_guard
             )
 
-            # Do not force a draw just because 1-1 is the single most probable
-            # exact-score cell. Poisson-family matrices often have a 1-1 mode even
-            # when the aggregate football evidence favours one side.
-
+            # -----------------------------------------------------------------
+            # SINGLE OUTCOME ARCHITECTURE
+            # -----------------------------------------------------------------
+            # The displayed score must normally represent the SAME outcome as
+            # the final H/D/A distribution shown to the user. This removes the
+            # previous situation where the secondary directional layer could
+            # choose Away while final_probs still ranked Home first.
+            #
+            # The only allowed exception is an explicitly-labelled draw /
+            # double-chance case where the fixture is genuinely balanced or
+            # where strong current form conflicts with a weak side lean and the
+            # raw score engines also support a draw.
+            #
+            # Exact-score selection still happens conditionally *after* this
+            # outcome is fixed.
             if draw_is_genuine:
                 representative_outcome = "draw"
-                representative_reason = (
-                    "razor_close_balanced_match"
-                    if razor_close_match
-                    else "genuine_draw_distribution"
-                )
-            elif abs(directional_conviction) >= REPRESENTATIVE_CONVICTION_MIN:
-                representative_outcome = "home" if directional_conviction > 0 else "away"
-                representative_reason = "multi_signal_directional_conviction"
+                if form_conflict_draw_guard:
+                    representative_reason = "current_form_conflict_double_chance"
+                elif final_draw >= strongest_side_prob:
+                    representative_reason = "draw_is_highest_final_probability"
+                elif razor_close_match:
+                    representative_reason = "razor_close_double_chance"
+                else:
+                    representative_reason = "competitive_draw_double_chance"
             else:
-                # Mild directional evidence is allowed to choose a side only
-                # when the fixture is not genuinely razor-close.
-                representative_outcome = side_leader
-                representative_reason = "calibrated_side_lean"
+                # No second independent result picker: use the winning category
+                # from the final calibrated H/D/A distribution.
+                if final_home >= final_draw and final_home >= final_away:
+                    representative_outcome = "home"
+                elif final_away >= final_draw and final_away >= final_home:
+                    representative_outcome = "away"
+                else:
+                    representative_outcome = "draw"
+                representative_reason = "highest_final_hda_probability"
 
             outcome_candidates = [
                 ((hg, ag), prob)
@@ -5225,35 +5381,22 @@ def predict_team_match_outcomes():
                 score[1] * prob for score, prob in outcome_candidates
             ) / outcome_mass
 
-            # Score Distribution v3.2 representative score.
+            # Score Distribution v3.4 representative score.
             #
-            # Restore the earlier form-aware selector that produced the more
-            # natural 2-1 / 1-2 / 2-0 / 3-1 mix. No clean-sheet or margin bonus
-            # is applied here; those signals have already shaped the matrix.
-            representative_candidates = []
-            for (hg, ag), prob in outcome_candidates:
-                distance = (
-                    ((hg - conditional_home_goals) / 1.10) ** 2
-                    + ((ag - conditional_away_goals) / 0.95) ** 2
-                )
-                conditional_centrality = math.exp(-0.35 * distance)
-                representative_quality = prob * conditional_centrality
-                representative_candidates.append(
-                    ((hg, ag), representative_quality, prob)
-                )
+            # The selected H/D/A outcome is already fixed above.
+            #
+            # Exact-score rule:
+            #   1) If analytical + Monte Carlo agree on the top conditioned
+            #      scoreline, use it directly.
+            #   2) If they disagree, choose ONLY between those two top scores.
+            #   3) Use closeness to the final calibrated xG pair as the tie-break
+            #      context, with each engine's own score probability as support.
+            #
+            # This avoids BOTH prior failure modes:
+            #   - no third/fourth headline score from a separate centrality layer;
+            #   - no full-distribution averaging that systematically drifts toward
+            #     conservative 1-0 / 0-1 scorelines.
 
-            representative_candidates.sort(
-                key=lambda item: item[1],
-                reverse=True,
-            )
-            selected_tuple, _, selected_calibrated_probability = (
-                representative_candidates[0]
-            )
-            selected_score = f"{selected_tuple[0]}-{selected_tuple[1]}"
-
-            # User-facing score diagnostics are conditioned on the SAME selected
-            # result category as the headline. Raw overall modes remain available
-            # in the archived analytic_*/sim_* fields for audit.
             conditioned_analytic = summarize_conditioned_scores(
                 calibrated_matrix,
                 representative_outcome,
@@ -5264,6 +5407,157 @@ def predict_team_match_outcomes():
                 representative_outcome,
                 "conditional_sim",
             )
+
+            analytic_conditional_top = conditioned_analytic.get(
+                "conditional_analytic_top1_score"
+            )
+            sim_conditional_top = conditioned_sim.get(
+                "conditional_sim_top1_score"
+            )
+
+            engine_score_consensus = bool(
+                analytic_conditional_top
+                and sim_conditional_top
+                and analytic_conditional_top == sim_conditional_top
+            )
+
+            def parse_score_tuple(score_text):
+                try:
+                    h, a = str(score_text).split("-", 1)
+                    return int(h), int(a)
+                except Exception:
+                    return None
+
+            analytic_top_tuple = parse_score_tuple(analytic_conditional_top)
+            sim_top_tuple = parse_score_tuple(sim_conditional_top)
+
+            selected_score_method = "engine_consensus"
+            selected_score_support = 0.0
+
+            if engine_score_consensus and analytic_top_tuple is not None:
+                selected_tuple = analytic_top_tuple
+                selected_score_support = (
+                    safe_float(
+                        conditioned_analytic.get("conditional_analytic_top1_prob"),
+                        0.0,
+                    )
+                    + safe_float(
+                        conditioned_sim.get("conditional_sim_top1_prob"),
+                        0.0,
+                    )
+                ) / 2.0
+
+            else:
+                # Restrict the decision to the two actual engine leaders.
+                candidate_tuples = []
+                if analytic_top_tuple is not None:
+                    candidate_tuples.append(("analytic", analytic_top_tuple))
+                if (
+                    sim_top_tuple is not None
+                    and sim_top_tuple not in [item[1] for item in candidate_tuples]
+                ):
+                    candidate_tuples.append(("sim", sim_top_tuple))
+
+                if not candidate_tuples:
+                    # Defensive fallback only.
+                    selected_tuple = max(
+                        outcome_candidates,
+                        key=lambda item: item[1],
+                    )[0]
+                    selected_score_method = "matrix_fallback"
+                    selected_score_support = calibrated_matrix.get(
+                        selected_tuple,
+                        0.0,
+                    )
+                elif len(candidate_tuples) == 1:
+                    selected_tuple = candidate_tuples[0][1]
+                    selected_score_method = "single_engine_available"
+                else:
+                    scored_candidates = []
+
+                    for source, score_tuple in candidate_tuples:
+                        hg, ag = score_tuple
+
+                        # Compare ONLY the two engine-leading scorelines.
+                        # Probability support is the primary signal.
+                        analytic_prob = safe_float(
+                            calibrated_matrix.get(score_tuple, 0.0),
+                            0.0,
+                        )
+                        sim_prob = safe_float(
+                            sim_matrix.get(score_tuple, 0.0),
+                            0.0,
+                        )
+                        probability_support = (
+                            0.50 * analytic_prob
+                            + 0.50 * sim_prob
+                        )
+
+                        # xG is not allowed to invent a score. It is used only
+                        # when the two engine leaders have near-equal support.
+                        xg_distance = (
+                            abs(hg - lam_h)
+                            + abs(ag - lam_a)
+                        )
+
+                        scored_candidates.append(
+                            (
+                                score_tuple,
+                                probability_support,
+                                xg_distance,
+                            )
+                        )
+
+                    # First rank by combined engine support.
+                    scored_candidates.sort(
+                        key=lambda item: item[1],
+                        reverse=True,
+                    )
+
+                    support_winner = scored_candidates[0]
+                    support_runner_up = scored_candidates[1]
+
+                    top_support = max(0.0, support_winner[1])
+                    second_support = max(0.0, support_runner_up[1])
+
+                    # Relative support gap. A >=10% advantage is meaningful
+                    # enough to trust the probability evidence directly.
+                    # Below that, the engines are effectively split, so choose
+                    # whichever of THEIR TWO scores better matches final xG.
+                    if top_support > 0.0:
+                        relative_support_gap = (
+                            (top_support - second_support) / top_support
+                        )
+                    else:
+                        relative_support_gap = 0.0
+
+                    SCORE_SUPPORT_CLEAR_GAP = 0.10
+
+                    if relative_support_gap >= SCORE_SUPPORT_CLEAR_GAP:
+                        selected_tuple = support_winner[0]
+                        selected_score_support = support_winner[1]
+                        selected_score_method = "top2_clear_engine_support"
+                    else:
+                        # Near-tie: use final calibrated xG as the explicit
+                        # deciding context. If xG distance is also tied, fall
+                        # back to the slightly higher probability support.
+                        xg_ranked = sorted(
+                            scored_candidates,
+                            key=lambda item: (
+                                item[2],
+                                -item[1],
+                            ),
+                        )
+                        selected_tuple = xg_ranked[0][0]
+                        selected_score_support = xg_ranked[0][1]
+                        selected_score_method = "top2_close_support_xg_tiebreak"
+
+            selected_calibrated_probability = calibrated_matrix.get(
+                selected_tuple,
+                0.0,
+            )
+
+            selected_score = f"{selected_tuple[0]}-{selected_tuple[1]}"
             # ------------------------------------------------
             # FINAL OUTCOME PROBABILITIES
             # ------------------------------------------------
@@ -5271,8 +5565,10 @@ def predict_team_match_outcomes():
             final_draw_prob = final_probs[1] * 100.0
             final_away_prob = final_probs[2] * 100.0
 
-            # Exact-score confidence is the calibrated probability of the
-            # selected scoreline, not the raw pre-market Poisson value.
+            # Exact-score probability remains a separate diagnostic.
+            # Do NOT use it to label overall fixture confidence: an exact score
+            # can be only ~8-12% likely even when the match outcome itself is
+            # strongly favoured.
             final_confidence = selected_calibrated_probability * 100.0
 
             consensus_outcome = {
@@ -5286,32 +5582,68 @@ def predict_team_match_outcomes():
             }
 
             # ------------------------------------------------
-            # CONFIDENCE LABEL
+            # FPL GOALS-CONCEDED EXPECTATION FROM FINAL SCORE DISTRIBUTION
             # ------------------------------------------------
+            # For DEF/GKP scoring, FPL deducts 1 point for every 2 goals
+            # conceded. Export the exact expected deduction from the SAME final
+            # calibrated score matrix used for CS/H-D-A/score selection. This
+            # lets generate_predictions.py consume the fixture distribution
+            # directly rather than approximating 2+ concession risk from a
+            # separate Poisson model.
+            home_expected_gc_penalty = sum(
+                prob * (ag // 2)
+                for (hg, ag), prob in calibrated_matrix.items()
+            )
+            away_expected_gc_penalty = sum(
+                prob * (hg // 2)
+                for (hg, ag), prob in calibrated_matrix.items()
+            )
 
-            if final_confidence >= 15.0:
-
-                confidence_label = (
-                    "Very High"
-                )
-
-            elif final_confidence >= 8.0:
-
-                confidence_label = (
-                    "High"
-                )
-
-            elif final_confidence >= 5.0:
-
-                confidence_label = (
-                    "Medium"
-                )
-
+            # ------------------------------------------------
+            # RESULT CONFIDENCE LABEL
+            # ------------------------------------------------
+            # Confidence is now based on the selected H/D/A outcome probability
+            # plus separation from the second-most-likely outcome.
+            #
+            # This fixes misleading cases such as an 11% exact-score probability
+            # being labelled "High".
+            if representative_outcome == "home":
+                selected_outcome_prob = final_home_prob
+            elif representative_outcome == "away":
+                selected_outcome_prob = final_away_prob
             else:
+                selected_outcome_prob = final_draw_prob
 
-                confidence_label = (
-                    "Low"
+            ordered_outcome_probs = sorted(
+                [final_home_prob, final_draw_prob, final_away_prob],
+                reverse=True,
+            )
+            outcome_margin = (
+                ordered_outcome_probs[0] - ordered_outcome_probs[1]
+                if len(ordered_outcome_probs) >= 2
+                else 0.0
+            )
+
+            # Explicit double-chance exceptions are, by definition, uncertain
+            # single-outcome calls and should not be labelled High.
+            if (
+                representative_outcome == "draw"
+                and not (
+                    final_draw >= final_home
+                    and final_draw >= final_away
                 )
+            ):
+                confidence_label = "Low"
+            elif selected_outcome_prob >= 70.0 and outcome_margin >= 30.0:
+                confidence_label = "Very High"
+            elif selected_outcome_prob >= 55.0 and outcome_margin >= 15.0:
+                confidence_label = "High"
+            elif selected_outcome_prob >= 40.0 and outcome_margin >= 8.0:
+                confidence_label = "Medium"
+            else:
+                confidence_label = "Low"
+
+            outcome_confidence = selected_outcome_prob
 
             # ------------------------------------------------
             # FINAL OUTCOME
@@ -5491,6 +5823,15 @@ def predict_team_match_outcomes():
                     "confidence_label":
                         confidence_label,
 
+                    "outcome_confidence":
+                        round(outcome_confidence, 2),
+
+                    "outcome_confidence_margin":
+                        round(outcome_margin, 2),
+
+                    "confidence_basis":
+                        "selected_hda_probability_plus_runner_up_margin",
+
                     # -------------------------------
                     # FINAL OUTCOME PROBS
                     # -------------------------------
@@ -5525,6 +5866,14 @@ def predict_team_match_outcomes():
                             2,
                         ),
 
+                    # Expected FPL goals-conceded deductions for a defender/GK
+                    # on each side, taken from the final calibrated score grid.
+                    "home_expected_gc_penalty":
+                        round(home_expected_gc_penalty, 4),
+
+                    "away_expected_gc_penalty":
+                        round(away_expected_gc_penalty, 4),
+
                     # -------------------------------
                     # SCORE METADATA
                     # -------------------------------
@@ -5540,9 +5889,11 @@ def predict_team_match_outcomes():
 
                     "score_selection_reason":
                         (
-                            "Form-aware representative score from the selected conditional "
-                            "outcome distribution; market information is already incorporated "
-                            "upstream in xG and calibrated 1X2 probabilities."
+                            "Current-form-aware representative outcome; exact score is chosen "
+                            "only from the analytical and Monte Carlo conditioned leaders. "
+                            "Clear combined support wins; when support is within 10%, final xG "
+                            "breaks the tie. Market information remains upstream in xG and "
+                            "calibrated 1X2 probabilities."
                         ),
 
                     # -------------------------------
@@ -5695,10 +6046,19 @@ def predict_team_match_outcomes():
                     # away_* difficulty is created by the home team's strength.
                     "home_official_fdr": round(official_fdr_home, 3),
                     "away_official_fdr": round(official_fdr_away, 3),
+                    # Backward-compatible legacy keys:
                     "home_model_fdr": round(model_fdr_away_team, 3),
                     "away_model_fdr": round(model_fdr_home_team, 3),
                     "home_effective_fdr": round(fdr_home, 3),
                     "away_effective_fdr": round(fdr_away, 3),
+
+                    # Clear audit aliases: these values are the fixture
+                    # difficulty FACED by the named side (driven by opponent
+                    # strength), not that side's own team-strength rating.
+                    "home_fixture_difficulty_model": round(model_fdr_away_team, 3),
+                    "away_fixture_difficulty_model": round(model_fdr_home_team, 3),
+                    "home_fixture_difficulty_effective": round(fdr_home, 3),
+                    "away_fixture_difficulty_effective": round(fdr_away, 3),
                     "home_dynamic_fdr_weight": round(dynamic_weight_away_team, 4),
                     "away_dynamic_fdr_weight": round(dynamic_weight_home_team, 4),
                     "home_dynamic_fdr_matches": int(dynamic_matches_away_team),
@@ -5734,6 +6094,12 @@ def predict_team_match_outcomes():
                     "live_away_defence_factor":
                         round(safe_float(live_a.get('defence_factor', 1.0) if live_a else 1.0), 4),
 
+                    "effective_home_conceding_factor":
+                        round(effective_home_defense, 4),
+
+                    "effective_away_conceding_factor":
+                        round(effective_away_defense, 4),
+
                     "live_home_gf_per_match":
                         round(safe_float(live_h.get('gf_per_match', 0.0) if live_h else 0.0), 3),
 
@@ -5757,6 +6123,42 @@ def predict_team_match_outcomes():
 
                     "live_away_failed_to_score_rate":
                         round(safe_float(live_a.get('failed_to_score_rate', 0.0) if live_a else 0.0), 4),
+
+                    "live_home_points_per_game":
+                        round(safe_float(live_h.get('points_per_game', 0.0) if live_h else 0.0), 3),
+
+                    "live_away_points_per_game":
+                        round(safe_float(live_a.get('points_per_game', 0.0) if live_a else 0.0), 3),
+
+                    "current_result_form_direction":
+                        round(result_form_direction, 4),
+
+                    "current_result_form_authority":
+                        round(result_form_authority, 4),
+
+                    "market_result_direction":
+                        round(market_direction, 4),
+
+                    "market_form_alignment":
+                        market_form_alignment,
+
+                    "effective_market_weight":
+                        round(outcome_market_weight, 4),
+
+                    "effective_model_weight":
+                        round(outcome_model_weight, 4),
+
+                    "form_conflict_draw_guard":
+                        bool(form_conflict_draw_guard),
+
+                    "raw_analytic_outcome": raw_analytic_outcome,
+                    "raw_mc_outcome": raw_mc_outcome,
+                    "conditioned_engine_score_consensus": bool(engine_score_consensus),
+                    "conditioned_score_selection_method":
+                        selected_score_method,
+                    "selected_score_engine_support":
+                        round(selected_score_support, 6),
+                    "conditioned_score_clear_support_gap_threshold": 0.10,
 
                     # -------------------------------
                     # PLAYER ATTACK / SCORE-DISTRIBUTION DIAGNOSTICS
@@ -5799,6 +6201,23 @@ def predict_team_match_outcomes():
                         "team_volatility_negative_binomial_dixon_coles_cs_calibrated_v32",
                     "representative_outcome": representative_outcome,
                     "representative_reason": representative_reason,
+                    "representative_matches_final_hda_leader": bool(
+                        representative_outcome
+                        == (
+                            "home"
+                            if final_home >= final_draw and final_home >= final_away
+                            else "away"
+                            if final_away >= final_draw and final_away >= final_home
+                            else "draw"
+                        )
+                    ),
+                    "representative_is_explicit_double_chance_exception": bool(
+                        representative_outcome == "draw"
+                        and not (
+                            final_draw >= final_home
+                            and final_draw >= final_away
+                        )
+                    ),
                     "directional_conviction": round(directional_conviction, 4),
                     "direction_dynamic_fdr": round(dynamic_strength_direction, 4),
                     "direction_independent_model": round(model_direction, 4),
@@ -6072,6 +6491,8 @@ def predict_team_match_outcomes():
 
                 "final_confidence",
 
+                "outcome_confidence",
+
                 "confidence_label",
             ]
 
@@ -6079,6 +6500,13 @@ def predict_team_match_outcomes():
                 df_output[
                     display_columns
                 ].copy()
+            )
+
+            terminal_df = terminal_df.rename(
+                columns={
+                    "final_confidence": "exact_score_prob",
+                    "outcome_confidence": "outcome_confidence",
+                }
             )
 
             print(

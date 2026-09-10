@@ -2694,6 +2694,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     "cs_prob": home_cs_prob,
                     "expected_xg": h_xg,
                     "opponent_xg": a_xg,
+                    "expected_gc_penalty": f.get("home_expected_gc_penalty"),
                     "attack_context": home_attack_context,
                     "calibrated_fixture": True,
                     "fdr": float(f.get("away_fdr", 3.0)),
@@ -2709,6 +2710,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     "cs_prob": away_cs_prob,
                     "expected_xg": a_xg,
                     "opponent_xg": h_xg,
+                    "expected_gc_penalty": f.get("away_expected_gc_penalty"),
                     "attack_context": away_attack_context,
                     "calibrated_fixture": True,
                     "fdr": float(f.get("home_fdr", 3.0)),
@@ -3967,6 +3969,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
         dynamic_opponent_fdr_by_gw = {}
         dynamic_team_fdr_by_gw = {}
         projected_opponent_xg_by_gw = {}
+        xp_components_by_gw = {}
 
         # ----------------------------------------------------------------------
         # [KEYWORD: MULTI_GAMEWEEK_HORIZON_LOOP]
@@ -4066,6 +4069,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
             calibrated_fixture = False
             fixture_team_xg = None
             fixture_opponent_xg = None
+            fixture_expected_gc_penalty = None
             fixture_attack_context = 1.0
 
             if gw == start_gw and norm_team in gw_start_fixture_lookup:
@@ -4096,6 +4100,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 calibrated_fixture = bool(ctx.get("calibrated_fixture", False))
                 fixture_team_xg = ctx.get("expected_xg")
                 fixture_opponent_xg = ctx.get("opponent_xg")
+                fixture_expected_gc_penalty = ctx.get("expected_gc_penalty")
                 fixture_attack_context = float(ctx.get("attack_context", 1.0) or 1.0)
 
                 # Correct player FDR/venue from fpl_features, not fixture JSON
@@ -4238,7 +4243,15 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             # FPL DEF/GKP conceded-goal deductions are driven directly by the
             # opponent's calibrated xG when available.
-            if calibrated_fixture and fixture_opponent_xg is not None:
+            if calibrated_fixture and fixture_expected_gc_penalty is not None:
+                # Best current-GW source: exact expectation from the fixture
+                # model's final calibrated score distribution.
+                goals_conceded_penalty = (
+                    max(0.0, float(fixture_expected_gc_penalty))
+                    * min_confidence
+                )
+            elif calibrated_fixture and fixture_opponent_xg is not None:
+                # Backwards compatibility with older fixture JSON snapshots.
                 goals_conceded_penalty = (
                     expected_goals_conceded_penalty(fixture_opponent_xg)
                     * min_confidence
@@ -4293,6 +4306,33 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             if gw == start_gw:
                 immediate_dc_xp = raw_dc_expected_xp
+
+            # Auditable xP components. These are the exact pre-pedigree/form
+            # ingredients used below; keeping them explicit makes it possible to
+            # verify why one defender ranks above another without changing xP.
+            component_appearance = appearance_xp
+            component_cs = 0.0
+            component_goal = 0.0
+            component_assist = 0.0
+            component_dc = raw_dc_expected_xp
+            component_saves = 0.0
+            component_gc_penalty = goals_conceded_penalty if pos in {"DEF", "GKP"} else 0.0
+            component_discipline_penalty = discipline_penalty
+
+            if pos == "FWD":
+                component_goal = base_xg_90 * 4.0 * fdr_multiplier
+                component_assist = base_xa_90 * 3.0 * fdr_multiplier
+            elif pos == "MID":
+                component_goal = base_xg_90 * 5.0 * fdr_multiplier
+                component_assist = base_xa_90 * 3.0 * fdr_multiplier
+                component_cs = cs_prob * 1.0 * min_confidence
+            elif pos == "DEF":
+                component_goal = base_xg_90 * 6.0 * fdr_multiplier
+                component_assist = base_xa_90 * 3.0 * fdr_multiplier
+                component_cs = cs_prob * 4.0 * min_confidence
+            else:  # GKP
+                component_cs = cs_prob * 4.0 * min_confidence
+                component_saves = (predicted_saves / 3.0) * min_confidence
 
             # ------------------------------------------------------------------
             # [KEYWORD: XP_POSITION_FORMULAS_AND_CEILINGS]
@@ -4364,6 +4404,39 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             if gw == start_gw:
                 capped_model_xp *= current_availability_mult
+
+            xp_components_by_gw[gw_key] = {
+                "appearance": round(component_appearance, 4),
+                "clean_sheet": round(component_cs, 4),
+                "goal": round(component_goal, 4),
+                "assist": round(component_assist, 4),
+                "defcon": round(component_dc, 4),
+                "saves": round(component_saves, 4),
+                "goals_conceded_penalty": round(component_gc_penalty, 4),
+                "discipline_penalty": round(component_discipline_penalty, 4),
+                "pre_multiplier_xp": round(match_event_xp, 4),
+                "pedigree_multiplier": round(float(pedigree_multiplier), 4),
+                "form_multiplier": round(float(form_multiplier), 4),
+                "availability_multiplier": round(
+                    float(current_availability_mult if gw == start_gw else 1.0), 4
+                ),
+                "final_xp_before_player_calibration": round(max(0.0, capped_model_xp), 4),
+                "cs_probability": round(float(cs_prob) * 100.0, 2),
+                "opponent_xg": (
+                    round(float(fixture_opponent_xg), 3)
+                    if calibrated_fixture and fixture_opponent_xg is not None
+                    else None
+                ),
+                "gc_penalty_source": (
+                    "fixture_calibrated_score_distribution"
+                    if calibrated_fixture and fixture_expected_gc_penalty is not None
+                    else (
+                        "fixture_xg_poisson_fallback"
+                        if calibrated_fixture and fixture_opponent_xg is not None
+                        else "future_team_defence_model"
+                    )
+                ),
+            }
 
             if gw == start_gw:
                 immediate_fixture_cs_prob = float(cs_prob)
@@ -4560,6 +4633,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 dynamic_opponent_fdr_by_gw,
                 dynamic_team_fdr_by_gw,
                 projected_opponent_xg_by_gw,
+                xp_components_by_gw,
             ]
         )
 
@@ -4609,6 +4683,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "dynamic_opponent_fdr_by_gw",
             "dynamic_team_fdr_by_gw",
             "projected_opponent_xg_by_gw",
+            "xp_components_by_gw",
         ]
     ] = df.apply(calculate_horizon_metrics, axis=1)
 

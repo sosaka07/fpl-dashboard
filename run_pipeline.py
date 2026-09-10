@@ -5,14 +5,24 @@ Default order:
 2. update_model_calibration.py
 3. generate_features.py
 4. odds_calibration.py
-5. predict_fixtures.py
+5. dynamic_fdr.py
 6. update_fixture_calibration.py
-7. generate_predictions.py
-8. gen_team.py
-9. Streamlit app
+7. predict_fixtures.py
+8. audit_fixture_model.py
+9. archive_fixture_snapshots.py
+10. generate_predictions.py
+11. gen_team.py
+12. Streamlit app
 
-Use --skip-odds to reuse existing market_odds.json.
-Use --no-app to run the model pipeline without starting Streamlit.
+Run with no command-line flags to open an interactive menu.
+
+Available command-line flags:
+- --skip-odds       Reuse existing market_odds.json instead of refreshing live odds.
+- --no-app          Run the model pipeline without launching Streamlit.
+- --freeze-fixtures Freeze the current audited fixture run as the final pre-match snapshot.
+
+Flags can still be combined directly from PowerShell, for example:
+    python run_pipeline.py --skip-odds --no-app
 
 Required model/data failures stop the pipeline. Optional odds refresh failures may
 reuse an existing valid cache."""
@@ -43,12 +53,16 @@ REQUIRED_FILES = [
     "dynamic_fdr.py",
     "predict_fixtures.py",
     "update_fixture_calibration.py",
+    "audit_fixture_model.py",
+    "archive_fixture_snapshots.py",
     "generate_predictions.py",
     "gen_team.py",
     "predictions.py",
 ]
 
 ODDS_SCRIPT = "odds_calibration.py"
+AUDIT_SCRIPT = "audit_fixture_model.py"
+ARCHIVE_SCRIPT = "archive_fixture_snapshots.py"
 MARKET_ODDS_FILE = "market_odds.json"
 
 FEATURES_FILE = "fpl_features.json"
@@ -304,7 +318,113 @@ def parse_args() -> argparse.Namespace:
         help="Finish after gen_team.py instead of launching Streamlit.",
     )
 
+    parser.add_argument(
+        "--freeze-fixtures",
+        action="store_true",
+        help=(
+            "Freeze the current Gameweek's audited fixture predictions as "
+            "final_pre_match_GW#.json. Use this only for the final "
+            "pre-kickoff/deadline run."
+        ),
+    )
+
     return parser.parse_args()
+
+
+def interactive_menu(args: argparse.Namespace) -> argparse.Namespace:
+    """
+    Show a simple launcher menu when run_pipeline.py is started without flags.
+
+    Direct CLI usage remains fully supported. The menu only appears when the
+    user runs:
+        python run_pipeline.py
+    """
+
+    # If any explicit CLI argument was supplied, respect it and skip the menu.
+    if len(sys.argv) > 1:
+        return args
+
+    while True:
+        print()
+        divider("=")
+        print("FPL PREDICTOR — PIPELINE MENU", flush=True)
+        divider("=")
+        print("1. Run all")
+        print("2. Run all without live odds        (--skip-odds)")
+        print("3. Run all without Streamlit        (--no-app)")
+        print("4. Run without live odds or app     (--skip-odds --no-app)")
+        print("5. Final pre-kickoff run + freeze   (--freeze-fixtures)")
+        print("6. Final freeze without live odds   (--freeze-fixtures --skip-odds)")
+        print("7. Final freeze without app         (--freeze-fixtures --no-app)")
+        print("8. Final freeze, no odds, no app    (--freeze-fixtures --skip-odds --no-app)")
+        print("9. Show command-line help")
+        print("0. Exit")
+        print()
+        print("Tip: you can still type any --flag combination directly in PowerShell.")
+        print()
+
+        try:
+            choice = input("Select an option [0-9]: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nPipeline cancelled.")
+            raise SystemExit(0)
+
+        presets = {
+            "1": (False, False, False),
+            "2": (True,  False, False),
+            "3": (False, True,  False),
+            "4": (True,  True,  False),
+            "5": (False, False, True),
+            "6": (True,  False, True),
+            "7": (False, True,  True),
+            "8": (True,  True,  True),
+        }
+
+        if choice == "0":
+            print("Pipeline cancelled.")
+            raise SystemExit(0)
+
+        if choice == "9":
+            print()
+            divider("-")
+            print("COMMAND-LINE OPTIONS")
+            divider("-")
+            print("python run_pipeline.py")
+            print("    Open this interactive menu.")
+            print()
+            print("python run_pipeline.py --skip-odds")
+            print("    Reuse existing market_odds.json; do not refresh live odds.")
+            print()
+            print("python run_pipeline.py --no-app")
+            print("    Run all model steps and stop before launching Streamlit.")
+            print()
+            print("python run_pipeline.py --freeze-fixtures")
+            print("    Run everything and freeze the audited current-GW fixture snapshot.")
+            print()
+            print("Flags can be combined, e.g.:")
+            print("python run_pipeline.py --skip-odds --no-app --freeze-fixtures")
+            print()
+            input("Press Enter to return to the menu...")
+            continue
+
+        if choice not in presets:
+            print("Invalid selection. Choose a number from 0 to 9.")
+            continue
+
+        skip_odds, no_app, freeze_fixtures = presets[choice]
+        args.skip_odds = skip_odds
+        args.no_app = no_app
+        args.freeze_fixtures = freeze_fixtures
+
+        print()
+        divider("-")
+        print("SELECTED PIPELINE MODE")
+        divider("-")
+        print(f"Live odds refresh : {'NO — use cache' if args.skip_odds else 'YES'}")
+        print(f"Launch Streamlit  : {'NO' if args.no_app else 'YES'}")
+        print(f"Freeze fixtures   : {'YES' if args.freeze_fixtures else 'NO'}")
+        divider("-")
+        return args
 
 
 def validate_streamlit_deprecations() -> None:
@@ -351,6 +471,7 @@ def validate_streamlit_deprecations() -> None:
 
 def main() -> None:
     args = parse_args()
+    args = interactive_menu(args)
 
     ensure_required_files(REQUIRED_FILES)
 
@@ -377,7 +498,7 @@ def main() -> None:
     python = sys.executable
 
     # Streamlit is intentionally last because it keeps running until stopped.
-    total_steps = 9 if args.no_app else 10
+    total_steps = 11 if args.no_app else 12
 
     heading("FPL PREDICTOR — WEEKLY PIPELINE")
     print(f"Project folder : {ROOT}", flush=True)
@@ -391,9 +512,13 @@ def main() -> None:
         flush=True,
     )
     print(
+        f"Freeze fixtures: {'YES — FINAL PRE-MATCH SNAPSHOT' if args.freeze_fixtures else 'NO — archive run only'}",
+        flush=True,
+    )
+    print(
         "\nCausal order: actuals → player calibration → features → market → "
         "dynamic FDR → fixture calibration → fixture prediction → "
-        "player prediction → team",
+        "structural audit → snapshot archive → player prediction → team",
         flush=True,
     )
 
@@ -580,7 +705,44 @@ def main() -> None:
     step += 1
 
     # -------------------------------------------------------------------------
-    # 8. PLAYER PREDICTIONS
+    # 8. FIXTURE STRUCTURAL AUDIT
+    # -------------------------------------------------------------------------
+    # This is a hard gate. If the fixture output contains a structural mismatch
+    # (probability sums, H/D/A/headline disagreement, market-gating mismatch,
+    # FDR alias mismatch, defence-factor issue, confidence semantics, etc.),
+    # the pipeline stops before the snapshot can be archived or consumed by
+    # player predictions.
+    run_step(
+        step,
+        total_steps,
+        "Audit fixture-model structural integrity",
+        [python, AUDIT_SCRIPT, "--show-info"],
+    )
+    step += 1
+
+    # -------------------------------------------------------------------------
+    # 9. PERMANENT PRE-MATCH SNAPSHOT ARCHIVE
+    # -------------------------------------------------------------------------
+    # Every successful audited run is timestamped. Completed historical GWs are
+    # backfilled automatically by archive_fixture_snapshots.py. The current GW
+    # is frozen only when --freeze-fixtures is explicitly supplied.
+    archive_command = [python, ARCHIVE_SCRIPT]
+    if args.freeze_fixtures:
+        archive_command.append("--freeze-current")
+
+    run_step(
+        step,
+        total_steps,
+        (
+            "Archive fixture predictions"
+            + (" and freeze final pre-match snapshot" if args.freeze_fixtures else "")
+        ),
+        archive_command,
+    )
+    step += 1
+
+    # -------------------------------------------------------------------------
+    # 10. PLAYER PREDICTIONS
     # -------------------------------------------------------------------------
     # Consumes:
     # - current player data/features
@@ -604,7 +766,7 @@ def main() -> None:
     step += 1
 
     # -------------------------------------------------------------------------
-    # 9. OPTIMAL TEAM
+    # 11. OPTIMAL TEAM
     # -------------------------------------------------------------------------
     before_optimal_team = file_signature(OPTIMAL_TEAM_FILE)
     run_step(
@@ -627,10 +789,14 @@ def main() -> None:
 
     heading("MODEL PIPELINE COMPLETE")
     print(f"Elapsed: {format_duration(elapsed)}", flush=True)
-    print("Core outputs are now refreshed.", flush=True)
+    print(
+        "Core outputs are refreshed, fixture integrity passed, and the "
+        "current fixture run has been archived.",
+        flush=True,
+    )
 
     # -------------------------------------------------------------------------
-    # 10. STREAMLIT
+    # 12. STREAMLIT
     # -------------------------------------------------------------------------
     if not args.no_app:
         print()

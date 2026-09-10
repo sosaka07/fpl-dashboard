@@ -1319,9 +1319,9 @@ st.markdown(
 fixture_card = st.container(border=True)
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
 fixture_card.caption(
-    "Score Distribution v3.2: final H/D/A, clean-sheet probabilities and the displayed "
-    "representative score come directly from `fpl_fixture_predictions.json`. "
-    "Monte Carlo now samples the same final calibrated score matrix as a diagnostic check."
+    "Score Distribution v3.2: the final H/D/A distribution selects the result type first; "
+    "the displayed score is then chosen from the strongest scorelines within that result. "
+    "Monte Carlo and analytical outputs are shown as supporting diagnostics."
 )
 
 def normalize_team_name(name: str) -> str:
@@ -1680,22 +1680,36 @@ if not fixture_df.empty:
             ):
                 sim_n_val = int(safe_num(row.get('sim_n'), 10000))
 
+                st.markdown(
+                    """
+                    **How the headline score is selected**
+
+                    **1. Result first** — the final H/D/A distribution chooses the result type.
+
+                    **2. Score check** — Monte Carlo and the analytical model are compared only within that selected result.
+
+                    **3. Headline score** — the strongest-supported scoreline inside that result becomes the displayed prediction.
+
+                    *The raw overall mode below is only the most likely single score cell before result conditioning, so it may differ from the final headline.*
+                    """
+                )
+
                 st.markdown(f"**Monte Carlo check** · {sim_n_val:,} runs")
                 st.markdown(
-                    f"Scorelines within **{predicted_outcome_label}**:"
+                    f"Top scorelines **within the selected result: {predicted_outcome_label}**"
                 )
                 for idx, (score, prob) in enumerate(
                     conditional_sim_scores,
                     start=1,
                 ):
                     if score:
-                        marker = " ← headline" if str(score) == display_score else ""
+                        marker = " ← selected headline" if str(score) == display_score else ""
                         st.write(
                             f"{idx}. **{score}** — {prob:.1f}%{marker}"
                         )
 
                 st.write(
-                    f"Simulated result: {home} {sim_hw:.1f}% · "
+                    f"Simulated result distribution: {home} {sim_hw:.1f}% · "
                     f"Draw {sim_dr:.1f}% · {away} {sim_aw:.1f}%"
                 )
                 st.caption(
@@ -1704,26 +1718,38 @@ if not fixture_df.empty:
                 )
 
                 st.markdown("---")
-                st.markdown("**Analytic score check**")
+                st.markdown("**Analytical check**")
+                st.markdown(
+                    f"Top scorelines **within the selected result: {predicted_outcome_label}**"
+                )
                 for idx, (score, prob) in enumerate(
                     conditional_analytic_scores,
                     start=1,
                 ):
                     if score:
-                        marker = " ← headline" if str(score) == display_score else ""
+                        marker = " ← selected headline" if str(score) == display_score else ""
                         st.write(
                             f"{idx}. **{score}** — {prob:.1f}%{marker}"
                         )
 
-                with st.expander("Technical: raw overall distribution", expanded=False):
+                with st.expander(
+                    "Technical: overall score distribution before result conditioning",
+                    expanded=False,
+                ):
                     st.write(
-                        f"Raw overall mode: **{analytic_score}** — "
+                        f"Most likely single score cell overall: **{analytic_score}** — "
                         f"{analytic_score_prob:.1f}%"
                     )
                     st.write(
+                        f"Overall analytical result distribution: "
                         f"{home} {analytic_hw:.1f}% · "
                         f"Draw {analytic_dr:.1f}% · "
                         f"{away} {analytic_aw:.1f}%"
+                    )
+                    st.caption(
+                        "This is not a separate final prediction. A score such as 1-1 "
+                        "can be the most likely individual cell even when all home-win "
+                        "scorelines combined have the highest total probability."
                     )
                     st.caption(
                         f"Raw clean sheets: {home} {analytic_h_cs:.1f}% · "
