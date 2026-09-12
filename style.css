@@ -64,6 +64,29 @@ section[data-testid="stSidebar"] {
     border-right: 3px solid var(--fpl-border) !important;
 }
 
+/* Desktop-only sidebar behavior.
+   Mobile already feels right, so leave Streamlit's mobile animation untouched.
+
+   On desktop, Streamlit renders the open sidebar and the collapsed arrow/control
+   as separate UI elements. Their state changes are not perfectly synchronized,
+   which causes the arrow to lag or briefly float after the panel moves.
+   The cleanest fix is to make the desktop state change instantaneous. */
+@media (min-width: 641px) {
+    section[data-testid="stSidebar"],
+    section[data-testid="stSidebar"] *,
+    [data-testid="stSidebarCollapseButton"],
+    [data-testid="stSidebarCollapseButton"] *,
+    [data-testid="stSidebarCollapsedControl"],
+    [data-testid="stSidebarCollapsedControl"] * {
+        transition: none !important;
+        animation: none !important;
+    }
+
+    section[data-testid="stSidebar"] {
+        will-change: auto !important;
+    }
+}
+
 [data-testid="stSidebar"] [data-testid="stVerticalBlock"] > div::before,
 [data-testid="stSidebar"] [data-testid="stSidebarNav"] {
     border: none !important;
