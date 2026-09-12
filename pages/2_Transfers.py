@@ -2535,6 +2535,9 @@ if team_import_payload and imported_team_players:
 
         st.session_state["transfer_start_gw"] = valid_start
         st.session_state["transfer_end_gw"] = valid_end
+        # Shared durable horizon keeps Team + Transfers synchronized.
+        st.session_state["persisted_horizon_start_gw"] = valid_start
+        st.session_state["persisted_horizon_end_gw"] = valid_end
         handoff_bank_m = float(
             team_import_payload.get("bank_m", 0.0) or 0.0
         )
@@ -2564,6 +2567,17 @@ if (
         st.session_state.get("persisted_transfer_starting_itb", 0.0) or 0.0
     )
 
+# Restore page-specific horizon widgets from the shared durable copy before
+# Streamlit instantiates them. This prevents GW4→GW4 becoming GW4→GW8 merely
+# because the user navigated away and back.
+if (
+    "transfer_start_gw" not in st.session_state
+    and st.session_state.get("persisted_horizon_start_gw") in gws
+):
+    st.session_state["transfer_start_gw"] = int(
+        st.session_state["persisted_horizon_start_gw"]
+    )
+
 with st.sidebar:
     st.markdown("### 📅 Transfer horizon")
     start_gw = st.selectbox(
@@ -2576,7 +2590,16 @@ with st.sidebar:
     possible_end = [gw for gw in gws if gw >= start_gw]
     default_end_idx = min(4, len(possible_end) - 1)
 
-    # If the user changes Start GW after an import, keep End GW legal.
+    # Restore the shared end-GW when this page's widget key was discarded.
+    if (
+        "transfer_end_gw" not in st.session_state
+        and st.session_state.get("persisted_horizon_end_gw") in possible_end
+    ):
+        st.session_state["transfer_end_gw"] = int(
+            st.session_state["persisted_horizon_end_gw"]
+        )
+
+    # If the user changes Start GW, keep End GW legal.
     if st.session_state.get("transfer_end_gw") not in possible_end:
         st.session_state["transfer_end_gw"] = possible_end[default_end_idx]
 
@@ -2587,6 +2610,10 @@ with st.sidebar:
         format_func=lambda x: f"Gameweek {x}",
         key="transfer_end_gw",
     )
+
+    # Persist every user horizon change independently of page widget lifecycle.
+    st.session_state["persisted_horizon_start_gw"] = int(start_gw)
+    st.session_state["persisted_horizon_end_gw"] = int(end_gw)
 
     target_gws = [gw for gw in gws if start_gw <= gw <= end_gw]
 

@@ -4484,10 +4484,24 @@ if isinstance(_transfers_payload, dict):
 
     st.session_state["team_start_gw"] = _incoming_start
     st.session_state["team_end_gw"] = _incoming_end
+    # Shared durable horizon survives Streamlit page-widget cleanup and keeps
+    # Team + Transfers on the same user-selected range.
+    st.session_state["persisted_horizon_start_gw"] = _incoming_start
+    st.session_state["persisted_horizon_end_gw"] = _incoming_end
     st.session_state.pop("squad_data", None)
     st.session_state.pop("active_gw_key", None)
 
 st.sidebar.header("🗓️ Gameweek Horizon Range")
+
+# Streamlit can discard page-specific widget keys while navigating. Restore Team
+# from the shared durable horizon before creating the selectboxes.
+if (
+    "team_start_gw" not in st.session_state
+    and st.session_state.get("persisted_horizon_start_gw") in available_gws
+):
+    st.session_state["team_start_gw"] = int(
+        st.session_state["persisted_horizon_start_gw"]
+    )
 
 if st.session_state.get("team_start_gw") not in available_gws:
     st.session_state["team_start_gw"] = current_prediction_gw
@@ -4504,6 +4518,14 @@ end_options = [gw for gw in available_gws if gw >= start_gw]
 default_end = min(start_gw + 4, end_options[-1])
 default_end_index = end_options.index(default_end) if default_end in end_options else 0
 
+if (
+    "team_end_gw" not in st.session_state
+    and st.session_state.get("persisted_horizon_end_gw") in end_options
+):
+    st.session_state["team_end_gw"] = int(
+        st.session_state["persisted_horizon_end_gw"]
+    )
+
 if st.session_state.get("team_end_gw") not in end_options:
     st.session_state["team_end_gw"] = default_end
 
@@ -4514,6 +4536,10 @@ end_gw = st.sidebar.selectbox(
     index=default_end_index,
     key="team_end_gw",
 )
+
+# Persist every user horizon change independently of this page's widget keys.
+st.session_state["persisted_horizon_start_gw"] = int(start_gw)
+st.session_state["persisted_horizon_end_gw"] = int(end_gw)
 
 target_gws = [gw for gw in available_gws if start_gw <= gw <= end_gw]
 gw_range_label = (
