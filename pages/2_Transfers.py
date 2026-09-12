@@ -334,6 +334,100 @@ def player_gw_xp(player, gw, optimizer=True):
         return 0.0
 
 
+# Keep Transfer route-preview XI selection aligned with Team's main optimizer.
+# This is decision-only and does not alter player xP or transfer recommendations.
+_ROLE_RELIABLE_MINUTES_PER_COMPLETED_GW = 65.0
+_ROLE_RELIABILITY_FLOOR = 0.68
+_ROLE_START_SHARE = 0.65
+_ROLE_MINUTES_SHARE = 0.35
+_ROLE_EVIDENCE_DECAY_PER_FUTURE_GW = 0.25
+_ROLE_EVIDENCE_MIN_FUTURE_WEIGHT = 0.10
+
+
+def transfer_team_role_reliability_multiplier(player, gw, target_gws):
+    """Exact Team-page live-role reliability logic for route-preview XI selection."""
+    target_gws = list(target_gws or [])
+    if not target_gws:
+        return 1.0
+
+    first_gw = int(target_gws[0])
+    if first_gw <= 1:
+        return 1.0
+
+    completed_gws = max(1, first_gw - 1)
+
+    try:
+        live_minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        live_minutes = 0.0
+
+    try:
+        live_starts = max(0.0, float(player.get("starts", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        live_starts = 0.0
+
+    minute_target = _ROLE_RELIABLE_MINUTES_PER_COMPLETED_GW * completed_gws
+    start_target = float(completed_gws)
+
+    minute_rate = min(1.0, live_minutes / max(minute_target, 1.0))
+    start_rate = min(1.0, live_starts / max(start_target, 1.0))
+
+    role_evidence = (
+        _ROLE_START_SHARE * start_rate
+        + _ROLE_MINUTES_SHARE * minute_rate
+    )
+
+    immediate_multiplier = (
+        _ROLE_RELIABILITY_FLOOR
+        + (1.0 - _ROLE_RELIABILITY_FLOOR) * role_evidence
+    )
+
+    future_distance = max(0, int(gw) - first_gw)
+    evidence_weight = max(
+        _ROLE_EVIDENCE_MIN_FUTURE_WEIGHT,
+        1.0 - _ROLE_EVIDENCE_DECAY_PER_FUTURE_GW * future_distance,
+    )
+
+    return 1.0 - evidence_weight * (1.0 - immediate_multiplier)
+
+
+def team_aligned_decision_xp(player, gw, target_gws):
+    """Decision xP used by Team's main optimizer when upstream optimizer xP exists."""
+    return (
+        player_gw_xp(player, gw, optimizer=True)
+        * transfer_team_role_reliability_multiplier(player, gw, target_gws)
+    )
+
+
+def transfer_team_bench_insurance_weight(player):
+    """Exact Team-page bench insurance weight."""
+    try:
+        availability = float(player.get("availability_multiplier", 1.0) or 0.0)
+    except (TypeError, ValueError):
+        availability = 1.0
+    availability = max(0.0, min(1.0, availability))
+    pos = get_position_id(player)
+    base = 0.025 if pos == 1 else 0.06
+    return base * availability
+
+
+def transfer_team_bench_budget_rebate(player):
+    """One-GW starter rebate from Team's bench-budget-efficiency objective."""
+    cheap_baseline_m = {1: 4.0, 2: 4.0, 3: 4.5, 4: 4.5}
+    bench_budget_penalty_per_m = 0.22
+    pos = get_position_id(player)
+    cost_m = get_cost_m(player)
+    excess_cost_m = max(0.0, cost_m - cheap_baseline_m.get(pos, 4.5))
+    return bench_budget_penalty_per_m * excess_cost_m
+
+
+def transfer_team_starter_objective(player, gw, target_gws):
+    """Starter-variable contribution used by Team's fixed-squad MILP objective."""
+    xp = team_aligned_decision_xp(player, gw, target_gws)
+    bench_w = transfer_team_bench_insurance_weight(player)
+    return xp * (1.0 - bench_w) + transfer_team_bench_budget_rebate(player)
+
+
 def fixture_fdr(player, gw):
     """
     Transfer-side fixture difficulty.
@@ -1461,24 +1555,41 @@ def route_projected_total(route):
 
 
 
-def best_gameweek_lineup(squad, gw):
-    """Return the highest-xP legal XI, bench, captain and captain-adjusted total.
+def best_gameweek_lineup(squad, gw, target_gws=None):
+    """Return the exact Team-aligned legal XI for the transfer route preview.
 
-    This is display-only for the transfer route preview. It does not change the
-    transfer decisions themselves.
+    Selection mirrors the fixed-squad parts of Team's main MILP objective:
+      - upstream optimizer xP
+      - Team live-role reliability
+      - bench-insurance starter weighting
+      - bench-budget-efficiency starter rebate
+      - captain bonus
+
+    Squad-only VAR/cost tie-breakers are constant when the 15 players are fixed,
+    so they cannot change which XI starts. Defensive-correlation control is a
+    squad-selection rule and is inactive for this one-GW fixed-squad XI choice.
+
+    Displayed xP remains RAW predicted xP, exactly like the Team pitch/summary.
     """
+    target_gws = list(target_gws or [gw])
     players = [dict(p) for p in (squad or [])]
     by_pos = {1: [], 2: [], 3: [], 4: []}
+
     for p in players:
         pos_id = get_position_id(p)
         if pos_id in by_pos:
             by_pos[pos_id].append(p)
 
+    # Ordering within each position is only a convenience. Formation candidates
+    # are still scored using the exact Team starter objective below.
     for group in by_pos.values():
-        group.sort(key=lambda p: player_gw_xp(p, gw, optimizer=True), reverse=True)
+        group.sort(
+            key=lambda p: transfer_team_starter_objective(p, gw, target_gws),
+            reverse=True,
+        )
 
-    # FPL-valid outfield formations: 3-5 DEF, 2-5 MID, 1-3 FWD, 10 outfield.
     best = None
+
     for n_def in range(3, 6):
         for n_mid in range(2, 6):
             n_fwd = 10 - n_def - n_mid
@@ -1498,35 +1609,60 @@ def best_gameweek_lineup(squad, gw):
                 + by_pos[3][:n_mid]
                 + by_pos[4][:n_fwd]
             )
-            base_xp = sum(player_gw_xp(p, gw, optimizer=True) for p in xi)
-            if best is None or base_xp > best[0]:
-                best = (base_xp, xi, f"{n_def}-{n_mid}-{n_fwd}")
+
+            starter_objective = sum(
+                transfer_team_starter_objective(p, gw, target_gws)
+                for p in xi
+            )
+
+            captain = max(
+                xi,
+                key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
+                default=None,
+            )
+            captain_objective = (
+                team_aligned_decision_xp(captain, gw, target_gws)
+                if captain
+                else 0.0
+            )
+
+            objective = starter_objective + captain_objective
+
+            if best is None or objective > best[0]:
+                best = (objective, xi, f"{n_def}-{n_mid}-{n_fwd}", captain)
 
     if best is None:
-        # Defensive fallback for any malformed/manual squad.
         xi = sorted(
             players,
-            key=lambda p: player_gw_xp(p, gw, optimizer=True),
+            key=lambda p: transfer_team_starter_objective(p, gw, target_gws),
             reverse=True,
         )[:11]
-        base_xp = sum(player_gw_xp(p, gw, optimizer=True) for p in xi)
         formation = "—"
+        captain = max(
+            xi,
+            key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
+            default=None,
+        )
     else:
-        base_xp, xi, formation = best
+        _, xi, formation, captain = best
 
     xi_ids = {int(p.get("id", p.get("element", -1)) or -1) for p in xi}
     bench = [
         p for p in players
         if int(p.get("id", p.get("element", -1)) or -1) not in xi_ids
     ]
-    bench.sort(key=lambda p: player_gw_xp(p, gw, optimizer=True), reverse=True)
-
-    captain = max(
-        xi,
-        key=lambda p: player_gw_xp(p, gw, optimizer=True),
-        default=None,
+    bench.sort(
+        key=lambda p: transfer_team_starter_objective(p, gw, target_gws),
+        reverse=True,
     )
-    captain_xp = player_gw_xp(captain, gw, optimizer=True) if captain else 0.0
+
+    # Team displays raw prediction xP even though selection uses decision-only xP.
+    base_xp = sum(player_gw_xp(p, gw, optimizer=False) for p in xi)
+    captain_xp = (
+        player_gw_xp(captain, gw, optimizer=False)
+        if captain
+        else 0.0
+    )
 
     return {
         "xi": xi,
@@ -1536,6 +1672,7 @@ def best_gameweek_lineup(squad, gw):
         "base_xp": float(base_xp),
         "total_xp": float(base_xp + captain_xp),
     }
+
 
 def build_transfer_route(
     starting_squad,
@@ -3234,12 +3371,17 @@ if route and signature == current_signature:
     )
     c4.metric("Horizon", f"GW{target_gws[0]} - GW{target_gws[-1]}")
 
-    render_sortable_transfer_table(
-        pd.DataFrame(route_rows),
-        height=540,
-        default_sort="GW",
-        default_desc=False,
-    )
+    # Keep the route table in a disposable placeholder. When the user sends the
+    # final squad to Team, clear this before switching pages so Streamlit does not
+    # leave the previous page's sortable controls/table visible as faded stale UI.
+    route_table_placeholder = st.empty()
+    with route_table_placeholder.container():
+        render_sortable_transfer_table(
+            pd.DataFrame(route_rows),
+            height=540,
+            default_sort="GW",
+            default_desc=False,
+        )
 
     st.caption(
         "Transfer decisions are horizon-aware. Free transfers are not treated as "
@@ -3302,12 +3444,17 @@ if route and signature == current_signature:
             st.session_state.pop("_team_import_token", None)
             st.session_state.pop("_auto_route_import_token", None)
 
+            # Remove the route table/sort controls immediately before navigation.
+            # Otherwise Streamlit can briefly carry them into Team as disabled,
+            # faded "stale" elements while the Team optimizer renders.
+            route_table_placeholder.empty()
+
             st.switch_page("pages/1_Team.py")
 
     with st.expander("View squad after each Gameweek", expanded=False):
         for idx, step in enumerate(route):
             gw = int(step["gw"])
-            lineup = best_gameweek_lineup(step["squad"], gw)
+            lineup = best_gameweek_lineup(step["squad"], gw, target_gws)
             captain = lineup["captain"]
 
             st.markdown(f"#### GW{gw} — {step['description']}")
@@ -3320,7 +3467,7 @@ if route and signature == current_signature:
                 for pos_id in [1, 2, 3, 4]:
                     pos_players = [p for p in lineup["xi"] if get_position_id(p) == pos_id]
                     names = ", ".join(
-                        f"{html.escape(str(p.get('web_name', '')))} ({player_gw_xp(p, gw, optimizer=True):.1f})"
+                        f"{html.escape(str(p.get('web_name', '')))} ({player_gw_xp(p, gw, optimizer=False):.1f})"
                         for p in pos_players
                     ) or "—"
                     pos_rows.append(
@@ -3328,7 +3475,7 @@ if route and signature == current_signature:
                     )
 
                 bench_line = ", ".join(
-                    f"{html.escape(str(p.get('web_name', '')))} ({player_gw_xp(p, gw, optimizer=True):.1f})"
+                    f"{html.escape(str(p.get('web_name', '')))} ({player_gw_xp(p, gw, optimizer=False):.1f})"
                     for p in lineup["bench"]
                 ) or "—"
                 captain_bonus = lineup['total_xp'] - lineup['base_xp']

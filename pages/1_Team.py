@@ -5424,9 +5424,58 @@ if squad_data:
         )
 
         for idx, gw in enumerate(target_gws):
-            week_xi, week_bench, week_formation, week_base_xp = (
-                choose_best_weekly_xi(current_squad, gw)
+            # Use the exact weekly XI chosen by the main Team MILP so this
+            # expander cannot disagree with the pitch visualizer. The old
+            # choose_best_weekly_xi() fallback ranks on raw xP only and can
+            # differ from the main decision objective (optimizer xP, live-role
+            # reliability, bench insurance and bench-budget efficiency).
+            gw_key = f"GW{gw}"
+            weekly_xi_ids = (
+                (squad_data.get("weekly_xi_ids", {}) or {}).get(gw_key, [])
             )
+            squad_by_id = {
+                str(p.get("id")): p
+                for p in current_squad
+                if p.get("id") is not None
+            }
+            week_xi = [
+                squad_by_id[str(pid)]
+                for pid in weekly_xi_ids
+                if str(pid) in squad_by_id
+            ]
+
+            if len(week_xi) == 11:
+                week_xi_id_set = {
+                    str(p.get("id"))
+                    for p in week_xi
+                    if p.get("id") is not None
+                }
+                week_bench = [
+                    p for p in current_squad
+                    if str(p.get("id")) not in week_xi_id_set
+                ]
+
+                def _week_pos_count(pos_id):
+                    return sum(
+                        1 for p in week_xi
+                        if p.get("element_type") == pos_id
+                    )
+
+                week_formation = (
+                    f"{_week_pos_count(2)}-"
+                    f"{_week_pos_count(3)}-"
+                    f"{_week_pos_count(4)}"
+                )
+                week_base_xp = sum(
+                    player_gw_xp(p, gw)
+                    for p in week_xi
+                )
+            else:
+                # Defensive compatibility fallback for old/stale session state
+                # that predates weekly_xi_ids.
+                week_xi, week_bench, week_formation, week_base_xp = (
+                    choose_best_weekly_xi(current_squad, gw)
+                )
 
             if not week_xi:
                 st.warning(f"Could not build a legal XI for GW{gw}.")

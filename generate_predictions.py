@@ -3888,6 +3888,20 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 ),
             )
 
+            # Position-level form baseline used whenever historical evidence is
+            # weak. A tiny 25/26 cameo must not become a full-strength PPM prior:
+            # e.g. 2 points in 25 minutes would otherwise make a current 2.3 form
+            # look *positive* simply because the historical sample was almost empty.
+            positional_prior_ppm = {
+                "GKP": 3.5,
+                "DEF": 3.5,
+                "MID": 4.0,
+                "FWD": 4.0,
+            }.get(
+                pos,
+                4.0,
+            )
+
             if has_past_data:
                 estimated_past_apps = max(
                     1.0,
@@ -3895,23 +3909,29 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     past_minutes / 90.0,
                 )
 
-                prior_ppm = max(
+                raw_historical_ppm = max(
                     1.0,
                     past_total_points
                     / estimated_past_apps,
                 )
 
+                # Same 900-minute evidence scale already used by historical
+                # attacking-rate shrinkage. Established players are unchanged;
+                # fringe samples are smoothly regressed toward the positional
+                # baseline instead of being treated as fully reliable.
+                historical_form_credibility = max(
+                    0.0,
+                    min(1.0, past_minutes / 900.0),
+                )
+
+                prior_ppm = (
+                    raw_historical_ppm * historical_form_credibility
+                    + positional_prior_ppm * (1.0 - historical_form_credibility)
+                )
+
             else:
                 # Conservative prior for new/promoted PL players.
-                prior_ppm = {
-                    "GKP": 3.5,
-                    "DEF": 3.5,
-                    "MID": 4.0,
-                    "FWD": 4.0,
-                }.get(
-                    pos,
-                    4.0,
-                )
+                prior_ppm = positional_prior_ppm
 
             form_ratio = (
                 current_form
