@@ -5408,3 +5408,94 @@ if squad_data:
         all_available_gws=available_gws,
         locked_player_ids=chosen_ids,
     )
+
+
+    # -------------------------------------------------------------------------
+    # WEEK-BY-WEEK SQUAD VIEW
+    # -------------------------------------------------------------------------
+    # Mirrors the useful Transfers-page horizon view, but keeps the Team page
+    # focused on the currently selected fixed 15-man squad. For every GW in the
+    # selected Team horizon, choose the best legal XI, bench and captain from
+    # that same squad using the existing Team-page prediction helpers.
+    with st.expander("View squad for each Gameweek", expanded=False):
+        st.caption(
+            "Shows the model's best legal XI, bench and captain from this 15-player "
+            "squad for every Gameweek in the selected horizon."
+        )
+
+        for idx, gw in enumerate(target_gws):
+            week_xi, week_bench, week_formation, week_base_xp = (
+                choose_best_weekly_xi(current_squad, gw)
+            )
+
+            if not week_xi:
+                st.warning(f"Could not build a legal XI for GW{gw}.")
+                if idx < len(target_gws) - 1:
+                    st.divider()
+                continue
+
+            week_captain, week_vice, _ = resolve_captaincy_for_gw(
+                week_xi,
+                gw,
+                st.session_state.captaincy_choices,
+            )
+
+            captain_xp = (
+                player_gw_xp(week_captain, gw)
+                if week_captain is not None
+                else 0.0
+            )
+            week_total_xp = week_base_xp + captain_xp
+
+            cap_name = (
+                html.escape(str(week_captain.get("web_name", "—")))
+                if week_captain
+                else "—"
+            )
+            vice_name = (
+                html.escape(str(week_vice.get("web_name", "—")))
+                if week_vice
+                else "—"
+            )
+
+            st.markdown(f"#### GW{gw}")
+
+            pos_rows = []
+            for pos_id in [1, 2, 3, 4]:
+                pos_players = [
+                    p for p in week_xi
+                    if p.get("element_type") == pos_id
+                ]
+                names = ", ".join(
+                    f"{html.escape(str(p.get('web_name', '')))} "
+                    f"({player_gw_xp(p, gw):.1f})"
+                    for p in pos_players
+                ) or "—"
+                pos_rows.append(
+                    f"<div><strong>{POS_MAP[pos_id]}:</strong> {names}</div>"
+                )
+
+            bench_line = ", ".join(
+                f"{html.escape(str(p.get('web_name', '')))} "
+                f"({player_gw_xp(p, gw):.1f})"
+                for p in week_bench
+            ) or "—"
+
+            st.markdown(
+                '<div style="padding:10px 0 4px 0;">'
+                f'<div><strong>{html.escape(str(week_formation))}</strong>'
+                f' &nbsp; Captain: <strong>{cap_name}</strong>'
+                f' &nbsp; Vice: <strong>{vice_name}</strong>'
+                f' &nbsp; Total: <strong>{week_total_xp:.2f} xP</strong></div>'
+                '<div style="margin-top:8px;"><strong>Starting XI</strong></div>'
+                + "".join(pos_rows)
+                + f'<div style="margin-top:6px;"><strong>Bench:</strong> {bench_line}</div>'
+                + f'<div style="margin-top:6px; opacity:0.72;">'
+                  f'Base XI: {week_base_xp:.2f} xP · '
+                  f'Captain bonus: +{captain_xp:.2f} xP</div>'
+                + '</div>',
+                unsafe_allow_html=True,
+            )
+
+            if idx < len(target_gws) - 1:
+                st.divider()

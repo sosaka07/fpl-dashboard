@@ -217,6 +217,55 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# Mobile-only: the season audit metric cards need the full phone width so the
+# long accuracy label + help icon + audited-fixture delta do not truncate.
+st.markdown(
+    """
+<style>
+@media (max-width: 640px) {
+    .st-key-history_fixture_audit_metrics div[data-testid="stHorizontalBlock"] {
+        flex-direction: column !important;
+        flex-wrap: nowrap !important;
+        gap: 0.55rem !important;
+    }
+
+    .st-key-history_fixture_audit_metrics div[data-testid="stHorizontalBlock"]
+    > div[data-testid="stColumn"] {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        min-width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .st-key-history_fixture_audit_metrics div[data-testid="stMetric"] {
+        width: 100% !important;
+        min-width: 0 !important;
+        padding: 0.55rem 0.65rem !important;
+    }
+
+    .st-key-history_fixture_audit_metrics div[data-testid="stMetricLabel"] {
+        font-size: 0.72rem !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        line-height: 1.2 !important;
+    }
+
+    .st-key-history_fixture_audit_metrics div[data-testid="stMetricValue"] {
+        font-size: 1.12rem !important;
+    }
+
+    .st-key-history_fixture_audit_metrics div[data-testid="stMetricDelta"] {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
 
 
 def _history_mobile_columns(df):
@@ -2370,18 +2419,27 @@ if fixture_history:
             )
 
         st.markdown("#### Season-to-date fixture model audit")
-        s1, s2 = st.columns(2)
-        s1.metric(
-            "Most-likely outcome accuracy",
-            f"{100.0 * correct / n:.1f}%",
-            delta=f"{correct}/{n} completed fixtures",
-            delta_color="off",
-        )
-        s2.metric(
-            "1X2 Brier score",
-            f"{sum(brier_values) / len(brier_values):.3f}",
-            help="Lower is better. Uses the final archived pre-match probabilities for each completed fixture.",
-        )
+        with st.container(key="history_fixture_audit_metrics"):
+            s1, s2 = st.columns(2)
+            s1.metric(
+                "Outcome accuracy",
+                f"{100.0 * correct / n:.1f}%",
+                delta=f"{correct}/{n} audited fixtures",
+                delta_color="off",
+                help=(
+                    "Most-likely 1X2 outcome accuracy. Counts only completed fixtures "
+                    "that have a saved full H/D/A (1X2) probability prediction and an "
+                    "official final result. GW1 is excluded because its historical "
+                    "screenshot backfill did not contain the full 1X2 probability "
+                    "split. The denominator increases automatically as later fixtures "
+                    "finish and their archived pre-match probabilities can be audited."
+                ),
+            )
+            s2.metric(
+                "1X2 Brier score",
+                f"{sum(brier_values) / len(brier_values):.3f}",
+                help="Lower is better. Uses the final archived pre-match probabilities for each completed fixture.",
+            )
 
 
 
