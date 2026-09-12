@@ -12,14 +12,14 @@ Default order:
 9. archive_fixture_snapshots.py
 10. generate_predictions.py
 11. gen_team.py
-12. Streamlit app
+12. archive current Team-model snapshot
+13. Streamlit app
 
 Run with no command-line flags to open an interactive menu.
 
 Available command-line flags:
 - --skip-odds       Reuse existing market_odds.json instead of refreshing live odds.
 - --no-app          Run the model pipeline without launching Streamlit.
-- --freeze-fixtures Freeze the current audited fixture run as the final pre-match snapshot.
 
 Flags can still be combined directly from PowerShell, for example:
     python run_pipeline.py --skip-odds --no-app
@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+from datetime import datetime, timezone
 import sys
 import time
 from pathlib import Path
@@ -72,6 +73,7 @@ FIXTURE_PREDICTIONS_FILE = "fpl_fixture_predictions.json"
 FIXTURE_CALIBRATION_FILE = "fixture_model_calibration.json"
 PLAYER_PREDICTIONS_FILE = "fpl_predictions_latest.json"
 OPTIMAL_TEAM_FILE = "fpl_optimal_team.json"
+TEAM_HISTORY_FILE = "fpl_prediction_history.json"
 
 
 # =============================================================================
@@ -214,6 +216,260 @@ def validate_json_output(
     )
 
 
+
+# =============================================================================
+# TEAM-MODEL HISTORY SNAPSHOT
+# =============================================================================
+
+def infer_current_prediction_gw() -> int:
+    """
+    Resolve the Gameweek represented by the freshly generated player/team files.
+
+    Priority:
+    1. fpl_predictions_latest.json explicit/current GW fields or GW maps.
+    2. fpl_features.json upcoming fixture keys.
+    """
+    pred_path = ROOT / PLAYER_PREDICTIONS_FILE
+    if pred_path.exists():
+        try:
+            with pred_path.open("r", encoding="utf-8") as f:
+                rows = json.load(f)
+            if isinstance(rows, list):
+                explicit = []
+                mapped = []
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+
+                    for key in (
+                        "prediction_gameweek",
+                        "gameweek",
+                        "event",
+                        "next_gameweek",
+                    ):
+                        value = row.get(key)
+                        try:
+                            value = int(value)
+                        except (TypeError, ValueError):
+                            continue
+                        if value > 0:
+                            explicit.append(value)
+
+                    for map_key in (
+                        "gw_predictions",
+                        "gw_xp_map",
+                        "optimizer_gw_xp_map",
+                    ):
+                        gw_map = row.get(map_key)
+                        if not isinstance(gw_map, dict):
+                            continue
+                        for key in gw_map:
+                            key_text = str(key).strip().upper()
+                            if key_text.startswith("GW"):
+                                key_text = key_text[2:]
+                            try:
+                                value = int(key_text)
+                            except (TypeError, ValueError):
+                                continue
+                            if value > 0:
+                                mapped.append(value)
+
+                if explicit:
+                    return min(explicit)
+                if mapped:
+                    return min(mapped)
+        except Exception:
+            pass
+
+    feature_path = ROOT / FEATURES_FILE
+    if feature_path.exists():
+        try:
+            with feature_path.open("r", encoding="utf-8") as f:
+                rows = json.load(f)
+            future = []
+            if isinstance(rows, list):
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    fixture_map = row.get("upcoming_fixtures")
+                    if not isinstance(fixture_map, dict):
+                        continue
+                    for key in fixture_map:
+                        key_text = str(key).strip().upper()
+                        if key_text.startswith("GW"):
+                            key_text = key_text[2:]
+                        try:
+                            value = int(key_text)
+                        except (TypeError, ValueError):
+                            continue
+                        if value > 0:
+                            future.append(value)
+            if future:
+                return min(future)
+        except Exception:
+            pass
+
+    raise RuntimeError(
+        "Could not infer the current prediction Gameweek for Team history."
+    )
+
+
+def _player_snapshot_xp(player: dict, gw: int) -> float:
+    """Best available raw/display xP for one player in the generated team."""
+    for key in ("predicted_xp", "predicted_points", "xp"):
+        value = player.get(key)
+        try:
+            return max(0.0, float(value))
+        except (TypeError, ValueError):
+            pass
+
+    for map_key in ("gw_predictions", "gw_xp_map"):
+        mapping = player.get(map_key)
+        if not isinstance(mapping, dict):
+            continue
+        for key in (f"GW{gw}", str(gw), gw):
+            if key in mapping:
+                value = mapping[key]
+                if isinstance(value, dict):
+                    value = value.get("predicted_xp", value.get("xp"))
+                try:
+                    return max(0.0, float(value))
+                except (TypeError, ValueError):
+                    pass
+
+    return 0.0
+
+
+def archive_pipeline_team_snapshot() -> str:
+    """
+    Persist the Team-model result produced by THIS pipeline run.
+
+    Contract:
+    - Every pipeline run refreshes BOTH `latest` and `canonical` for the
+      CURRENT prediction Gameweek.
+    - If the model is still on the same GW, a later run replaces that GW's
+      saved snapshot with the newly generated Team result.
+    - Once the FPL/API rolls forward to the next GW, future runs write only
+      to the new GW key. The previous GW is therefore naturally preserved.
+
+    This deliberately archives fpl_optimal_team.json immediately after
+    gen_team.py, so "Run all" really does refresh the History source as well.
+    """
+    gw = infer_current_prediction_gw()
+
+    team_path = ROOT / OPTIMAL_TEAM_FILE
+    with team_path.open("r", encoding="utf-8") as f:
+        team = json.load(f)
+
+    if not isinstance(team, dict):
+        raise RuntimeError(f"{OPTIMAL_TEAM_FILE} is not a JSON object.")
+
+    xi = team.get("starting_xi") or []
+    bench = team.get("bench") or []
+    if len(xi) != 11 or len(bench) != 4:
+        raise RuntimeError(
+            f"{OPTIMAL_TEAM_FILE} must contain 11 starters and 4 bench players."
+        )
+
+    def compact_player(player):
+        if not isinstance(player, dict):
+            return {}
+        element_type = player.get("element_type")
+        pos_map = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
+        try:
+            et = int(element_type)
+        except (TypeError, ValueError):
+            et = element_type
+
+        return {
+            "id": player.get("id", player.get("element")),
+            "web_name": player.get("web_name"),
+            "team_name": player.get("team_name"),
+            "team_id": player.get("team_id", player.get("team_name")),
+            "element_type": et,
+            "position": player.get("position") or pos_map.get(et, "MID"),
+            "now_cost": player.get("now_cost"),
+            "predicted_xp": round(_player_snapshot_xp(player, gw), 3),
+        }
+
+    xi_compact = [compact_player(p) for p in xi]
+    bench_compact = [compact_player(p) for p in bench]
+    squad_compact = xi_compact + bench_compact
+
+    captain = max(
+        xi_compact,
+        key=lambda p: float(p.get("predicted_xp", 0.0) or 0.0),
+    )
+    captain_xp = float(captain.get("predicted_xp", 0.0) or 0.0)
+    base_xi_xp = round(
+        sum(float(p.get("predicted_xp", 0.0) or 0.0) for p in xi_compact),
+        3,
+    )
+
+    snapshot = {
+        "gw": int(gw),
+        "saved_at_utc": datetime.now(timezone.utc).isoformat(),
+        "model_version": team.get("optimization_method", "gen_team_pipeline"),
+        "formation": team.get("formation", ""),
+        "squad_cost": team.get("squad_cost", 0.0),
+        "base_xi_xp": base_xi_xp,
+        "captain_id": captain.get("id"),
+        "captain_name": captain.get("web_name"),
+        "captain_xp": round(captain_xp, 3),
+        "captain_adjusted_xp": round(base_xi_xp + captain_xp, 3),
+        "starting_xi": xi_compact,
+        "bench": bench_compact,
+        "squad": squad_compact,
+        "source": "run_pipeline.py -> gen_team.py",
+    }
+
+    history_path = ROOT / TEAM_HISTORY_FILE
+    history = {}
+    if history_path.exists():
+        try:
+            with history_path.open("r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                history = loaded
+        except Exception:
+            history = {}
+
+    gw_store = history.setdefault(str(gw), {})
+
+    previous_latest = gw_store.get("latest")
+    if isinstance(previous_latest, dict):
+        old_signature = (
+            [str(p.get("id")) for p in previous_latest.get("starting_xi", [])],
+            str(previous_latest.get("captain_id")),
+            round(float(previous_latest.get("captain_adjusted_xp", 0.0) or 0.0), 3),
+        )
+        new_signature = (
+            [str(p.get("id")) for p in snapshot.get("starting_xi", [])],
+            str(snapshot.get("captain_id")),
+            round(float(snapshot.get("captain_adjusted_xp", 0.0) or 0.0), 3),
+        )
+        if old_signature != new_signature:
+            gw_store.setdefault("reruns", []).append(previous_latest)
+
+    # The current GW's latest generated team is also its canonical History
+    # snapshot. Re-running while still on the same GW updates both. Once the
+    # prediction GW advances, this old GW key is never touched again.
+    gw_store["latest"] = snapshot
+    gw_store["canonical"] = snapshot
+    gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
+
+    # Remove legacy Team-history freeze metadata if present. Fixture freezing is
+    # still handled independently by archive_fixture_snapshots.py.
+    gw_store.pop("frozen", None)
+    gw_store.pop("frozen_at_utc", None)
+    gw_store.pop("freeze_source", None)
+
+    with history_path.open("w", encoding="utf-8") as f:
+        json.dump(history, f, indent=2, ensure_ascii=False)
+
+    return f"GW{gw} Team history refreshed (latest + canonical)."
+
+
 # =============================================================================
 # PROCESS RUNNER
 # =============================================================================
@@ -318,16 +574,6 @@ def parse_args() -> argparse.Namespace:
         help="Finish after gen_team.py instead of launching Streamlit.",
     )
 
-    parser.add_argument(
-        "--freeze-fixtures",
-        action="store_true",
-        help=(
-            "Freeze the current Gameweek's audited fixture predictions as "
-            "final_pre_match_GW#.json. Use this only for the final "
-            "pre-kickoff/deadline run."
-        ),
-    )
-
     return parser.parse_args()
 
 
@@ -353,38 +599,30 @@ def interactive_menu(args: argparse.Namespace) -> argparse.Namespace:
         print("2. Run all without live odds        (--skip-odds)")
         print("3. Run all without Streamlit        (--no-app)")
         print("4. Run without live odds or app     (--skip-odds --no-app)")
-        print("5. Final pre-kickoff run + freeze   (--freeze-fixtures)")
-        print("6. Final freeze without live odds   (--freeze-fixtures --skip-odds)")
-        print("7. Final freeze without app         (--freeze-fixtures --no-app)")
-        print("8. Final freeze, no odds, no app    (--freeze-fixtures --skip-odds --no-app)")
-        print("9. Show command-line help")
+        print("5. Show command-line help")
         print("0. Exit")
         print()
         print("Tip: you can still type any --flag combination directly in PowerShell.")
         print()
 
         try:
-            choice = input("Select an option [0-9]: ").strip()
+            choice = input("Select an option [0-5]: ").strip()
         except (EOFError, KeyboardInterrupt):
             print("\nPipeline cancelled.")
             raise SystemExit(0)
 
         presets = {
-            "1": (False, False, False),
-            "2": (True,  False, False),
-            "3": (False, True,  False),
-            "4": (True,  True,  False),
-            "5": (False, False, True),
-            "6": (True,  False, True),
-            "7": (False, True,  True),
-            "8": (True,  True,  True),
+            "1": (False, False),
+            "2": (True,  False),
+            "3": (False, True),
+            "4": (True,  True),
         }
 
         if choice == "0":
             print("Pipeline cancelled.")
             raise SystemExit(0)
 
-        if choice == "9":
+        if choice == "5":
             print()
             divider("-")
             print("COMMAND-LINE OPTIONS")
@@ -398,23 +636,19 @@ def interactive_menu(args: argparse.Namespace) -> argparse.Namespace:
             print("python run_pipeline.py --no-app")
             print("    Run all model steps and stop before launching Streamlit.")
             print()
-            print("python run_pipeline.py --freeze-fixtures")
-            print("    Run everything and freeze the audited current-GW fixture snapshot.")
-            print()
             print("Flags can be combined, e.g.:")
-            print("python run_pipeline.py --skip-odds --no-app --freeze-fixtures")
+            print("python run_pipeline.py --skip-odds --no-app")
             print()
             input("Press Enter to return to the menu...")
             continue
 
         if choice not in presets:
-            print("Invalid selection. Choose a number from 0 to 9.")
+            print("Invalid selection. Choose a number from 0 to 5.")
             continue
 
-        skip_odds, no_app, freeze_fixtures = presets[choice]
+        skip_odds, no_app = presets[choice]
         args.skip_odds = skip_odds
         args.no_app = no_app
-        args.freeze_fixtures = freeze_fixtures
 
         print()
         divider("-")
@@ -422,7 +656,6 @@ def interactive_menu(args: argparse.Namespace) -> argparse.Namespace:
         divider("-")
         print(f"Live odds refresh : {'NO — use cache' if args.skip_odds else 'YES'}")
         print(f"Launch Streamlit  : {'NO' if args.no_app else 'YES'}")
-        print(f"Freeze fixtures   : {'YES' if args.freeze_fixtures else 'NO'}")
         divider("-")
         return args
 
@@ -498,7 +731,7 @@ def main() -> None:
     python = sys.executable
 
     # Streamlit is intentionally last because it keeps running until stopped.
-    total_steps = 11 if args.no_app else 12
+    total_steps = 12 if args.no_app else 13
 
     heading("FPL PREDICTOR — WEEKLY PIPELINE")
     print(f"Project folder : {ROOT}", flush=True)
@@ -512,13 +745,10 @@ def main() -> None:
         flush=True,
     )
     print(
-        f"Freeze fixtures: {'YES — FINAL PRE-MATCH SNAPSHOT' if args.freeze_fixtures else 'NO — archive run only'}",
-        flush=True,
-    )
-    print(
         "\nCausal order: actuals → player calibration → features → market → "
         "dynamic FDR → fixture calibration → fixture prediction → "
-        "structural audit → snapshot archive → player prediction → team",
+        "structural audit → fixture snapshot archive → player prediction → team → "
+        "Team-history snapshot",
         flush=True,
     )
 
@@ -724,20 +954,13 @@ def main() -> None:
     # 9. PERMANENT PRE-MATCH SNAPSHOT ARCHIVE
     # -------------------------------------------------------------------------
     # Every successful audited run is timestamped. Completed historical GWs are
-    # backfilled automatically by archive_fixture_snapshots.py. The current GW
-    # is frozen only when --freeze-fixtures is explicitly supplied.
-    archive_command = [python, ARCHIVE_SCRIPT]
-    if args.freeze_fixtures:
-        archive_command.append("--freeze-current")
-
+    # backfilled automatically by archive_fixture_snapshots.py. No manual freeze
+    # is required; Gameweek rollover naturally preserves earlier GW history.
     run_step(
         step,
         total_steps,
-        (
-            "Archive fixture predictions"
-            + (" and freeze final pre-match snapshot" if args.freeze_fixtures else "")
-        ),
-        archive_command,
+        "Archive fixture predictions",
+        [python, ARCHIVE_SCRIPT],
     )
     step += 1
 
@@ -785,18 +1008,58 @@ def main() -> None:
     )
     step += 1
 
+    # -------------------------------------------------------------------------
+    # 12. TEAM-MODEL HISTORY SNAPSHOT
+    # -------------------------------------------------------------------------
+    # Keep History synchronized with the team produced by THIS pipeline run.
+    # Team history is keyed by the current prediction GW: reruns update that GW,
+    # and API/Gameweek rollover naturally preserves all earlier GWs.
+    print()
+    divider("-")
+    print(f"[{step}/{total_steps}] Archive Team-model History snapshot", flush=True)
+    divider("-")
+    try:
+        history_message = archive_pipeline_team_snapshot()
+        print(f"[OK] {history_message}", flush=True)
+        current_history_gw = infer_current_prediction_gw()
+        print(
+            f"[HISTORY] Updated GW{current_history_gw} only. "
+            "Previous Gameweeks preserved.",
+            flush=True,
+        )
+    except Exception as exc:
+        print(
+            f"[FAILED] Team-model History snapshot could not be archived: {exc}",
+            flush=True,
+        )
+        print(
+            "[Pipeline] Stopping: History must not silently diverge from the "
+            "team generated by this run.",
+            flush=True,
+        )
+        raise SystemExit(1)
+
+    validate_or_stop(
+        TEAM_HISTORY_FILE,
+        "Team-model prediction history",
+        expected_type=dict,
+        required_keys=(str(infer_current_prediction_gw()),),
+    )
+
+    step += 1
+
     elapsed = time.perf_counter() - pipeline_started
 
     heading("MODEL PIPELINE COMPLETE")
     print(f"Elapsed: {format_duration(elapsed)}", flush=True)
     print(
         "Core outputs are refreshed, fixture integrity passed, and the "
-        "current fixture run has been archived.",
+        "current fixture run and Team-model History snapshot have been archived.",
         flush=True,
     )
 
     # -------------------------------------------------------------------------
-    # 12. STREAMLIT
+    # 13. STREAMLIT
     # -------------------------------------------------------------------------
     if not args.no_app:
         print()
