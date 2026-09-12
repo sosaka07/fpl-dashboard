@@ -650,16 +650,10 @@ else:
 player_card = st.container(border=True)
 player_card.subheader("📊 Player Expected Points Rankings")
 
-player_search = st.text_input(
-    "Search player",
-    placeholder="Search player name...",
-    label_visibility="collapsed",
-    key="predictions_player_search",
-)
-
-# Keep the full already-filtered table on the page. Player-name searching is
-# applied client-side below so rows update immediately on every keystroke,
-# without rerunning the Streamlit app/model pipeline.
+# Player search is intentionally NOT a Streamlit widget.
+# In Advanced Stats mode the table is very wide, so a Streamlit text_input would
+# rerun Python and rebuild/serialize the full advanced table on every keystroke.
+# A browser-native input is rendered inside the table iframe below instead.
 player_filtered_df = player_df.copy()
 
 if selected_pos != "ALL" and not player_filtered_df.empty:
@@ -878,6 +872,28 @@ if not player_filtered_df.empty:
                 font-size: 0.85em;
             }}
 
+            .predictions-player-search {{
+                width: 100%;
+                box-sizing: border-box;
+                border: 2px solid var(--fpl-border);
+                border-radius: 7px;
+                background: var(--fpl-card);
+                color: var(--fpl-text);
+                font: inherit;
+                font-size: 0.86rem;
+                font-weight: 600;
+                padding: 9px 11px;
+                margin: 0 0 10px 0;
+                outline: none;
+            }}
+            .predictions-player-search::placeholder {{
+                color: var(--fpl-muted);
+                opacity: 0.82;
+            }}
+            .predictions-player-search:focus {{
+                box-shadow: 0 0 0 2px color-mix(in srgb, var(--fpl-accent) 45%, transparent);
+            }}
+
 
             /* v14b: keep original FDR backgrounds; use black label text on badges. */
             .fdr-badge,
@@ -1038,7 +1054,16 @@ if not player_filtered_df.empty:
         </style>
     </head>
     <body style="margin: 0; padding: 0; background-color: transparent;">
-        <div style="overflow-x: auto; max-height: 520px; overflow-y: auto;">
+        <input
+            id="predictions-player-search-native"
+            class="predictions-player-search"
+            type="search"
+            placeholder="Search player name..."
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Search player name"
+        >
+        <div style="overflow-x: auto; max-height: 478px; overflow-y: auto;">
             {html_table}
         </div>
         <script>
@@ -1103,6 +1128,51 @@ if not player_filtered_df.empty:
                         currentRows.forEach(row => tbody.appendChild(row));
                     }});
                 }});
+
+                const searchInput = document.getElementById('predictions-player-search-native');
+                if (searchInput) {{
+                    const allRows = Array.from(
+                        tbody.querySelectorAll('tr')
+                    ).filter(r => !r.querySelector('th'));
+
+                    // Cache searchable text once. Do not read innerText repeatedly
+                    // while the user types, especially in the 30+ column advanced table.
+                    allRows.forEach(row => {{
+                        const playerCell = row.children[0];
+                        row.dataset.playerSearchName = (
+                            playerCell ? (playerCell.textContent || '') : ''
+                        ).trim().toLowerCase();
+                    }});
+
+                    let lastQuery = null;
+                    let searchTimer = null;
+
+                    function renderSearchResults() {{
+                        const raw = (searchInput.value || '').trim().toLowerCase();
+                        const query = raw.length >= 2 ? raw : '';
+                        if (query === lastQuery) return;
+                        lastQuery = query;
+
+                        const matches = query
+                            ? allRows.filter(row =>
+                                (row.dataset.playerSearchName || '').includes(query)
+                              )
+                            : allRows;
+
+                        // One DOM replacement instead of hundreds of per-row
+                        // display mutations. This is the key Advanced Stats fix.
+                        const fragment = document.createDocumentFragment();
+                        matches.forEach(row => fragment.appendChild(row));
+                        tbody.replaceChildren(fragment);
+                    }}
+
+                    searchInput.addEventListener('input', () => {{
+                        clearTimeout(searchTimer);
+                        searchTimer = setTimeout(() => {{
+                            window.requestAnimationFrame(renderSearchResults);
+                        }}, 60);
+                    }});
+                }}
             }});
         </script>
     
@@ -1143,75 +1213,6 @@ if not player_filtered_df.empty:
 
     st.iframe(full_html, height=540)
 
-    # Instant player-name filtering: listen directly to the visible Streamlit
-    # search box and hide/show rows inside the table iframe in the browser.
-    # This avoids a full Streamlit rerun, so results appear as the user types.
-    st.html(
-        r"""
-        <script>
-        (() => {
-            const parentDoc = document;
-
-            function findTableDocument() {
-                const frames = Array.from(parentDoc.querySelectorAll('iframe'));
-                for (const frame of frames) {
-                    try {
-                        const doc = frame.contentDocument || frame.contentWindow.document;
-                        if (doc && doc.querySelector('table.neo-table')) return doc;
-                    } catch (_) {}
-                }
-                return null;
-            }
-
-            function applyFilter(input, tableDoc) {
-                const query = (input.value || '').trim().toLowerCase();
-                const table = tableDoc.querySelector('table.neo-table');
-                if (!table) return;
-
-                const tbody = table.querySelector('tbody');
-                if (!tbody) return;
-
-                // Avoid doing a large DOM update for a single character.
-                // Filtering begins from 2 characters, which keeps typing smooth.
-                const effectiveQuery = query.length >= 2 ? query : '';
-
-                Array.from(tbody.querySelectorAll('tr')).forEach(row => {
-                    const playerCell = row.children[0];
-                    if (!playerCell) return;
-                    const playerName = (playerCell.innerText || '').trim().toLowerCase();
-                    row.style.display = (!effectiveQuery || playerName.includes(effectiveQuery)) ? '' : 'none';
-                });
-            }
-
-            function bind() {
-                const input = parentDoc.querySelector('input[placeholder="Search player name..."]');
-                const tableDoc = findTableDocument();
-
-                if (!input || !tableDoc) {
-                    setTimeout(bind, 50);
-                    return;
-                }
-
-                if (input.dataset.instantPlayerSearch !== '1') {
-                    input.dataset.instantPlayerSearch = '1';
-                    let searchTimer = null;
-                    input.addEventListener('input', () => {
-                        clearTimeout(searchTimer);
-                        searchTimer = setTimeout(() => {
-                            applyFilter(input, findTableDocument() || tableDoc);
-                        }, 150);
-                    });
-                }
-
-                applyFilter(input, tableDoc);
-            }
-
-            bind();
-        })();
-        </script>
-        """,
-        unsafe_allow_javascript=True,
-    )
 else:
     player_card.warning("No players match the selected filters or dataset is missing required columns.")
 
