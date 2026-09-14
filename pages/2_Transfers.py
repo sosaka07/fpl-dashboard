@@ -1312,6 +1312,109 @@ def apply_transfer(squad, player_out, player_in):
 # ==============================================================================
 # TRANSFER RECOMMENDATION ENGINE
 # ==============================================================================
+
+# ECONOMIC RULE FOR TRANSFERS
+# ---------------------------
+# Cash in the bank is NOT worth points by itself. A cheaper transfer is valuable
+# only when the saved money changes what the route can actually afford later and
+# therefore creates additional projected horizon xP.
+#
+# Affordability is already stateful: ``new_bank`` is carried into the lookahead
+# and every subsequent Gameweek in ``build_transfer_route``. Consequently a
+# £0.3m saving receives value naturally if it unlocks a better future transfer,
+# but receives zero artificial reward if it simply remains unused in the bank.
+#
+# Keep this helper for diagnostics/UI compatibility; its score adjustment is
+# intentionally zero.
+
+def transfer_bank_value_adjustment(player_out, player_in):
+    """Return bank change without assigning standalone utility to unused cash."""
+    bank_delta = get_cost_m(player_out) - get_cost_m(player_in)
+    return 0.0, bank_delta
+
+
+
+# ==============================================================================
+# CLOSE-CALL SECONDARY EVIDENCE — TRANSFER DECISION ONLY
+# ==============================================================================
+CLOSE_CALL_AVG_XP_MARGIN = 0.50
+CLOSE_CALL_SECONDARY_MAX_BONUS = 0.45
+CLOSE_CALL_PRICE_VALUE_PER_0_1M = 0.04
+CLOSE_CALL_PRICE_MAX_BONUS = 0.16
+
+def close_call_secondary_bonus(player, avg_xp):
+    """Use form + repeated return evidence only to separate close xP calls."""
+    try:
+        avg_xp = max(0.0, float(avg_xp or 0.0))
+        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+    authority = min(1.0, minutes / 450.0)
+    form_signal = min(1.0, max(0.0, form - avg_xp) / 3.0)
+    form_bonus = 0.15 * authority * form_signal
+
+    history = player.get("current_season_history")
+    return_games = 0
+    observed_games = 0
+    if isinstance(history, list):
+        for row in history:
+            if not isinstance(row, dict):
+                continue
+            try:
+                row_minutes = float(row.get("minutes", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                row_minutes = 0.0
+            if row_minutes <= 0.0:
+                continue
+            observed_games += 1
+            try:
+                goals = float(row.get("goals_scored", 0.0) or 0.0)
+                assists = float(row.get("assists", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                goals = assists = 0.0
+            if goals > 0.0 or assists > 0.0:
+                return_games += 1
+
+    repeated_return_signal = min(1.0, max(0, return_games - 1) / 2.0)
+    sample_signal = min(1.0, observed_games / 5.0)
+    return_bonus = 0.30 * authority * sample_signal * repeated_return_signal
+    return min(CLOSE_CALL_SECONDARY_MAX_BONUS, form_bonus + return_bonus)
+
+def apply_close_call_rerank(candidates, gws):
+    """Re-rank only candidates whose average xP is genuinely close to the leader.
+
+    Price has no standalone utility outside this close-call set. Inside it, a
+    cheaper near-equivalent option gets a small tie-break credit because it
+    preserves flexibility. The normal stateful bank/lookahead still determines
+    whether that cash actually unlocks a later move.
+    """
+    if not candidates:
+        return candidates
+    horizon_len = max(1, len(list(gws)))
+    best_avg = max(float(c.get("in_xp", 0.0)) / horizon_len for c in candidates)
+    for c in candidates:
+        avg_xp = float(c.get("in_xp", 0.0)) / horizon_len
+        gap = best_avg - avg_xp
+        c["close_call_bonus"] = 0.0
+        c["close_call_price_bonus"] = 0.0
+        if gap <= CLOSE_CALL_AVG_XP_MARGIN:
+            bonus = close_call_secondary_bonus(c["player"], avg_xp)
+            # Compare price only with the best-xP option in the same candidate set.
+            best_xp_candidates = [x for x in candidates if abs(float(x.get("in_xp", 0.0))/horizon_len - best_avg) < 1e-9]
+            reference_cost = min(get_cost_m(x["player"]) for x in best_xp_candidates) if best_xp_candidates else get_cost_m(c["player"])
+            saving = max(0.0, reference_cost - get_cost_m(c["player"]))
+            price_bonus = min(CLOSE_CALL_PRICE_MAX_BONUS, (saving / 0.1) * CLOSE_CALL_PRICE_VALUE_PER_0_1M)
+            c["close_call_bonus"] = bonus
+            c["close_call_price_bonus"] = price_bonus
+            # ``score`` is a whole-horizon quantity, whereas the close-call
+            # threshold and secondary evidence are expressed per GW. Scale the
+            # tie-break back to the same horizon units so a 0.50 xP/GW close
+            # call behaves consistently whether the user selects 3, 5 or 15 GWs.
+            c["score"] = float(c.get("score", 0.0)) + ((bonus + price_bonus) * horizon_len)
+    return candidates
+
+
 def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
     owned = {player_key(p) for p in squad}
     candidates = []
@@ -1343,6 +1446,15 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
         # the candidate received an opportunity/form/minutes bonus without
         # subtracting the owned player's equivalent value, which made marginal
         # sales look better than they really were.
+        # Record the change in bank, but do not reward cash merely for existing.
+        # Its real value is expressed through ``new_bank``: the lookahead and the
+        # later route can select stronger players only when this saving actually
+        # makes those moves affordable.
+        bank_value_adjustment, bank_delta = transfer_bank_value_adjustment(
+            player_out,
+            p,
+        )
+
         decision_score = (
             gain
             + 0.08 * opportunity_delta
@@ -1355,11 +1467,14 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
             "in_xp": in_xp,
             "out_xp": out_xp,
             "new_bank": new_bank,
+            "bank_delta": bank_delta,
+            "bank_value_adjustment": bank_value_adjustment,
             "sell_urgency": sell_urgency,
             "opportunity_delta": opportunity_delta,
             "score": decision_score,
         })
 
+    candidates = apply_close_call_rerank(candidates, gws)
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates[:top_n]
 
@@ -1556,20 +1671,14 @@ def route_projected_total(route):
 
 
 def best_gameweek_lineup(squad, gw, target_gws=None):
-    """Return the exact Team-aligned legal XI for the transfer route preview.
+    """Return the Team-aligned legal XI for a fixed transfer-route squad.
 
-    Selection mirrors the fixed-squad parts of Team's main MILP objective:
-      - upstream optimizer xP
-      - Team live-role reliability
-      - bench-insurance starter weighting
-      - bench-budget-efficiency starter rebate
-      - captain bonus
+    Once the 15-player squad is fixed, weekly starters are chosen strictly by
+    decision xP (upstream optimizer xP + live-role reliability). Player price,
+    bench-insurance weighting and budget-efficiency rebates are squad-building
+    considerations only and cannot reverse the weekly XI.
 
-    Squad-only VAR/cost tie-breakers are constant when the 15 players are fixed,
-    so they cannot change which XI starts. Defensive-correlation control is a
-    squad-selection rule and is inactive for this one-GW fixed-squad XI choice.
-
-    Displayed xP remains RAW predicted xP, exactly like the Team pitch/summary.
+    Displayed xP remains raw predicted xP, matching the Team page.
     """
     target_gws = list(target_gws or [gw])
     players = [dict(p) for p in (squad or [])]
@@ -1580,16 +1689,13 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
         if pos_id in by_pos:
             by_pos[pos_id].append(p)
 
-    # Ordering within each position is only a convenience. Formation candidates
-    # are still scored using the exact Team starter objective below.
     for group in by_pos.values():
         group.sort(
-            key=lambda p: transfer_team_starter_objective(p, gw, target_gws),
+            key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
             reverse=True,
         )
 
     best = None
-
     for n_def in range(3, 6):
         for n_mid in range(2, 6):
             n_fwd = 10 - n_def - n_mid
@@ -1609,32 +1715,31 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
                 + by_pos[3][:n_mid]
                 + by_pos[4][:n_fwd]
             )
-
-            starter_objective = sum(
-                transfer_team_starter_objective(p, gw, target_gws)
-                for p in xi
-            )
-
             captain = max(
                 xi,
                 key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
                 default=None,
             )
-            captain_objective = (
-                team_aligned_decision_xp(captain, gw, target_gws)
-                if captain
-                else 0.0
+            decision_objective = sum(
+                team_aligned_decision_xp(p, gw, target_gws) for p in xi
             )
+            if captain is not None:
+                decision_objective += team_aligned_decision_xp(
+                    captain, gw, target_gws
+                )
 
-            objective = starter_objective + captain_objective
-
-            if best is None or objective > best[0]:
-                best = (objective, xi, f"{n_def}-{n_mid}-{n_fwd}", captain)
+            if best is None or decision_objective > best[0]:
+                best = (
+                    decision_objective,
+                    xi,
+                    f"{n_def}-{n_mid}-{n_fwd}",
+                    captain,
+                )
 
     if best is None:
         xi = sorted(
             players,
-            key=lambda p: transfer_team_starter_objective(p, gw, target_gws),
+            key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
             reverse=True,
         )[:11]
         formation = "—"
@@ -1652,11 +1757,10 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
         if int(p.get("id", p.get("element", -1)) or -1) not in xi_ids
     ]
     bench.sort(
-        key=lambda p: transfer_team_starter_objective(p, gw, target_gws),
+        key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
         reverse=True,
     )
 
-    # Team displays raw prediction xP even though selection uses decision-only xP.
     base_xp = sum(player_gw_xp(p, gw, optimizer=False) for p in xi)
     captain_xp = (
         player_gw_xp(captain, gw, optimizer=False)

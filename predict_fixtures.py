@@ -4069,6 +4069,37 @@ def load_progressive_fixture_calibration(file_path=FIXTURE_CALIBRATION_FILE):
         'sample_count': 0,
         'version': 'neutral',
         'enabled': False,
+        'outcome_active': False,
+        'outcome_version': 'neutral',
+        'outcome_sample_count': 0,
+        'outcome_factors': {'H': 1.0, 'D': 1.0, 'A': 1.0},
+        'source_weight_active': False,
+        'source_weight_version': 'neutral',
+        'source_weight_sample_count': 0,
+        'analytic_weight': FOOTBALL_ANALYTIC_WEIGHT,
+        'monte_carlo_weight': FOOTBALL_MONTE_CARLO_WEIGHT,
+        'market_gate_active': False,
+        'market_gate_version': 'neutral',
+        'market_gate_sample_count': 0,
+        'market_gate_weights': {
+            'aligned_full_market': SCORE_MARKET_WEIGHT,
+            'form_neutral_reduced_market': min(SCORE_MARKET_WEIGHT, 0.20),
+            'conflict_market_removed': 0.0,
+        },
+        'totals_dispersion_active': False,
+        'totals_dispersion_version': 'neutral',
+        'totals_dispersion_sample_count': 0,
+        'totals_dispersion_multiplier': 1.0,
+        'clean_sheet_active': False,
+        'clean_sheet_version': 'neutral',
+        'clean_sheet_home_factor': 1.0,
+        'clean_sheet_away_factor': 1.0,
+        'clean_sheet_home_samples': 0,
+        'clean_sheet_away_samples': 0,
+        'confidence_active': False,
+        'confidence_version': 'neutral',
+        'confidence_scale': 1.0,
+        'confidence_sample_count': 0,
     }
 
     if not os.path.exists(file_path):
@@ -4088,13 +4119,131 @@ def load_progressive_fixture_calibration(file_path=FIXTURE_CALIBRATION_FILE):
     home = block.get('home_lambda', {}) or {}
     away = block.get('away_lambda', {}) or {}
 
+    outcome_block = data.get('outcome_probability_calibration', {}) if isinstance(data, dict) else {}
+    outcome_factors = outcome_block.get('applied_factors', {}) if isinstance(outcome_block, dict) else {}
+    source_block = data.get('source_weight_calibration', {}) if isinstance(data, dict) else {}
+    market_gate_block = data.get('market_gate_calibration', {}) if isinstance(data, dict) else {}
+    totals_dispersion_block = data.get('totals_dispersion_calibration', {}) if isinstance(data, dict) else {}
+    clean_sheet_block = data.get('clean_sheet_calibration', {}) if isinstance(data, dict) else {}
+    confidence_block = data.get('confidence_calibration', {}) if isinstance(data, dict) else {}
+
+    source_active = bool(source_block.get('active', False))
+    analytic_weight = safe_float(
+        source_block.get('applied_analytic_weight'),
+        FOOTBALL_ANALYTIC_WEIGHT,
+    ) if source_active else FOOTBALL_ANALYTIC_WEIGHT
+    analytic_weight = clamp(analytic_weight, 0.40, 0.70)
+    monte_carlo_weight = 1.0 - analytic_weight
+
     return {
-        'home_factor': clamp(safe_float(home.get('factor'), 1.0), 0.95, 1.05),
-        'away_factor': clamp(safe_float(away.get('factor'), 1.0), 0.95, 1.05),
+        'home_factor': clamp(safe_float(home.get('factor'), 1.0), 0.90, 1.10),
+        'away_factor': clamp(safe_float(away.get('factor'), 1.0), 0.90, 1.10),
         'sample_count': int(block.get('xg_fixture_sample_count', 0) or 0),
         'version': block.get('version', 'fixture_progressive_lambda_v1'),
         'enabled': True,
+        'outcome_active': bool(outcome_block.get('active', False)),
+        'outcome_version': outcome_block.get('version', 'neutral'),
+        'outcome_sample_count': int(outcome_block.get('probability_sample_count', 0) or 0),
+        'outcome_factors': {
+            'H': clamp(safe_float(outcome_factors.get('H'), 1.0), 0.80, 1.20),
+            'D': clamp(safe_float(outcome_factors.get('D'), 1.0), 0.80, 1.20),
+            'A': clamp(safe_float(outcome_factors.get('A'), 1.0), 0.80, 1.20),
+        },
+        'source_weight_active': source_active,
+        'source_weight_version': source_block.get('version', 'neutral'),
+        'source_weight_sample_count': int(source_block.get('sample_count', 0) or 0),
+        'analytic_weight': analytic_weight,
+        'monte_carlo_weight': monte_carlo_weight,
+        'market_gate_active': bool(market_gate_block.get('active', False)),
+        'market_gate_version': market_gate_block.get('version', 'neutral'),
+        'market_gate_sample_count': int(
+            market_gate_block.get('eligible_sample_count', 0) or 0
+        ),
+        'market_gate_weights': {
+            'aligned_full_market': clamp(
+                safe_float(
+                    (market_gate_block.get('applied_weights', {}) or {}).get(
+                        'aligned_full_market'
+                    ),
+                    SCORE_MARKET_WEIGHT,
+                ),
+                0.20, 0.55,
+            ),
+            'form_neutral_reduced_market': clamp(
+                safe_float(
+                    (market_gate_block.get('applied_weights', {}) or {}).get(
+                        'form_neutral_reduced_market'
+                    ),
+                    min(SCORE_MARKET_WEIGHT, 0.20),
+                ),
+                0.05, 0.35,
+            ),
+            'conflict_market_removed': clamp(
+                safe_float(
+                    (market_gate_block.get('applied_weights', {}) or {}).get(
+                        'conflict_market_removed'
+                    ),
+                    0.0,
+                ),
+                0.0, 0.15,
+            ),
+        },
+        'totals_dispersion_active': bool(
+            totals_dispersion_block.get('active', False)
+        ),
+        'totals_dispersion_version': totals_dispersion_block.get(
+            'version', 'neutral'
+        ),
+        'totals_dispersion_sample_count': int(
+            totals_dispersion_block.get('sample_count', 0) or 0
+        ),
+        'totals_dispersion_multiplier': clamp(
+            safe_float(totals_dispersion_block.get('applied_multiplier'), 1.0),
+            0.70, 1.30,
+        ),
+        'clean_sheet_active': bool(clean_sheet_block.get('active', False)),
+        'clean_sheet_version': clean_sheet_block.get('version', 'neutral'),
+        'clean_sheet_home_factor': clamp(
+            safe_float(clean_sheet_block.get('home_factor'), 1.0),
+            0.85, 1.15,
+        ),
+        'clean_sheet_away_factor': clamp(
+            safe_float(clean_sheet_block.get('away_factor'), 1.0),
+            0.85, 1.15,
+        ),
+        'clean_sheet_home_samples': int(
+            (clean_sheet_block.get('home', {}) or {}).get('sample_count', 0) or 0
+        ),
+        'clean_sheet_away_samples': int(
+            (clean_sheet_block.get('away', {}) or {}).get('sample_count', 0) or 0
+        ),
+        'confidence_active': bool(confidence_block.get('active', False)),
+        'confidence_version': confidence_block.get('version', 'neutral'),
+        'confidence_scale': clamp(
+            safe_float(confidence_block.get('applied_scale'), 1.0),
+            0.70, 1.20,
+        ),
+        'confidence_sample_count': int(
+            confidence_block.get('sample_count', 0) or 0
+        ),
     }
+
+
+
+def apply_fixture_outcome_calibration(probs, fixture_calibration):
+    """Apply guarded population-level H/D/A calibration and renormalise."""
+    base = normalize_probs(probs)
+    if not fixture_calibration.get('outcome_active', False):
+        return base
+
+    factors = fixture_calibration.get('outcome_factors', {}) or {}
+    adjusted = [
+        base[0] * clamp(safe_float(factors.get('H'), 1.0), 0.80, 1.20),
+        base[1] * clamp(safe_float(factors.get('D'), 1.0), 0.80, 1.20),
+        base[2] * clamp(safe_float(factors.get('A'), 1.0), 0.80, 1.20),
+    ]
+    return normalize_probs(adjusted)
+
 
 
 
@@ -4109,6 +4258,59 @@ def predict_team_match_outcomes():
         f"Home λ ×{fixture_calibration['home_factor']:.4f} | "
         f"Away λ ×{fixture_calibration['away_factor']:.4f} | "
         f"samples={fixture_calibration['sample_count']}"
+    )
+    outcome_factors = fixture_calibration.get('outcome_factors', {})
+    print(
+        "[Outcome Calibration] "
+        f"{fixture_calibration.get('outcome_version', 'neutral')} | "
+        f"active={fixture_calibration.get('outcome_active', False)} | "
+        f"H ×{safe_float(outcome_factors.get('H'), 1.0):.4f} | "
+        f"D ×{safe_float(outcome_factors.get('D'), 1.0):.4f} | "
+        f"A ×{safe_float(outcome_factors.get('A'), 1.0):.4f} | "
+        f"samples={fixture_calibration.get('outcome_sample_count', 0)}"
+    )
+    print(
+        "[Source Weight Calibration] "
+        f"{fixture_calibration.get('source_weight_version', 'neutral')} | "
+        f"active={fixture_calibration.get('source_weight_active', False)} | "
+        f"analytic={fixture_calibration.get('analytic_weight', FOOTBALL_ANALYTIC_WEIGHT):.4f} | "
+        f"MC={fixture_calibration.get('monte_carlo_weight', FOOTBALL_MONTE_CARLO_WEIGHT):.4f} | "
+        f"samples={fixture_calibration.get('source_weight_sample_count', 0)}"
+    )
+
+    market_gate_weights = fixture_calibration.get('market_gate_weights', {}) or {}
+    print(
+        "[Market Gate Calibration] "
+        f"{fixture_calibration.get('market_gate_version', 'neutral')} | "
+        f"active={fixture_calibration.get('market_gate_active', False)} | "
+        f"aligned={safe_float(market_gate_weights.get('aligned_full_market'), SCORE_MARKET_WEIGHT):.4f} | "
+        f"neutral={safe_float(market_gate_weights.get('form_neutral_reduced_market'), min(SCORE_MARKET_WEIGHT, 0.20)):.4f} | "
+        f"conflict={safe_float(market_gate_weights.get('conflict_market_removed'), 0.0):.4f} | "
+        f"samples={fixture_calibration.get('market_gate_sample_count', 0)}"
+    )
+    print(
+        "[Totals/Dispersion Calibration] "
+        f"{fixture_calibration.get('totals_dispersion_version', 'neutral')} | "
+        f"active={fixture_calibration.get('totals_dispersion_active', False)} | "
+        f"alpha ×{fixture_calibration.get('totals_dispersion_multiplier', 1.0):.4f} | "
+        f"samples={fixture_calibration.get('totals_dispersion_sample_count', 0)}"
+    )
+
+    print(
+        "[Clean Sheet Calibration] "
+        f"{fixture_calibration.get('clean_sheet_version', 'neutral')} | "
+        f"active={fixture_calibration.get('clean_sheet_active', False)} | "
+        f"home ×{fixture_calibration.get('clean_sheet_home_factor', 1.0):.4f} | "
+        f"away ×{fixture_calibration.get('clean_sheet_away_factor', 1.0):.4f} | "
+        f"samples={fixture_calibration.get('clean_sheet_home_samples', 0)}/"
+        f"{fixture_calibration.get('clean_sheet_away_samples', 0)}"
+    )
+    print(
+        "[Confidence Calibration] "
+        f"{fixture_calibration.get('confidence_version', 'neutral')} | "
+        f"active={fixture_calibration.get('confidence_active', False)} | "
+        f"scale ×{fixture_calibration.get('confidence_scale', 1.0):.4f} | "
+        f"samples={fixture_calibration.get('confidence_sample_count', 0)}"
     )
 
     matches_path = os.path.join(
@@ -5008,7 +5210,7 @@ def predict_team_match_outcomes():
                 market.get("market_total_xg", 0.0) if market else 0.0,
                 0.0,
             )
-            dispersion_h = goal_dispersion_alpha(
+            raw_dispersion_h = goal_dispersion_alpha(
                 player_profile_h,
                 market_total_for_dispersion,
                 lam_h,
@@ -5016,13 +5218,26 @@ def predict_team_match_outcomes():
                 own_model_fdr=model_fdr_home_team,
                 opponent_model_fdr=model_fdr_away_team,
             )
-            dispersion_a = goal_dispersion_alpha(
+            raw_dispersion_a = goal_dispersion_alpha(
                 player_profile_a,
                 market_total_for_dispersion,
                 lam_a,
                 live_team=live_a,
                 own_model_fdr=model_fdr_away_team,
                 opponent_model_fdr=model_fdr_home_team,
+            )
+
+            totals_dispersion_factor = fixture_calibration.get(
+                "totals_dispersion_multiplier",
+                1.0,
+            )
+            dispersion_h = max(
+                0.0,
+                raw_dispersion_h * totals_dispersion_factor,
+            )
+            dispersion_a = max(
+                0.0,
+                raw_dispersion_a * totals_dispersion_factor,
             )
 
             analytic_matrix = score_probability_matrix(
@@ -5077,13 +5292,22 @@ def predict_team_match_outcomes():
                 safe_float(sim_outcome.get("sim_away_win_prob"), 0.0),
             ])
 
+            applied_analytic_weight = fixture_calibration.get(
+                'analytic_weight',
+                FOOTBALL_ANALYTIC_WEIGHT,
+            )
+            applied_monte_carlo_weight = fixture_calibration.get(
+                'monte_carlo_weight',
+                FOOTBALL_MONTE_CARLO_WEIGHT,
+            )
+
             model_probs = normalize_probs([
-                FOOTBALL_ANALYTIC_WEIGHT * analytic_model_probs[0]
-                + FOOTBALL_MONTE_CARLO_WEIGHT * monte_carlo_probs[0],
-                FOOTBALL_ANALYTIC_WEIGHT * analytic_model_probs[1]
-                + FOOTBALL_MONTE_CARLO_WEIGHT * monte_carlo_probs[1],
-                FOOTBALL_ANALYTIC_WEIGHT * analytic_model_probs[2]
-                + FOOTBALL_MONTE_CARLO_WEIGHT * monte_carlo_probs[2],
+                applied_analytic_weight * analytic_model_probs[0]
+                + applied_monte_carlo_weight * monte_carlo_probs[0],
+                applied_analytic_weight * analytic_model_probs[1]
+                + applied_monte_carlo_weight * monte_carlo_probs[1],
+                applied_analytic_weight * analytic_model_probs[2]
+                + applied_monte_carlo_weight * monte_carlo_probs[2],
             ])
 
             # Current-results form is available from the same completed-match
@@ -5118,14 +5342,32 @@ def predict_team_match_outcomes():
                 if informative_form and directional_market:
                     aligned = result_form_direction * market_direction > 0.0
                     if aligned:
-                        outcome_market_weight = SCORE_MARKET_WEIGHT
                         market_form_alignment = "aligned_full_market"
                     else:
-                        outcome_market_weight = 0.0
                         market_form_alignment = "conflict_market_removed"
                 else:
-                    outcome_market_weight = min(SCORE_MARKET_WEIGHT, 0.20)
                     market_form_alignment = "form_neutral_reduced_market"
+
+                learned_market_gate_weights = (
+                    fixture_calibration.get('market_gate_weights', {}) or {}
+                )
+                if market_form_alignment == "aligned_full_market":
+                    outcome_market_weight = safe_float(
+                        learned_market_gate_weights.get('aligned_full_market'),
+                        SCORE_MARKET_WEIGHT,
+                    )
+                elif market_form_alignment == "conflict_market_removed":
+                    outcome_market_weight = safe_float(
+                        learned_market_gate_weights.get('conflict_market_removed'),
+                        0.0,
+                    )
+                else:
+                    outcome_market_weight = safe_float(
+                        learned_market_gate_weights.get(
+                            'form_neutral_reduced_market'
+                        ),
+                        min(SCORE_MARKET_WEIGHT, 0.20),
+                    )
 
                 outcome_model_weight = 1.0 - outcome_market_weight
 
@@ -5141,6 +5383,18 @@ def predict_team_match_outcomes():
                 outcome_market_weight = 0.0
                 outcome_model_weight = 1.0
                 final_probs = model_probs
+
+            # ------------------------------------------------
+            # GUARDED POPULATION-LEVEL 1X2 SELF-CALIBRATION
+            # ------------------------------------------------
+            # Preserve the pre-calibration distribution for audit. The learned
+            # correction is generic, sample-shrunk and bounded; it does not
+            # change analytical/MC/market architecture or fixture-specific rules.
+            pre_outcome_calibration_probs = list(final_probs)
+            final_probs = apply_fixture_outcome_calibration(
+                final_probs,
+                fixture_calibration,
+            )
 
             # ------------------------------------------------
             # CALIBRATE SCORE MATRIX TO FINAL 1X2 + CLEAN SHEETS
@@ -5176,6 +5430,27 @@ def predict_team_match_outcomes():
                 market_weight=outcome_market_weight,
                 defending_live=live_a,
                 attacking_live=live_h,
+            )
+
+            # ------------------------------------------------
+            # GUARDED CLEAN-SHEET SELF-CALIBRATION
+            # ------------------------------------------------
+            # This is intentionally conservative because final CS probabilities
+            # feed DEF/GKP player xP. It adjusts the existing evidence-aware
+            # targets only after completed-fixture Brier validation.
+            pre_self_cal_home_cs_target = home_cs_target
+            pre_self_cal_away_cs_target = away_cs_target
+            home_cs_target = clamp(
+                home_cs_target
+                * fixture_calibration.get('clean_sheet_home_factor', 1.0),
+                0.01,
+                0.95,
+            )
+            away_cs_target = clamp(
+                away_cs_target
+                * fixture_calibration.get('clean_sheet_away_factor', 1.0),
+                0.01,
+                0.95,
             )
 
             calibrated_matrix = calibrate_score_matrix_to_constraints(
@@ -5643,7 +5918,35 @@ def predict_team_match_outcomes():
             else:
                 confidence_label = "Low"
 
-            outcome_confidence = selected_outcome_prob
+            raw_outcome_confidence = selected_outcome_prob
+            confidence_scale = fixture_calibration.get('confidence_scale', 1.0)
+            calibrated_confidence_prob = clamp(
+                (100.0 / 3.0)
+                + confidence_scale
+                * (selected_outcome_prob - (100.0 / 3.0)),
+                0.0,
+                100.0,
+            )
+            outcome_confidence = calibrated_confidence_prob
+
+            # Re-label using calibrated confidence while preserving the original
+            # outcome-margin requirement and explicit double-chance guard.
+            if (
+                representative_outcome == "draw"
+                and not (
+                    final_draw >= final_home
+                    and final_draw >= final_away
+                )
+            ):
+                confidence_label = "Low"
+            elif outcome_confidence >= 70.0 and outcome_margin >= 30.0:
+                confidence_label = "Very High"
+            elif outcome_confidence >= 55.0 and outcome_margin >= 15.0:
+                confidence_label = "High"
+            elif outcome_confidence >= 40.0 and outcome_margin >= 8.0:
+                confidence_label = "Medium"
+            else:
+                confidence_label = "Low"
 
             # ------------------------------------------------
             # FINAL OUTCOME
@@ -5823,6 +6126,12 @@ def predict_team_match_outcomes():
                     "confidence_label":
                         confidence_label,
 
+                    "raw_outcome_confidence":
+                        round(raw_outcome_confidence, 2),
+
+                    "confidence_calibration_scale":
+                        round(confidence_scale, 4),
+
                     "outcome_confidence":
                         round(outcome_confidence, 2),
 
@@ -5853,6 +6162,72 @@ def predict_team_match_outcomes():
                             final_away_prob,
                             2,
                         ),
+
+                    # Pre-self-calibration 1X2 distribution, retained so future
+                    # calibration can measure whether the learned layer helped.
+                    "pre_outcome_calibration_home_win_prob": round(
+                        pre_outcome_calibration_probs[0] * 100.0, 2
+                    ),
+                    "pre_outcome_calibration_draw_prob": round(
+                        pre_outcome_calibration_probs[1] * 100.0, 2
+                    ),
+                    "pre_outcome_calibration_away_win_prob": round(
+                        pre_outcome_calibration_probs[2] * 100.0, 2
+                    ),
+                    "outcome_calibration_active": bool(
+                        fixture_calibration.get('outcome_active', False)
+                    ),
+                    "outcome_calibration_version": fixture_calibration.get(
+                        'outcome_version', 'neutral'
+                    ),
+                    "outcome_calibration_sample_count": fixture_calibration.get(
+                        'outcome_sample_count', 0
+                    ),
+                    "outcome_calibration_home_factor": round(
+                        safe_float(
+                            fixture_calibration.get('outcome_factors', {}).get('H'),
+                            1.0,
+                        ),
+                        4,
+                    ),
+                    "outcome_calibration_draw_factor": round(
+                        safe_float(
+                            fixture_calibration.get('outcome_factors', {}).get('D'),
+                            1.0,
+                        ),
+                        4,
+                    ),
+                    "outcome_calibration_away_factor": round(
+                        safe_float(
+                            fixture_calibration.get('outcome_factors', {}).get('A'),
+                            1.0,
+                        ),
+                        4,
+                    ),
+
+                    # Source 1X2 probabilities are archived for future automatic
+                    # ensemble-weight calibration. They are diagnostics only for
+                    # now; the current 55/45 architecture is not changed here.
+                    "analytic_home_win_prob": round(analytic_model_probs[0] * 100.0, 2),
+                    "analytic_draw_prob": round(analytic_model_probs[1] * 100.0, 2),
+                    "analytic_away_win_prob": round(analytic_model_probs[2] * 100.0, 2),
+                    "monte_carlo_home_win_prob": round(monte_carlo_probs[0] * 100.0, 2),
+                    "monte_carlo_draw_prob": round(monte_carlo_probs[1] * 100.0, 2),
+                    "monte_carlo_away_win_prob": round(monte_carlo_probs[2] * 100.0, 2),
+                    "football_model_home_win_prob": round(model_probs[0] * 100.0, 2),
+                    "football_model_draw_prob": round(model_probs[1] * 100.0, 2),
+                    "football_model_away_win_prob": round(model_probs[2] * 100.0, 2),
+                    "football_analytic_weight_applied": round(applied_analytic_weight, 4),
+                    "football_monte_carlo_weight_applied": round(applied_monte_carlo_weight, 4),
+                    "source_weight_calibration_active": bool(
+                        fixture_calibration.get('source_weight_active', False)
+                    ),
+                    "source_weight_calibration_version": fixture_calibration.get(
+                        'source_weight_version', 'neutral'
+                    ),
+                    "source_weight_calibration_sample_count": fixture_calibration.get(
+                        'source_weight_sample_count', 0
+                    ),
 
                     "home_cs_prob":
                         round(
@@ -6167,8 +6542,34 @@ def predict_team_match_outcomes():
                     "away_player_attack_profile": round(profile_quality_a, 4),
                     "home_player_attack_modifier": round(profile_mod_h, 4),
                     "away_player_attack_modifier": round(profile_mod_a, 4),
+                    "raw_home_goal_dispersion_alpha": round(raw_dispersion_h, 4),
+                    "raw_away_goal_dispersion_alpha": round(raw_dispersion_a, 4),
+                    "totals_dispersion_calibration_factor":
+                        round(totals_dispersion_factor, 4),
                     "home_goal_dispersion_alpha": round(dispersion_h, 4),
                     "away_goal_dispersion_alpha": round(dispersion_a, 4),
+                    "pre_self_cal_home_cs_target":
+                        round(pre_self_cal_home_cs_target * 100.0, 2),
+                    "pre_self_cal_away_cs_target":
+                        round(pre_self_cal_away_cs_target * 100.0, 2),
+                    "clean_sheet_home_calibration_factor":
+                        round(fixture_calibration.get('clean_sheet_home_factor', 1.0), 4),
+                    "clean_sheet_away_calibration_factor":
+                        round(fixture_calibration.get('clean_sheet_away_factor', 1.0), 4),
+                    "over_2_5_prob": round(
+                        sum(
+                            prob for (mh, ma), prob in calibrated_matrix.items()
+                            if (mh + ma) >= 3
+                        ) * 100.0,
+                        2,
+                    ),
+                    "over_3_5_prob": round(
+                        sum(
+                            prob for (mh, ma), prob in calibrated_matrix.items()
+                            if (mh + ma) >= 4
+                        ) * 100.0,
+                        2,
+                    ),
                     "home_live_goal_variance": round(
                         safe_float(
                             live_h.get("gf_variance", 0.0)

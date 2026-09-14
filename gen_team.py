@@ -45,6 +45,76 @@ def _safe_float(value, default=0.0):
         return float(default)
 
 
+
+
+# ==============================================================================
+# CLOSE-CALL SECONDARY EVIDENCE — DECISION LAYER ONLY
+# ==============================================================================
+# Mean xP remains the primary signal. This bounded bonus can only influence close
+# calls (maximum +0.45 decision xP per GW) using evidence the model already owns:
+# live form and repeated attacking returns across separate matches. It never alters
+# displayed/predicted xP, history, or calibration.
+CLOSE_CALL_SECONDARY_MAX_BONUS = 0.45
+
+def close_call_secondary_bonus(player, base_xp):
+    """Bounded decision-only bonus for strong repeated live evidence.
+
+    A one-off goal/assist does not receive persistence credit. Repeated returns in
+    separate Gameweeks do. Authority grows with live minutes, so early-season
+    noise cannot dominate the football prediction. The cap means this layer can
+    break near-ties but cannot overturn a clearly superior xP projection.
+    """
+    try:
+        base_xp = max(0.0, float(base_xp or 0.0))
+    except (TypeError, ValueError):
+        base_xp = 0.0
+
+    try:
+        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        minutes = 0.0
+    authority = min(1.0, minutes / 450.0)
+
+    try:
+        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        form = 0.0
+
+    # Reward only positive live evidence; poor form is already handled by the
+    # existing downside/risk layers.
+    form_signal = min(1.0, max(0.0, form - base_xp) / 3.0)
+    form_bonus = 0.15 * authority * form_signal
+
+    history = player.get("current_season_history")
+    return_games = 0
+    observed_games = 0
+    if isinstance(history, list):
+        for row in history:
+            if not isinstance(row, dict):
+                continue
+            try:
+                row_minutes = float(row.get("minutes", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                row_minutes = 0.0
+            if row_minutes <= 0.0:
+                continue
+            observed_games += 1
+            try:
+                goals = float(row.get("goals_scored", 0.0) or 0.0)
+                assists = float(row.get("assists", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                goals = assists = 0.0
+            if goals > 0.0 or assists > 0.0:
+                return_games += 1
+
+    # The first attacking-return game can be a one-off event. Persistence starts
+    # only with a second separate return and reaches full strength at 3+ games.
+    repeated_return_signal = min(1.0, max(0, return_games - 1) / 2.0)
+    sample_signal = min(1.0, observed_games / 5.0)
+    return_bonus = 0.30 * authority * sample_signal * repeated_return_signal
+
+    return min(CLOSE_CALL_SECONDARY_MAX_BONUS, form_bonus + return_bonus)
+
 def selection_risk_adjusted_xp(p, base_xp):
     """
     Decision-only downside adjustment for the Team optimizer.
@@ -463,6 +533,74 @@ def _best_fallback_starters(pool, count, existing=None, max_per_team=2):
     return result
 
 
+
+def choose_fixed_squad_xi(squad):
+    """Choose the legal one-GW XI from an already-selected squad by xP only."""
+    if not squad:
+        return [], [], "", 0.0, None, None
+
+    by_pos = {1: [], 2: [], 3: [], 4: []}
+    for p in squad:
+        pos = int(p.get("element_type", 0) or 0)
+        if pos in by_pos:
+            by_pos[pos].append(p)
+
+    def decision_xp(p):
+        return max(
+            0.0,
+            float(p.get("optimizer_points", p.get("predicted_points", 0.0)) or 0.0),
+        )
+
+    for group in by_pos.values():
+        group.sort(key=decision_xp, reverse=True)
+
+    best = None
+    for d in range(3, 6):
+        for m in range(2, 6):
+            f = 10 - d - m
+            if not (1 <= f <= 3):
+                continue
+            if (
+                len(by_pos[1]) < 1
+                or len(by_pos[2]) < d
+                or len(by_pos[3]) < m
+                or len(by_pos[4]) < f
+            ):
+                continue
+            xi = by_pos[1][:1] + by_pos[2][:d] + by_pos[3][:m] + by_pos[4][:f]
+            cap = max(xi, key=decision_xp, default=None)
+            objective = sum(decision_xp(p) for p in xi)
+            if cap is not None:
+                objective += decision_xp(cap)
+            if best is None or objective > best[0]:
+                best = (objective, xi, f"{d}-{m}-{f}", cap)
+
+    if best is None:
+        xi = sorted(squad, key=decision_xp, reverse=True)[:11]
+        formation = ""
+        captain = max(xi, key=decision_xp, default=None)
+    else:
+        _, xi, formation, captain = best
+
+    xi_ids = {str(p.get("id")) for p in xi}
+    bench = [p for p in squad if str(p.get("id")) not in xi_ids]
+    backup_gks = [p for p in bench if int(p.get("element_type", 0) or 0) == 1]
+    outfield = [p for p in bench if int(p.get("element_type", 0) or 0) != 1]
+    outfield.sort(key=decision_xp, reverse=True)
+    bench = backup_gks[:1] + outfield[:3]
+
+    ordered_xi = sorted(xi, key=decision_xp, reverse=True)
+    vice = next(
+        (p for p in ordered_xi if captain is None or str(p.get("id")) != str(captain.get("id"))),
+        None,
+    )
+    display_xp = sum(
+        float(p.get("predicted_points", 0.0) or 0.0) for p in xi
+    )
+    return xi, bench, formation, display_xp, captain, vice
+
+
+
 def build_optimal_squad():
     try:
         with open('fpl_predictions_latest.json', 'r', encoding='utf-8') as f:
@@ -509,7 +647,11 @@ def build_optimal_squad():
         p_copy['predicted_points'] = extract_xp(p)
         upstream_optimizer_xp = extract_optimizer_xp(p)
         p_copy['upstream_optimizer_points'] = upstream_optimizer_xp
-        p_copy['optimizer_points'] = selection_risk_adjusted_xp(
+        _risk_adjusted = selection_risk_adjusted_xp(
+            p_copy,
+            upstream_optimizer_xp,
+        )
+        p_copy['optimizer_points'] = _risk_adjusted + close_call_secondary_bonus(
             p_copy,
             upstream_optimizer_xp,
         )
@@ -658,6 +800,31 @@ def build_optimal_squad():
     else:
         print("✅ Joint squad + XI MILP optimization successful!")
 
+    # Squad construction may use budget efficiency; weekly XI may not.
+    final_squad = list(result.get("squad", []) or [])
+    if len(final_squad) != 15:
+        final_squad = list(result.get("starting_xi", []) or []) + list(
+            result.get("bench", []) or []
+        )
+
+    final_xi, final_bench, final_formation, final_xp, final_captain, final_vice = (
+        choose_fixed_squad_xi(final_squad)
+    )
+
+    if len(final_xi) == 11 and len(final_bench) == 4:
+        result["starting_xi"] = final_xi
+        result["bench"] = final_bench
+        result["formation"] = final_formation
+        result["total_xp"] = final_xp
+        result["captain_id"] = final_captain.get("id") if final_captain else None
+        result["vice_captain_id"] = final_vice.get("id") if final_vice else None
+        result["captain_name"] = final_captain.get("web_name") if final_captain else None
+        result["vice_captain_name"] = final_vice.get("web_name") if final_vice else None
+        result["optimization_method"] = (
+            str(result.get("optimization_method", "joint_squad_xi"))
+            + "_fixed_xi_v2"
+        )
+
     output_data = {
         "formation": result.get("formation", ""),
         "total_xp": round(
@@ -670,6 +837,11 @@ def build_optimal_squad():
         ),
         "starting_xi": result.get("starting_xi", []),
         "bench": result.get("bench", []),
+        "squad": final_squad,
+        "captain_id": result.get("captain_id"),
+        "captain_name": result.get("captain_name"),
+        "vice_captain_id": result.get("vice_captain_id"),
+        "vice_captain_name": result.get("vice_captain_name"),
         "optimization_method": result.get(
             "optimization_method",
             "joint_squad_xi_v2",

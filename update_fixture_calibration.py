@@ -11,7 +11,10 @@ fixtures and must not introduce target leakage into the current Gameweek."""
 # Compare archived pre-match fixture predictions against official completed
 # Premier League scorelines stored in fixture_prediction_history.json.
 #
-# This file is DIAGNOSTIC ONLY. It does NOT change predict_fixtures.py weights.
+# This file is a GUARDED SELF-CALIBRATION stage. It may update bounded
+# population-level calibration values consumed by predict_fixtures.py, while
+# structural architecture/weights remain locked unless a dedicated evidence gate
+# explicitly promotes them.
 #
 # Causal rule:
 # - calibration only evaluates fixtures that already contain an `actual` result;
@@ -31,6 +34,7 @@ from utils.common import safe_float
 
 HISTORY_FILE = 'fixture_prediction_history.json'
 OUTPUT_FILE = 'fixture_model_calibration.json'
+CALIBRATION_HISTORY_FILE = 'fixture_calibration_history.json'
 FPL_BOOTSTRAP_URL = 'https://fantasy.premierleague.com/api/bootstrap-static/'
 FPL_FIXTURES_URL = 'https://fantasy.premierleague.com/api/fixtures/'
 
@@ -40,10 +44,93 @@ FPL_FIXTURES_URL = 'https://fantasy.premierleague.com/api/fixtures/'
 # ==============================================================================
 PROGRESSIVE_FIXTURE_CALIBRATION_ENABLED = True
 PROGRESSIVE_MIN_XG_FIXTURES = 10
-PROGRESSIVE_MAX_FACTOR_DEVIATION = 0.05
+PROGRESSIVE_MAX_FACTOR_DEVIATION = 0.10
 PROGRESSIVE_BASE_MAX_DEVIATION = 0.01
 PROGRESSIVE_PER_10_FIXTURES_DEVIATION = 0.01
 PROGRESSIVE_RATIO_SHRINK_FIXTURES = 20.0
+
+# ------------------------------------------------------------------------------
+# SELF-CALIBRATING 1X2 PROBABILITY LAYER
+# ------------------------------------------------------------------------------
+# This layer is deliberately conservative. It learns only population-level
+# H/D/A calibration bias from completed fixtures, applies heavy shrinkage, and
+# is bounded so one early-season run cannot rewrite the fixture architecture.
+# It activates only after the first serious 40-fixture season milestone AND at
+# least 30 fixtures with full archived H/D/A probabilities.
+OUTCOME_SELF_CALIBRATION_ENABLED = True
+OUTCOME_MIN_COMPLETED_FIXTURES = 40
+OUTCOME_MIN_PROB_FIXTURES = 30
+OUTCOME_RATIO_SHRINK_FIXTURES = 60.0
+OUTCOME_BASE_MAX_DEVIATION = 0.03
+OUTCOME_PER_20_FIXTURES_DEVIATION = 0.01
+OUTCOME_MAX_FACTOR_DEVIATION = 0.12
+
+# Adaptive analytical-vs-Monte-Carlo source weighting. This begins only after
+# enough fixtures have archived both source probability vectors. Until then the
+# existing 55/45 model blend remains untouched.
+SOURCE_WEIGHT_SELF_CALIBRATION_ENABLED = True
+SOURCE_WEIGHT_MIN_FIXTURES = 40
+SOURCE_WEIGHT_BASE_ANALYTIC = 0.55
+SOURCE_WEIGHT_MIN_ANALYTIC = 0.40
+SOURCE_WEIGHT_MAX_ANALYTIC = 0.70
+SOURCE_WEIGHT_GRID_STEP = 0.025
+SOURCE_WEIGHT_SHRINK_FIXTURES = 80.0
+SOURCE_WEIGHT_MAX_MOVE_AT_MIN_SAMPLE = 0.05
+SOURCE_WEIGHT_MAX_MOVE_MATURE = 0.15
+
+# Self-calibrating market-gating layer.
+MARKET_GATE_SELF_CALIBRATION_ENABLED = True
+MARKET_GATE_MIN_COMPLETED_FIXTURES = 40
+MARKET_GATE_MIN_TOTAL_SAMPLES = 24
+MARKET_GATE_MIN_REGIME_SAMPLES = 8
+MARKET_GATE_SHRINK_FIXTURES = 60.0
+MARKET_GATE_GRID_STEP = 0.025
+MARKET_GATE_MAX_MOVE_AT_MIN_SAMPLE = 0.05
+MARKET_GATE_MAX_MOVE_MATURE = 0.15
+MARKET_GATE_BASE_WEIGHTS = {
+    'aligned_full_market': 0.40,
+    'form_neutral_reduced_market': 0.20,
+    'conflict_market_removed': 0.00,
+}
+MARKET_GATE_WEIGHT_BOUNDS = {
+    'aligned_full_market': (0.20, 0.55),
+    'form_neutral_reduced_market': (0.05, 0.35),
+    'conflict_market_removed': (0.00, 0.15),
+}
+
+# Self-calibrating goal-distribution/totals layer.
+# This changes only dispersion shape, not expected-goal means.
+TOTALS_DISPERSION_SELF_CALIBRATION_ENABLED = True
+TOTALS_DISPERSION_MIN_COMPLETED_FIXTURES = 40
+TOTALS_DISPERSION_MIN_SAMPLES = 30
+TOTALS_DISPERSION_SHRINK_FIXTURES = 80.0
+TOTALS_DISPERSION_GRID_MIN = 0.70
+TOTALS_DISPERSION_GRID_MAX = 1.30
+TOTALS_DISPERSION_GRID_STEP = 0.05
+TOTALS_DISPERSION_MAX_MOVE_AT_MIN_SAMPLE = 0.10
+TOTALS_DISPERSION_MAX_MOVE_MATURE = 0.30
+TOTALS_DISPERSION_CS_BRIER_TOLERANCE = 0.0025
+
+# Self-calibrating clean-sheet probability layer.
+# Conservative because these probabilities feed DEF/GKP player xP.
+CLEAN_SHEET_SELF_CALIBRATION_ENABLED = True
+CLEAN_SHEET_MIN_COMPLETED_FIXTURES = 40
+CLEAN_SHEET_MIN_SIDE_SAMPLES = 30
+CLEAN_SHEET_RATIO_SHRINK_SAMPLES = 80.0
+CLEAN_SHEET_BASE_MAX_FACTOR_DEVIATION = 0.05
+CLEAN_SHEET_MAX_FACTOR_DEVIATION = 0.15
+
+# Confidence calibration affects only displayed/archived outcome confidence.
+# It does NOT change H/D/A probabilities, selected outcome, score matrix or xG.
+CONFIDENCE_SELF_CALIBRATION_ENABLED = True
+CONFIDENCE_MIN_COMPLETED_FIXTURES = 40
+CONFIDENCE_MIN_SAMPLES = 30
+CONFIDENCE_SHRINK_SAMPLES = 80.0
+CONFIDENCE_GRID_MIN_SCALE = 0.55
+CONFIDENCE_GRID_MAX_SCALE = 1.20
+CONFIDENCE_GRID_STEP = 0.025
+CONFIDENCE_MAX_MOVE_AT_MIN_SAMPLE = 0.10
+CONFIDENCE_MAX_MOVE_MATURE = 0.30
 
 
 
@@ -836,7 +923,7 @@ def build_metrics(rows):
 
 def readiness(completed_fixture_count):
     """
-    Conservative readiness guidance. The file remains diagnostic-only in Step 6.
+    Conservative readiness guidance for guarded automatic calibration.
     """
     if completed_fixture_count < 40:
         stage = 'COLLECT_ONLY'
@@ -848,10 +935,10 @@ def readiness(completed_fixture_count):
     return {
         'stage': stage,
         'completed_fixtures': completed_fixture_count,
-        'automatic_adjustments_enabled': False,
+        'automatic_adjustments_enabled': completed_fixture_count >= 40,
         'guidance': (
-            'Use current metrics to diagnose persistent bias. Do not retune locked '
-            'fixture weights from a small sample or from exact-score misses.'
+            'Population-level calibration may update automatically once evidence gates '
+            'are met. Structural architecture/weights remain locked.'
         ),
     }
 
@@ -907,6 +994,819 @@ def bounded_progressive_factor(mean_predicted, mean_actual, sample_count):
     }
 
 
+def outcome_progressive_max_deviation(prob_sample_count):
+    """Bound the learned H/D/A correction more tightly in small samples."""
+    n = max(0, int(prob_sample_count or 0))
+    if n < OUTCOME_MIN_PROB_FIXTURES:
+        return 0.0
+    extra_blocks = max(0, (n - OUTCOME_MIN_PROB_FIXTURES) // 20)
+    return min(
+        OUTCOME_MAX_FACTOR_DEVIATION,
+        OUTCOME_BASE_MAX_DEVIATION
+        + OUTCOME_PER_20_FIXTURES_DEVIATION * extra_blocks,
+    )
+
+
+def _normalise_probability_dict(probs):
+    values = [max(0.0, safe_float(probs.get(k), 0.0)) for k in ('H', 'D', 'A')]
+    total = sum(values)
+    if total <= 0:
+        return {'H': 1.0 / 3.0, 'D': 1.0 / 3.0, 'A': 1.0 / 3.0}
+    return {k: values[i] / total for i, k in enumerate(('H', 'D', 'A'))}
+
+
+def _apply_outcome_factors(probs, factors):
+    base = _normalise_probability_dict(probs)
+    adjusted = {
+        k: base[k] * max(0.01, safe_float(factors.get(k), 1.0))
+        for k in ('H', 'D', 'A')
+    }
+    return _normalise_probability_dict(adjusted)
+
+
+def _multiclass_brier(probs, actual_outcome):
+    target = {k: 1.0 if actual_outcome == k else 0.0 for k in ('H', 'D', 'A')}
+    return sum((probs[k] - target[k]) ** 2 for k in ('H', 'D', 'A'))
+
+
+def _source_probability_dict(row, prefix):
+    values = {
+        'H': row.get(f'{prefix}_home_win_prob'),
+        'D': row.get(f'{prefix}_draw_prob'),
+        'A': row.get(f'{prefix}_away_win_prob'),
+    }
+    if not all(values[k] is not None for k in ('H', 'D', 'A')):
+        return None
+    return _normalise_probability_dict(values)
+
+
+def build_source_weight_calibration(rows):
+    """
+    Learn the analytical/MC blend only from fixtures that archived BOTH source
+    distributions. Existing historical rows without these fields are ignored.
+    """
+    eligible = []
+    for r in rows:
+        analytic = _source_probability_dict(r, 'analytic')
+        mc = _source_probability_dict(r, 'monte_carlo')
+        if analytic is None or mc is None or r.get('actual_outcome') not in ('H', 'D', 'A'):
+            continue
+        eligible.append((r, analytic, mc))
+
+    n = len(eligible)
+    baseline_weight = SOURCE_WEIGHT_BASE_ANALYTIC
+
+    def score_weight(analytic_weight):
+        scores = []
+        correct = 0
+        for r, analytic, mc in eligible:
+            probs = {
+                k: analytic_weight * analytic[k] + (1.0 - analytic_weight) * mc[k]
+                for k in ('H', 'D', 'A')
+            }
+            probs = _normalise_probability_dict(probs)
+            scores.append(_multiclass_brier(probs, r['actual_outcome']))
+            if max(probs, key=probs.get) == r['actual_outcome']:
+                correct += 1
+        return mean(scores), (correct / n if n else None)
+
+    baseline_brier, baseline_accuracy = score_weight(baseline_weight)
+
+    grid = []
+    w = SOURCE_WEIGHT_MIN_ANALYTIC
+    while w <= SOURCE_WEIGHT_MAX_ANALYTIC + 1e-9:
+        brier, accuracy = score_weight(w)
+        if brier is not None:
+            grid.append((w, brier, accuracy))
+        w += SOURCE_WEIGHT_GRID_STEP
+
+    best = min(grid, key=lambda x: x[1]) if grid else (baseline_weight, baseline_brier, baseline_accuracy)
+    raw_best_weight = best[0]
+
+    authority = n / (n + SOURCE_WEIGHT_SHRINK_FIXTURES) if n else 0.0
+    shrunk_weight = baseline_weight + authority * (raw_best_weight - baseline_weight)
+
+    if n < SOURCE_WEIGHT_MIN_FIXTURES:
+        max_move = 0.0
+    else:
+        maturity = min(1.0, (n - SOURCE_WEIGHT_MIN_FIXTURES) / 120.0)
+        max_move = (
+            SOURCE_WEIGHT_MAX_MOVE_AT_MIN_SAMPLE
+            + maturity * (SOURCE_WEIGHT_MAX_MOVE_MATURE - SOURCE_WEIGHT_MAX_MOVE_AT_MIN_SAMPLE)
+        )
+
+    candidate_weight = max(
+        baseline_weight - max_move,
+        min(baseline_weight + max_move, shrunk_weight),
+    )
+    candidate_brier, candidate_accuracy = score_weight(candidate_weight)
+
+    active = bool(
+        SOURCE_WEIGHT_SELF_CALIBRATION_ENABLED
+        and n >= SOURCE_WEIGHT_MIN_FIXTURES
+        and candidate_brier is not None
+        and baseline_brier is not None
+        and candidate_brier <= baseline_brier + 1e-12
+    )
+
+    applied_analytic = candidate_weight if active else baseline_weight
+    applied_mc = 1.0 - applied_analytic
+
+    return {
+        'version': 'fixture_source_weight_self_calibration_v1',
+        'enabled': SOURCE_WEIGHT_SELF_CALIBRATION_ENABLED,
+        'active': active,
+        'sample_count': n,
+        'minimum_sample_count': SOURCE_WEIGHT_MIN_FIXTURES,
+        'baseline_analytic_weight': baseline_weight,
+        'baseline_monte_carlo_weight': 1.0 - baseline_weight,
+        'raw_best_analytic_weight': round(raw_best_weight, 4),
+        'authority': round(authority, 4),
+        'max_allowed_move': round(max_move, 4),
+        'candidate_analytic_weight': round(candidate_weight, 4),
+        'candidate_monte_carlo_weight': round(1.0 - candidate_weight, 4),
+        'applied_analytic_weight': round(applied_analytic, 4),
+        'applied_monte_carlo_weight': round(applied_mc, 4),
+        'validation': {
+            'metric': 'multiclass_brier',
+            'baseline_brier': round_or_none(baseline_brier),
+            'candidate_brier': round_or_none(candidate_brier),
+            'brier_delta_candidate_minus_baseline': round_or_none(
+                candidate_brier - baseline_brier
+                if candidate_brier is not None and baseline_brier is not None
+                else None
+            ),
+            'baseline_top_outcome_accuracy': round_or_none(baseline_accuracy),
+            'candidate_top_outcome_accuracy': round_or_none(candidate_accuracy),
+            'passed': active,
+        },
+        'guidance': (
+            'Uses only archived analytical and independent-MC probability vectors. '
+            'The learned weight is shrunk toward 55/45, progressively bounded, '
+            'and promoted only when historical Brier score does not worsen.'
+        ),
+    }
+
+
+def build_outcome_probability_calibration(rows):
+    """
+    Learn a generic H/D/A calibration correction from completed fixtures.
+
+    This does NOT change analytical/MC/market architecture or weights. It only
+    corrects persistent population-level probability bias after the existing
+    ensemble has produced its final H/D/A distribution.
+    """
+    eligible = [
+        r for r in rows
+        if isinstance(r.get('outcome_probs'), dict)
+        and all(r['outcome_probs'].get(k) is not None for k in ('H', 'D', 'A'))
+        and r.get('actual_outcome') in ('H', 'D', 'A')
+    ]
+
+    n_total = len(rows)
+    n = len(eligible)
+    max_dev = outcome_progressive_max_deviation(n)
+    enough_evidence = bool(
+        OUTCOME_SELF_CALIBRATION_ENABLED
+        and n_total >= OUTCOME_MIN_COMPLETED_FIXTURES
+        and n >= OUTCOME_MIN_PROB_FIXTURES
+    )
+
+    predicted_means = {}
+    observed_rates = {}
+    candidate_factors = {}
+    raw_ratios = {}
+    authority = n / (n + OUTCOME_RATIO_SHRINK_FIXTURES) if n > 0 else 0.0
+
+    for k in ('H', 'D', 'A'):
+        predicted_mean = mean([r['outcome_probs'][k] for r in eligible]) if eligible else None
+        observed_rate = (
+            sum(1.0 for r in eligible if r.get('actual_outcome') == k) / n
+            if n else None
+        )
+        predicted_means[k] = round_or_none(predicted_mean)
+        observed_rates[k] = round_or_none(observed_rate)
+
+        if predicted_mean is None or observed_rate is None or predicted_mean <= 0.01:
+            raw_ratio = 1.0
+            factor = 1.0
+        else:
+            raw_ratio = observed_rate / predicted_mean
+            shrunken = 1.0 + authority * (raw_ratio - 1.0)
+            factor = max(1.0 - max_dev, min(1.0 + max_dev, shrunken))
+
+        raw_ratios[k] = round(raw_ratio, 4)
+        candidate_factors[k] = round(factor, 4) if enough_evidence else 1.0
+
+    raw_briers = []
+    candidate_briers = []
+    raw_correct = 0
+    candidate_correct = 0
+
+    for r in eligible:
+        raw = _normalise_probability_dict(r['outcome_probs'])
+        candidate = _apply_outcome_factors(raw, candidate_factors)
+        actual = r['actual_outcome']
+        raw_briers.append(_multiclass_brier(raw, actual))
+        candidate_briers.append(_multiclass_brier(candidate, actual))
+        if max(raw, key=raw.get) == actual:
+            raw_correct += 1
+        if max(candidate, key=candidate.get) == actual:
+            candidate_correct += 1
+
+    raw_brier = mean(raw_briers)
+    candidate_brier = mean(candidate_briers)
+    brier_delta = (
+        candidate_brier - raw_brier
+        if raw_brier is not None and candidate_brier is not None
+        else None
+    )
+
+    validation_passed = bool(
+        enough_evidence
+        and candidate_brier is not None
+        and raw_brier is not None
+        and candidate_brier <= raw_brier + 1e-12
+    )
+
+    applied_factors = (
+        candidate_factors if validation_passed else {'H': 1.0, 'D': 1.0, 'A': 1.0}
+    )
+
+    return {
+        'version': 'fixture_outcome_self_calibration_v1',
+        'enabled': OUTCOME_SELF_CALIBRATION_ENABLED,
+        'active': validation_passed,
+        'completed_fixture_count': n_total,
+        'probability_sample_count': n,
+        'minimum_completed_fixtures': OUTCOME_MIN_COMPLETED_FIXTURES,
+        'minimum_probability_fixtures': OUTCOME_MIN_PROB_FIXTURES,
+        'authority': round(authority, 4),
+        'max_factor_deviation': round(max_dev, 4),
+        'predicted_mean_rates': predicted_means,
+        'observed_rates': observed_rates,
+        'raw_observed_to_predicted_ratios': raw_ratios,
+        'candidate_factors': candidate_factors,
+        'applied_factors': applied_factors,
+        'validation': {
+            'method': 'completed_fixture_historical_replay_guard',
+            'raw_multiclass_brier': round_or_none(raw_brier),
+            'candidate_multiclass_brier': round_or_none(candidate_brier),
+            'brier_delta_candidate_minus_raw': round_or_none(brier_delta),
+            'raw_top_outcome_accuracy': round_or_none(raw_correct / n if n else None),
+            'candidate_top_outcome_accuracy': round_or_none(candidate_correct / n if n else None),
+            'passed': validation_passed,
+        },
+        'changes_structural_weights': False,
+        'player_specific': False,
+        'team_specific': False,
+        'fixture_specific': False,
+        'guidance': (
+            'Population-level H/D/A calibration only. Factors are sample-shrunk, '
+            'progressively bounded, and applied only when the completed-fixture '
+            'replay does not worsen multiclass Brier score.'
+        ),
+    }
+
+
+
+def _blend_probability_dict(model_probs, market_probs, market_weight):
+    w = max(0.0, min(1.0, safe_float(market_weight, 0.0)))
+    return _normalise_probability_dict({
+        k: (1.0 - w) * model_probs[k] + w * market_probs[k]
+        for k in ('H', 'D', 'A')
+    })
+
+
+def build_market_gate_calibration(rows):
+    """Learn market authority within the existing aligned/neutral/conflict regimes."""
+    eligible = []
+    for r in rows:
+        regime = str(r.get('market_form_alignment') or '').strip()
+        if regime not in MARKET_GATE_BASE_WEIGHTS:
+            continue
+        football = _source_probability_dict(r, 'football_model')
+        market = _source_probability_dict(r, 'market')
+        actual = r.get('actual_outcome')
+        if football is None or market is None or actual not in ('H', 'D', 'A'):
+            continue
+        eligible.append((regime, football, market, actual))
+
+    by_regime = {k: [] for k in MARKET_GATE_BASE_WEIGHTS}
+    for item in eligible:
+        by_regime[item[0]].append(item)
+
+    total_completed = len(rows)
+    total_n = len(eligible)
+    regimes = {}
+    applied_weights = {}
+
+    for regime, baseline in MARKET_GATE_BASE_WEIGHTS.items():
+        items = by_regime[regime]
+        n = len(items)
+        lower, upper = MARKET_GATE_WEIGHT_BOUNDS[regime]
+
+        def score(weight):
+            if not items:
+                return None, None
+            briers = []
+            correct = 0
+            for _, football, market, actual in items:
+                probs = _blend_probability_dict(football, market, weight)
+                briers.append(_multiclass_brier(probs, actual))
+                if max(probs, key=probs.get) == actual:
+                    correct += 1
+            return mean(briers), correct / n
+
+        baseline_brier, baseline_acc = score(baseline)
+
+        grid = []
+        w = lower
+        while w <= upper + 1e-9:
+            brier, acc = score(w)
+            if brier is not None:
+                grid.append((w, brier, acc))
+            w += MARKET_GATE_GRID_STEP
+
+        if grid:
+            raw_best_weight, raw_best_brier, raw_best_acc = min(
+                grid, key=lambda x: x[1]
+            )
+        else:
+            raw_best_weight, raw_best_brier, raw_best_acc = (
+                baseline, baseline_brier, baseline_acc
+            )
+
+        authority = n / (n + MARKET_GATE_SHRINK_FIXTURES) if n else 0.0
+        shrunk_weight = baseline + authority * (raw_best_weight - baseline)
+
+        if n < MARKET_GATE_MIN_REGIME_SAMPLES:
+            max_move = 0.0
+        else:
+            maturity = min(1.0, (n - MARKET_GATE_MIN_REGIME_SAMPLES) / 80.0)
+            max_move = (
+                MARKET_GATE_MAX_MOVE_AT_MIN_SAMPLE
+                + maturity * (
+                    MARKET_GATE_MAX_MOVE_MATURE
+                    - MARKET_GATE_MAX_MOVE_AT_MIN_SAMPLE
+                )
+            )
+
+        candidate = max(
+            max(lower, baseline - max_move),
+            min(min(upper, baseline + max_move), shrunk_weight),
+        )
+        candidate_brier, candidate_acc = score(candidate)
+
+        enough = (
+            MARKET_GATE_SELF_CALIBRATION_ENABLED
+            and total_completed >= MARKET_GATE_MIN_COMPLETED_FIXTURES
+            and total_n >= MARKET_GATE_MIN_TOTAL_SAMPLES
+            and n >= MARKET_GATE_MIN_REGIME_SAMPLES
+        )
+        passed = bool(
+            enough
+            and baseline_brier is not None
+            and candidate_brier is not None
+            and candidate_brier <= baseline_brier + 1e-12
+        )
+        applied = candidate if passed else baseline
+        applied_weights[regime] = round(applied, 4)
+
+        regimes[regime] = {
+            'sample_count': n,
+            'baseline_weight': round(baseline, 4),
+            'raw_best_weight': round(raw_best_weight, 4),
+            'raw_best_brier': round_or_none(raw_best_brier),
+            'authority': round(authority, 4),
+            'max_allowed_move': round(max_move, 4),
+            'candidate_weight': round(candidate, 4),
+            'applied_weight': round(applied, 4),
+            'active': passed,
+            'validation': {
+                'metric': 'multiclass_brier',
+                'baseline_brier': round_or_none(baseline_brier),
+                'candidate_brier': round_or_none(candidate_brier),
+                'brier_delta_candidate_minus_baseline': round_or_none(
+                    candidate_brier - baseline_brier
+                    if candidate_brier is not None and baseline_brier is not None
+                    else None
+                ),
+                'baseline_top_outcome_accuracy': round_or_none(baseline_acc),
+                'candidate_top_outcome_accuracy': round_or_none(candidate_acc),
+                'passed': passed,
+            },
+        }
+
+    return {
+        'version': 'fixture_market_gate_self_calibration_v1',
+        'enabled': MARKET_GATE_SELF_CALIBRATION_ENABLED,
+        'active': any(v.get('active') for v in regimes.values()),
+        'completed_fixture_count': total_completed,
+        'eligible_sample_count': total_n,
+        'minimum_completed_fixtures': MARKET_GATE_MIN_COMPLETED_FIXTURES,
+        'minimum_total_samples': MARKET_GATE_MIN_TOTAL_SAMPLES,
+        'minimum_regime_samples': MARKET_GATE_MIN_REGIME_SAMPLES,
+        'applied_weights': applied_weights,
+        'regimes': regimes,
+        'guidance': (
+            'Keeps the existing market/form regime classifier and learns only '
+            'market authority within each regime using shrinkage, semantic bounds '
+            'and completed-fixture multiclass-Brier validation.'
+        ),
+    }
+
+
+def _totals_dispersion_metrics(rows, multiplier):
+    total_briers = []
+    clean_sheet_briers = []
+    n = 0
+
+    for r in rows:
+        home_lam = safe_float(r.get('predicted_home_xg'), None)
+        away_lam = safe_float(r.get('predicted_away_xg'), None)
+        if home_lam is None or away_lam is None:
+            continue
+
+        raw_h = safe_float(
+            r.get('raw_home_goal_dispersion_alpha'),
+            safe_float(r.get('home_goal_dispersion_alpha'), 0.0),
+        )
+        raw_a = safe_float(
+            r.get('raw_away_goal_dispersion_alpha'),
+            safe_float(r.get('away_goal_dispersion_alpha'), 0.0),
+        )
+        matrix = score_matrix_probabilities(
+            home_lam,
+            away_lam,
+            max(0.0, raw_h * multiplier),
+            max(0.0, raw_a * multiplier),
+        )
+        if matrix is None:
+            continue
+
+        hg = int(r['actual_home_goals'])
+        ag = int(r['actual_away_goals'])
+        total_goals = hg + ag
+
+        p25 = probability_of_total_over(matrix, 2.5)
+        p35 = probability_of_total_over(matrix, 3.5)
+        total_briers.extend([
+            (p25 - (1.0 if total_goals >= 3 else 0.0)) ** 2,
+            (p35 - (1.0 if total_goals >= 4 else 0.0)) ** 2,
+        ])
+
+        p_home_cs = sum(prob for mh, ma, prob in matrix if ma == 0)
+        p_away_cs = sum(prob for mh, ma, prob in matrix if mh == 0)
+        clean_sheet_briers.extend([
+            (p_home_cs - (1.0 if ag == 0 else 0.0)) ** 2,
+            (p_away_cs - (1.0 if hg == 0 else 0.0)) ** 2,
+        ])
+        n += 1
+
+    return {
+        'sample_count': n,
+        'totals_brier': mean(total_briers),
+        'clean_sheet_brier': mean(clean_sheet_briers),
+    }
+
+
+def build_totals_dispersion_calibration(rows):
+    """
+    Learn a conservative multiplier on the existing team-specific dispersion
+    alpha. Expected-goal means are unchanged. Promotion requires better totals
+    Brier and a clean-sheet do-no-harm guard because CS feeds player xP.
+    """
+    baseline = _totals_dispersion_metrics(rows, 1.0)
+    n = int(baseline.get('sample_count', 0) or 0)
+
+    grid = []
+    multiplier = TOTALS_DISPERSION_GRID_MIN
+    while multiplier <= TOTALS_DISPERSION_GRID_MAX + 1e-9:
+        metrics = _totals_dispersion_metrics(rows, multiplier)
+        if metrics.get('totals_brier') is not None:
+            grid.append((multiplier, metrics))
+        multiplier += TOTALS_DISPERSION_GRID_STEP
+
+    if grid:
+        raw_best_multiplier, raw_best_metrics = min(
+            grid, key=lambda x: x[1]['totals_brier']
+        )
+    else:
+        raw_best_multiplier, raw_best_metrics = 1.0, baseline
+
+    authority = n / (n + TOTALS_DISPERSION_SHRINK_FIXTURES) if n else 0.0
+    shrunk = 1.0 + authority * (raw_best_multiplier - 1.0)
+
+    if n < TOTALS_DISPERSION_MIN_SAMPLES:
+        max_move = 0.0
+    else:
+        maturity = min(1.0, (n - TOTALS_DISPERSION_MIN_SAMPLES) / 120.0)
+        max_move = (
+            TOTALS_DISPERSION_MAX_MOVE_AT_MIN_SAMPLE
+            + maturity * (
+                TOTALS_DISPERSION_MAX_MOVE_MATURE
+                - TOTALS_DISPERSION_MAX_MOVE_AT_MIN_SAMPLE
+            )
+        )
+
+    candidate = max(1.0 - max_move, min(1.0 + max_move, shrunk))
+    candidate_metrics = _totals_dispersion_metrics(rows, candidate)
+
+    totals_delta = (
+        candidate_metrics['totals_brier'] - baseline['totals_brier']
+        if candidate_metrics.get('totals_brier') is not None
+        and baseline.get('totals_brier') is not None
+        else None
+    )
+    cs_delta = (
+        candidate_metrics['clean_sheet_brier'] - baseline['clean_sheet_brier']
+        if candidate_metrics.get('clean_sheet_brier') is not None
+        and baseline.get('clean_sheet_brier') is not None
+        else None
+    )
+
+    enough = (
+        TOTALS_DISPERSION_SELF_CALIBRATION_ENABLED
+        and len(rows) >= TOTALS_DISPERSION_MIN_COMPLETED_FIXTURES
+        and n >= TOTALS_DISPERSION_MIN_SAMPLES
+    )
+    passed = bool(
+        enough
+        and totals_delta is not None
+        and totals_delta < -1e-12
+        and cs_delta is not None
+        and cs_delta <= TOTALS_DISPERSION_CS_BRIER_TOLERANCE
+    )
+
+    applied = candidate if passed else 1.0
+
+    return {
+        'version': 'fixture_totals_dispersion_self_calibration_v1',
+        'enabled': TOTALS_DISPERSION_SELF_CALIBRATION_ENABLED,
+        'active': passed,
+        'completed_fixture_count': len(rows),
+        'sample_count': n,
+        'minimum_completed_fixtures': TOTALS_DISPERSION_MIN_COMPLETED_FIXTURES,
+        'minimum_sample_count': TOTALS_DISPERSION_MIN_SAMPLES,
+        'raw_best_multiplier': round(raw_best_multiplier, 4),
+        'authority': round(authority, 4),
+        'max_allowed_move': round(max_move, 4),
+        'candidate_multiplier': round(candidate, 4),
+        'applied_multiplier': round(applied, 4),
+        'validation': {
+            'primary_metric': 'mean_binary_brier_over_2_5_and_over_3_5',
+            'baseline_totals_brier': round_or_none(baseline.get('totals_brier')),
+            'candidate_totals_brier': round_or_none(candidate_metrics.get('totals_brier')),
+            'totals_brier_delta_candidate_minus_baseline': round_or_none(totals_delta),
+            'clean_sheet_guard_metric': 'mean_home_away_clean_sheet_brier',
+            'baseline_clean_sheet_brier': round_or_none(baseline.get('clean_sheet_brier')),
+            'candidate_clean_sheet_brier': round_or_none(
+                candidate_metrics.get('clean_sheet_brier')
+            ),
+            'clean_sheet_brier_delta_candidate_minus_baseline': round_or_none(cs_delta),
+            'clean_sheet_brier_tolerance': TOTALS_DISPERSION_CS_BRIER_TOLERANCE,
+            'passed': passed,
+        },
+        'guidance': (
+            'Changes only goal-count dispersion, not xG means. Promotion requires '
+            'better O2.5/O3.5 Brier and a clean-sheet do-no-harm guard.'
+        ),
+    }
+
+
+
+
+def _binary_brier(probability, actual):
+    p = max(0.0, min(1.0, safe_float(probability, 0.0)))
+    y = 1.0 if actual else 0.0
+    return (p - y) ** 2
+
+
+def build_clean_sheet_calibration(rows):
+    """
+    Learn separate home/away clean-sheet probability factors.
+
+    Factors are population-level, heavily shrunk, bounded, and promoted only
+    when historical clean-sheet Brier improves for that side.
+    """
+    result = {}
+    active_any = False
+
+    for side in ('home', 'away'):
+        prob_key = f'{side}_cs_prob'
+        actual_zero_key = 'actual_away_goals' if side == 'home' else 'actual_home_goals'
+
+        eligible = [
+            r for r in rows
+            if r.get(prob_key) is not None
+            and r.get(actual_zero_key) is not None
+        ]
+        n = len(eligible)
+
+        predicted_mean = mean([r[prob_key] for r in eligible]) if eligible else None
+        observed_rate = (
+            sum(1.0 for r in eligible if int(r[actual_zero_key]) == 0) / n
+            if n else None
+        )
+
+        if predicted_mean is None or observed_rate is None or predicted_mean <= 0.01:
+            raw_ratio = 1.0
+        else:
+            raw_ratio = observed_rate / predicted_mean
+
+        authority = n / (n + CLEAN_SHEET_RATIO_SHRINK_SAMPLES) if n else 0.0
+        shrunk = 1.0 + authority * (raw_ratio - 1.0)
+
+        if n < CLEAN_SHEET_MIN_SIDE_SAMPLES:
+            max_dev = 0.0
+        else:
+            maturity = min(1.0, (n - CLEAN_SHEET_MIN_SIDE_SAMPLES) / 120.0)
+            max_dev = (
+                CLEAN_SHEET_BASE_MAX_FACTOR_DEVIATION
+                + maturity * (
+                    CLEAN_SHEET_MAX_FACTOR_DEVIATION
+                    - CLEAN_SHEET_BASE_MAX_FACTOR_DEVIATION
+                )
+            )
+
+        candidate = max(1.0 - max_dev, min(1.0 + max_dev, shrunk))
+
+        baseline_briers = []
+        candidate_briers = []
+        for r in eligible:
+            actual = int(r[actual_zero_key]) == 0
+            raw_p = max(0.0, min(1.0, safe_float(r[prob_key], 0.0)))
+            cand_p = max(0.0, min(1.0, raw_p * candidate))
+            baseline_briers.append(_binary_brier(raw_p, actual))
+            candidate_briers.append(_binary_brier(cand_p, actual))
+
+        baseline_brier = mean(baseline_briers)
+        candidate_brier = mean(candidate_briers)
+        enough = (
+            CLEAN_SHEET_SELF_CALIBRATION_ENABLED
+            and len(rows) >= CLEAN_SHEET_MIN_COMPLETED_FIXTURES
+            and n >= CLEAN_SHEET_MIN_SIDE_SAMPLES
+        )
+        passed = bool(
+            enough
+            and baseline_brier is not None
+            and candidate_brier is not None
+            and candidate_brier <= baseline_brier + 1e-12
+        )
+        applied = candidate if passed else 1.0
+        active_any = active_any or passed
+
+        result[side] = {
+            'sample_count': n,
+            'predicted_mean': round_or_none(predicted_mean),
+            'observed_rate': round_or_none(observed_rate),
+            'raw_ratio': round(raw_ratio, 4),
+            'authority': round(authority, 4),
+            'max_allowed_factor_deviation': round(max_dev, 4),
+            'candidate_factor': round(candidate, 4),
+            'applied_factor': round(applied, 4),
+            'active': passed,
+            'validation': {
+                'metric': 'binary_brier_clean_sheet',
+                'baseline_brier': round_or_none(baseline_brier),
+                'candidate_brier': round_or_none(candidate_brier),
+                'brier_delta_candidate_minus_baseline': round_or_none(
+                    candidate_brier - baseline_brier
+                    if candidate_brier is not None and baseline_brier is not None
+                    else None
+                ),
+                'passed': passed,
+            },
+        }
+
+    return {
+        'version': 'fixture_clean_sheet_self_calibration_v1',
+        'enabled': CLEAN_SHEET_SELF_CALIBRATION_ENABLED,
+        'active': active_any,
+        'completed_fixture_count': len(rows),
+        'minimum_completed_fixtures': CLEAN_SHEET_MIN_COMPLETED_FIXTURES,
+        'minimum_side_samples': CLEAN_SHEET_MIN_SIDE_SAMPLES,
+        'home_factor': result.get('home', {}).get('applied_factor', 1.0),
+        'away_factor': result.get('away', {}).get('applied_factor', 1.0),
+        'home': result.get('home', {}),
+        'away': result.get('away', {}),
+        'guidance': (
+            'Conservative population-level calibration of final clean-sheet '
+            'probabilities. Factors are shrunk, bounded and Brier-validated.'
+        ),
+    }
+
+
+def _confidence_scale_probability(probability, scale):
+    """
+    Calibrate selected-outcome confidence around the neutral 1/3 baseline.
+    This changes confidence presentation only, not H/D/A probabilities.
+    """
+    p = max(0.0, min(1.0, safe_float(probability, 1.0 / 3.0)))
+    s = safe_float(scale, 1.0)
+    return max(0.0, min(1.0, (1.0 / 3.0) + s * (p - (1.0 / 3.0))))
+
+
+def build_confidence_calibration(rows):
+    eligible = []
+    for r in rows:
+        rep = str(r.get('representative_outcome') or '').strip().lower()
+        raw_conf = r.get('outcome_confidence')
+        actual = r.get('actual_outcome')
+        if rep not in ('home', 'draw', 'away') or raw_conf is None:
+            continue
+        expected_actual = {'home': 'H', 'draw': 'D', 'away': 'A'}[rep]
+        eligible.append((pct(raw_conf), actual == expected_actual))
+
+    n = len(eligible)
+
+    def score(scale):
+        if not eligible:
+            return None
+        return mean([
+            _binary_brier(_confidence_scale_probability(prob, scale), correct)
+            for prob, correct in eligible
+        ])
+
+    baseline_brier = score(1.0)
+
+    grid = []
+    s = CONFIDENCE_GRID_MIN_SCALE
+    while s <= CONFIDENCE_GRID_MAX_SCALE + 1e-9:
+        b = score(s)
+        if b is not None:
+            grid.append((s, b))
+        s += CONFIDENCE_GRID_STEP
+
+    raw_best_scale, raw_best_brier = (
+        min(grid, key=lambda x: x[1])
+        if grid else (1.0, baseline_brier)
+    )
+
+    authority = n / (n + CONFIDENCE_SHRINK_SAMPLES) if n else 0.0
+    shrunk = 1.0 + authority * (raw_best_scale - 1.0)
+
+    if n < CONFIDENCE_MIN_SAMPLES:
+        max_move = 0.0
+    else:
+        maturity = min(1.0, (n - CONFIDENCE_MIN_SAMPLES) / 120.0)
+        max_move = (
+            CONFIDENCE_MAX_MOVE_AT_MIN_SAMPLE
+            + maturity * (
+                CONFIDENCE_MAX_MOVE_MATURE
+                - CONFIDENCE_MAX_MOVE_AT_MIN_SAMPLE
+            )
+        )
+
+    candidate = max(1.0 - max_move, min(1.0 + max_move, shrunk))
+    candidate_brier = score(candidate)
+
+    enough = (
+        CONFIDENCE_SELF_CALIBRATION_ENABLED
+        and len(rows) >= CONFIDENCE_MIN_COMPLETED_FIXTURES
+        and n >= CONFIDENCE_MIN_SAMPLES
+    )
+    passed = bool(
+        enough
+        and baseline_brier is not None
+        and candidate_brier is not None
+        and candidate_brier <= baseline_brier + 1e-12
+    )
+    applied = candidate if passed else 1.0
+
+    return {
+        'version': 'fixture_confidence_self_calibration_v1',
+        'enabled': CONFIDENCE_SELF_CALIBRATION_ENABLED,
+        'active': passed,
+        'completed_fixture_count': len(rows),
+        'sample_count': n,
+        'minimum_completed_fixtures': CONFIDENCE_MIN_COMPLETED_FIXTURES,
+        'minimum_sample_count': CONFIDENCE_MIN_SAMPLES,
+        'raw_best_scale': round(raw_best_scale, 4),
+        'authority': round(authority, 4),
+        'max_allowed_move': round(max_move, 4),
+        'candidate_scale': round(candidate, 4),
+        'applied_scale': round(applied, 4),
+        'validation': {
+            'metric': 'binary_brier_selected_outcome_confidence',
+            'baseline_brier': round_or_none(baseline_brier),
+            'candidate_brier': round_or_none(candidate_brier),
+            'brier_delta_candidate_minus_baseline': round_or_none(
+                candidate_brier - baseline_brier
+                if candidate_brier is not None and baseline_brier is not None
+                else None
+            ),
+            'passed': passed,
+        },
+        'guidance': (
+            'Calibrates only displayed/archived selected-outcome confidence. '
+            'It never changes H/D/A probabilities or fixture selection.'
+        ),
+    }
+
+
+
 def build_progressive_fixture_calibration(rows):
     xg_rows = [
         r for r in rows
@@ -920,8 +1820,58 @@ def build_progressive_fixture_calibration(rows):
     mean_actual_h = mean([r.get('actual_home_goals') for r in xg_rows])
     mean_actual_a = mean([r.get('actual_away_goals') for r in xg_rows])
 
+    home_candidate = bounded_progressive_factor(mean_pred_h, mean_actual_h, n)
+    away_candidate = bounded_progressive_factor(mean_pred_a, mean_actual_a, n)
+
+    candidate_home_factor = safe_float(home_candidate.get('factor'), 1.0)
+    candidate_away_factor = safe_float(away_candidate.get('factor'), 1.0)
+
+    current_abs_errors = []
+    candidate_abs_errors = []
+    current_total_errors = []
+    candidate_total_errors = []
+    current_margin_errors = []
+    candidate_margin_errors = []
+
+    for r in xg_rows:
+        ph = safe_float(r.get('predicted_home_xg'), None)
+        pa = safe_float(r.get('predicted_away_xg'), None)
+        hg = safe_float(r.get('actual_home_goals'), None)
+        ag = safe_float(r.get('actual_away_goals'), None)
+        if None in (ph, pa, hg, ag):
+            continue
+
+        ch = ph * candidate_home_factor
+        ca = pa * candidate_away_factor
+
+        current_abs_errors.extend([abs(ph - hg), abs(pa - ag)])
+        candidate_abs_errors.extend([abs(ch - hg), abs(ca - ag)])
+        current_total_errors.append(abs((ph + pa) - (hg + ag)))
+        candidate_total_errors.append(abs((ch + ca) - (hg + ag)))
+        current_margin_errors.append(abs((ph - pa) - (hg - ag)))
+        candidate_margin_errors.append(abs((ch - ca) - (hg - ag)))
+
+    current_goal_mae = mean(current_abs_errors)
+    candidate_goal_mae = mean(candidate_abs_errors)
+    current_total_mae = mean(current_total_errors)
+    candidate_total_mae = mean(candidate_total_errors)
+    current_margin_mae = mean(current_margin_errors)
+    candidate_margin_mae = mean(candidate_margin_errors)
+
+    validation_passed = bool(
+        home_candidate.get('active')
+        and away_candidate.get('active')
+        and candidate_goal_mae is not None
+        and current_goal_mae is not None
+        and candidate_goal_mae <= current_goal_mae + 1e-12
+    )
+
+    if not validation_passed:
+        home_candidate['factor'] = 1.0
+        away_candidate['factor'] = 1.0
+
     return {
-        'version': 'fixture_progressive_lambda_v1',
+        'version': 'fixture_progressive_lambda_v2_guarded',
         'enabled': PROGRESSIVE_FIXTURE_CALIBRATION_ENABLED,
         'scope': 'population_level_home_away_lambda',
         'changes_structural_weights': False,
@@ -935,18 +1885,35 @@ def build_progressive_fixture_calibration(rows):
             if r.get('gameweek') is not None
         }),
         'home_lambda': {
-            **bounded_progressive_factor(mean_pred_h, mean_actual_h, n),
+            **home_candidate,
             'mean_predicted': round_or_none(mean_pred_h),
             'mean_actual': round_or_none(mean_actual_h),
         },
         'away_lambda': {
-            **bounded_progressive_factor(mean_pred_a, mean_actual_a, n),
+            **away_candidate,
             'mean_predicted': round_or_none(mean_pred_a),
             'mean_actual': round_or_none(mean_actual_a),
         },
+        'validation': {
+            'method': 'completed_fixture_incremental_xg_replay_guard',
+            'current_goal_mae': round_or_none(current_goal_mae),
+            'candidate_goal_mae': round_or_none(candidate_goal_mae),
+            'goal_mae_delta_candidate_minus_current': round_or_none(
+                candidate_goal_mae - current_goal_mae
+                if candidate_goal_mae is not None and current_goal_mae is not None
+                else None
+            ),
+            'current_total_goals_mae': round_or_none(current_total_mae),
+            'candidate_total_goals_mae': round_or_none(candidate_total_mae),
+            'current_goal_difference_mae': round_or_none(current_margin_mae),
+            'candidate_goal_difference_mae': round_or_none(candidate_margin_mae),
+            'passed': validation_passed,
+        },
         'guidance': (
             'Applied only to the next fixture prediction after completed historical '
-            'results are audited. Generic, shrunk and bounded; structural weights stay locked.'
+            'results are audited. Generic, shrunk, progressively bounded, and '
+            'promoted only when incremental historical xG replay does not worsen '
+            'per-team goal MAE. Structural weights stay locked.'
         ),
     }
 
@@ -1002,6 +1969,87 @@ def build_fixture_calibration_impact(rows):
         'note': 'Negative MAE delta means progressive fixture calibration improved the archived prediction.'
     }
 
+
+
+def append_calibration_history(output):
+    """Persist an auditable calibration checkpoint without duplicating reruns."""
+    coverage = output.get('coverage', {}) if isinstance(output, dict) else {}
+    progressive = output.get('progressive_calibration', {}) if isinstance(output, dict) else {}
+    outcome = output.get('outcome_probability_calibration', {}) if isinstance(output, dict) else {}
+    source = output.get('source_weight_calibration', {}) if isinstance(output, dict) else {}
+    market_gate = output.get('market_gate_calibration', {}) if isinstance(output, dict) else {}
+    totals_dispersion = output.get('totals_dispersion_calibration', {}) if isinstance(output, dict) else {}
+    clean_sheet = output.get('clean_sheet_calibration', {}) if isinstance(output, dict) else {}
+    confidence = output.get('confidence_calibration', {}) if isinstance(output, dict) else {}
+
+    checkpoint = {
+        'saved_at_utc': output.get('saved_at_utc'),
+        'completed_fixture_count': coverage.get('completed_fixture_predictions_evaluated', 0),
+        'gameweeks_evaluated': coverage.get('gameweeks_evaluated', []),
+        'home_lambda_factor': (progressive.get('home_lambda', {}) or {}).get('factor', 1.0),
+        'away_lambda_factor': (progressive.get('away_lambda', {}) or {}).get('factor', 1.0),
+        'lambda_validation_passed': (progressive.get('validation', {}) or {}).get('passed', False),
+        'outcome_calibration_active': outcome.get('active', False),
+        'outcome_factors': outcome.get('applied_factors', {'H': 1.0, 'D': 1.0, 'A': 1.0}),
+        'outcome_brier': (outcome.get('validation', {}) or {}).get('candidate_multiclass_brier'),
+        'source_weight_active': source.get('active', False),
+        'analytic_weight': source.get('applied_analytic_weight', SOURCE_WEIGHT_BASE_ANALYTIC),
+        'monte_carlo_weight': source.get('applied_monte_carlo_weight', 1.0 - SOURCE_WEIGHT_BASE_ANALYTIC),
+        'market_gate_active': market_gate.get('active', False),
+        'market_gate_weights': market_gate.get('applied_weights', {}),
+        'totals_dispersion_active': totals_dispersion.get('active', False),
+        'totals_dispersion_multiplier': totals_dispersion.get('applied_multiplier', 1.0),
+        'clean_sheet_active': clean_sheet.get('active', False),
+        'home_clean_sheet_factor': clean_sheet.get('home_factor', 1.0),
+        'away_clean_sheet_factor': clean_sheet.get('away_factor', 1.0),
+        'confidence_active': confidence.get('active', False),
+        'confidence_scale': confidence.get('applied_scale', 1.0),
+        'readiness_stage': (output.get('readiness', {}) or {}).get('stage'),
+    }
+
+    signature = {
+        k: checkpoint[k]
+        for k in (
+            'completed_fixture_count',
+            'home_lambda_factor',
+            'away_lambda_factor',
+            'outcome_calibration_active',
+            'outcome_factors',
+            'source_weight_active',
+            'analytic_weight',
+            'monte_carlo_weight',
+            'market_gate_active',
+            'market_gate_weights',
+            'totals_dispersion_active',
+            'totals_dispersion_multiplier',
+            'clean_sheet_active',
+            'home_clean_sheet_factor',
+            'away_clean_sheet_factor',
+            'confidence_active',
+            'confidence_scale',
+        )
+    }
+
+    history = []
+    if os.path.exists(CALIBRATION_HISTORY_FILE):
+        try:
+            with open(CALIBRATION_HISTORY_FILE, 'r', encoding='utf-8') as f:
+                loaded = json.load(f)
+            if isinstance(loaded, list):
+                history = loaded
+        except Exception:
+            history = []
+
+    if history:
+        last = history[-1]
+        last_signature = {k: last.get(k) for k in signature}
+        if last_signature == signature:
+            return False
+
+    history.append(checkpoint)
+    with open(CALIBRATION_HISTORY_FILE, 'w', encoding='utf-8') as f:
+        json.dump(history, f, indent=2, ensure_ascii=False)
+    return True
 
 
 def main():
@@ -1127,6 +2175,9 @@ def main():
                 'outcome_probs': probs,
                 'home_cs_prob': pct(pred.get('home_cs_prob')),
                 'away_cs_prob': pct(pred.get('away_cs_prob')),
+                'representative_outcome': pred.get('representative_outcome'),
+                'outcome_confidence': pct(pred.get('outcome_confidence')),
+                'confidence_label': pred.get('confidence_label'),
                 'exact_score_hit': exact_hit,
                 'market_home_xg': safe_float(pred.get('market_lam_h')),
                 'market_away_xg': safe_float(pred.get('market_lam_a')),
@@ -1141,6 +2192,37 @@ def main():
                 'market_home_win_prob': pct(pred.get('market_home_win_prob')),
                 'market_draw_prob': pct(pred.get('market_draw_prob')),
                 'market_away_win_prob': pct(pred.get('market_away_win_prob')),
+                'analytic_home_win_prob': pct(pred.get('analytic_home_win_prob')),
+                'analytic_draw_prob': pct(pred.get('analytic_draw_prob')),
+                'analytic_away_win_prob': pct(pred.get('analytic_away_win_prob')),
+                'monte_carlo_home_win_prob': pct(pred.get('monte_carlo_home_win_prob')),
+                'monte_carlo_draw_prob': pct(pred.get('monte_carlo_draw_prob')),
+                'monte_carlo_away_win_prob': pct(pred.get('monte_carlo_away_win_prob')),
+                'football_model_home_win_prob': pct(pred.get('football_model_home_win_prob')),
+                'football_model_draw_prob': pct(pred.get('football_model_draw_prob')),
+                'football_model_away_win_prob': pct(pred.get('football_model_away_win_prob')),
+                'pre_outcome_calibration_home_win_prob': pct(
+                    pred.get('pre_outcome_calibration_home_win_prob')
+                ),
+                'pre_outcome_calibration_draw_prob': pct(
+                    pred.get('pre_outcome_calibration_draw_prob')
+                ),
+                'pre_outcome_calibration_away_win_prob': pct(
+                    pred.get('pre_outcome_calibration_away_win_prob')
+                ),
+                'market_form_alignment': pred.get('market_form_alignment'),
+                'effective_market_weight': safe_float(
+                    pred.get('effective_market_weight'), None
+                ),
+                'raw_home_goal_dispersion_alpha': safe_float(
+                    pred.get('raw_home_goal_dispersion_alpha'), None
+                ),
+                'raw_away_goal_dispersion_alpha': safe_float(
+                    pred.get('raw_away_goal_dispersion_alpha'), None
+                ),
+                'totals_dispersion_calibration_factor': safe_float(
+                    pred.get('totals_dispersion_calibration_factor'), 1.0
+                ),
                 'live_team_form_matches_used': pred.get('live_team_form_matches_used'),
                 'live_home_weight': pred.get('live_home_weight'),
                 'live_away_weight': pred.get('live_away_weight'),
@@ -1161,13 +2243,14 @@ def main():
         'version': 'step6_fixture_diagnostic_v4',
         'saved_at_utc': datetime.now(timezone.utc).isoformat(),
         'policy': {
-            'mode': 'DIAGNOSTIC_ONLY',
-            'changes_predictions': False,
+            'mode': 'SELF_CALIBRATING_GUARDED',
+            'changes_predictions': True,
             'changes_locked_fixture_weights': False,
             'player_specific_adjustments': False,
             'team_specific_adjustments': False,
             'automatic_adjustments_enabled': True,
             'structural_weight_adjustments_enabled': False,
+            'outcome_probability_self_calibration_enabled': True,
             'progressive_lambda_calibration_enabled': True,
             'advanced_distribution_diagnostics': True,
             'source_comparison_enabled': True,
@@ -1186,6 +2269,12 @@ def main():
         },
         'season_to_date': build_metrics(rows),
         'progressive_calibration': build_progressive_fixture_calibration(rows),
+        'outcome_probability_calibration': build_outcome_probability_calibration(rows),
+        'source_weight_calibration': build_source_weight_calibration(rows),
+        'market_gate_calibration': build_market_gate_calibration(rows),
+        'totals_dispersion_calibration': build_totals_dispersion_calibration(rows),
+        'clean_sheet_calibration': build_clean_sheet_calibration(rows),
+        'confidence_calibration': build_confidence_calibration(rows),
         'calibration_impact': build_fixture_calibration_impact(rows),
         'readiness': readiness(len(rows)),
         'per_gameweek': by_gw,
@@ -1193,6 +2282,8 @@ def main():
 
     with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
         json.dump(output, f, indent=2, ensure_ascii=False)
+
+    history_updated = append_calibration_history(output)
 
     print('=' * 70)
     print('Fixture calibration diagnostic complete')
@@ -1274,6 +2365,72 @@ def main():
         f"xG fixtures: {progressive.get('xg_fixture_sample_count', 0)}"
     )
 
+    outcome_cal = output.get('outcome_probability_calibration', {})
+    outcome_factors = outcome_cal.get('applied_factors', {}) or {}
+    outcome_validation = outcome_cal.get('validation', {}) or {}
+    print(
+        "Outcome self-calibration | "
+        f"active={outcome_cal.get('active', False)} | "
+        f"H ×{safe_float(outcome_factors.get('H'), 1.0):.4f} | "
+        f"D ×{safe_float(outcome_factors.get('D'), 1.0):.4f} | "
+        f"A ×{safe_float(outcome_factors.get('A'), 1.0):.4f} | "
+        f"prob fixtures={outcome_cal.get('probability_sample_count', 0)} | "
+        f"Brier Δ={outcome_validation.get('brier_delta_candidate_minus_raw')}"
+    )
+
+    source_cal = output.get('source_weight_calibration', {})
+    source_validation = source_cal.get('validation', {}) or {}
+    print(
+        "Source-weight self-calibration | "
+        f"active={source_cal.get('active', False)} | "
+        f"analytic={source_cal.get('applied_analytic_weight', SOURCE_WEIGHT_BASE_ANALYTIC):.4f} | "
+        f"MC={source_cal.get('applied_monte_carlo_weight', 1.0 - SOURCE_WEIGHT_BASE_ANALYTIC):.4f} | "
+        f"source fixtures={source_cal.get('sample_count', 0)} | "
+        f"Brier Δ={source_validation.get('brier_delta_candidate_minus_baseline')}"
+    )
+
+    market_gate = output.get('market_gate_calibration', {})
+    market_weights = market_gate.get('applied_weights', {}) or {}
+    print(
+        "Market-gate self-calibration | "
+        f"active={market_gate.get('active', False)} | "
+        f"aligned={safe_float(market_weights.get('aligned_full_market'), 0.40):.4f} | "
+        f"neutral={safe_float(market_weights.get('form_neutral_reduced_market'), 0.20):.4f} | "
+        f"conflict={safe_float(market_weights.get('conflict_market_removed'), 0.0):.4f} | "
+        f"samples={market_gate.get('eligible_sample_count', 0)}"
+    )
+
+    totals_cal = output.get('totals_dispersion_calibration', {})
+    totals_validation = totals_cal.get('validation', {}) or {}
+    print(
+        "Totals/dispersion self-calibration | "
+        f"active={totals_cal.get('active', False)} | "
+        f"alpha ×{safe_float(totals_cal.get('applied_multiplier'), 1.0):.4f} | "
+        f"samples={totals_cal.get('sample_count', 0)} | "
+        f"Totals Brier Δ={totals_validation.get('totals_brier_delta_candidate_minus_baseline')} | "
+        f"CS Brier Δ={totals_validation.get('clean_sheet_brier_delta_candidate_minus_baseline')}"
+    )
+
+    cs_cal = output.get('clean_sheet_calibration', {})
+    print(
+        "Clean-sheet self-calibration | "
+        f"active={cs_cal.get('active', False)} | "
+        f"Home CS ×{safe_float(cs_cal.get('home_factor'), 1.0):.4f} | "
+        f"Away CS ×{safe_float(cs_cal.get('away_factor'), 1.0):.4f} | "
+        f"home samples={(cs_cal.get('home', {}) or {}).get('sample_count', 0)} | "
+        f"away samples={(cs_cal.get('away', {}) or {}).get('sample_count', 0)}"
+    )
+
+    conf_cal = output.get('confidence_calibration', {})
+    conf_validation = conf_cal.get('validation', {}) or {}
+    print(
+        "Confidence self-calibration | "
+        f"active={conf_cal.get('active', False)} | "
+        f"scale ×{safe_float(conf_cal.get('applied_scale'), 1.0):.4f} | "
+        f"samples={conf_cal.get('sample_count', 0)} | "
+        f"Brier Δ={conf_validation.get('brier_delta_candidate_minus_baseline')}"
+    )
+
     impact = output.get('calibration_impact', {})
     if impact.get('sample_count', 0):
         change = impact.get('change', {})
@@ -1284,6 +2441,7 @@ def main():
         )
 
     print(f'Saved: {OUTPUT_FILE}')
+    print(f"Calibration history: {CALIBRATION_HISTORY_FILE} ({'updated' if history_updated else 'unchanged'})")
     print('=' * 70)
 
 

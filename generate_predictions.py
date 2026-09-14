@@ -3116,6 +3116,138 @@ def generate_predictions(start_gw=None, max_horizon=None):
             )
 
         # ----------------------------------------------------------------------
+        # [KEYWORD: DEFENDER_ATTACKING_ROLE_PERSISTENCE]
+        #
+        # For defenders, a single huge attacking Gameweek must not define the
+        # live xG/xA rate for several future weeks. At the same time, repeated
+        # actual attacking returns across different matches are evidence that an
+        # advanced/full-back-like role may be persistent even when raw xG/xA is
+        # modest. This layer therefore does two things generically:
+        #
+        #   1) shrinks highly concentrated current-season xG/xA toward the
+        #      recency-weighted rate;
+        #   2) reduces that shrink when goals/assists have been produced across
+        #      multiple separate matches.
+        #
+        # It is deliberately DEF-only and bounded. No player/team names or
+        # tactical labels are hardcoded. The historical/preseason/live blend
+        # below remains the main attacking-rate model.
+        # ----------------------------------------------------------------------
+        if pos == "DEF" and has_current_data and history_profile["matches"] >= 3:
+            played_rows = []
+            for _m in live_history if isinstance(live_history, list) else []:
+                if not isinstance(_m, dict):
+                    continue
+                try:
+                    _mins = max(0.0, float(_m.get("minutes", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _mins = 0.0
+                if _mins <= 0.0:
+                    continue
+                try:
+                    _xg = max(0.0, float(_m.get("expected_goals", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _xg = 0.0
+                try:
+                    _xa = max(0.0, float(_m.get("expected_assists", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _xa = 0.0
+                try:
+                    _g = max(0.0, float(_m.get("goals_scored", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _g = 0.0
+                try:
+                    _a = max(0.0, float(_m.get("assists", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _a = 0.0
+                played_rows.append((_mins, _xg, _xa, _g, _a))
+
+            if played_rows:
+                _games = len(played_rows)
+                _total_xg = sum(r[1] for r in played_rows)
+                _total_xa = sum(r[2] for r in played_rows)
+                _max_xg = max((r[1] for r in played_rows), default=0.0)
+                _max_xa = max((r[2] for r in played_rows), default=0.0)
+
+                _xg_concentration = (_max_xg / _total_xg) if _total_xg > 1e-9 else 0.0
+                _xa_concentration = (_max_xa / _total_xa) if _total_xa > 1e-9 else 0.0
+
+                # Returns in distinct matches are more useful role evidence than
+                # multiple returns piled into one isolated Gameweek.
+                _return_games = sum(1 for r in played_rows if (r[3] + r[4]) > 0.0)
+                _return_game_rate = _return_games / max(float(_games), 1.0)
+
+                # The role signal grows over the first five appearances. Four
+                # starts therefore matter, but do not receive full authority.
+                _persistence_authority = min(1.0, _games / 5.0)
+
+                def _shrink_concentrated_rate(season_rate, recent_rate, concentration):
+                    season_rate = max(0.0, float(season_rate or 0.0))
+                    recent_rate = max(0.0, float(recent_rate or 0.0))
+                    concentration = max(0.0, min(1.0, float(concentration or 0.0)))
+
+                    # Early-season defender xG/xA is especially vulnerable to
+                    # one set-piece chance dominating the sample. Start shrinking
+                    # once a single match owns more than half of the season signal.
+                    # At 100% concentration, four/five appearances can pull as much
+                    # as 75% of that inflated season rate toward the recency profile.
+                    #
+                    # Repeated attacking returns only soften this shrink slightly:
+                    # they are positive role evidence, but they should not allow one
+                    # isolated xG/xA spike to remain authoritative by itself.
+                    concentration_excess = max(0.0, (concentration - 0.50) / 0.50)
+                    repeated_return_support = min(1.0, _return_game_rate / 0.60)
+                    shrink_share = (
+                        0.75
+                        * concentration_excess
+                        * _persistence_authority
+                        * (1.0 - 0.30 * repeated_return_support)
+                    )
+                    shrink_share = max(0.0, min(0.75, shrink_share))
+
+                    # Only shrink toward a LOWER recent rate. A recent surge is
+                    # allowed to stand; this layer is specifically protection
+                    # against one old spike projecting indefinitely.
+                    if recent_rate >= season_rate:
+                        return season_rate
+                    return season_rate * (1.0 - shrink_share) + recent_rate * shrink_share
+
+                current_xg_90 = _shrink_concentrated_rate(
+                    current_xg_90,
+                    history_profile["recent_xg90"],
+                    _xg_concentration,
+                )
+                current_xa_90 = _shrink_concentrated_rate(
+                    current_xa_90,
+                    history_profile["recent_xa90"],
+                    _xa_concentration,
+                )
+
+                # Repeated actual attacking returns across separate matches are
+                # evidence of a persistent attacking role. This matters most for
+                # defenders because a full-back/wing-back can repeatedly arrive in
+                # dangerous zones while still posting modest raw xG/xA in a four-GW
+                # sample. Keep the effect bounded and sample-gated so this cannot
+                # turn ordinary finishing luck into an elite attacking projection.
+                #
+                # NOTE: a clean sheet is absolutely an FPL return for a defender,
+                # but it is deliberately not counted here because this block is
+                # estimating ATTACKING role persistence. CS value is already handled
+                # by the team defensive model and by form/points in decision logic.
+                if _return_games >= 2:
+                    _actual_gi90 = max(0.0, history_profile.get("recent_goals90", 0.0)) + max(
+                        0.0, history_profile.get("recent_assists90", 0.0)
+                    )
+                    _support = min(1.0, ((_return_games - 1) / 2.0)) * _persistence_authority
+                    _support_cap = 0.12 * _support
+                    if _actual_gi90 > 0.0:
+                        _g90 = max(0.0, history_profile.get("recent_goals90", 0.0))
+                        _a90 = max(0.0, history_profile.get("recent_assists90", 0.0))
+                        _mix_den = max(_g90 + _a90, 1e-9)
+                        current_xg_90 += _support_cap * (_g90 / _mix_den)
+                        current_xa_90 += _support_cap * (_a90 / _mix_den)
+
+        # ----------------------------------------------------------------------
         # [KEYWORD: REALIZED_ATTACKING_RETURNS]
         #
         # Realised goals/assists are deliberately NOT folded directly into the
@@ -3521,17 +3653,33 @@ def generate_predictions(start_gw=None, max_horizon=None):
             # Residual against expected output, scaled so tiny xG/xA samples do
             # not create extreme ratios. A full miss of a meaningful xG sample
             # tends toward -1; sustained overperformance tends toward +1.
-            if season_xg >= 0.35:
-                finishing_realization_signal = max(
+            # Continuous evidence weighting: actual goals/assists should never be
+            # completely ignored just because xG/xA sits a little below an arbitrary
+            # threshold. Tiny samples still receive heavy shrinkage, while stronger
+            # chance volume earns full authority.
+            if season_xg > 0.0 or season_goals > 0.0:
+                raw_finishing_signal = max(
                     -1.0,
                     min(1.0, (season_goals - season_xg) / max(1.0, season_xg)),
                 )
+                finishing_evidence = min(
+                    1.0,
+                    (0.75 * min(1.0, season_xg / 0.35))
+                    + (0.25 * min(1.0, season_goals)),
+                )
+                finishing_realization_signal = raw_finishing_signal * finishing_evidence
 
-            if season_xa >= 0.20:
-                creation_realization_signal = max(
+            if season_xa > 0.0 or season_assists > 0.0:
+                raw_creation_signal = max(
                     -1.0,
                     min(1.0, (season_assists - season_xa) / max(0.75, season_xa)),
                 )
+                creation_evidence = min(
+                    1.0,
+                    (0.75 * min(1.0, season_xa / 0.20))
+                    + (0.25 * min(1.0, season_assists)),
+                )
+                creation_realization_signal = raw_creation_signal * creation_evidence
 
             if minutes_26_27 <= 180.0:
                 realization_max_effect = 0.04 * (minutes_26_27 / 180.0)
@@ -4411,11 +4559,51 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             # Long-term pedigree remains the main quality adjustment.
             # Live form is deliberately capped and sample-size weighted.
+            #
+            # CURRENT-GW ATTACK OVERLAP DAMPING
+            # ---------------------------------
+            # For a calibrated immediate fixture, team-xG context is already part
+            # of fdr_multiplier. When that team attack context is unusually strong,
+            # allowing positive pedigree/form uplift to stack at full strength on
+            # the same goal/assist expectation can count related evidence twice.
+            #
+            # We therefore damp ONLY the positive pedigree/form uplift on attacking
+            # components, and only in proportion to how strong the calibrated team
+            # attack context is. The underlying xG/xA rate, minutes, FDR and team-xG
+            # fixture context are untouched. Negative quality/form adjustments are
+            # also untouched. At the maximum 1.30 attack context, 60% of the extra
+            # positive quality uplift is removed; the base attacking expectation is
+            # never capped or hard-coded.
+            raw_quality_multiplier = float(pedigree_multiplier) * float(form_multiplier)
+            fixture_overlap_damping = 0.0
+            effective_attack_quality_multiplier = raw_quality_multiplier
+
+            if calibrated_fixture and raw_quality_multiplier > 1.0:
+                strong_attack_context = max(
+                    0.0,
+                    min(1.0, (float(fixture_attack_context) - 1.0) / 0.30),
+                )
+                fixture_overlap_damping = 0.60 * strong_attack_context
+                effective_attack_quality_multiplier = (
+                    1.0
+                    + (raw_quality_multiplier - 1.0)
+                    * (1.0 - fixture_overlap_damping)
+                )
+
             model_xp = (
                 match_event_xp
-                * pedigree_multiplier
-                * form_multiplier
+                * raw_quality_multiplier
             )
+
+            # Replace only the attacking portion's full positive quality uplift
+            # with the overlap-damped uplift. Non-attacking components retain the
+            # original pedigree/form treatment.
+            if effective_attack_quality_multiplier != raw_quality_multiplier:
+                attacking_component_xp = max(0.0, component_goal + component_assist)
+                model_xp -= (
+                    attacking_component_xp
+                    * (raw_quality_multiplier - effective_attack_quality_multiplier)
+                )
 
             capped_model_xp = min(
                 model_xp,
@@ -4437,6 +4625,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 "pre_multiplier_xp": round(match_event_xp, 4),
                 "pedigree_multiplier": round(float(pedigree_multiplier), 4),
                 "form_multiplier": round(float(form_multiplier), 4),
+                "attack_quality_multiplier_raw": round(float(raw_quality_multiplier), 4),
+                "attack_quality_multiplier_effective": round(float(effective_attack_quality_multiplier), 4),
+                "fixture_overlap_damping": round(float(fixture_overlap_damping), 4),
                 "availability_multiplier": round(
                     float(current_availability_mult if gw == start_gw else 1.0), 4
                 ),
@@ -4461,20 +4652,37 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 # reconciliation pass below. These are not alternative models;
                 # they simply let the player layer respect the fixture model's
                 # total team attacking budget without losing player shares.
+                # Raw attacking expectations establish the player's share of the
+                # calibrated team-xG budget. The overlap-damped expectation is
+                # retained separately and applied AFTER budget reconciliation so
+                # the team scaling step cannot give the damping back.
+                "attack_goal_expectation_raw_pre_reconcile": round(
+                    (
+                        component_goal
+                        / (4.0 if pos == "FWD" else 5.0 if pos == "MID" else 6.0 if pos == "DEF" else 1.0)
+                    )
+                    * float(raw_quality_multiplier)
+                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    6,
+                ) if pos != "GKP" else 0.0,
+                "attack_assist_expectation_raw_pre_reconcile": round(
+                    (component_assist / 3.0)
+                    * float(raw_quality_multiplier)
+                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    6,
+                ) if pos != "GKP" else 0.0,
                 "attack_goal_expectation_pre_reconcile": round(
                     (
                         component_goal
                         / (4.0 if pos == "FWD" else 5.0 if pos == "MID" else 6.0 if pos == "DEF" else 1.0)
                     )
-                    * float(pedigree_multiplier)
-                    * float(form_multiplier)
+                    * float(effective_attack_quality_multiplier)
                     * float(current_availability_mult if gw == start_gw else 1.0),
                     6,
                 ) if pos != "GKP" else 0.0,
                 "attack_assist_expectation_pre_reconcile": round(
                     (component_assist / 3.0)
-                    * float(pedigree_multiplier)
-                    * float(form_multiplier)
+                    * float(effective_attack_quality_multiplier)
                     * float(current_availability_mult if gw == start_gw else 1.0),
                     6,
                 ) if pos != "GKP" else 0.0,
@@ -4593,7 +4801,25 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 + 0.40 * primary_attack_context
             )
         else:
+            primary_attack_context = 1.0
             primary_fdr_mult = primary_base_fdr_mult
+
+        # Same overlap-damped attacking quality multiplier used by current-GW xP.
+        primary_raw_quality_multiplier = (
+            float(pedigree_multiplier) * float(form_multiplier)
+        )
+        primary_effective_attack_quality_multiplier = primary_raw_quality_multiplier
+        if norm_team in gw_start_fixture_lookup and primary_raw_quality_multiplier > 1.0:
+            primary_context_strength = max(
+                0.0,
+                min(1.0, (float(primary_attack_context) - 1.0) / 0.30),
+            )
+            primary_overlap_damping = 0.60 * primary_context_strength
+            primary_effective_attack_quality_multiplier = (
+                1.0
+                + (primary_raw_quality_multiplier - 1.0)
+                * (1.0 - primary_overlap_damping)
+            )
 
         primary_possession_factor = (
             50.0 / max(30.0, primary_possession)
@@ -4613,16 +4839,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 round(
                     base_xg_90
                     * primary_fdr_mult
-                    * pedigree_multiplier
-                    * form_multiplier
+                    * primary_effective_attack_quality_multiplier
                     * current_availability_mult,
                     2
                 ),
                 round(
                     base_xa_90
                     * primary_fdr_mult
-                    * pedigree_multiplier
-                    * form_multiplier
+                    * primary_effective_attack_quality_multiplier
                     * current_availability_mult,
                     2
                 ),
@@ -4777,14 +5001,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
         try:
             _gx = max(
                 0.0,
-                float(_components.get("attack_goal_expectation_pre_reconcile", 0.0) or 0.0),
+                float(_components.get("attack_goal_expectation_raw_pre_reconcile", _components.get("attack_goal_expectation_pre_reconcile", 0.0)) or 0.0),
             )
         except (TypeError, ValueError):
             _gx = 0.0
         try:
             _ax = max(
                 0.0,
-                float(_components.get("attack_assist_expectation_pre_reconcile", 0.0) or 0.0),
+                float(_components.get("attack_assist_expectation_raw_pre_reconcile", _components.get("attack_assist_expectation_pre_reconcile", 0.0)) or 0.0),
             )
         except (TypeError, ValueError):
             _ax = 0.0
@@ -4874,6 +5098,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         _ped = float(_components.get("pedigree_multiplier", 1.0) or 1.0)
         _form = float(_components.get("form_multiplier", 1.0) or 1.0)
+        _raw_quality = float(_components.get("attack_quality_multiplier_raw", _ped * _form) or (_ped * _form))
+        _effective_attack_quality = float(_components.get("attack_quality_multiplier_effective", _raw_quality) or _raw_quality)
         _avail = float(_components.get("availability_multiplier", 1.0) or 1.0)
 
         _pos = str(_row.get("position", "") or "").upper()
@@ -4884,10 +5110,18 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "GKP": 7.5,
         }.get(_pos, 8.5)
 
-        _new_model_xp = min(
-            _ceiling,
-            max(0.0, _new_pre * _ped * _form),
+        # Rebuild xP with the same ordering as the intended model:
+        # 1) establish team-budget share from RAW attacking quality;
+        # 2) reconcile that share to the calibrated team xG ceiling;
+        # 3) apply overlap damping only to the reconciled attacking portion.
+        # Non-attacking components retain the original pedigree/form multiplier.
+        _non_attack_pre = max(0.0, _new_pre - _new_goal_component - _new_assist_component)
+        _attack_pre = max(0.0, _new_goal_component + _new_assist_component)
+        _new_model_xp = (
+            _non_attack_pre * _raw_quality
+            + _attack_pre * _effective_attack_quality
         )
+        _new_model_xp = min(_ceiling, max(0.0, _new_model_xp))
         _new_model_xp *= _avail
         _new_model_xp = max(0.0, _new_model_xp)
 

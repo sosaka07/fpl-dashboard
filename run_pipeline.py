@@ -396,11 +396,39 @@ def archive_pipeline_team_snapshot() -> str:
     bench_compact = [compact_player(p) for p in bench]
     squad_compact = xi_compact + bench_compact
 
-    captain = max(
-        xi_compact,
-        key=lambda p: float(p.get("predicted_xp", 0.0) or 0.0),
+    requested_captain_id = team.get("captain_id")
+    captain = next(
+        (
+            p for p in xi_compact
+            if str(p.get("id")) == str(requested_captain_id)
+        ),
+        None,
     )
+    if captain is None:
+        captain = max(
+            xi_compact,
+            key=lambda p: float(p.get("predicted_xp", 0.0) or 0.0),
+        )
     captain_xp = float(captain.get("predicted_xp", 0.0) or 0.0)
+
+    requested_vice_id = team.get("vice_captain_id")
+    vice_captain = next(
+        (
+            p for p in xi_compact
+            if str(p.get("id")) == str(requested_vice_id)
+        ),
+        None,
+    )
+    if vice_captain is None:
+        ordered_xi = sorted(
+            xi_compact,
+            key=lambda p: float(p.get("predicted_xp", 0.0) or 0.0),
+            reverse=True,
+        )
+        vice_captain = next(
+            (p for p in ordered_xi if str(p.get("id")) != str(captain.get("id"))),
+            None,
+        )
     base_xi_xp = round(
         sum(float(p.get("predicted_xp", 0.0) or 0.0) for p in xi_compact),
         3,
@@ -416,6 +444,8 @@ def archive_pipeline_team_snapshot() -> str:
         "captain_id": captain.get("id"),
         "captain_name": captain.get("web_name"),
         "captain_xp": round(captain_xp, 3),
+        "vice_captain_id": vice_captain.get("id") if vice_captain else None,
+        "vice_captain_name": vice_captain.get("web_name") if vice_captain else None,
         "captain_adjusted_xp": round(base_xi_xp + captain_xp, 3),
         "starting_xi": xi_compact,
         "bench": bench_compact,

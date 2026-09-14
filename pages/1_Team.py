@@ -670,6 +670,77 @@ def value_above_replacement(players):
 
 
 
+
+
+# ==============================================================================
+# CLOSE-CALL SECONDARY EVIDENCE — DECISION LAYER ONLY
+# ==============================================================================
+# Mean xP remains the primary signal. This bounded bonus can only influence close
+# calls (maximum +0.45 decision xP per GW) using evidence the model already owns:
+# live form and repeated attacking returns across separate matches. It never alters
+# displayed/predicted xP, history, or calibration.
+CLOSE_CALL_SECONDARY_MAX_BONUS = 0.45
+
+def close_call_secondary_bonus(player, base_xp):
+    """Bounded decision-only bonus for strong repeated live evidence.
+
+    A one-off goal/assist does not receive persistence credit. Repeated returns in
+    separate Gameweeks do. Authority grows with live minutes, so early-season
+    noise cannot dominate the football prediction. The cap means this layer can
+    break near-ties but cannot overturn a clearly superior xP projection.
+    """
+    try:
+        base_xp = max(0.0, float(base_xp or 0.0))
+    except (TypeError, ValueError):
+        base_xp = 0.0
+
+    try:
+        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        minutes = 0.0
+    authority = min(1.0, minutes / 450.0)
+
+    try:
+        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        form = 0.0
+
+    # Reward only positive live evidence; poor form is already handled by the
+    # existing downside/risk layers.
+    form_signal = min(1.0, max(0.0, form - base_xp) / 3.0)
+    form_bonus = 0.15 * authority * form_signal
+
+    history = player.get("current_season_history")
+    return_games = 0
+    observed_games = 0
+    if isinstance(history, list):
+        for row in history:
+            if not isinstance(row, dict):
+                continue
+            try:
+                row_minutes = float(row.get("minutes", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                row_minutes = 0.0
+            if row_minutes <= 0.0:
+                continue
+            observed_games += 1
+            try:
+                goals = float(row.get("goals_scored", 0.0) or 0.0)
+                assists = float(row.get("assists", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                goals = assists = 0.0
+            if goals > 0.0 or assists > 0.0:
+                return_games += 1
+
+    # The first attacking-return game can be a one-off event. Persistence starts
+    # only with a second separate return and reaches full strength at 3+ games.
+    repeated_return_signal = min(1.0, max(0, return_games - 1) / 2.0)
+    sample_signal = min(1.0, observed_games / 5.0)
+    return_bonus = 0.30 * authority * sample_signal * repeated_return_signal
+
+    return min(CLOSE_CALL_SECONDARY_MAX_BONUS, form_bonus + return_bonus)
+
+
 # ==============================================================================
 # LIVE ROLE RELIABILITY — TEAM OPTIMIZER ONLY
 # ==============================================================================
@@ -861,10 +932,14 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 else defensive_quality_multiplier(p, gw, target_gws)
             )
 
-            optimizer_xp_by_gw[gi, i] = (
+            _decision_base = (
                 optimizer_base
                 * defensive_fallback
                 * live_role_reliability_multiplier(p, gw, target_gws)
+            )
+            optimizer_xp_by_gw[gi, i] = (
+                _decision_base
+                + close_call_secondary_bonus(p, optimizer_base)
             )
 
     weights = horizon_weights(target_gws)
@@ -1160,34 +1235,14 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
 
-    # Preserve existing UI shape using the first selected GW as displayed XI.
+    # ------------------------------------------------------------------
+    # FIXED-SQUAD WEEKLY XI RE-SELECTION
+    # ------------------------------------------------------------------
+    # The joint MILP is allowed to use budget/bench economics to decide which
+    # 15 players are worth owning. Once those 15 are fixed, however, price must
+    # not influence the weekly XI. Re-select every GW using decision xP only.
     first_gw = target_gws[0]
-    first_start = starter_offset
-    first_xi_idx = np.where(res.x[first_start:first_start+n] > 0.5)[0]
-    first_xi = [players[i] for i in first_xi_idx]
-
-    bench = [p for p in squad if p not in first_xi]
-
-    # Order bench: backup GK first, then outfield by first-GW xP.
-    backup_gk = [p for p in bench if p.get('element_type') == 1]
-    outfield_bench = [p for p in bench if p.get('element_type') != 1]
-    outfield_bench = sorted(
-        outfield_bench,
-        key=lambda p: float(
-            (
-                p.get('optimizer_gw_xp_map', p.get('gw_xp_map', {}))
-                or {}
-            ).get(f"GW{first_gw}", 0.0)
-            or 0.0
-        ),
-        reverse=True,
-    )
-    bench = backup_gk[:1] + outfield_bench[:3]
-
-    d = sum(1 for p in first_xi if p.get('element_type') == 2)
-    m = sum(1 for p in first_xi if p.get('element_type') == 3)
-    f = sum(1 for p in first_xi if p.get('element_type') == 4)
-    formation = f"{d}-{m}-{f}"
+    first_xi, bench, formation, _ = choose_best_weekly_xi(squad, first_gw)
 
     # Real, unweighted horizon XI + captain xP for audit/display.
     horizon_xp = 0.0
@@ -1196,29 +1251,28 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     weekly_captain = {}
 
     for gi, gw in enumerate(target_gws):
-        start = starter_offset + gi * n
-        captain_start = captain_offset + gi * n
-
-        xi_idx = np.where(res.x[start:start+n] > 0.5)[0]
-        captain_idx = np.where(res.x[captain_start:captain_start+n] > 0.5)[0]
-
-        xi = [players[i] for i in xi_idx]
+        xi, week_bench, week_formation, week_display_xp = choose_best_weekly_xi(
+            squad, gw
+        )
         weekly_xi[f"GW{gw}"] = [p.get('id') for p in xi]
-
-        horizon_xp += sum(xp_by_gw[gi, i] for i in xi_idx)
+        horizon_xp += week_display_xp
 
         planned_chip = chip_schedule.get(gw)
 
         if planned_chip == 'Bench Boost':
-            squad_set = set(squad_idx.tolist())
-            bench_idx = [i for i in squad_set if i not in set(xi_idx.tolist())]
-            horizon_xp += sum(xp_by_gw[gi, i] for i in bench_idx)
+            horizon_xp += sum(player_gw_xp(p, gw) for p in week_bench)
 
-        if len(captain_idx) > 0:
-            ci = int(captain_idx[0])
-            weekly_captain[f"GW{gw}"] = players[ci].get('id')
+        captain = max(
+            xi,
+            key=lambda p: fixed_squad_decision_xp(p, gw),
+            default=None,
+        )
+        if captain is not None:
+            weekly_captain[f"GW{gw}"] = captain.get('id')
             captain_copies = 2.0 if planned_chip == 'Triple Captain' else 1.0
-            horizon_captain_bonus_xp += xp_by_gw[gi, ci] * captain_copies
+            horizon_captain_bonus_xp += (
+                player_gw_xp(captain, gw) * captain_copies
+            )
 
     return {
         "formation": formation,
@@ -1234,7 +1288,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_chip_aware_role_budget_v12",
+        "optimization_method": "joint_squad_weekly_xi_chip_aware_role_budget_v13_fixed_xi",
         "planned_chip_schedule": {
             str(gw): chip for gw, chip in sorted(chip_schedule.items())
         },
@@ -1697,10 +1751,50 @@ def player_gw_xp(player, gw):
     return 0.0
 
 
+def fixed_squad_decision_xp(player, gw):
+    """
+    Decision xP for WEEKLY XI selection once the 15-player squad is fixed.
+
+    Important separation:
+      - squad construction may use budget/value/bench-economics;
+      - weekly XI selection must not use player price or starter rebates.
+
+    We therefore use upstream optimizer xP plus the existing Team live-role
+    reliability adjustment, but no budget-efficiency or bench-value terms.
+    """
+    key = f"GW{int(gw)}"
+    optimizer_map = player.get("optimizer_xp_by_gw", {}) or {}
+    raw_map = player.get("predicted_xp_by_gw", {}) or {}
+
+    try:
+        if key in optimizer_map:
+            base = max(0.0, float(optimizer_map[key] or 0.0))
+        elif key in raw_map:
+            base = max(0.0, float(raw_map[key] or 0.0))
+        else:
+            base = max(
+                0.0,
+                float(
+                    player.get(
+                        "optimizer_xP",
+                        player.get("predicted_xP", player.get("predicted_points", 0.0)),
+                    )
+                    or 0.0
+                ),
+            )
+    except (TypeError, ValueError):
+        base = 0.0
+
+    return base * live_role_reliability_multiplier(player, gw, [gw])
+
+
 def choose_best_weekly_xi(squad, gw):
     """
-    Pick the highest-xP legal XI from an existing 15-player squad for one GW.
-    This is used by Bench Boost, Triple Captain, Free Hit and Wildcard analysis.
+    Pick the best legal XI from an existing 15-player squad for one GW.
+
+    Selection uses decision xP only. Player price, bench-budget rebates and
+    squad-construction economics cannot change who starts once the squad exists.
+    Displayed totals remain raw player xP.
     """
     if not squad:
         return [], [], '', 0.0
@@ -1713,7 +1807,7 @@ def choose_best_weekly_xi(squad, gw):
     if len(gkps) < 2 or len(defs) < 5 or len(mids) < 5 or len(fwds) < 3:
         return [], [], '', 0.0
 
-    starting_gkp = max(gkps, key=lambda p: player_gw_xp(p, gw))
+    starting_gkp = max(gkps, key=lambda p: fixed_squad_decision_xp(p, gw))
     bench_gkp = [p for p in gkps if p is not starting_gkp][0]
 
     valid_formations = [
@@ -1727,22 +1821,24 @@ def choose_best_weekly_xi(squad, gw):
     best_xp = -1.0
 
     for d_count, m_count, f_count in valid_formations:
-        top_defs = sorted(defs, key=lambda p: player_gw_xp(p, gw), reverse=True)[:d_count]
-        top_mids = sorted(mids, key=lambda p: player_gw_xp(p, gw), reverse=True)[:m_count]
-        top_fwds = sorted(fwds, key=lambda p: player_gw_xp(p, gw), reverse=True)[:f_count]
+        top_defs = sorted(defs, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:d_count]
+        top_mids = sorted(mids, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:m_count]
+        top_fwds = sorted(fwds, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:f_count]
 
         xi = [starting_gkp] + top_defs + top_mids + top_fwds
+        decision_xp = sum(fixed_squad_decision_xp(p, gw) for p in xi)
         xi_xp = sum(player_gw_xp(p, gw) for p in xi)
 
-        if xi_xp > best_xp:
-            best_xp = xi_xp
+        if decision_xp > best_xp:
+            best_xp = decision_xp
             best_xi = xi
             best_formation = f'{d_count}-{m_count}-{f_count}'
             remaining = [p for p in squad if p not in xi and p is not bench_gkp]
-            remaining = sorted(remaining, key=lambda p: player_gw_xp(p, gw), reverse=True)
+            remaining = sorted(remaining, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)
             best_bench = [bench_gkp] + remaining[:3]
 
-    return best_xi, best_bench, best_formation, max(0.0, best_xp)
+    display_xp = sum(player_gw_xp(p, gw) for p in best_xi)
+    return best_xi, best_bench, best_formation, max(0.0, display_xp)
 
 
 def players_for_horizon(player_pool, gws):
