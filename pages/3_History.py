@@ -1861,11 +1861,11 @@ with st.expander(f"👤 My FPL team — GW{selected_gw}", expanded=False):
                 predicted_total = float(manager_summary.get("predicted_total", 0.0) or 0.0)
                 actual_player_total = int(manager_summary.get("actual_player_total", 0) or 0)
                 official_points = manager_summary.get("official_points")
-                comparison_actual = (
-                    int(official_points)
-                    if official_points is not None
-                    else actual_player_total
-                )
+                # Use the live sum of the manager's exact published picks × their
+                # FPL multipliers as the primary score.  The manager-history
+                # entry_history.points field can lag behind updated player totals,
+                # which can otherwise make the headline disagree with the rows.
+                comparison_actual = actual_player_total
                 difference = comparison_actual - predicted_total
 
                 m1, m2, m3, m4 = st.columns(4)
@@ -1881,6 +1881,17 @@ with st.expander(f"👤 My FPL team — GW{selected_gw}", expanded=False):
                     "wildcard": "Wildcard",
                 }
                 m4.metric("Chip", chip_labels.get(active_chip, active_chip or "None"))
+
+                if (
+                    official_points is not None
+                    and int(official_points) != actual_player_total
+                ):
+                    st.caption(
+                        f"FPL manager summary currently reports {int(official_points)} pts; "
+                        f"current player contributions total {actual_player_total} pts. "
+                        "The contribution total is used here because manager-history summaries "
+                        "can update later than player scores."
+                    )
 
                 missing_active = int(
                     manager_summary.get("missing_active_predictions", 0) or 0

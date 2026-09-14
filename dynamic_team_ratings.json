@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "generated_at_utc": "2026-09-14T20:06:02.823073+00:00",
+  "generated_at_utc": "2026-09-14T21:05:11.902098+00:00",
   "target_gameweek": 5,
   "anti_leakage_rule": "prediction_model_fdr uses completed fixtures with event < target_gameweek only; market inputs must come from archived snapshots saved before kickoff",
   "completed_result_source": "official_fpl_api",
-  "completed_fixture_count": 39,
+  "completed_fixture_count": 40,
   "config": {
     "effective_rating_min": 1.0,
     "effective_rating_max": 5.0,
@@ -157,12 +157,12 @@
       "team_name": "Leeds",
       "official_prior_fdr": 2.5,
       "model_start_fdr": 2.5,
-      "prediction_model_fdr": 2.564,
-      "live_model_fdr": 2.564,
-      "prediction_matches_used": 3,
-      "live_matches_used": 3,
-      "prediction_dynamic_weight": 0.225,
-      "live_dynamic_weight": 0.225
+      "prediction_model_fdr": 2.6458,
+      "live_model_fdr": 2.6458,
+      "prediction_matches_used": 4,
+      "live_matches_used": 4,
+      "prediction_dynamic_weight": 0.2625,
+      "live_dynamic_weight": 0.2625
     },
     "liverpool": {
       "team_name": "Liverpool",
@@ -201,12 +201,12 @@
       "team_name": "Newcastle",
       "official_prior_fdr": 2.5,
       "model_start_fdr": 2.5,
-      "prediction_model_fdr": 2.5834,
-      "live_model_fdr": 2.5834,
-      "prediction_matches_used": 3,
-      "live_matches_used": 3,
-      "prediction_dynamic_weight": 0.225,
-      "live_dynamic_weight": 0.225
+      "prediction_model_fdr": 2.5015,
+      "live_model_fdr": 2.5015,
+      "prediction_matches_used": 4,
+      "live_matches_used": 4,
+      "prediction_dynamic_weight": 0.2625,
+      "live_dynamic_weight": 0.2625
     },
     "nott m forest": {
       "team_name": "Nott'm Forest",
@@ -1061,6 +1061,27 @@
       "home_rating_after": 3.9062,
       "away_rating_before": 4.5515,
       "away_rating_after": 4.6058
+    },
+    {
+      "gw": 4,
+      "home_team": "Leeds",
+      "away_team": "Newcastle",
+      "score": "4-1",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_33",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.541,
+      "actual_home_result": 1.0,
+      "result_surprise": 0.459,
+      "market_expected_margin": 0.178,
+      "actual_margin": 3.0,
+      "margin_surprise_signal": 0.8106,
+      "k_factor": 0.145,
+      "rating_delta_home": 0.0818,
+      "home_rating_before": 2.564,
+      "home_rating_after": 2.6458,
+      "away_rating_before": 2.5834,
+      "away_rating_after": 2.5015
     }
   ],
   "live_updates": [
@@ -1882,6 +1903,27 @@
       "home_rating_after": 3.9062,
       "away_rating_before": 4.5515,
       "away_rating_after": 4.6058
+    },
+    {
+      "gw": 4,
+      "home_team": "Leeds",
+      "away_team": "Newcastle",
+      "score": "4-1",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_33",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.541,
+      "actual_home_result": 1.0,
+      "result_surprise": 0.459,
+      "market_expected_margin": 0.178,
+      "actual_margin": 3.0,
+      "margin_surprise_signal": 0.8106,
+      "k_factor": 0.145,
+      "rating_delta_home": 0.0818,
+      "home_rating_before": 2.564,
+      "home_rating_after": 2.6458,
+      "away_rating_before": 2.5834,
+      "away_rating_after": 2.5015
     }
   ]
 }
