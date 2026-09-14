@@ -1430,6 +1430,16 @@ player_pred_gws = {int(k) for k in player_pred_history.keys() if str(k).isdigit(
 actual_gws = {int(k) for k in actual_history.keys() if str(k).isdigit()}
 all_gws = sorted(pred_gws | player_pred_gws | actual_gws)
 
+# History should stop at the latest genuinely relevant Gameweek.  Team/player
+# archives can contain future test snapshots (for example GW13), which should
+# not make the page open on a future Gameweek or clutter the normal selector.
+# Once actual results exist, the only unfinished Gameweek we expose is the
+# immediate next one.  This preserves the normal completed-GW history while
+# still allowing the current/upcoming GW to be audited live.
+if actual_gws:
+    latest_relevant_gw = max(actual_gws) + 1
+    all_gws = [gw for gw in all_gws if gw <= latest_relevant_gw]
+
 if not all_gws:
     st.info(
         "No archived Gameweeks yet. Generate an unlocked single-GW team on the "
