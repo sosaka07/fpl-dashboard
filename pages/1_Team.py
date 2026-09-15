@@ -108,6 +108,101 @@ def normalize_fpl_entry_id(value):
     return entry_id if entry_id > 0 else None
 
 
+FPL_CHIP_NAME_MAP = {
+    "bboost": "Bench Boost",
+    "benchboost": "Bench Boost",
+    "bench_boost": "Bench Boost",
+    "3xc": "Triple Captain",
+    "triplecaptain": "Triple Captain",
+    "triple_captain": "Triple Captain",
+    "freehit": "Free Hit",
+    "free_hit": "Free Hit",
+    "wildcard": "Wildcard",
+}
+
+
+def normalize_fpl_chip_name(value):
+    """Map the public FPL API chip code to the Team-page planner label."""
+    key = str(value or "").strip().lower().replace("-", "_").replace(" ", "")
+    if key in FPL_CHIP_NAME_MAP:
+        return FPL_CHIP_NAME_MAP[key]
+
+    # Retry after removing underscores too, so harmless API/name formatting
+    # differences do not stop a known chip from being recognized.
+    compact = key.replace("_", "")
+    return FPL_CHIP_NAME_MAP.get(compact)
+
+
+def fetch_public_fpl_chip_history(entry_id):
+    """
+    Fetch chip usage from the public /entry/{id}/history/ endpoint.
+
+    This is advisory import metadata only: failure to load chip history must never
+    prevent the user's 15-player squad from loading.
+    """
+    entry_id = normalize_fpl_entry_id(entry_id)
+    if entry_id is None:
+        return None, "Invalid FPL Team ID / Entry ID."
+
+    try:
+        response = requests.get(
+            f"{FPL_API_BASE}/entry/{entry_id}/history/",
+            timeout=10,
+        )
+    except requests.RequestException as exc:
+        return None, f"Could not load chip history: {exc}"
+
+    if response.status_code != 200:
+        return None, f"FPL chip-history API returned HTTP {response.status_code}."
+
+    try:
+        payload = response.json()
+    except ValueError:
+        return None, "FPL chip-history API returned an unreadable response."
+
+    api_chips = payload.get("chips", []) if isinstance(payload, dict) else []
+    usage = []
+
+    for item in api_chips if isinstance(api_chips, list) else []:
+        if not isinstance(item, dict):
+            continue
+
+        chip_name = normalize_fpl_chip_name(item.get("name"))
+        if not chip_name:
+            # Ignore chips the current planner does not model.
+            continue
+
+        try:
+            gw = int(item.get("event"))
+        except (TypeError, ValueError):
+            continue
+
+        if not (1 <= gw <= TOTAL_GAMEWEEKS):
+            continue
+
+        usage.append({
+            "chip": chip_name,
+            "gw": gw,
+            "half": 1 if gw <= 19 else 2,
+            "api_name": item.get("name"),
+        })
+
+    usage.sort(key=lambda row: (row["gw"], row["chip"]))
+
+    used_first = sorted({
+        row["chip"] for row in usage if row["half"] == 1
+    })
+    used_second = sorted({
+        row["chip"] for row in usage if row["half"] == 2
+    })
+
+    return {
+        "usage": usage,
+        "used_first_half": used_first,
+        "used_second_half": used_second,
+    }, None
+
+
 def fetch_public_fpl_squad(entry_id, preferred_gw=None):
     """
     Load the latest publicly available 15-player FPL squad for an Entry ID.
@@ -145,6 +240,10 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
         entry_data = entry_response.json()
     except ValueError:
         return None, "FPL API returned an unreadable response for that Entry ID."
+
+    # Chip usage is public manager-history metadata. Keep it separate from squad
+    # retrieval so a temporary history-endpoint failure never blocks team import.
+    chip_history, chip_history_error = fetch_public_fpl_chip_history(entry_id)
 
     # Start with the app's active prediction GW. Before its deadline, the public
     # picks endpoint will normally fail/not expose the squad, so we automatically
@@ -225,6 +324,23 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
             "vice_captain_id": vice_captain_id,
             "bank_m": bank_m,
             "raw_picks": picks,
+            "chip_history_loaded": isinstance(chip_history, dict),
+            "chip_history_error": chip_history_error,
+            "chip_usage": (
+                list(chip_history.get("usage", []) or [])
+                if isinstance(chip_history, dict)
+                else []
+            ),
+            "used_chips_first_half": (
+                list(chip_history.get("used_first_half", []) or [])
+                if isinstance(chip_history, dict)
+                else None
+            ),
+            "used_chips_second_half": (
+                list(chip_history.get("used_second_half", []) or [])
+                if isinstance(chip_history, dict)
+                else None
+            ),
         }, None
 
     if last_http_error is not None:
@@ -283,6 +399,11 @@ def apply_imported_fpl_squad(import_result, all_players):
     st.session_state["persisted_user_team_squad_ids"] = list(imported_ids)
     st.session_state["persisted_team_squad_ids"] = list(imported_ids)
     imported_bank_m = float(import_result.get("bank_m", 0.0) or 0.0)
+    chip_history_loaded = bool(import_result.get("chip_history_loaded"))
+    chip_usage = list(import_result.get("chip_usage", []) or [])
+    used_first_half = import_result.get("used_chips_first_half")
+    used_second_half = import_result.get("used_chips_second_half")
+
     st.session_state["fpl_import_info"] = {
         "entry_id": import_result.get("entry_id"),
         "entry_name": import_result.get("entry_name", ""),
@@ -291,7 +412,26 @@ def apply_imported_fpl_squad(import_result, all_players):
         "vice_captain_id": import_result.get("vice_captain_id"),
         "bank_m": imported_bank_m,
         "element_ids": list(imported_ids),
+        "chip_history_loaded": chip_history_loaded,
+        "chip_history_error": import_result.get("chip_history_error"),
+        "chip_usage": chip_usage,
+        "used_chips_first_half": (
+            list(used_first_half or []) if used_first_half is not None else None
+        ),
+        "used_chips_second_half": (
+            list(used_second_half or []) if used_second_half is not None else None
+        ),
     }
+
+    # When the public chip-history endpoint succeeded, make its result the default
+    # chip-availability state. The existing multiselect remains editable, so the
+    # user can still correct anything manually if FPL changes its API semantics.
+    #
+    # If chip-history loading failed, preserve whatever the user had entered before
+    # rather than silently replacing it with an empty list.
+    if chip_history_loaded:
+        st.session_state["chips_used_first_half"] = list(used_first_half or [])
+        st.session_state["chips_used_second_half"] = list(used_second_half or [])
 
     # Force the existing horizon-change block to rebuild squad_data from these
     # 15 locked players on the next rerun.
@@ -3586,6 +3726,26 @@ def render_chip_planner(
 
     with st.expander('Chip availability / already-used chips', expanded=False):
         chip_options = ['Bench Boost', 'Triple Captain', 'Free Hit', 'Wildcard']
+
+        imported_chip_info = st.session_state.get("fpl_import_info") or {}
+        if imported_chip_info.get("chip_history_loaded"):
+            imported_usage = imported_chip_info.get("chip_usage", []) or []
+            if imported_usage:
+                imported_usage_text = ", ".join(
+                    f"GW{int(row['gw'])} {row['chip']}"
+                    for row in imported_usage
+                    if row.get("gw") is not None and row.get("chip")
+                )
+                st.caption(
+                    "Auto-filled from the loaded FPL Team ID: "
+                    f"**{imported_usage_text}**. You can still edit the fields below."
+                )
+            else:
+                st.caption(
+                    "FPL Team ID chip history loaded successfully; no used planner "
+                    "chips were detected yet."
+                )
+
         used_first = st.multiselect(
             'Already used in GW1-19',
             chip_options,
@@ -4766,8 +4926,11 @@ selection_card.write(
 selection_card.markdown("#### 🔗 Load My FPL Squad")
 selection_card.caption(
     "Enter your public **FPL Team ID / Entry ID** to load the latest published "
-    "15-player squad automatically. No password, cookie or FPL login is required. "
-    "You can still edit the imported squad manually below."
+    "15-player squad automatically. The same public import also checks your chip "
+    "history so already-used Bench Boost, Triple Captain, Free Hit and Wildcard "
+    "are filled into the Chip Strategy Planner automatically. No password, cookie "
+    "or FPL login is required. You can still edit the imported squad or chip "
+    "availability manually."
 )
 
 fpl_import_col, fpl_button_col = selection_card.columns([3, 1])
@@ -4815,10 +4978,28 @@ if load_fpl_clicked:
                 selection_card.error(validation_error)
             else:
                 st.session_state["last_fpl_entry_id"] = normalized_entry
+                imported_chip_usage = imported_squad.get("chip_usage", []) or []
+                if imported_squad.get("chip_history_loaded"):
+                    if imported_chip_usage:
+                        chip_text = ", ".join(
+                            f"GW{int(row['gw'])} {row['chip']}"
+                            for row in imported_chip_usage
+                            if row.get("gw") is not None and row.get("chip")
+                        )
+                        chip_suffix = f" Used chips detected: {chip_text}."
+                    else:
+                        chip_suffix = " No used planner chips detected yet."
+                else:
+                    chip_suffix = (
+                        " Chip history could not be loaded, so existing manual "
+                        "chip-availability settings were preserved."
+                    )
+
                 st.session_state["fpl_import_flash"] = (
                     f"Loaded 15 players from FPL Team ID {normalized_entry} "
                     f"(latest public squad: GW{imported_squad['gameweek']}) "
                     f"with £{float(imported_squad.get('bank_m', 0.0) or 0.0):.1f}m in the bank."
+                    f"{chip_suffix}"
                 )
                 st.rerun()
 
@@ -4841,8 +5022,21 @@ if (
     imported_label += (
         f" · Bank **£{float(saved_import.get('bank_m', 0.0) or 0.0):.1f}m**"
     )
+    chip_usage = saved_import.get("chip_usage", []) or []
+    if saved_import.get("chip_history_loaded"):
+        if chip_usage:
+            chip_summary = " · Used chips: " + ", ".join(
+                f"GW{int(row['gw'])} {row['chip']}"
+                for row in chip_usage
+                if row.get("gw") is not None and row.get("chip")
+            )
+        else:
+            chip_summary = " · Used chips: none detected"
+    else:
+        chip_summary = " · Chip history: unavailable"
+
     selection_card.info(
-        f"Current owned squad source: {imported_label}. "
+        f"Current owned squad source: {imported_label}{chip_summary}. "
         "Manual changes below remain available."
     )
 

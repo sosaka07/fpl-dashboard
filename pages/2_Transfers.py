@@ -1501,15 +1501,25 @@ def free_transfer_required_gain(
     saved_ft_cap = max(1, int(saved_ft_cap))
     base_min_gain = max(0.0, float(base_min_gain))
 
-    # Require a meaningful average edge across short horizons, but cap the
-    # absolute hurdle so long-range planning does not become inert.
-    horizon_hurdle = min(
-        4.00,
-        max(base_min_gain, 0.65 * horizon_len),
-    )
+    # A free transfer has opportunity value, but it should NOT become more
+    # expensive merely because the user selected a long horizon. The old rule
+    # scaled the hurdle with horizon length (up to 4.0 xP), which could make the
+    # planner hoard transfers for many weeks and then perform a final-GW cleanup.
+    #
+    # The route already evaluates IN-vs-OUT xP over the *whole remaining horizon*,
+    # so a durable upgrade naturally earns more gain when bought early. Keep the
+    # spend hurdle modest and approximately horizon-invariant: enough to suppress
+    # tiny forecast-noise moves, but low enough to improve the squad promptly.
+    if horizon_len == 1:
+        horizon_hurdle = max(base_min_gain, 0.65)
+    elif horizon_len <= 3:
+        horizon_hurdle = max(base_min_gain, 0.90)
+    else:
+        horizon_hurdle = max(base_min_gain, 1.25)
 
-    # Banking is most valuable with only 1 FT. As the bank fills, reduce the
-    # hurdle because rolling again has less marginal value.
+    # Banking still has real option value with only one FT. As the bank fills,
+    # lower the hurdle aggressively because another roll increasingly risks
+    # delaying useful upgrades for no scoring benefit.
     if saved_ft_cap <= 1:
         bank_fill = 1.0
     else:
@@ -1518,12 +1528,19 @@ def free_transfer_required_gain(
             min(1.0, (ft_bank - 1) / (saved_ft_cap - 1)),
         )
 
-    bank_multiplier = 1.0 - 0.45 * bank_fill
+    bank_multiplier = 1.0 - 0.40 * bank_fill
 
-    # On the last Gameweek in the selected horizon there is no future route
-    # value to banking, so keep only the ordinary minimum-gain protection.
-    if horizon_len == 1:
-        return max(base_min_gain, 0.65)
+    # At the saved-FT cap, rolling again cannot increase the bank: the newly
+    # earned FT would simply be lost. In that exact state the opportunity cost
+    # of spending ONE free transfer is therefore close to zero. Allow any
+    # genuinely positive horizon upgrade to use that otherwise-expiring FT.
+    #
+    # This is deliberately not a forced transfer: if no legal move improves the
+    # remaining-horizon projection, the route can still roll at the cap. Once
+    # one FT has been spent, later moves in the same GW are evaluated with the
+    # normal lower-bank hurdle again.
+    if ft_bank >= saved_ft_cap:
+        return 0.05
 
     return max(
         base_min_gain,
@@ -1879,6 +1896,7 @@ def build_transfer_route(
 
         free_transfers_used = min(len(transfers), free_slots_at_start)
         ft_bank = max(0, ft_bank - free_transfers_used)
+        ft_remaining_after_moves = ft_bank
 
         hit_cost = hits_used * hit_cost_points
         net_horizon_gain = gross_horizon_gain - hit_cost
@@ -1911,6 +1929,7 @@ def build_transfer_route(
             "transfers": transfers,
             "transfer_count": len(transfers),
             "free_transfers_used": free_transfers_used,
+            "ft_remaining_after_moves": ft_remaining_after_moves,
             "hits_used": hits_used,
             "hit_cost": hit_cost,
             "gross_gain": gross_horizon_gain,
@@ -3467,6 +3486,7 @@ if route and signature == current_signature:
             "Recommendation": step["description"],
             "Transfers": int(step.get("transfer_count", 0) or 0),
             "Free used": int(step.get("free_transfers_used", 0) or 0),
+            "FT after moves": int(step.get("ft_remaining_after_moves", 0) or 0),
             "Hits": int(step.get("hits_used", 0) or 0),
             "Hit cost": (
                 f"-{float(step.get('hit_cost', 0.0) or 0.0):.0f}"
