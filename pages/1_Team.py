@@ -3846,6 +3846,89 @@ def render_chip_planner(
 
     st.markdown('#### Chip-by-chip view')
 
+    def _chip_plan_explanatory_reason(item, all_opportunities, full_plan, squad):
+        """Explain *why* the selected chip/week won instead of repeating gain."""
+        chip = item.get('chip', '')
+        gw = item.get('gw')
+        action = item.get('action')
+
+        if action != 'PLAY' or gw is None:
+            return item.get('detail', '')
+
+        # Restrict comparisons to the same half and currently analysed window.
+        half_start, half_end = (1, 19) if int(gw) <= 19 else (20, 38)
+        chip_opps = [
+            o for o in all_opportunities
+            if o.get('chip') == chip
+            and half_start <= int(o.get('gw', 0) or 0) <= half_end
+        ]
+
+        # Other scheduled chips make those GWs unavailable to this chip.
+        occupied_by_other = {
+            int(p.get('gw')): p.get('chip')
+            for p in full_plan
+            if p.get('action') == 'PLAY'
+            and p.get('gw') is not None
+            and p.get('chip') != chip
+        }
+        legal_non_conflicting = [
+            o for o in chip_opps
+            if int(o.get('gw', 0) or 0) not in occupied_by_other
+            and not (chip == 'Free Hit' and int(o.get('gw', 0) or 0) == 1)
+        ]
+
+        absolute_best = max(chip_opps, key=lambda o: float(o.get('gain', 0.0) or 0.0), default=None)
+        available_best = max(legal_non_conflicting, key=lambda o: float(o.get('gain', 0.0) or 0.0), default=None)
+
+        chosen_is_available_best = (
+            available_best is not None
+            and int(available_best.get('gw', -1)) == int(gw)
+        )
+
+        conflict_note = ''
+        if absolute_best is not None and int(absolute_best.get('gw', -1)) != int(gw):
+            blocked_gw = int(absolute_best.get('gw', -1))
+            blocker = occupied_by_other.get(blocked_gw)
+            if blocker:
+                conflict_note = f' GW{blocked_gw} scores higher for this chip but is reserved for {blocker}.'
+
+        # Count how much a temporary/permanent optimized squad differs from the
+        # current 15. This gives the reason column useful structural context.
+        recommended = item.get('recommended_squad', []) or []
+        squad_changes = 0
+        if recommended and squad:
+            current_keys = {lineup_player_key(p) for p in squad}
+            recommended_keys = {lineup_player_key(p) for p in recommended}
+            squad_changes = len(recommended_keys - current_keys)
+
+        if chip == 'Wildcard':
+            window = item.get('comparison_window', []) or []
+            if window:
+                window_text = f'GW{window[0]}–GW{window[-1]}'
+            else:
+                window_text = f'GW{gw}'
+            lead = 'Best non-conflicting Wildcard window in the selected horizon' if chosen_is_available_best else 'Selected Wildcard window after chip conflicts are resolved'
+            changes = f'; rebuilds {squad_changes} of 15 squad slots' if squad_changes else ''
+            return f'{lead}; the optimized permanent squad keeps its advantage across {window_text}{changes}.{conflict_note}'.strip()
+
+        if chip == 'Free Hit':
+            lead = 'Best non-conflicting one-week squad gap in the selected horizon' if chosen_is_available_best else 'Selected one-week spike after chip conflicts are resolved'
+            changes = f'; {squad_changes} temporary squad changes exploit the GW{gw} fixture set' if squad_changes else f'; optimized specifically for the GW{gw} fixture set'
+            return f'{lead}{changes}.{conflict_note}'.strip()
+
+        if chip == 'Bench Boost':
+            expiry = ' It is also scheduled before the GW19 chip reset.' if int(gw) <= 19 else ' It is also scheduled before the GW38 chip reset.'
+            lead = 'Best non-conflicting bench-total week in the selected horizon' if chosen_is_available_best else 'Best available bench-total slot after chip conflicts are resolved'
+            return f'{lead}; all four bench scores count instead of being left unused.{expiry}{conflict_note}'.strip()
+
+        if chip == 'Triple Captain':
+            detail = str(item.get('detail', '') or '')
+            captain_name = detail.split(' projects ')[0].strip() if ' projects ' in detail else 'The selected captain'
+            lead = 'Best non-conflicting captain projection in the selected horizon' if chosen_is_available_best else 'Best available captain slot after chip conflicts are resolved'
+            return f'{lead}; {captain_name} receives the extra third copy of captain points in GW{gw}.{conflict_note}'.strip()
+
+        return item.get('detail', '')
+
     # Chronological display: chip usage is shown in ascending Gameweek order.
     # HOLD rows are placed after scheduled chips inside each half.
     half_order = {'First Half': 0, 'Second Half': 1}
@@ -3869,7 +3952,9 @@ def render_chip_planner(
             ),
             'Chip Score / 10': item['score'],
             'Expected Gain xP': round(float(item['gain']), 2),
-            'Reason': item['detail'],
+            'Reason': _chip_plan_explanatory_reason(
+                item, opportunities, display_plan, current_squad
+            ),
         })
     render_chip_plan_table(
         pd.DataFrame(plan_rows),

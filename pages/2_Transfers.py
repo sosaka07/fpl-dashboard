@@ -1415,12 +1415,166 @@ def apply_close_call_rerank(candidates, gws):
     return candidates
 
 
+
+
+# ==============================================================================
+# TEAM-ALIGNED FIXED-SQUAD HORIZON OBJECTIVE
+# ==============================================================================
+# Transfers must not immediately dismantle a squad that Team has just declared
+# optimal for the same horizon. The old transfer gain compared only the OUT and
+# IN players' individual horizon xP. Team, however, optimizes the *whole 15-man
+# squad*: legal XI selection each GW, normal captaincy, bench insurance, live-role
+# reliability, close-call evidence and bench-budget efficiency all matter.
+#
+# Evaluate transfer gain as the change in that same fixed-squad objective. This
+# keeps transfer sequencing path-dependent, but makes the two pages agree on what
+# constitutes an improvement to a given squad.
+_FIXED_SQUAD_OBJECTIVE_CACHE = {}
+_TEAM_ALIGNED_PLAYER_XP_CACHE = {}
+
+
+def _team_horizon_weights_for_transfers(gws):
+    """Exact Team-page opening-squad horizon weighting, keyed by integer GW."""
+    gws = list(gws or [])
+    if not gws:
+        return {}
+    n = len(gws)
+    if n <= 1:
+        return {gws[0]: 1.0}
+    if n <= 3:
+        terminal_retention = 0.96
+    elif n <= 5:
+        terminal_retention = 0.92
+    elif n <= 10:
+        terminal_retention = 0.84
+    elif n <= 19:
+        terminal_retention = 0.75
+    else:
+        terminal_retention = 0.70
+    decay = terminal_retention ** (1.0 / float(n - 1))
+    raw = [(gw, decay ** i) for i, gw in enumerate(gws)]
+    mean_w = sum(w for _, w in raw) / len(raw)
+    return {gw: (w / mean_w if mean_w > 0 else 1.0) for gw, w in raw}
+
+def _team_optimizer_player_xp(player, gw, target_gws):
+    """Team-page decision xP including its close-call secondary evidence.
+
+    This value is reused across many candidate squads during route search, so cache
+    it by player/GW/horizon instead of recomputing form/history evidence hundreds
+    of times on the same Streamlit rerun.
+    """
+    target_tuple = tuple(int(x) for x in (target_gws or []))
+    cache_key = (player_key(player), int(gw), target_tuple)
+    if cache_key in _TEAM_ALIGNED_PLAYER_XP_CACHE:
+        return _TEAM_ALIGNED_PLAYER_XP_CACHE[cache_key]
+
+    optimizer_base = player_gw_xp(player, gw, optimizer=True)
+    role_adjusted = optimizer_base * transfer_team_role_reliability_multiplier(
+        player, gw, target_tuple
+    )
+    value = role_adjusted + close_call_secondary_bonus(player, optimizer_base)
+    _TEAM_ALIGNED_PLAYER_XP_CACHE[cache_key] = float(value)
+    return float(value)
+
+def _fixed_squad_best_gw_objective(squad, gw, target_gws, gw_weight, total_weight):
+    """Best legal XI+captain objective for one GW, matching Team's MILP terms."""
+    players = list(squad or [])
+    by_pos = {1: [], 2: [], 3: [], 4: []}
+    xp = {}
+    bench_w = {}
+    rebate = {}
+
+    for p in players:
+        k = player_key(p)
+        xp[k] = _team_optimizer_player_xp(p, gw, target_gws)
+        bench_w[k] = transfer_team_bench_insurance_weight(p)
+        # Team charges a one-time luxury-bench penalty and rebates it in
+        # proportion to weighted starts across the horizon.
+        rebate[k] = transfer_team_bench_budget_rebate(p) * (gw_weight / max(total_weight, 1e-9))
+        pos = get_position_id(p)
+        if pos in by_pos:
+            by_pos[pos].append(p)
+
+    # Squad-variable bench-insurance contribution exists regardless of XI.
+    base = sum(xp[player_key(p)] * gw_weight * bench_w[player_key(p)] for p in players)
+
+    best = None
+    for n_def in range(3, 6):
+        for n_mid in range(2, 6):
+            n_fwd = 10 - n_def - n_mid
+            if not (1 <= n_fwd <= 3):
+                continue
+            if len(by_pos[1]) < 1 or len(by_pos[2]) < n_def or len(by_pos[3]) < n_mid or len(by_pos[4]) < n_fwd:
+                continue
+
+            # For each formation, the starter coefficient is Team's
+            # (1-bench_weight)*xP plus the proportional bench-budget rebate.
+            chosen = []
+            for pos, count in ((1,1),(2,n_def),(3,n_mid),(4,n_fwd)):
+                ranked = sorted(
+                    by_pos[pos],
+                    key=lambda p: (
+                        xp[player_key(p)] * gw_weight * (1.0 - bench_w[player_key(p)])
+                        + rebate[player_key(p)]
+                    ),
+                    reverse=True,
+                )
+                chosen.extend(ranked[:count])
+
+            starter_add = sum(
+                xp[player_key(p)] * gw_weight * (1.0 - bench_w[player_key(p)])
+                + rebate[player_key(p)]
+                for p in chosen
+            )
+            captain_add = max((xp[player_key(p)] * gw_weight for p in chosen), default=0.0)
+            value = base + starter_add + captain_add
+            if best is None or value > best:
+                best = value
+
+    return float(best if best is not None else base)
+
+def fixed_squad_horizon_objective(squad, gws):
+    """Team-aligned objective for an already-fixed legal 15-player squad."""
+    gws = tuple(int(gw) for gw in (gws or []))
+    squad_sig = tuple(sorted(player_key(p) for p in (squad or [])))
+    cache_key = (squad_sig, gws)
+    if cache_key in _FIXED_SQUAD_OBJECTIVE_CACHE:
+        return _FIXED_SQUAD_OBJECTIVE_CACHE[cache_key]
+    if not gws:
+        return 0.0
+
+    weights = _team_horizon_weights_for_transfers(gws)
+    total_weight = sum(weights.values()) or 1.0
+
+    # Team's full bench-budget penalty is charged once per squad member.
+    luxury_penalty = sum(transfer_team_bench_budget_rebate(p) for p in squad)
+    total = -luxury_penalty
+    for gw in gws:
+        total += _fixed_squad_best_gw_objective(
+            squad, gw, list(gws), weights.get(gw, 1.0), total_weight
+        )
+
+    _FIXED_SQUAD_OBJECTIVE_CACHE[cache_key] = float(total)
+    return float(total)
+
+
 def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
+    """Return the strongest legal same-position replacements.
+
+    Team-aligned whole-squad scoring is intentionally more expensive than the old
+    player-vs-player comparison. To keep long routes responsive, first make a wide
+    cheap shortlist using the existing individual horizon signals, then run the
+    exact whole-squad objective only on that shortlist. The shortlist is deliberately
+    much wider than the returned top_n, so the Team/Transfers alignment is preserved
+    without evaluating every player in the 650+ player pool for every lookahead.
+    """
     owned = {player_key(p) for p in squad}
-    candidates = []
+    prelim = []
 
     out_xp = weighted_horizon_xp(player_out, gws)
     out_cost = get_cost_m(player_out)
+    sell_urgency = sell_urgency_score(player_out)
+    out_opportunity = opportunity_score(player_out, gws)
 
     for p in pool:
         if player_key(p) in owned:
@@ -1433,23 +1587,28 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
             continue
 
         in_xp = weighted_horizon_xp(p, gws)
-        gain = in_xp - out_xp
+        opportunity_delta = opportunity_score(p, gws) - out_opportunity
+        approx_gain = in_xp - out_xp
+        approx_score = approx_gain + 0.08 * opportunity_delta + 0.90 * sell_urgency
+        prelim.append((approx_score, p, in_xp, opportunity_delta))
+
+    if not prelim:
+        return []
+
+    prelim.sort(key=lambda x: x[0], reverse=True)
+    # 3x the requested result size, with a floor of 12 and ceiling of 24. This
+    # cuts the expensive whole-squad evaluations dramatically while remaining
+    # broad enough to retain formation/bench-value alternatives.
+    shortlist_n = min(len(prelim), max(12, min(24, int(top_n) * 3)))
+    shortlist = prelim[:shortlist_n]
+
+    squad_objective_before = fixed_squad_horizon_objective(squad, gws)
+    candidates = []
+    for _, p, in_xp, opportunity_delta in shortlist:
+        candidate_squad = apply_transfer(squad, player_out, p)
+        gain = fixed_squad_horizon_objective(candidate_squad, gws) - squad_objective_before
         new_bank = bank_m + out_cost - get_cost_m(p)
 
-        sell_urgency = sell_urgency_score(player_out)
-        opportunity_delta = (
-            opportunity_score(p, gws)
-            - opportunity_score(player_out, gws)
-        )
-
-        # Transfer ranking must compare IN versus OUT symmetrically. Previously
-        # the candidate received an opportunity/form/minutes bonus without
-        # subtracting the owned player's equivalent value, which made marginal
-        # sales look better than they really were.
-        # Record the change in bank, but do not reward cash merely for existing.
-        # Its real value is expressed through ``new_bank``: the lookahead and the
-        # later route can select stronger players only when this saving actually
-        # makes those moves affordable.
         bank_value_adjustment, bank_delta = transfer_bank_value_adjustment(
             player_out,
             p,
@@ -1474,7 +1633,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
             "score": decision_score,
         })
 
-    candidates = apply_close_call_rerank(candidates, gws)
+    # Close-call evidence is already inside the Team-aligned fixed-squad objective.
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates[:top_n]
 
@@ -3405,56 +3564,19 @@ if st.button(
         st.success("Transfer route generated.")
 
 # --------------------------------------------------------------------------
-# AUTOMATIC "WOULD A HIT HELP?" SHADOW ANALYSIS
+# OPTIONAL HIT ANALYSIS
 # --------------------------------------------------------------------------
-# Even with hits disabled, compare against a shadow route that may take ONE
-# paid transfer in a Gameweek. The comparison is made on NET projected FPL
-# points after every -4 deduction.
+# Do NOT build shadow routes automatically on every Streamlit rerun.
+# A page refresh, sidebar interaction, sort change, or any other widget action
+# reruns this script; rebuilding two full multi-GW routes here made Transfers
+# appear frozen even when the user had not requested a new route.
+#
+# When hits are enabled, the main route itself is already hit-aware. With hits
+# disabled we simply show the saved no-hit route and avoid any hidden expensive
+# optimisation work. This keeps refresh/sidebar interactions immediate and does
+# not alter transfer recommendations or xP calculations.
 shadow_hit_route = None
 shadow_hit_advantage = 0.0
-
-if len(my_squad) == 15 and effective_max_hits == 0:
-    no_hit_comparison_route = build_transfer_route(
-        my_squad,
-        players,
-        target_gws,
-        starting_bank_m=starting_itb,
-        starting_ft=starting_ft,
-        saved_ft_cap=saved_ft_cap,
-        max_hits_per_gw=0,
-    )
-
-    shadow_hit_route = build_transfer_route(
-        my_squad,
-        players,
-        target_gws,
-        starting_bank_m=starting_itb,
-        starting_ft=starting_ft,
-        saved_ft_cap=saved_ft_cap,
-        max_hits_per_gw=1,
-    )
-
-    shadow_hit_advantage = (
-        route_projected_total(shadow_hit_route)
-        - route_projected_total(no_hit_comparison_route)
-    )
-
-    hit_steps = [
-        step
-        for step in shadow_hit_route
-        if int(step.get("hits_used", 0) or 0) > 0
-    ]
-
-    if shadow_hit_advantage > 0.25 and hit_steps:
-        first_hit = hit_steps[0]
-        st.info(
-            "💡 **Optional hit identified:** allowing one paid transfer per "
-            f"Gameweek improves the projected NET horizon by "
-            f"**{shadow_hit_advantage:+.2f} xP** after hit deductions. "
-            f"First hit opportunity: **GW{first_hit['gw']} — "
-            f"{first_hit['description']}**. Enable **Allow the route to take hits** "
-            "in the sidebar to build the full hit-aware route."
-        )
 
 route = st.session_state.get("transfer_route")
 signature = st.session_state.get("transfer_route_signature")
