@@ -540,6 +540,19 @@ _OPPORTUNITY_CACHE = {}
 _SELL_URGENCY_CACHE = {}
 
 
+def _transfer_terminal_retention(horizon_len):
+    """Relative weight of the last GW versus the first for transfer planning."""
+    n = max(1, int(horizon_len or 1))
+    if n <= 1: return 1.00
+    if n <= 3: return 0.82
+    if n <= 5: return 0.68
+    if n <= 8: return 0.55
+    if n <= 10: return 0.48
+    if n <= 15: return 0.35
+    if n <= 19: return 0.30
+    return 0.25
+
+
 def horizon_weights(gws):
     gws = tuple(gws)
     if gws in _HORIZON_WEIGHT_CACHE:
@@ -551,9 +564,9 @@ def horizon_weights(gws):
         _HORIZON_WEIGHT_CACHE[gws] = result
         return result
 
-    # Transfer decisions should care most about the next few weeks without
-    # ignoring the rest of the selected route.
-    terminal_retention = 0.78 if len(gws) >= 8 else (0.84 if len(gws) >= 5 else 0.92)
+    # Receding-horizon discount: the current fixture matters much more than
+    # distant forecasts because the pipeline will be rerun after each GW.
+    terminal_retention = _transfer_terminal_retention(len(gws))
     decay = terminal_retention ** (1.0 / max(len(gws) - 1, 1))
     raw = {gw: decay ** i for i, gw in enumerate(gws)}
     mean = sum(raw.values()) / len(raw)
@@ -1381,40 +1394,164 @@ def close_call_secondary_bonus(player, avg_xp):
     return_bonus = 0.30 * authority * sample_signal * repeated_return_signal
     return min(CLOSE_CALL_SECONDARY_MAX_BONUS, form_bonus + return_bonus)
 
-def apply_close_call_rerank(candidates, gws):
-    """Re-rank only candidates whose average xP is genuinely close to the leader.
+def _close_call_group_key(candidate):
+    p = candidate.get("player", {}) or {}
+    team_identity = p.get("team_name") or p.get("club") or p.get("team") or p.get("team_id") or ""
+    return (get_position_id(p), clean_string(team_identity))
 
-    Price has no standalone utility outside this close-call set. Inside it, a
-    cheaper near-equivalent option gets a small tie-break credit because it
-    preserves flexibility. The normal stateful bank/lookahead still determines
-    whether that cash actually unlocks a later move.
-    """
+
+def apply_close_call_price_only(candidates, gws):
+    """Price tie-break only within same-team, same-position close calls."""
     if not candidates:
         return candidates
     horizon_len = max(1, len(list(gws)))
-    best_avg = max(float(c.get("in_xp", 0.0)) / horizon_len for c in candidates)
+    groups = {}
     for c in candidates:
-        avg_xp = float(c.get("in_xp", 0.0)) / horizon_len
-        gap = best_avg - avg_xp
-        c["close_call_bonus"] = 0.0
-        c["close_call_price_bonus"] = 0.0
-        if gap <= CLOSE_CALL_AVG_XP_MARGIN:
-            bonus = close_call_secondary_bonus(c["player"], avg_xp)
-            # Compare price only with the best-xP option in the same candidate set.
-            best_xp_candidates = [x for x in candidates if abs(float(x.get("in_xp", 0.0))/horizon_len - best_avg) < 1e-9]
-            reference_cost = min(get_cost_m(x["player"]) for x in best_xp_candidates) if best_xp_candidates else get_cost_m(c["player"])
-            saving = max(0.0, reference_cost - get_cost_m(c["player"]))
-            price_bonus = min(CLOSE_CALL_PRICE_MAX_BONUS, (saving / 0.1) * CLOSE_CALL_PRICE_VALUE_PER_0_1M)
-            c["close_call_bonus"] = bonus
-            c["close_call_price_bonus"] = price_bonus
-            # ``score`` is a whole-horizon quantity, whereas the close-call
-            # threshold and secondary evidence are expressed per GW. Scale the
-            # tie-break back to the same horizon units so a 0.50 xP/GW close
-            # call behaves consistently whether the user selects 3, 5 or 15 GWs.
-            c["score"] = float(c.get("score", 0.0)) + ((bonus + price_bonus) * horizon_len)
+        groups.setdefault(_close_call_group_key(c), []).append(c)
+    for group in groups.values():
+        for c in group:
+            c["close_call_price_bonus"] = 0.0
+        if len(group) < 2:
+            continue
+        best_avg = max(float(c.get("in_xp", 0.0)) / horizon_len for c in group)
+        leaders = [c for c in group if abs(float(c.get("in_xp",0.0))/horizon_len - best_avg) < 1e-9]
+        reference_cost = min(get_cost_m(c["player"]) for c in leaders)
+        for c in group:
+            avg_xp = float(c.get("in_xp", 0.0)) / horizon_len
+            if best_avg - avg_xp <= CLOSE_CALL_AVG_XP_MARGIN:
+                saving = max(0.0, reference_cost - get_cost_m(c["player"]))
+                bonus = min(CLOSE_CALL_PRICE_MAX_BONUS, (saving / 0.1) * CLOSE_CALL_PRICE_VALUE_PER_0_1M)
+                c["close_call_price_bonus"] = bonus
+                c["score"] = float(c.get("score",0.0)) + bonus * horizon_len
     return candidates
 
 
+def apply_close_call_rerank(candidates, gws):
+    """Use 0.50 xP close-call logic only within same team and same position."""
+    if not candidates:
+        return candidates
+    horizon_len = max(1, len(list(gws)))
+    groups = {}
+    for c in candidates:
+        groups.setdefault(_close_call_group_key(c), []).append(c)
+    for group in groups.values():
+        for c in group:
+            c["close_call_bonus"] = 0.0
+            c["close_call_price_bonus"] = 0.0
+        if len(group) < 2:
+            continue
+        best_avg = max(float(c.get("in_xp",0.0))/horizon_len for c in group)
+        leaders = [c for c in group if abs(float(c.get("in_xp",0.0))/horizon_len - best_avg) < 1e-9]
+        reference_cost = min(get_cost_m(c["player"]) for c in leaders)
+        for c in group:
+            avg_xp = float(c.get("in_xp",0.0))/horizon_len
+            if best_avg - avg_xp > CLOSE_CALL_AVG_XP_MARGIN:
+                continue
+            live_bonus = close_call_secondary_bonus(c["player"], avg_xp)
+            saving = max(0.0, reference_cost - get_cost_m(c["player"]))
+            price_bonus = min(CLOSE_CALL_PRICE_MAX_BONUS, (saving / 0.1) * CLOSE_CALL_PRICE_VALUE_PER_0_1M)
+            c["close_call_bonus"] = live_bonus
+            c["close_call_price_bonus"] = price_bonus
+            c["score"] = float(c.get("score",0.0)) + (live_bonus + price_bonus) * horizon_len
+    return candidates
+
+
+# ==============================================================================
+# EXACT TEAM-OPTIMAL DESTINATION ALIGNMENT
+# ==============================================================================
+TEAM_TARGET_IN_BONUS_PER_GW = 0.14
+TEAM_TARGET_OUT_PENALTY_PER_GW = 0.10
+
+def _active_team_target_keys(gws):
+    gws = list(gws or [])
+    if not gws:
+        return None
+    try:
+        selected_start = int(st.session_state.get("transfer_start_gw", gws[0]))
+        selected_end = int(st.session_state.get("transfer_end_gw", gws[-1]))
+    except (TypeError, ValueError):
+        selected_start, selected_end = int(gws[0]), int(gws[-1])
+    horizon_key = f"{selected_start}_{selected_end}"
+    targets = st.session_state.get("model_optimal_targets_by_horizon", {}) or {}
+    payload = targets.get(horizon_key) if isinstance(targets, dict) else None
+    if not isinstance(payload, dict):
+        return None
+    try:
+        current_mtime = os.path.getmtime("fpl_predictions_latest.json")
+    except OSError:
+        current_mtime = None
+    stored_mtime = payload.get("prediction_mtime")
+    if stored_mtime is not None and current_mtime is not None and abs(float(stored_mtime)-float(current_mtime)) > 1e-6:
+        return None
+    ids = [str(pid) for pid in (payload.get("player_ids", []) or []) if pid is not None]
+    return set(ids) if len(ids) == 15 else None
+
+def _same_team_same_position_close_call_prefers_out(player_out, player_in, gws):
+    """Return True when a proposed sideways teammate swap should be rejected.
+
+    The 0.50 xP close-call rule is ONLY for players from the same club and same
+    position.  It compares the currently owned player against the incoming player
+    using the same bounded live-evidence bonus plus a small price/flexibility
+    tie-break.  This prevents spending an FT to move from a cheaper near-equivalent
+    teammate to a more expensive one, while still allowing the transfer when the
+    incoming player becomes clearly superior.
+    """
+    if get_position_id(player_out) != get_position_id(player_in):
+        return False
+
+    out_team = clean_string(
+        player_out.get("team_name") or player_out.get("club")
+        or player_out.get("team") or player_out.get("team_id") or ""
+    )
+    in_team = clean_string(
+        player_in.get("team_name") or player_in.get("club")
+        or player_in.get("team") or player_in.get("team_id") or ""
+    )
+    if not out_team or out_team != in_team:
+        return False
+
+    gws = list(gws or [])
+    if not gws:
+        return False
+
+    horizon_len = max(1, len(gws))
+    out_avg = weighted_horizon_xp(player_out, gws) / horizon_len
+    in_avg = weighted_horizon_xp(player_in, gws) / horizon_len
+
+    # Outside the close-call band, projected xP decides normally.
+    if abs(in_avg - out_avg) > CLOSE_CALL_AVG_XP_MARGIN:
+        return False
+
+    out_cost = get_cost_m(player_out)
+    in_cost = get_cost_m(player_in)
+
+    # Core anti-churn rule: inside the 0.50 xP/GW same-team + same-position
+    # close-call band, never spend an FT to move from the cheaper owned player
+    # to a more expensive teammate. The incoming player must first become a
+    # CLEAR projection upgrade (>0.50 xP/GW), at which point this guard no
+    # longer applies. This preserves future budget/flexibility and prevents
+    # pointless Gvardiol->Guehi-type sideways churn without hardcoding names.
+    if in_cost > out_cost + 1e-9:
+        return True
+
+    out_live = close_call_secondary_bonus(player_out, out_avg)
+    in_live = close_call_secondary_bonus(player_in, in_avg)
+
+    price_gap = abs(in_cost - out_cost)
+    price_bonus = min(
+        CLOSE_CALL_PRICE_MAX_BONUS,
+        (price_gap / 0.1) * CLOSE_CALL_PRICE_VALUE_PER_0_1M,
+    )
+    out_price = price_bonus if out_cost < in_cost else 0.0
+    in_price = price_bonus if in_cost < out_cost else 0.0
+
+    out_decision = out_avg + out_live + out_price
+    in_decision = in_avg + in_live + in_price
+
+    # For equal-price or cheaper incoming teammates, only make the sideways
+    # swap if the incoming player actually wins the close-call decision after
+    # live evidence and flexibility are considered.
+    return in_decision <= out_decision + 1e-9
 
 
 # ==============================================================================
@@ -1434,35 +1571,21 @@ _TEAM_ALIGNED_PLAYER_XP_CACHE = {}
 
 
 def _team_horizon_weights_for_transfers(gws):
-    """Exact Team-page opening-squad horizon weighting, keyed by integer GW."""
+    """Front-loaded transfer-route weighting for the fixed-squad objective."""
     gws = list(gws or [])
     if not gws:
         return {}
     n = len(gws)
     if n <= 1:
         return {gws[0]: 1.0}
-    if n <= 3:
-        terminal_retention = 0.96
-    elif n <= 5:
-        terminal_retention = 0.92
-    elif n <= 10:
-        terminal_retention = 0.84
-    elif n <= 19:
-        terminal_retention = 0.75
-    else:
-        terminal_retention = 0.70
+    terminal_retention = _transfer_terminal_retention(n)
     decay = terminal_retention ** (1.0 / float(n - 1))
     raw = [(gw, decay ** i) for i, gw in enumerate(gws)]
     mean_w = sum(w for _, w in raw) / len(raw)
     return {gw: (w / mean_w if mean_w > 0 else 1.0) for gw, w in raw}
 
 def _team_optimizer_player_xp(player, gw, target_gws):
-    """Team-page decision xP including its close-call secondary evidence.
-
-    This value is reused across many candidate squads during route search, so cache
-    it by player/GW/horizon instead of recomputing form/history evidence hundreds
-    of times on the same Streamlit rerun.
-    """
+    """Role-adjusted optimizer xP; close-call evidence is applied only later."""
     target_tuple = tuple(int(x) for x in (target_gws or []))
     cache_key = (player_key(player), int(gw), target_tuple)
     if cache_key in _TEAM_ALIGNED_PLAYER_XP_CACHE:
@@ -1472,7 +1595,7 @@ def _team_optimizer_player_xp(player, gw, target_gws):
     role_adjusted = optimizer_base * transfer_team_role_reliability_multiplier(
         player, gw, target_tuple
     )
-    value = role_adjusted + close_call_secondary_bonus(player, optimizer_base)
+    value = role_adjusted
     _TEAM_ALIGNED_PLAYER_XP_CACHE[cache_key] = float(value)
     return float(value)
 
@@ -1558,7 +1681,7 @@ def fixed_squad_horizon_objective(squad, gws):
     return float(total)
 
 
-def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
+def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, exact_shortlist_cap=None):
     """Return the strongest legal same-position replacements.
 
     Team-aligned whole-squad scoring is intentionally more expensive than the old
@@ -1570,6 +1693,8 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
     """
     owned = {player_key(p) for p in squad}
     prelim = []
+    target_keys = _active_team_target_keys(gws)
+    out_is_target = bool(target_keys and player_key(player_out) in target_keys)
 
     out_xp = weighted_horizon_xp(player_out, gws)
     out_cost = get_cost_m(player_out)
@@ -1586,6 +1711,14 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
         if not transfer_is_legal(squad, player_out, p, bank_m):
             continue
 
+        in_is_target = bool(target_keys and player_key(p) in target_keys)
+
+        # Do not burn an FT on a sideways same-club/same-position close call when
+        # the currently owned player still wins after live evidence + price
+        # flexibility. This is deliberately NOT a permanent ownership lock.
+        if _same_team_same_position_close_call_prefers_out(player_out, p, gws):
+            continue
+
         in_xp = weighted_horizon_xp(p, gws)
         opportunity_delta = opportunity_score(p, gws) - out_opportunity
         approx_gain = in_xp - out_xp
@@ -1600,6 +1733,16 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
     # cuts the expensive whole-squad evaluations dramatically while remaining
     # broad enough to retain formation/bench-value alternatives.
     shortlist_n = min(len(prelim), max(12, min(24, int(top_n) * 3)))
+    # Delay-lookahead only needs an estimate of the *next* best move. Allow that
+    # internal probe to use a tighter exact shortlist without changing the full
+    # candidate search used for the transfer we actually recommend. This keeps
+    # long horizons responsive while preserving the main route logic.
+    if exact_shortlist_cap is not None:
+        try:
+            cap = max(int(top_n), int(exact_shortlist_cap))
+            shortlist_n = min(shortlist_n, cap)
+        except (TypeError, ValueError):
+            pass
     shortlist = prelim[:shortlist_n]
 
     squad_objective_before = fixed_squad_horizon_objective(squad, gws)
@@ -1614,10 +1757,31 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
             p,
         )
 
+        # Same-horizon Team membership is a SOFT route-direction signal, not a
+        # permanent lock. However, selling a player that belongs to the exact
+        # Team-optimal squad for this horizon to buy a non-target should require
+        # a CLEAR remaining-horizon improvement. Tiny gains are forecast noise
+        # and create churn (sell a durable asset now, need him back later).
+        #
+        # Role/injury urgency can override this hold automatically, so an optimal
+        # asset remains fully sellable if his minutes/availability genuinely
+        # deteriorate.
+        if target_keys and out_is_target and not in_is_target and sell_urgency < 0.75:
+            clear_target_exit_gain = max(1.00, 0.30 * len(gws))
+            if gain < clear_target_exit_gain:
+                continue
+
+        target_adjustment = 0.0
+        if target_keys:
+            if in_is_target and not out_is_target:
+                target_adjustment += TEAM_TARGET_IN_BONUS_PER_GW * len(gws)
+            elif out_is_target and not in_is_target:
+                target_adjustment -= TEAM_TARGET_OUT_PENALTY_PER_GW * len(gws)
         decision_score = (
             gain
             + 0.08 * opportunity_delta
             + 0.90 * sell_urgency
+            + target_adjustment
         )
 
         candidates.append({
@@ -1630,10 +1794,16 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8):
             "bank_value_adjustment": bank_value_adjustment,
             "sell_urgency": sell_urgency,
             "opportunity_delta": opportunity_delta,
+            "team_target_adjustment": target_adjustment,
+            "team_target_in": in_is_target,
+            "team_target_out": out_is_target,
             "score": decision_score,
         })
 
-    # Close-call evidence is already inside the Team-aligned fixed-squad objective.
+    # The 0.50 xP close-call rule is deliberately restricted to players from
+    # the same team and same position. It must not influence cross-team/cross-
+    # position priorities such as a Bournemouth MID versus a Man City DEF.
+    candidates = apply_close_call_rerank(candidates, gws)
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates[:top_n]
 
@@ -1707,7 +1877,7 @@ def free_transfer_required_gain(
     )
 
 
-def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out=5):
+def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out=5, exact_shortlist_cap=None):
     """Return legal one-transfer candidates using the existing horizon score."""
     candidates = []
 
@@ -1719,6 +1889,7 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
             bank_m,
             gws,
             top_n=per_out,
+            exact_shortlist_cap=exact_shortlist_cap,
         )
 
         for rec in replacements:
@@ -1732,6 +1903,10 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
 
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates
+
+
+CURRENT_GW_PROTECTION_TOLERANCE = 0.50
+CURRENT_GW_PROTECTION_PENALTY = 1.50
 
 
 def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahead=True):
@@ -1761,12 +1936,26 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
     next_gws = gws[1:]
     best = None
 
+    # Current-GW protection. Long-horizon planning may accept a small immediate
+    # sacrifice, but it should not casually give away a material amount in the
+    # fixture about to be played. This is a soft penalty, not a hard override.
+    current_gw = gws[0]
+    current_before = fixed_squad_horizon_objective(squad, [current_gw])
+    for c in first_candidates:
+        current_after = fixed_squad_horizon_objective(apply_transfer(squad, c["out"], c["in"]), [current_gw])
+        c["current_gw_gain"] = float(current_after - current_before)
+    best_current_gw_gain = max(float(c.get("current_gw_gain",0.0)) for c in first_candidates)
+
     # Evaluate only the strongest first-move candidates. Long horizons used to
     # re-run a full second-transfer search for 18 alternatives, which was the main
     # source of the GW4->GW19 slowdown. The first-pass ranking already removes weak
     # options, so a smaller adaptive shortlist preserves the useful delay comparison.
     horizon_len = len(gws)
-    lookahead_limit = 8 if horizon_len >= 10 else (10 if horizon_len >= 6 else 12)
+    # Long horizons are the expensive case because every simulated second move
+    # re-scores a 15-man squad across many remaining GWs. Four strong first-move
+    # alternatives are enough for the delay check once the horizon reaches 10+
+    # GWs; the actual first-transfer candidate search above remains unchanged.
+    lookahead_limit = 4 if horizon_len >= 10 else (8 if horizon_len >= 6 else 12)
 
     # If the top first move is already far ahead of the field, there is little value
     # in deeply simulating many clearly weaker alternatives. Still compare at least
@@ -1787,6 +1976,9 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
             next_gws,
             min_gain=0.0,
             per_out=2,
+            # Performance-only: this is an internal one-step estimate, not the
+            # candidate search that chooses the recommended transfer itself.
+            exact_shortlist_cap=6 if horizon_len >= 10 else 8,
         )
         second = second_candidates[0] if second_candidates else None
 
@@ -1813,13 +2005,20 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
             if second is not None and player_key(second["out"]) == player_key(owned):
                 delayed_urgency += 0.55 * urgency
 
-        planning_score = combined_score - delayed_urgency
+        immediate_shortfall = max(
+            0.0,
+            best_current_gw_gain - float(first.get("current_gw_gain", 0.0)) - CURRENT_GW_PROTECTION_TOLERANCE,
+        )
+        current_gw_penalty = CURRENT_GW_PROTECTION_PENALTY * immediate_shortfall
+        planning_score = combined_score - delayed_urgency - current_gw_penalty
 
         candidate = {
             **first,
             "planning_score": planning_score,
             "lookahead_gain": combined_gain,
             "delay_penalty": delayed_urgency,
+            "current_gw_gain": float(first.get("current_gw_gain", 0.0)),
+            "current_gw_penalty": current_gw_penalty,
             "lookahead_next": second,
         }
 

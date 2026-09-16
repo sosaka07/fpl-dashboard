@@ -5379,6 +5379,25 @@ st.divider()
 # --- DISPLAY METRICS, MANUAL XI EDITOR, CAPTAINCY & VISUALIZER ---
 squad_data = st.session_state.get("squad_data")
 
+# Register Team's exact model-optimal 15 for this horizon so Transfers can use
+# the SAME destination. This is session-local planning state only.
+if (
+    st.session_state.get("team_squad_mode", "model") == "model"
+    and isinstance(squad_data, dict)
+    and len(list(squad_data.get("squad", []) or [])) == 15
+    and target_gws
+):
+    try:
+        _prediction_mtime = os.path.getmtime("fpl_predictions_latest.json")
+    except OSError:
+        _prediction_mtime = None
+    _target_ids = [p.get("id") for p in (squad_data.get("squad", []) or []) if p.get("id") is not None]
+    if len(_target_ids) == 15:
+        _horizon_key = f"{int(target_gws[0])}_{int(target_gws[-1])}"
+        _targets = dict(st.session_state.get("model_optimal_targets_by_horizon", {}) or {})
+        _targets[_horizon_key] = {"player_ids": list(_target_ids), "prediction_mtime": _prediction_mtime}
+        st.session_state["model_optimal_targets_by_horizon"] = _targets
+
 if squad_data:
     model_optimal_xi = squad_data.get("starting_xi", [])
     model_optimal_bench = squad_data.get("bench", [])
