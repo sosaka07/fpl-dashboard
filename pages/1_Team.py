@@ -2181,16 +2181,41 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
         # --------------------------- Free Hit --------------------------
         if gw != 1:
             one_week_pool = players_for_horizon(full_player_pool, [gw])
-            fh_result, _ = solve_chip_squad_fast(one_week_pool, budget=1000)
+
+            # Free Hit is a fresh one-Gameweek squad, so use the exact same
+            # joint squad/XI/captain optimizer as the main Team page.
+            fh_result, _ = solve_joint_squad_and_xi(
+                one_week_pool,
+                [gw],
+                locked_player_ids=[],
+                budget=1000,
+                chip_schedule={},
+            )
             if fh_result:
-                fh_squad = fh_result.get('squad', [])
-                _, _, _, fh_xi_xp = choose_best_weekly_xi(fh_squad, gw)
-                fh_gain = max(0.0, fh_xi_xp - current_xi_xp)
-                # Store the actual one-week squad and best XI so the dashboard
-                # can explain exactly what the Free Hit recommendation means.
-                fh_best_xi, fh_bench, fh_formation, _ = choose_best_weekly_xi(
-                    fh_squad,
-                    gw,
+                fh_squad = fh_result.get('squad', []) or []
+
+                current_week = _normal_squad_week_score(current_squad, gw)
+                fh_week = _normal_squad_week_score(fh_squad, gw)
+
+                current_normal_xp = float(
+                    current_week.get('normal_score', 0.0) or 0.0
+                )
+                fh_normal_xp = float(
+                    fh_week.get('normal_score', 0.0) or 0.0
+                )
+                fh_gain = max(0.0, fh_normal_xp - current_normal_xp)
+
+                fh_best_xi = (
+                    fh_result.get('starting_xi', [])
+                    or fh_week.get('xi', [])
+                )
+                fh_bench = (
+                    fh_result.get('bench', [])
+                    or fh_week.get('bench', [])
+                )
+                fh_formation = (
+                    fh_result.get('formation', '')
+                    or fh_week.get('formation', '')
                 )
 
                 opportunities.append({
@@ -2198,7 +2223,10 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
                     'chip': 'Free Hit',
                     'gain': round(fh_gain, 2),
                     'score': chip_strength_score('Free Hit', fh_gain),
-                    'detail': f'Optimized one-week XI gains {fh_gain:.1f} xP',
+                    'detail': (
+                        f'Exact one-week Team optimizer gains {fh_gain:.1f} xP '
+                        f'including normal captaincy'
+                    ),
                     'recommended_squad': fh_squad,
                     'recommended_xi': fh_best_xi,
                     'recommended_bench': fh_bench,
@@ -2245,6 +2273,200 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
 
     return opportunities
 
+
+
+def compute_stateful_chip_opportunities(
+    current_squad,
+    full_player_pool,
+    candidate_gws,
+    all_available_gws=None,
+    used_first_half=None,
+    used_second_half=None,
+):
+    """
+    Evaluate the automatic chip plan with permanent-squad state carried forward.
+
+    A Wildcard permanently replaces the current squad. Any later Bench Boost,
+    Triple Captain or Free Hit must therefore be evaluated against that NEW
+    permanent squad, not against the squad that existed before the Wildcard.
+
+    The Wildcard week in each half is chosen first from that half's current
+    permanent-squad opportunities. The remaining chip opportunities are then
+    rebuilt around the resulting permanent squad. This prevents combinations
+    such as "Wildcard GW5 -> Free Hit GW6" being credited with a Free Hit gain
+    measured against the pre-Wildcard team.
+    """
+    candidate_gws = sorted(set(
+        int(gw) for gw in (candidate_gws or []) if 1 <= int(gw) <= 38
+    ))
+    if all_available_gws is None:
+        all_available_gws = candidate_gws
+    all_available_gws = sorted(set(
+        int(gw) for gw in (all_available_gws or []) if 1 <= int(gw) <= 38
+    ))
+
+    used_first_half = set(used_first_half or [])
+    used_second_half = set(used_second_half or [])
+
+    # Keep this in sync with build_chip_plan's generic pre-expiry safeguard.
+    wildcard_floor = 8.0
+    permanent_squad = list(current_squad or [])
+    combined = []
+
+    for half_start, half_end, used in [
+        (1, 19, used_first_half),
+        (20, 38, used_second_half),
+    ]:
+        weeks = [gw for gw in candidate_gws if half_start <= gw <= half_end]
+        if not weeks:
+            continue
+
+        # First evaluate this half from the permanent squad that actually exists
+        # when the half begins. If a first-half WC was played, that WC squad is
+        # therefore automatically the baseline for GW20+ too.
+        half_base = compute_chip_opportunities(
+            permanent_squad,
+            full_player_pool,
+            weeks,
+            all_available_gws=all_available_gws,
+        )
+
+        wildcard_opp = None
+        if 'Wildcard' not in used:
+            wc_candidates = [
+                o for o in half_base
+                if o.get('chip') == 'Wildcard' and o.get('gw') in weeks
+            ]
+            if wc_candidates:
+                best_wc = max(
+                    wc_candidates,
+                    key=lambda o: float(o.get('gain', 0.0) or 0.0),
+                )
+                force_expiry = half_end in weeks
+                if force_expiry or float(best_wc.get('gain', 0.0) or 0.0) >= wildcard_floor:
+                    wildcard_opp = best_wc
+
+        if wildcard_opp is None:
+            combined.extend(half_base)
+            continue
+
+        wc_gw = int(wildcard_opp['gw'])
+        wc_squad = list(wildcard_opp.get('recommended_squad', []) or [])
+        if not wc_squad:
+            # Fail safe: if the optimized WC payload is unexpectedly missing,
+            # retain the old independent opportunities rather than corrupting the
+            # planner state.
+            combined.extend(half_base)
+            continue
+
+        # Lock the automatic Wildcard opportunity to the selected activation GW.
+        # Other WC weeks are intentionally omitted so build_chip_plan cannot move
+        # the WC after downstream opportunities have been rebased around it.
+        combined.append(wildcard_opp)
+
+        # Before the Wildcard, the old permanent squad is still the real squad.
+        combined.extend([
+            o for o in half_base
+            if o.get('chip') != 'Wildcard' and int(o.get('gw', 0) or 0) < wc_gw
+        ])
+
+        # After the Wildcard, every ordinary chip is measured from the WC squad.
+        # Recompute only the inexpensive BB/TC values plus the one-week FH squad;
+        # there is no need to solve another rolling Wildcard scan here.
+        for gw in weeks:
+            if gw <= wc_gw:
+                continue
+
+            wc_xi, wc_bench, _, wc_xi_xp = choose_best_weekly_xi(wc_squad, gw)
+            if not wc_xi:
+                continue
+
+            bb_gain = sum(player_gw_xp(p, gw) for p in wc_bench)
+            combined.append({
+                'gw': gw,
+                'chip': 'Bench Boost',
+                'gain': round(bb_gain, 2),
+                'score': chip_strength_score('Bench Boost', bb_gain),
+                'detail': f'Bench projects {bb_gain:.1f} xP after the GW{wc_gw} Wildcard',
+                'baseline_squad': wc_squad,
+            })
+
+            captain = max(wc_xi, key=lambda p: player_gw_xp(p, gw))
+            captain_xp = player_gw_xp(captain, gw)
+            combined.append({
+                'gw': gw,
+                'chip': 'Triple Captain',
+                'gain': round(captain_xp, 2),
+                'score': chip_strength_score('Triple Captain', captain_xp),
+                'detail': (
+                    f"{captain.get('web_name', 'Captain')} projects {captain_xp:.1f} xP "
+                    f'from the post-Wildcard squad'
+                ),
+                'baseline_squad': wc_squad,
+            })
+
+            if gw != 1:
+                one_week_pool = players_for_horizon(full_player_pool, [gw])
+
+                # Keep post-Wildcard Free Hit evaluation consistent with the main
+                # Team optimizer too. The Wildcard squad remains the permanent
+                # baseline; Free Hit is only a temporary one-week replacement.
+                fh_result, _ = solve_joint_squad_and_xi(
+                    one_week_pool,
+                    [gw],
+                    locked_player_ids=[],
+                    budget=1000,
+                    chip_schedule={},
+                )
+                if fh_result:
+                    fh_squad = fh_result.get('squad', []) or []
+
+                    wc_week = _normal_squad_week_score(wc_squad, gw)
+                    fh_week = _normal_squad_week_score(fh_squad, gw)
+
+                    wc_normal_xp = float(
+                        wc_week.get('normal_score', 0.0) or 0.0
+                    )
+                    fh_normal_xp = float(
+                        fh_week.get('normal_score', 0.0) or 0.0
+                    )
+                    fh_gain = max(0.0, fh_normal_xp - wc_normal_xp)
+
+                    fh_best_xi = (
+                        fh_result.get('starting_xi', [])
+                        or fh_week.get('xi', [])
+                    )
+                    fh_bench = (
+                        fh_result.get('bench', [])
+                        or fh_week.get('bench', [])
+                    )
+                    fh_formation = (
+                        fh_result.get('formation', '')
+                        or fh_week.get('formation', '')
+                    )
+
+                    combined.append({
+                        'gw': gw,
+                        'chip': 'Free Hit',
+                        'gain': round(fh_gain, 2),
+                        'score': chip_strength_score('Free Hit', fh_gain),
+                        'detail': (
+                            f'Exact one-week Team optimizer gains {fh_gain:.1f} xP '
+                            f'versus the GW{wc_gw} Wildcard squad'
+                        ),
+                        'recommended_squad': fh_squad,
+                        'recommended_xi': fh_best_xi,
+                        'recommended_bench': fh_bench,
+                        'recommended_formation': fh_formation,
+                        'comparison_window': [gw],
+                        'baseline_squad': wc_squad,
+                    })
+
+        # The Wildcard is permanent, so this is the baseline entering the next
+        # half of the season as well.
+        permanent_squad = wc_squad
+
+    return combined
 
 def build_chip_plan(opportunities, candidate_gws, used_first_half=None, used_second_half=None):
     """
@@ -2477,6 +2699,7 @@ def build_chip_plan(opportunities, candidate_gws, used_first_half=None, used_sec
                     'recommended_bench': opp.get('recommended_bench', []),
                     'recommended_formation': opp.get('recommended_formation', ''),
                     'comparison_window': opp.get('comparison_window', []),
+                    'baseline_squad': opp.get('baseline_squad', []),
                 })
 
     # Final safety check for the cross-half consecutive-Free-Hit restriction.
@@ -3768,11 +3991,13 @@ def render_chip_planner(
         st.session_state.pop('manual_chip_strategy_signature', None)
 
         with st.spinner('Evaluating Bench Boost, Triple Captain, Free Hit and Wildcard opportunities...'):
-            opportunities = compute_chip_opportunities(
+            opportunities = compute_stateful_chip_opportunities(
                 current_squad,
                 full_player_pool,
                 target_gws,
                 all_available_gws=all_available_gws,
+                used_first_half=used_first,
+                used_second_half=used_second,
             )
             plan = build_chip_plan(
                 opportunities,
@@ -3839,7 +4064,7 @@ def render_chip_planner(
                 else:
                     render_chip_squad_details(
                         item,
-                        current_squad,
+                        item.get('baseline_squad') or current_squad,
                     )
     else:
         st.info('No chip clears the value safeguards inside the selected horizon. Recommendation: **HOLD**.')
@@ -3895,9 +4120,10 @@ def render_chip_planner(
         # Count how much a temporary/permanent optimized squad differs from the
         # current 15. This gives the reason column useful structural context.
         recommended = item.get('recommended_squad', []) or []
+        baseline_squad = item.get('baseline_squad') or squad
         squad_changes = 0
-        if recommended and squad:
-            current_keys = {lineup_player_key(p) for p in squad}
+        if recommended and baseline_squad:
+            current_keys = {lineup_player_key(p) for p in baseline_squad}
             recommended_keys = {lineup_player_key(p) for p in recommended}
             squad_changes = len(recommended_keys - current_keys)
 
