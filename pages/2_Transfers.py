@@ -717,6 +717,74 @@ def sell_urgency_score(player):
     return value
 
 
+
+# ============================================================================== 
+# OWNED-ASSET HOLD QUALITY — TRANSFER DECISION ONLY
+# ============================================================================== 
+def owned_hold_quality_score(player, gws):
+    """Bounded resistance to selling a healthy, nailed, in-form asset with good
+    near-term fixtures.
+
+    This is deliberately a *soft* transfer-order signal, not extra player xP and
+    not an ownership lock.  It exists because a receding-horizon planner should
+    not rush to sell a strong owned player after one quiet Gameweek when his role,
+    broader live form and immediate fixture run remain good.  A clearly superior
+    replacement can still overcome the penalty normally.
+    """
+    gws = list(gws or [])
+    if not gws:
+        return 0.0
+
+    # Only trust live-form evidence once there is a meaningful sample.
+    try:
+        live_minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        live_minutes = 0.0
+        form = 0.0
+    sample = min(1.0, live_minutes / 360.0)
+
+    # A nailed player deserves some patience; a rotation/availability concern does not.
+    expected_minutes = max(0.0, float(get_expected_minutes(player) or 0.0))
+    role_signal = min(1.0, max(0.0, (expected_minutes - 70.0) / 20.0))
+    role_credit = 0.35 * role_signal
+
+    # Reward clearly above-average live form, but keep it bounded and sample-gated.
+    form_signal = min(1.0, max(0.0, (form - 3.0) / 2.0))
+    form_credit = 0.65 * sample * form_signal
+
+    # Near-term fixture quality matters more than distant fixtures for the decision
+    # being made now.  Use at most the first three GWs and the model's effective FDR.
+    near_gws = gws[:3]
+    near_fdr = sum(fixture_fdr(player, gw) for gw in near_gws) / max(len(near_gws), 1)
+    fixture_signal = min(1.0, max(0.0, (3.0 - near_fdr) / 1.25))
+    fixture_credit = 0.60 * fixture_signal
+
+    # Stable starts/minutes prevent a single low-points result from being treated as
+    # a reason to churn the player.  This deliberately ignores FPL points themselves.
+    stability_credit = 0.0
+    history = player.get("current_season_history", []) or []
+    history = [h for h in history if isinstance(h, dict)]
+    if history:
+        history = sorted(history, key=lambda h: int(h.get("round", 0) or 0))[-4:]
+        meaningful = []
+        for h in history:
+            try:
+                mins = float(h.get("minutes", 0.0) or 0.0)
+                started = int(h.get("starts", 0) or 0) > 0
+            except (TypeError, ValueError):
+                mins, started = 0.0, False
+            if started and mins >= 60.0:
+                meaningful.append(1)
+        if history:
+            stability_credit = 0.40 * (len(meaningful) / len(history))
+
+    # If the player is actually fragile, do not simultaneously give a strong hold bonus.
+    urgency = sell_urgency_score(player)
+    raw = role_credit + form_credit + fixture_credit + stability_credit
+    raw *= max(0.0, 1.0 - min(1.0, urgency / 1.25))
+    return min(2.0, max(0.0, raw))
+
 def available_gameweeks(players):
     gws = set()
     for p in players:
@@ -1522,21 +1590,11 @@ def _same_team_same_position_close_call_prefers_out(player_out, player_in, gws):
     if abs(in_avg - out_avg) > CLOSE_CALL_AVG_XP_MARGIN:
         return False
 
-    out_cost = get_cost_m(player_out)
-    in_cost = get_cost_m(player_in)
-
-    # Core anti-churn rule: inside the 0.50 xP/GW same-team + same-position
-    # close-call band, never spend an FT to move from the cheaper owned player
-    # to a more expensive teammate. The incoming player must first become a
-    # CLEAR projection upgrade (>0.50 xP/GW), at which point this guard no
-    # longer applies. This preserves future budget/flexibility and prevents
-    # pointless Gvardiol->Guehi-type sideways churn without hardcoding names.
-    if in_cost > out_cost + 1e-9:
-        return True
-
     out_live = close_call_secondary_bonus(player_out, out_avg)
     in_live = close_call_secondary_bonus(player_in, in_avg)
 
+    out_cost = get_cost_m(player_out)
+    in_cost = get_cost_m(player_in)
     price_gap = abs(in_cost - out_cost)
     price_bonus = min(
         CLOSE_CALL_PRICE_MAX_BONUS,
@@ -1548,9 +1606,8 @@ def _same_team_same_position_close_call_prefers_out(player_out, player_in, gws):
     out_decision = out_avg + out_live + out_price
     in_decision = in_avg + in_live + in_price
 
-    # For equal-price or cheaper incoming teammates, only make the sideways
-    # swap if the incoming player actually wins the close-call decision after
-    # live evidence and flexibility are considered.
+    # Only make the sideways swap if the incoming teammate actually wins the
+    # close-call decision after live evidence and flexibility are considered.
     return in_decision <= out_decision + 1e-9
 
 
@@ -1700,6 +1757,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
     out_cost = get_cost_m(player_out)
     sell_urgency = sell_urgency_score(player_out)
     out_opportunity = opportunity_score(player_out, gws)
+    hold_quality = owned_hold_quality_score(player_out, gws)
 
     for p in pool:
         if player_key(p) in owned:
@@ -1722,7 +1780,12 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
         in_xp = weighted_horizon_xp(p, gws)
         opportunity_delta = opportunity_score(p, gws) - out_opportunity
         approx_gain = in_xp - out_xp
-        approx_score = approx_gain + 0.08 * opportunity_delta + 0.90 * sell_urgency
+        approx_score = (
+            approx_gain
+            + 0.08 * opportunity_delta
+            + 0.90 * sell_urgency
+            - hold_quality
+        )
         prelim.append((approx_score, p, in_xp, opportunity_delta))
 
     if not prelim:
@@ -1757,20 +1820,8 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
             p,
         )
 
-        # Same-horizon Team membership is a SOFT route-direction signal, not a
-        # permanent lock. However, selling a player that belongs to the exact
-        # Team-optimal squad for this horizon to buy a non-target should require
-        # a CLEAR remaining-horizon improvement. Tiny gains are forecast noise
-        # and create churn (sell a durable asset now, need him back later).
-        #
-        # Role/injury urgency can override this hold automatically, so an optimal
-        # asset remains fully sellable if his minutes/availability genuinely
-        # deteriorate.
-        if target_keys and out_is_target and not in_is_target and sell_urgency < 0.75:
-            clear_target_exit_gain = max(1.00, 0.30 * len(gws))
-            if gain < clear_target_exit_gain:
-                continue
-
+        # Same-horizon Team membership is a SOFT route-direction signal only.
+        # It should encourage convergence without making any player unsellable.
         target_adjustment = 0.0
         if target_keys:
             if in_is_target and not out_is_target:
@@ -1782,6 +1833,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
             + 0.08 * opportunity_delta
             + 0.90 * sell_urgency
             + target_adjustment
+            - hold_quality
         )
 
         candidates.append({
@@ -1793,6 +1845,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
             "bank_delta": bank_delta,
             "bank_value_adjustment": bank_value_adjustment,
             "sell_urgency": sell_urgency,
+            "hold_quality": hold_quality,
             "opportunity_delta": opportunity_delta,
             "team_target_adjustment": target_adjustment,
             "team_target_in": in_is_target,
@@ -1908,8 +1961,17 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
 CURRENT_GW_PROTECTION_TOLERANCE = 0.50
 CURRENT_GW_PROTECTION_PENALTY = 1.50
 
+# A long-horizon route should not rush a healthy, nailed, in-form owned asset out
+# merely because the replacement wins mainly in distant forecasts.  We still allow
+# the sale when the replacement helps soon, or when the owned player has genuine
+# sell urgency.  This is a timing penalty only; it does not alter player xP.
+NEAR_TERM_HOLD_WINDOW = 3
+NEAR_TERM_HOLD_MIN_GAIN = 1.00
+NEAR_TERM_HOLD_MIN_QUALITY = 0.75
+NEAR_TERM_HOLD_PENALTY = 1.60
 
-def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahead=True):
+
+def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahead=True, paid_transfer=False, hit_cost_points=4.0):
     """
     Pick the best transfer now, with a shallow one-Gameweek lookahead.
 
@@ -1941,10 +2003,47 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
     # fixture about to be played. This is a soft penalty, not a hard override.
     current_gw = gws[0]
     current_before = fixed_squad_horizon_objective(squad, [current_gw])
+
+    # Also measure the first few GWs directly.  This is important on long horizons:
+    # a transfer can look excellent over 15 weeks while offering almost nothing in
+    # the fixtures immediately ahead.  In that situation, a strong owned asset can
+    # usually be held for now and the distant move reconsidered after the next run.
+    near_term_gws = gws[:min(NEAR_TERM_HOLD_WINDOW, len(gws))]
+    near_term_before = fixed_squad_horizon_objective(squad, near_term_gws)
+
     for c in first_candidates:
-        current_after = fixed_squad_horizon_objective(apply_transfer(squad, c["out"], c["in"]), [current_gw])
+        candidate_squad = apply_transfer(squad, c["out"], c["in"])
+        current_after = fixed_squad_horizon_objective(candidate_squad, [current_gw])
         c["current_gw_gain"] = float(current_after - current_before)
+        near_term_after = fixed_squad_horizon_objective(candidate_squad, near_term_gws)
+        c["near_term_gain"] = float(near_term_after - near_term_before)
+
     best_current_gw_gain = max(float(c.get("current_gw_gain",0.0)) for c in first_candidates)
+
+    # A paid transfer must not bypass the same hold-quality / near-term timing
+    # protection used for free transfers.  When we are paying -4 to sell a
+    # healthy, nailed, in-form asset with good immediate fixtures, require the
+    # replacement to repay that hit across the near-term window rather than
+    # relying mainly on distant-horizon forecasts.  Fragile/injured/role-risk
+    # players are exempt because their sell urgency already justifies acting now.
+    if paid_transfer:
+        paid_filtered = []
+        for c in first_candidates:
+            hold_q = float(c.get("hold_quality", 0.0) or 0.0)
+            urgency = float(c.get("sell_urgency", 0.0) or 0.0)
+            near_gain = float(c.get("near_term_gain", 0.0) or 0.0)
+            if (
+                len(gws) >= 2
+                and hold_q >= NEAR_TERM_HOLD_MIN_QUALITY
+                and urgency < 0.35
+                and near_gain < float(hit_cost_points)
+            ):
+                continue
+            paid_filtered.append(c)
+        first_candidates = paid_filtered
+        if not first_candidates:
+            return None
+        best_current_gw_gain = max(float(c.get("current_gw_gain", 0.0)) for c in first_candidates)
 
     # Evaluate only the strongest first-move candidates. Long horizons used to
     # re-run a full second-transfer search for 18 alternatives, which was the main
@@ -2010,7 +2109,33 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
             best_current_gw_gain - float(first.get("current_gw_gain", 0.0)) - CURRENT_GW_PROTECTION_TOLERANCE,
         )
         current_gw_penalty = CURRENT_GW_PROTECTION_PENALTY * immediate_shortfall
-        planning_score = combined_score - delayed_urgency - current_gw_penalty
+
+        # Near-term patience for strong owned assets.  If the player being sold is
+        # healthy/nailed/in-form with good immediate fixtures, and the proposed move
+        # gains less than ~1 xP across the first three GWs, most of its value is
+        # distant and therefore deferable.  Forecast uncertainty is larger on long
+        # horizons, so gently increase this timing penalty there.  A high sell-urgency
+        # player bypasses the protection automatically.
+        near_term_penalty = 0.0
+        first_hold_quality = float(first.get("hold_quality", 0.0) or 0.0)
+        first_sell_urgency = float(first.get("sell_urgency", 0.0) or 0.0)
+        first_near_gain = float(first.get("near_term_gain", 0.0) or 0.0)
+        if (
+            horizon_len >= 6
+            and first_hold_quality >= NEAR_TERM_HOLD_MIN_QUALITY
+            and first_sell_urgency < 0.35
+            and first_near_gain < NEAR_TERM_HOLD_MIN_GAIN
+        ):
+            shortfall = NEAR_TERM_HOLD_MIN_GAIN - first_near_gain
+            horizon_uncertainty = 1.0 + min(1.0, max(0.0, (horizon_len - 5) / 10.0))
+            near_term_penalty = min(4.0,
+                NEAR_TERM_HOLD_PENALTY
+                * first_hold_quality
+                * shortfall
+                * horizon_uncertainty
+            )
+
+        planning_score = combined_score - delayed_urgency - current_gw_penalty - near_term_penalty
 
         candidate = {
             **first,
@@ -2019,6 +2144,8 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
             "delay_penalty": delayed_urgency,
             "current_gw_gain": float(first.get("current_gw_gain", 0.0)),
             "current_gw_penalty": current_gw_penalty,
+            "near_term_gain": first_near_gain,
+            "near_term_hold_penalty": near_term_penalty,
             "lookahead_next": second,
         }
 
@@ -2188,7 +2315,15 @@ def build_transfer_route(
 
     for idx, gw in enumerate(target_gws):
         remaining = list(target_gws[idx:])
-        before_score = sum(player_gw_xp(p, gw) for p in squad)
+
+        # Keep the route-table Gameweek scores on the exact same basis as the
+        # "View squad after each Gameweek" cards: best legal XI + normal
+        # captaincy from this fixed 15-player squad. Previously these columns
+        # summed raw xP for all 15 players, so they were not comparable with
+        # the lineup-card total. This is display/accounting only; transfer
+        # recommendation logic is unchanged.
+        before_lineup = best_gameweek_lineup(squad, gw, target_gws)
+        before_score = float(before_lineup["total_xp"])
 
         transfers = []
         hits_used = 0
@@ -2227,6 +2362,8 @@ def build_transfer_route(
                 bank_m,
                 remaining,
                 min_gain=min_gain,
+                paid_transfer=paid,
+                hit_cost_points=hit_cost_points,
             )
 
             if rec is None:
@@ -2259,7 +2396,8 @@ def build_transfer_route(
         hit_cost = hits_used * hit_cost_points
         net_horizon_gain = gross_horizon_gain - hit_cost
 
-        after_score = sum(player_gw_xp(p, gw) for p in squad)
+        after_lineup = best_gameweek_lineup(squad, gw, target_gws)
+        after_score = float(after_lineup["total_xp"])
 
         if transfers:
             names = [
