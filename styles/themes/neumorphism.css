@@ -1,0 +1,431 @@
+
+/*
+FPL visual theme: Neumorphism
+--------------------------------
+Presentation-only override layer.
+
+Safety rules:
+- no Python logic
+- no Streamlit state
+- no layout geometry changes
+- no position/display/grid/flex/overflow/z-index edits
+- light/dark mode still comes from the existing live --fpl-* variable bridge
+*/
+
+:root {
+    --fpl-neu-radius-sm: 12px;
+    --fpl-neu-radius: 18px;
+    --fpl-neu-radius-lg: 24px;
+
+    --fpl-neu-shadow-dark:
+        color-mix(in srgb, var(--fpl-text) 15%, transparent);
+    --fpl-neu-shadow-light:
+        color-mix(in srgb, var(--fpl-card) 78%, white 22%);
+
+    /* Keep depth subtle. Bright outer highlights looked like a "glow" in
+       light mode, especially on pitch cards and fixture expanders. */
+    --fpl-neu-raised:
+        0 6px 14px color-mix(in srgb, var(--fpl-text) 13%, transparent);
+
+    --fpl-neu-raised-soft:
+        0 3px 8px color-mix(in srgb, var(--fpl-text) 10%, transparent);
+
+    --fpl-neu-inset:
+        inset 4px 4px 9px color-mix(in srgb, var(--fpl-text) 12%, transparent),
+        inset -4px -4px 9px color-mix(in srgb, var(--fpl-card) 82%, white 18%);
+
+    --fpl-neu-border:
+        1px solid color-mix(in srgb, var(--fpl-border) 42%, transparent);
+}
+
+/* -------------------------------------------------------------------------
+   APP / SIDEBAR SURFACES
+   ------------------------------------------------------------------------- */
+
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+    background: var(--fpl-bg) !important;
+}
+
+[data-testid="stSidebar"] {
+    background: var(--fpl-card) !important;
+    border-right: 0 !important;
+    box-shadow:
+        3px 0 10px color-mix(in srgb, var(--fpl-text) 7%, transparent) !important;
+}
+
+/* -------------------------------------------------------------------------
+   GENERIC BORDERED CONTAINERS / CARDS / EXPANDERS
+   ------------------------------------------------------------------------- */
+
+[data-testid="stVerticalBlockBorderWrapper"],
+div[data-testid="stVerticalBlockBorderWrapper"] > div,
+[data-testid="stExpander"],
+[data-testid="stMetric"],
+div[class*="stMetric"],
+div[class*="stAlert"],
+div[data-testid="stForm"] {
+    background: var(--fpl-card) !important;
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius) !important;
+    box-shadow: var(--fpl-neu-raised) !important;
+}
+
+/* Keep inner bordered wrappers from stacking a second harsh frame. */
+[data-testid="stVerticalBlockBorderWrapper"] [data-testid="stVerticalBlockBorderWrapper"] {
+    box-shadow: var(--fpl-neu-raised-soft) !important;
+    border-radius: var(--fpl-neu-radius-sm) !important;
+}
+
+/* -------------------------------------------------------------------------
+   EXPANDERS
+   ------------------------------------------------------------------------- */
+
+[data-testid="stExpander"] details {
+    border: 0 !important;
+    background: transparent !important;
+}
+
+[data-testid="stExpander"] summary {
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius) !important;
+    background: var(--fpl-card) !important;
+}
+
+[data-testid="stExpander"] summary:hover {
+    box-shadow: var(--fpl-neu-raised-soft) !important;
+}
+
+/* -------------------------------------------------------------------------
+   BUTTONS / LINKS / DOWNLOAD BUTTONS
+   ------------------------------------------------------------------------- */
+
+.stButton > button,
+.stDownloadButton > button,
+[data-testid="stBaseButton-primary"],
+[data-testid="stBaseButton-secondary"],
+a[data-testid="stPageLink"] {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius-sm) !important;
+    box-shadow: var(--fpl-neu-raised-soft) !important;
+    transition:
+        box-shadow 120ms ease,
+        transform 120ms ease,
+        background-color 120ms ease !important;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover,
+[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stBaseButton-secondary"]:hover,
+a[data-testid="stPageLink"]:hover {
+    box-shadow:
+        0 4px 10px color-mix(in srgb, var(--fpl-text) 11%, transparent) !important;
+    transform: translateY(-1px);
+}
+
+.stButton > button:active,
+.stDownloadButton > button:active,
+[data-testid="stBaseButton-primary"]:active,
+[data-testid="stBaseButton-secondary"]:active {
+    box-shadow: var(--fpl-neu-inset) !important;
+    transform: translateY(0);
+}
+
+/* Primary actions retain the current app accent, but with soft depth. */
+[data-testid="stBaseButton-primary"],
+.stButton > button[kind="primary"] {
+    background:
+        color-mix(in srgb, var(--fpl-accent) 20%, var(--fpl-card)) !important;
+}
+
+/* -------------------------------------------------------------------------
+   INPUTS / SELECTS / MULTISELECT / NUMBER / TEXT AREA
+   ------------------------------------------------------------------------- */
+
+[data-testid="stTextInput"] input,
+[data-testid="stNumberInput"] input,
+[data-testid="stTextArea"] textarea,
+[data-baseweb="select"] > div,
+[data-baseweb="base-input"],
+div[data-testid="stDateInput"] input {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius-sm) !important;
+    box-shadow: var(--fpl-neu-inset) !important;
+}
+
+[data-baseweb="select"] svg,
+[data-baseweb="select"] span {
+    color: var(--fpl-text) !important;
+}
+
+/* Select / autocomplete menus should look raised instead of boxed. */
+[data-baseweb="popover"] > div,
+[role="listbox"] {
+    background: var(--fpl-card) !important;
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius-sm) !important;
+    box-shadow: var(--fpl-neu-raised) !important;
+}
+
+/* -------------------------------------------------------------------------
+   TABS
+   ------------------------------------------------------------------------- */
+
+[data-baseweb="tab-list"] {
+    background: transparent !important;
+    gap: 8px;
+}
+
+button[data-baseweb="tab"] {
+    background: var(--fpl-card) !important;
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius-sm) !important;
+    box-shadow: var(--fpl-neu-raised-soft) !important;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] {
+    box-shadow: var(--fpl-neu-inset) !important;
+    color: var(--fpl-accent) !important;
+}
+
+/* -------------------------------------------------------------------------
+   METRICS
+   ------------------------------------------------------------------------- */
+
+[data-testid="stMetric"] {
+    padding: 1rem !important;
+}
+
+[data-testid="stMetricLabel"] {
+    color: var(--fpl-muted) !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: var(--fpl-text) !important;
+}
+
+/* -------------------------------------------------------------------------
+   TABLES / DATAFRAMES
+   ------------------------------------------------------------------------- */
+
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius) !important;
+    box-shadow: var(--fpl-neu-raised) !important;
+    overflow: hidden;
+    background: var(--fpl-card) !important;
+}
+
+[data-testid="stDataFrame"] [role="grid"],
+[data-testid="stDataFrame"] canvas,
+[data-testid="stDataFrame"] > div {
+    border: 0 !important;
+}
+
+.neo-table,
+.neo-table-wrap,
+.table-container,
+.player-table,
+.history-table,
+.transfer-table {
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius) !important;
+    box-shadow: var(--fpl-neu-raised) !important;
+    background: var(--fpl-card) !important;
+}
+
+.neo-table table,
+.table-container table,
+.player-table table,
+.history-table table,
+.transfer-table table {
+    background: transparent !important;
+}
+
+.neo-table th,
+.table-container th,
+.player-table th,
+.history-table th,
+.transfer-table th {
+    background:
+        color-mix(in srgb, var(--fpl-card) 90%, var(--fpl-accent) 10%) !important;
+    border-bottom:
+        1px solid color-mix(in srgb, var(--fpl-border) 28%, transparent) !important;
+}
+
+.neo-table td,
+.table-container td,
+.player-table td,
+.history-table td,
+.transfer-table td {
+    border-color:
+        color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+}
+
+/* -------------------------------------------------------------------------
+   CUSTOM CARDS / PANELS USED THROUGHOUT THE APP
+   ------------------------------------------------------------------------- */
+
+[class*="card"],
+[class*="panel"],
+[class*="summary-box"],
+[class*="metric-box"],
+[class*="stat-box"],
+[class*="prediction-box"],
+[class*="fixture-card"],
+[class*="player-card"],
+[class*="transfer-card"],
+[class*="chip-card"] {
+    border-color: transparent !important;
+}
+
+/* Apply depth to the most common custom card names without forcing layout. */
+.neo-card,
+.summary-card,
+.metric-card,
+.fixture-card,
+.player-card,
+.transfer-card,
+.chip-card,
+.stat-card,
+.info-card,
+.result-card {
+    background: var(--fpl-card) !important;
+    border: 0 !important;
+    border-radius: var(--fpl-neu-radius) !important;
+    box-shadow: var(--fpl-neu-raised) !important;
+}
+
+/* -------------------------------------------------------------------------
+   BADGES / TAGS / PILLS
+   ------------------------------------------------------------------------- */
+
+[class*="badge"],
+[class*="pill"],
+[class*="tag"] {
+    border: 0 !important;
+    border-radius: 999px !important;
+    box-shadow: var(--fpl-neu-raised-soft) !important;
+}
+
+/* -------------------------------------------------------------------------
+   PROGRESS / SLIDERS
+   ------------------------------------------------------------------------- */
+
+[data-testid="stProgress"] > div > div,
+[data-baseweb="slider"] [role="slider"] {
+    border: 0 !important;
+    box-shadow: var(--fpl-neu-raised-soft) !important;
+}
+
+/* -------------------------------------------------------------------------
+   DIVIDERS
+   ------------------------------------------------------------------------- */
+
+hr {
+    border: 0 !important;
+    height: 1px !important;
+    background:
+        color-mix(in srgb, var(--fpl-border) 25%, transparent) !important;
+    box-shadow:
+        0 1px 0 color-mix(in srgb, var(--fpl-card) 75%, white 25%) !important;
+}
+
+/* -------------------------------------------------------------------------
+   TYPOGRAPHY / HEADINGS
+   ------------------------------------------------------------------------- */
+
+h1, h2, h3, h4, h5, h6 {
+    text-shadow: none !important;
+}
+
+code {
+    border: 0 !important;
+    border-radius: 8px !important;
+    background:
+        color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-text) 12%) !important;
+}
+
+/* -------------------------------------------------------------------------
+   REMOVE NEO-BRUTALIST HARD SHADOWS FROM COMMON ELEMENTS
+   ------------------------------------------------------------------------- */
+
+.stButton > button,
+.stDownloadButton > button,
+[data-testid="stMetric"],
+[data-testid="stExpander"],
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stDataFrame"],
+.neo-table,
+.neo-card,
+.summary-card,
+.metric-card,
+.fixture-card,
+.player-card,
+.transfer-card,
+.chip-card {
+    outline: none !important;
+}
+
+/* Prevent hard black borders/shadows inherited from the old visual theme. */
+[data-testid="stMetric"],
+[data-testid="stExpander"],
+[data-testid="stVerticalBlockBorderWrapper"],
+.stButton > button,
+.stDownloadButton > button,
+[data-testid="stDataFrame"],
+.neo-table,
+.neo-card,
+.summary-card,
+.metric-card,
+.fixture-card,
+.player-card,
+.transfer-card,
+.chip-card {
+    border-color: transparent !important;
+}
+
+
+/* -------------------------------------------------------------------------
+   REFINEMENT: NO "GLOW" ON WHITE CARDS
+   ------------------------------------------------------------------------- */
+
+/* Team-page pitch/bench player cards: retain rounded depth, remove halo. */
+.player-card,
+.pitch-player-card,
+[class*="player-card"],
+[class*="pitch-player"],
+[class*="bench-player"] {
+    box-shadow:
+        0 3px 7px color-mix(in srgb, var(--fpl-text) 16%, transparent) !important;
+}
+
+/* Prediction fixture rows / expanders: soft separation only. */
+[data-testid="stExpander"] {
+    box-shadow:
+        0 3px 8px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+}
+
+/* Metric tiles should float slightly, not emit a halo. */
+[data-testid="stMetric"],
+.metric-card,
+.summary-card,
+.stat-card,
+.info-card {
+    box-shadow:
+        0 4px 10px color-mix(in srgb, var(--fpl-text) 10%, transparent) !important;
+}
+
+/* Large bordered containers are almost flat in Neumorphism; depth belongs to
+   their child controls/cards rather than the whole page section. */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    box-shadow:
+        0 2px 6px color-mix(in srgb, var(--fpl-text) 7%, transparent) !important;
+}

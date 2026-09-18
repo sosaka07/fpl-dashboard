@@ -9,6 +9,7 @@ import re
 import html
 import streamlit as st
 from utils.ui import load_css
+from utils.theme import visual_theme_page_stylesheet
 
 # --- 1. MUST BE FIRST STREAMLIT COMMAND ---
 st.set_page_config(
@@ -192,6 +193,20 @@ load_css(
     "style.css",
     missing_warning="⚠️ External stylesheet '{file_name}' not found. Defaulting to standard styles.",
 )
+
+# Optional aesthetic-only refinement for this page under the active visual theme.
+_predictions_page_theme_file = visual_theme_page_stylesheet("predictions")
+try:
+    with open(_predictions_page_theme_file, "r", encoding="utf-8") as f:
+        _predictions_page_theme_css = f.read()
+except FileNotFoundError:
+    _predictions_page_theme_css = ""
+
+if _predictions_page_theme_css.strip():
+    st.markdown(
+        f'<style data-fpl-page-theme="predictions">{_predictions_page_theme_css}</style>',
+        unsafe_allow_html=True,
+    )
 
 st.title("✨ FPL Prediction Dashboard")
 st.markdown("Advanced analysis combining Feature Engineering, Player xP Scoring, Match Outcome Probability, and Historical H2H Blending.")
@@ -648,6 +663,10 @@ else:
 
 # --- Player xP Rankings Table ---
 player_card = st.container(border=True)
+player_card.markdown(
+    '<span class="predictions-rankings-marker" aria-hidden="true"></span>',
+    unsafe_allow_html=True,
+)
 player_card.subheader("📊 Player Expected Points Rankings")
 
 # Player search is intentionally NOT a Streamlit widget.
@@ -856,6 +875,7 @@ if not player_filtered_df.empty:
             }}
 
             {css_styles}
+            {_predictions_page_theme_css}
             table.neo-table th {{
                 cursor: pointer;
                 user-select: none;
@@ -864,7 +884,8 @@ if not player_filtered_df.empty:
                 z-index: 10;
             }}
             table.neo-table th:hover {{
-                background-color: #ffd700 !important;
+                background:
+                    color-mix(in srgb, var(--fpl-card) 84%, var(--fpl-accent) 16%) !important;
             }}
             .sort-icon {{
                 display: inline-block;
@@ -875,8 +896,8 @@ if not player_filtered_df.empty:
             .predictions-player-search {{
                 width: 100%;
                 box-sizing: border-box;
-                border: 2px solid var(--fpl-border);
-                border-radius: 7px;
+                border: 0;
+                border-radius: 12px;
                 background: var(--fpl-card);
                 color: var(--fpl-text);
                 font: inherit;
@@ -885,13 +906,18 @@ if not player_filtered_df.empty:
                 padding: 9px 11px;
                 margin: 0 0 10px 0;
                 outline: none;
+                box-shadow:
+                    inset 2px 2px 6px color-mix(in srgb, var(--fpl-text) 10%, transparent),
+                    inset -2px -2px 6px color-mix(in srgb, var(--fpl-card) 82%, white 18%);
             }}
             .predictions-player-search::placeholder {{
                 color: var(--fpl-muted);
                 opacity: 0.82;
             }}
             .predictions-player-search:focus {{
-                box-shadow: 0 0 0 2px color-mix(in srgb, var(--fpl-accent) 45%, transparent);
+                box-shadow:
+                    inset 2px 2px 6px color-mix(in srgb, var(--fpl-text) 10%, transparent),
+                    0 0 0 1px color-mix(in srgb, var(--fpl-accent) 55%, transparent);
             }}
 
 
@@ -1318,6 +1344,10 @@ st.markdown(
 )
 
 fixture_card = st.container(border=True)
+fixture_card.markdown(
+    '<span class="predictions-fixtures-marker" aria-hidden="true"></span>',
+    unsafe_allow_html=True,
+)
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
 fixture_card.caption(
     "Score Distribution v3.2: the final H/D/A distribution selects the result type first; "

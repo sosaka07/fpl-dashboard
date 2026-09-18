@@ -1,12 +1,80 @@
-"""Live theme-variable bridge for the FPL dashboard.
+"""Theme infrastructure for the FPL dashboard.
 
-Presentation only. Native Streamlit widgets are themed by config.toml.
-Custom HTML/CSS uses --fpl-* variables copied live from Streamlit's current
-theme variables. This updates for Light, Dark, and System without a rerun.
+Presentation only.
+
+There are deliberately TWO independent layers:
+
+1) Streamlit colour mode (Light / Dark / System)
+   - still controlled by Streamlit/config.toml and the user's Streamlit setting.
+   - the live bridge below copies Streamlit's active colours into --fpl-* CSS
+     variables, so custom HTML follows Light/Dark without a Python rerun.
+
+2) Visual style (Neo Brutalism / Neumorphism / Claymorphism / Cybercore)
+   - controlled only by ACTIVE_VISUAL_THEME below.
+   - not exposed to users and not persisted anywhere.
+   - each visual style is a CSS override in styles/themes/.
+   - it must never contain prediction, optimizer, transfer, API, or state logic.
+
+Keeping these layers separate means a visual redesign can be swapped without
+changing application functionality or breaking Light/Dark mode.
 """
+
+from __future__ import annotations
+
+from pathlib import Path
 
 import streamlit as st
 
+
+# ---------------------------------------------------------------------------
+# VISUAL THEME SWITCH
+# ---------------------------------------------------------------------------
+# Developer-controlled visual style.
+#
+# This is intentionally NOT exposed to users, NOT stored in session_state,
+# NOT persisted, and NOT read from an environment variable. When the site
+# needs a redesign, change this constant in code and redeploy.
+ACTIVE_VISUAL_THEME = "neumorphism"
+
+SUPPORTED_VISUAL_THEMES = (
+    "neo_brutalism",
+    "neumorphism",
+    "claymorphism",
+    "cybercore",
+)
+
+_THEME_DIR = Path(__file__).resolve().parents[1] / "styles" / "themes"
+
+
+def get_visual_theme() -> str:
+    """Return the developer-selected visual-theme slug.
+
+    There is deliberately no user setting or persistence layer here.
+    """
+    requested = str(ACTIVE_VISUAL_THEME or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if requested not in SUPPORTED_VISUAL_THEMES:
+        return "neo_brutalism"
+    return requested
+
+
+def visual_theme_stylesheet() -> Path:
+    """Return the CSS override file for the active visual style."""
+    return _THEME_DIR / f"{get_visual_theme()}.css"
+
+
+def visual_theme_page_stylesheet(page_slug: str) -> Path:
+    """Return an optional page-specific visual-theme override.
+
+    Page files remain responsible for their structural layout. This path is only
+    for aesthetic refinements unique to a page under the current visual style.
+    """
+    safe_slug = str(page_slug or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return _THEME_DIR / "pages" / f"{get_visual_theme()}_{safe_slug}.css"
+
+
+# ---------------------------------------------------------------------------
+# LIVE LIGHT/DARK VARIABLE BRIDGE
+# ---------------------------------------------------------------------------
 _THEME_JS = r"""
 export default function(component) {
     const { parentElement } = component;
@@ -69,5 +137,7 @@ _theme_probe = st.components.v2.component(
     isolate_styles=False,
 )
 
+
 def install_theme_bridge() -> None:
+    """Install the live Streamlit Light/Dark -> --fpl-* variable bridge."""
     _theme_probe(key="fpl_theme_variable_probe")

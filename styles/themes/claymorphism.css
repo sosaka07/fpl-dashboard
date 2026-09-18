@@ -1,0 +1,15 @@
+/*
+FPL visual theme: Claymorphism
+Inactive while ACTIVE_VISUAL_THEME = "neo_brutalism".
+
+Presentation-only starter tokens. Structural layout remains in the base/page
+stylesheets so switching themes cannot alter functionality.
+*/
+:root {
+    --fpl-style-radius: 24px;
+    --fpl-style-border-width: 1px;
+    --fpl-style-raised-shadow:
+        0 14px 26px color-mix(in srgb, var(--fpl-text) 14%, transparent),
+        inset 0 -4px 8px color-mix(in srgb, var(--fpl-text) 8%, transparent),
+        inset 0 4px 8px color-mix(in srgb, white 24%, transparent);
+}

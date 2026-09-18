@@ -9,11 +9,18 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from utils.theme import install_theme_bridge
+from utils.theme import install_theme_bridge, visual_theme_stylesheet
 
 
 def load_css(file_name="style.css", *, missing_warning=None):
-    """Load the external stylesheet while preserving each page's old fallback."""
+    """Load existing CSS, then re-apply the active visual-theme override.
+
+    Re-applying the visual override after every stylesheet is intentional:
+    page-specific CSS (Team/Transfers) can keep all of its structural/layout
+    fixes, while the selected visual theme remains the final presentation layer.
+
+    This function changes presentation only; page logic is untouched.
+    """
     if str(file_name).replace("\\", "/").endswith("style.css"):
         install_theme_bridge()
 
@@ -23,6 +30,20 @@ def load_css(file_name="style.css", *, missing_warning=None):
     except FileNotFoundError:
         if missing_warning:
             st.warning(str(missing_warning).format(file_name=file_name))
+        return
+
+    theme_file = visual_theme_stylesheet()
+    try:
+        with open(theme_file, "r", encoding="utf-8") as f:
+            theme_css = f.read()
+        if theme_css.strip():
+            st.markdown(
+                f'<style data-fpl-visual-theme="{theme_file.stem}">{theme_css}</style>',
+                unsafe_allow_html=True,
+            )
+    except FileNotFoundError:
+        # Safe fallback: missing optional theme override must never stop the app.
+        pass
 
 
 def render_neo_table(

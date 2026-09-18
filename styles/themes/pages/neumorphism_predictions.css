@@ -1,0 +1,240 @@
+
+/*
+Neumorphism — Predictions page refinements
+------------------------------------------
+Presentation only. This file exists because Predictions has custom HTML/table
+markup that the shared theme cannot style cleanly without affecting Team,
+Transfers or History.
+
+No layout mechanics, widget keys, model logic or filtering logic are changed.
+*/
+
+/* -------------------------------------------------------------------------
+   PERFORMANCE SNAPSHOT
+   Turn the three old hard-edged cells into genuine soft raised cards.
+   ------------------------------------------------------------------------- */
+
+.performance-snapshot-grid {
+    gap: 14px !important;
+    margin: 8px 0 8px !important;
+}
+
+.performance-snapshot-card {
+    background: var(--fpl-card) !important;
+    border: 0 !important;
+    border-radius: 16px !important;
+    box-shadow:
+        0 4px 10px color-mix(in srgb, var(--fpl-text) 10%, transparent) !important;
+    padding: 12px 14px !important;
+}
+
+.performance-snapshot-label {
+    color: var(--fpl-muted) !important;
+}
+
+.performance-snapshot-detail {
+    color: var(--fpl-muted) !important;
+}
+
+/* -------------------------------------------------------------------------
+   PLAYER RANKINGS SECTION
+   Marker is inserted inside the existing Streamlit bordered container so only
+   this Predictions component changes. Other pages remain untouched.
+   ------------------------------------------------------------------------- */
+
+[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-rankings-marker) {
+    background: var(--fpl-card) !important;
+    border: 0 !important;
+    border-radius: 18px !important;
+    box-shadow:
+        0 3px 9px color-mix(in srgb, var(--fpl-text) 8%, transparent) !important;
+}
+
+/* Give the title breathing room without changing the component's geometry. */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-rankings-marker) h3 {
+    margin-top: 0 !important;
+}
+
+/* -------------------------------------------------------------------------
+   FIXTURE PREDICTIONS SECTION
+   The fixture rows already provide the Neumorphic depth. Flatten the old outer
+   outlined shell so the page does not look like a Neumorphic list inside a
+   Neo-Brutalist box.
+   ------------------------------------------------------------------------- */
+
+[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-fixtures-marker) {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+/* Individual rows stay soft and distinct. */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-fixtures-marker)
+[data-testid="stExpander"] {
+    background: var(--fpl-card) !important;
+    border: 0 !important;
+    border-radius: 14px !important;
+    box-shadow:
+        0 3px 8px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+}
+
+/* -------------------------------------------------------------------------
+   PREDICTIONS HTML TABLE / NATIVE SEARCH
+   These rules are also injected into the isolated table iframe.
+   Keep the table dense: soften its frame/separators rather than turning every
+   row/cell into a floating card.
+   ------------------------------------------------------------------------- */
+
+.predictions-player-search {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    box-shadow:
+        inset 2px 2px 6px color-mix(in srgb, var(--fpl-text) 10%, transparent),
+        inset -2px -2px 6px color-mix(in srgb, var(--fpl-card) 82%, white 18%) !important;
+}
+
+.predictions-player-search:focus {
+    box-shadow:
+        inset 2px 2px 6px color-mix(in srgb, var(--fpl-text) 10%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--fpl-accent) 55%, transparent) !important;
+}
+
+/* One soft outer table surface. */
+table.predictions-default-table,
+table.predictions-advanced-table {
+    border: 0 !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border-radius: 14px !important;
+    overflow: hidden !important;
+    background: var(--fpl-card) !important;
+    box-shadow:
+        0 3px 9px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+}
+
+/* Header remains readable but loses the hard black Neo border. */
+table.predictions-default-table th,
+table.predictions-advanced-table th {
+    background:
+        color-mix(in srgb, var(--fpl-card) 90%, var(--fpl-table-head) 10%) !important;
+    border-top: 0 !important;
+    border-left: 0 !important;
+    border-right:
+        1px solid color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+    border-bottom:
+        1px solid color-mix(in srgb, var(--fpl-border) 28%, transparent) !important;
+}
+
+/* Dense table body: light separators only. */
+table.predictions-default-table td,
+table.predictions-advanced-table td {
+    background: var(--fpl-card) !important;
+    border-top: 0 !important;
+    border-left: 0 !important;
+    border-right:
+        1px solid color-mix(in srgb, var(--fpl-border) 13%, transparent) !important;
+    border-bottom:
+        1px solid color-mix(in srgb, var(--fpl-border) 15%, transparent) !important;
+}
+
+table.predictions-default-table th:last-child,
+table.predictions-default-table td:last-child,
+table.predictions-advanced-table th:last-child,
+table.predictions-advanced-table td:last-child {
+    border-right: 0 !important;
+}
+
+table.predictions-default-table tbody tr:last-child td,
+table.predictions-advanced-table tbody tr:last-child td {
+    border-bottom: 0 !important;
+}
+
+/* Sorting should be a subtle accent, not the old bright-yellow block. */
+table.predictions-default-table th:hover,
+table.predictions-advanced-table th:hover {
+    background:
+        color-mix(in srgb, var(--fpl-card) 84%, var(--fpl-accent) 16%) !important;
+}
+
+/* Availability pills lose the old offset hard-shadow. */
+.availability-badge {
+    box-shadow: none !important;
+    border-width: 1px !important;
+}
+
+/* FDR pills stay colour-coded but visually softer. */
+.fdr-badge {
+    box-shadow: none !important;
+    border-width: 1px !important;
+    border-radius: 7px !important;
+}
+
+@media (max-width: 640px) {
+    .performance-snapshot-grid {
+        gap: 9px !important;
+    }
+
+    .performance-snapshot-card {
+        border-radius: 13px !important;
+        padding: 9px 10px !important;
+    }
+}
+
+
+/* -------------------------------------------------------------------------
+   FINAL CALIBRATED PREDICTION — NEUMORPHISM ONLY
+   -------------------------------------------------------------------------
+   These selectors intentionally override the base/Neo presentation only while
+   the active visual theme is Neumorphism. Switching back to Neo Brutalism
+   removes these overrides automatically because this file is no longer loaded.
+   ------------------------------------------------------------------------- */
+
+.fixture-key-grid {
+    gap: 12px !important;
+    margin: 10px 0 14px !important;
+}
+
+.fixture-key-card {
+    border: 0 !important;
+    border-radius: 14px !important;
+    background: var(--fpl-card) !important;
+    box-shadow:
+        0 4px 10px color-mix(in srgb, var(--fpl-text) 10%, transparent) !important;
+    padding: 12px 13px !important;
+}
+
+.fixture-key-label {
+    color: var(--fpl-muted) !important;
+}
+
+.fixture-prob-strip {
+    gap: 8px !important;
+    border: 0 !important;
+    background: transparent !important;
+    margin: 8px 0 12px !important;
+}
+
+.fixture-prob-item {
+    padding: 9px 10px !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    background: var(--fpl-card) !important;
+    box-shadow:
+        0 3px 8px color-mix(in srgb, var(--fpl-text) 8%, transparent) !important;
+}
+
+.fixture-prob-item + .fixture-prob-item {
+    border-left: 0 !important;
+}
+
+.fixture-prob-label {
+    color: var(--fpl-muted) !important;
+}
+
+.fixture-secondary-line {
+    margin: 8px 2px 10px !important;
+    color: var(--fpl-text) !important;
+}

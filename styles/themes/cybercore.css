@@ -1,0 +1,14 @@
+/*
+FPL visual theme: Cybercore
+Inactive while ACTIVE_VISUAL_THEME = "neo_brutalism".
+
+Presentation-only starter tokens. Uses the existing Streamlit-derived colour
+variables so Light/Dark remain independent from the visual style.
+*/
+:root {
+    --fpl-style-radius: 4px;
+    --fpl-style-border-width: 1px;
+    --fpl-style-glow:
+        0 0 10px color-mix(in srgb, var(--fpl-accent) 58%, transparent),
+        0 0 22px color-mix(in srgb, var(--fpl-green) 22%, transparent);
+}
