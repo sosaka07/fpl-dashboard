@@ -429,3 +429,204 @@ code {
     box-shadow:
         0 2px 6px color-mix(in srgb, var(--fpl-text) 7%, transparent) !important;
 }
+
+
+/* =========================================================================
+   TRANSFERS + HISTORY TABLES — HIGH-SPECIFICITY NEUMORPHISM OVERRIDES
+   -------------------------------------------------------------------------
+   These selectors deliberately outrank page-local inline Neo-Brutalist table
+   rules without changing the table renderer, scrolling, sorting, sticky
+   columns, data, or any Python functionality.
+   ========================================================================= */
+
+/* ----------------------------- TRANSFERS -------------------------------- */
+
+/* The Transfer page injects per-instance selectors such as
+   .st-key-transfer_desktop_table_123 table.neo-table { ... !important; }.
+   Use one extra selector level so Neumorphism wins even though the page-local
+   style block is emitted later. */
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table {
+    border-width: 0 !important;
+    border-style: solid !important;
+    border-color: transparent !important;
+    border-radius: var(--fpl-neu-radius) !important;
+    box-shadow:
+        0 4px 10px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+    background: var(--fpl-card) !important;
+}
+
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table thead th {
+    background:
+        color-mix(in srgb, var(--fpl-card) 91%, var(--fpl-accent) 9%) !important;
+    color: var(--fpl-text) !important;
+
+    border-top-width: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    border-style: solid !important;
+    border-color:
+        color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+}
+
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table tbody td {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+
+    border-top-width: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    border-style: solid !important;
+    border-color:
+        color-mix(in srgb, var(--fpl-border) 12%, transparent) !important;
+}
+
+/* Sticky first column had its own hard 2px divider. */
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table th:first-child,
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table td:first-child {
+    border-right-width: 1px !important;
+    border-right-color:
+        color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+}
+
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table th:last-child,
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table td:last-child {
+    border-right-width: 0 !important;
+}
+
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table tbody tr:last-child td {
+    border-bottom-width: 0 !important;
+}
+
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table tbody tr:hover td,
+[data-testid="stAppViewContainer"]
+[class*="st-key-transfer_desktop_table_"]
+.transfer-table-scroll table.neo-table tbody tr:hover td:first-child {
+    background:
+        color-mix(in srgb, var(--fpl-card) 95%, var(--fpl-accent) 5%) !important;
+}
+
+/* ------------------------------ HISTORY -------------------------------- */
+
+/* History also injects page-local !important rules with higher specificity.
+   These selectors add the Streamlit app ancestor so the active visual theme
+   wins while preserving History's responsive table mechanics. */
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll {
+    background: var(--fpl-card) !important;
+    border-width: 0 !important;
+    border-style: solid !important;
+    border-color: transparent !important;
+    border-radius: var(--fpl-neu-radius) !important;
+    box-shadow:
+        0 4px 10px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+}
+
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table {
+    background: var(--fpl-card) !important;
+    border-width: 0 !important;
+    border-style: solid !important;
+    border-color: transparent !important;
+    border-radius: var(--fpl-neu-radius-sm) !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table thead th,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table thead th {
+    background:
+        color-mix(in srgb, var(--fpl-card) 91%, var(--fpl-accent) 9%) !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+
+    border-top-width: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    border-style: solid !important;
+    border-color:
+        color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+}
+
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table tbody td,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table tbody td,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table tbody tr:nth-child(even) td,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table tbody tr:nth-child(even) td {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+
+    border-top-width: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    border-style: solid !important;
+    border-color:
+        color-mix(in srgb, var(--fpl-border) 12%, transparent) !important;
+}
+
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table th:last-child,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table td:last-child,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table th:last-child,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table td:last-child {
+    border-right-width: 0 !important;
+}
+
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table tbody tr:last-child td,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table tbody tr:last-child td {
+    border-bottom-width: 0 !important;
+}
+
+[data-testid="stAppViewContainer"]
+.history-responsive-table .neo-table-scroll table.neo-table.unified-page-table tbody tr:hover td,
+[data-testid="stAppViewContainer"]
+.history-responsive-table .history-mobile-full-scroll table.neo-table.unified-page-table tbody tr:hover td {
+    background:
+        color-mix(in srgb, var(--fpl-card) 95%, var(--fpl-accent) 5%) !important;
+}
+
+/* History mobile cards had explicit hard Neo shadows in page-local CSS. */
+[data-testid="stAppViewContainer"] .history-mobile-card,
+[data-testid="stAppViewContainer"] .history-mobile-full-table {
+    background: var(--fpl-card) !important;
+    border-width: 0 !important;
+    border-color: transparent !important;
+    border-radius: var(--fpl-neu-radius-sm) !important;
+    box-shadow:
+        0 3px 8px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+}
