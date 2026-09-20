@@ -538,6 +538,7 @@ _WEIGHTED_XP_CACHE = {}
 _AVG_FDR_CACHE = {}
 _OPPORTUNITY_CACHE = {}
 _SELL_URGENCY_CACHE = {}
+_TRANSFER_OUT_PRIORITY_CACHE = {}
 
 
 def _transfer_terminal_retention(horizon_len):
@@ -714,6 +715,116 @@ def sell_urgency_score(player):
 
     value = min(1.50, max(0.0, urgency))
     _SELL_URGENCY_CACHE[key] = value
+    return value
+
+
+def recent_points_profile(player, window=4):
+    """Return generic recent FPL-points diagnostics for transfer decisions.
+
+    We deliberately use the player's actual recent Gameweek points rather than the
+    public FPL ``form`` field alone.  Early-season outliers can keep that field high
+    even after several weak weeks, while the transfer planner needs a more
+    recency-sensitive view of the owned asset.
+
+    Returns:
+        weighted_avg_points, blank_rate, consecutive_blanks, sample_size
+
+    A "blank" is <= 2 FPL points, matching the user-facing transfer heuristic.
+    This signal never changes predicted xP; it only affects transfer-out priority.
+    """
+    history = player.get("current_season_history", []) or []
+    rows = [h for h in history if isinstance(h, dict)]
+    if not rows:
+        return 0.0, 0.0, 0, 0
+
+    rows = sorted(rows, key=lambda h: int(h.get("round", 0) or 0))[-max(1, int(window)):]
+    points = []
+    for h in rows:
+        try:
+            points.append(float(h.get("total_points", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            points.append(0.0)
+
+    # Recency-weighted so a GW1 haul cannot mask GW4/GW5 deterioration.
+    weights = [1.0 + 0.30 * i for i in range(len(points))]
+    weighted_avg = sum(v * w for v, w in zip(points, weights)) / max(sum(weights), 1e-9)
+
+    blanks = [1 if v <= 2.0 else 0 for v in points]
+    blank_rate = sum(blanks) / max(len(blanks), 1)
+
+    consecutive = 0
+    for v in reversed(points):
+        if v <= 2.0:
+            consecutive += 1
+        else:
+            break
+
+    return float(weighted_avg), float(blank_rate), int(consecutive), len(points)
+
+
+def near_term_green_fixture_count(player, gws, window=5, green_threshold=2.5):
+    """Count favourable fixtures using the model's prediction-safe effective FDR.
+
+    Effective/Dynamic FDR is preferred by ``fixture_fdr`` and falls back to official
+    FPL FDR.  On the familiar 1-5 scale, <=2.5 is treated as a green/easy fixture.
+    """
+    near_gws = list(gws or [])[:max(1, int(window))]
+    return sum(1 for gw in near_gws if fixture_fdr(player, gw) <= float(green_threshold))
+
+
+def transfer_out_priority_score(player, gws):
+    """Generic priority for choosing WHICH owned player to sell first.
+
+    This is intentionally separate from replacement xP.  The route still requires
+    a worthwhile legal replacement and still scores the full squad over the horizon,
+    but weak owned slots should be addressed before healthy productive assets when
+    the competing transfer routes are reasonably close.
+
+    Signals:
+      * role/availability fragility from ``sell_urgency_score``;
+      * recency-sensitive actual form;
+      * repeated <=2-point blanks;
+      * consecutive blanks;
+      * a hold credit when at least 2 of the next 5 fixtures are green AND the
+        player is expected to retain a meaningful role.
+
+    The score is capped and player-agnostic.  It never alters player xP.
+    """
+    gws = tuple(gws or [])
+    key = (player_key(player), gws)
+    if key in _TRANSFER_OUT_PRIORITY_CACHE:
+        return _TRANSFER_OUT_PRIORITY_CACHE[key]
+
+    urgency = float(sell_urgency_score(player) or 0.0)
+    recent_avg, blank_rate, consecutive_blanks, sample_n = recent_points_profile(player, window=4)
+
+    # Only trust points-pattern evidence after at least three completed GWs.
+    sample = min(1.0, sample_n / 3.0)
+
+    # 3+ points per week is not treated as poor.  Below that, urgency rises
+    # smoothly instead of using a player-specific exception.
+    weak_form_signal = min(1.0, max(0.0, (3.0 - recent_avg) / 3.0))
+    weak_form_credit = 0.85 * sample * weak_form_signal
+
+    # Repeated blanks matter, but are bounded because FPL points are noisy.
+    blank_credit = 0.70 * sample * blank_rate
+    consecutive_credit = 0.16 * max(0, min(3, consecutive_blanks) - 1)
+
+    # A favourable run can justify patience, but only for a player expected to play.
+    # This prevents green fixtures from protecting a benched/rotation-risk asset.
+    green_count = near_term_green_fixture_count(player, gws, window=5) if gws else 0
+    try:
+        exp_mins = max(0.0, float(get_expected_minutes(player) or 0.0))
+    except (TypeError, ValueError):
+        exp_mins = 0.0
+    role_for_fixture_hold = min(1.0, max(0.0, (exp_mins - 55.0) / 25.0))
+    fixture_hold = 0.0
+    if green_count >= 2:
+        fixture_hold = (0.40 + 0.10 * min(2, green_count - 2)) * role_for_fixture_hold
+
+    raw = urgency + weak_form_credit + blank_credit + consecutive_credit - fixture_hold
+    value = min(3.0, max(0.0, raw))
+    _TRANSFER_OUT_PRIORITY_CACHE[key] = value
     return value
 
 
@@ -1756,6 +1867,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
     out_xp = weighted_horizon_xp(player_out, gws)
     out_cost = get_cost_m(player_out)
     sell_urgency = sell_urgency_score(player_out)
+    transfer_out_priority = transfer_out_priority_score(player_out, gws)
     out_opportunity = opportunity_score(player_out, gws)
     hold_quality = owned_hold_quality_score(player_out, gws)
 
@@ -1783,7 +1895,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
         approx_score = (
             approx_gain
             + 0.08 * opportunity_delta
-            + 0.90 * sell_urgency
+            + 4.00 * transfer_out_priority
             - hold_quality
         )
         prelim.append((approx_score, p, in_xp, opportunity_delta))
@@ -1831,7 +1943,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
         decision_score = (
             gain
             + 0.08 * opportunity_delta
-            + 0.90 * sell_urgency
+            + 4.00 * transfer_out_priority
             + target_adjustment
             - hold_quality
         )
@@ -1845,6 +1957,7 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
             "bank_delta": bank_delta,
             "bank_value_adjustment": bank_value_adjustment,
             "sell_urgency": sell_urgency,
+            "transfer_out_priority": transfer_out_priority,
             "hold_quality": hold_quality,
             "opportunity_delta": opportunity_delta,
             "team_target_adjustment": target_adjustment,
@@ -1930,8 +2043,52 @@ def free_transfer_required_gain(
     )
 
 
+# Weak-slot-first transfer ordering.  Recent form/blank/role evidence should decide
+# WHICH owned slot needs attention before long-horizon replacement upside decides
+# WHO comes in.  This is deliberately a candidate-pool rule rather than extra xP.
+WEAK_SLOT_PRIORITY_THRESHOLD = 0.90
+WEAK_SLOT_PRIORITY_BAND = 0.45
+WEAK_SLOT_GAIN_OVERRIDE = 8.00
+
+
+def _prioritise_weak_owned_slots(candidates):
+    """Prefer genuinely weak owned slots when they have a worthwhile upgrade.
+
+    If at least one legal positive-gain move sells an owned player whose generic
+    transfer-out priority is high, keep the first-move search focused on that
+    weakest band.  A healthy asset is allowed back into consideration only when
+    its projected horizon gain beats the best weak-slot move by a large margin.
+
+    This prevents a 10-15 GW forecast from routinely selling a healthy, productive
+    player before a benched/repeatedly-blanking squad member, while still allowing
+    an exceptional model opportunity to override the ordering.
+    """
+    if not candidates:
+        return candidates
+
+    max_priority = max(float(c.get("transfer_out_priority", 0.0) or 0.0) for c in candidates)
+    if max_priority < WEAK_SLOT_PRIORITY_THRESHOLD:
+        return candidates
+
+    priority_floor = max(WEAK_SLOT_PRIORITY_THRESHOLD, max_priority - WEAK_SLOT_PRIORITY_BAND)
+    weak = [
+        c for c in candidates
+        if float(c.get("transfer_out_priority", 0.0) or 0.0) >= priority_floor
+    ]
+    if not weak:
+        return candidates
+
+    best_weak_gain = max(float(c.get("gain", 0.0) or 0.0) for c in weak)
+    exceptional = [
+        c for c in candidates
+        if c not in weak
+        and float(c.get("gain", 0.0) or 0.0) >= best_weak_gain + WEAK_SLOT_GAIN_OVERRIDE
+    ]
+    return weak + exceptional
+
+
 def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out=5, exact_shortlist_cap=None):
-    """Return legal one-transfer candidates using the existing horizon score."""
+    """Return legal one-transfer candidates using horizon score + weak-slot ordering."""
     candidates = []
 
     for player_out in squad:
@@ -1954,6 +2111,10 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
                 **rec,
             })
 
+    # Form/role/blank priority controls the *order of sale* when a genuinely weak
+    # squad slot has a valid upgrade. Replacement quality still decides the best
+    # incoming player inside that priority band.
+    candidates = _prioritise_weak_owned_slots(candidates)
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates
 
