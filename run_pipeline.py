@@ -345,15 +345,16 @@ def archive_pipeline_team_snapshot() -> str:
     Persist the Team-model result produced by THIS pipeline run.
 
     Contract:
-    - Every pipeline run refreshes BOTH `latest` and `canonical` for the
-      CURRENT prediction Gameweek.
-    - If the model is still on the same GW, a later run replaces that GW's
-      saved snapshot with the newly generated Team result.
-    - Once the FPL/API rolls forward to the next GW, future runs write only
-      to the new GW key. The previous GW is therefore naturally preserved.
+    - `latest` tracks the newest Team result for the CURRENT prediction GW.
+    - `canonical` is the permanent History/audit snapshot for a completed GW.
+    - When the prediction GW advances, the previous GW's final `latest`
+      snapshot is copied to `canonical` and marked frozen BEFORE the new GW
+      snapshot is written.
+    - A frozen canonical snapshot is never overwritten by later pipeline runs.
 
     This deliberately archives fpl_optimal_team.json immediately after
-    gen_team.py, so "Run all" really does refresh the History source as well.
+    gen_team.py, so "Run all" really does refresh the live History source while
+    preserving the exact final pre-rollover Team for completed Gameweeks.
     """
     gw = infer_current_prediction_gw()
 
@@ -464,6 +465,37 @@ def archive_pipeline_team_snapshot() -> str:
         except Exception:
             history = {}
 
+    # Freeze every earlier Gameweek the first time the model has rolled on to
+    # a later prediction GW.  The last `latest` snapshot is the Team that was
+    # actually being shown immediately before rollover.  History must keep
+    # that exact XI/captain permanently rather than letting a later pipeline
+    # run rewrite the completed Gameweek.
+    rollover_frozen = []
+    prior_candidates = []
+    for prior_key, prior_store in history.items():
+        try:
+            prior_gw = int(prior_key)
+        except (TypeError, ValueError):
+            continue
+        if prior_gw < int(gw) and isinstance(prior_store, dict):
+            prior_candidates.append((prior_gw, prior_store))
+
+    # Freeze only the most recent archived GW below the newly generated GW.
+    # Older historical GWs may deliberately preserve earlier audit/recovery
+    # choices and must never be rewritten as a side effect of this fix.
+    if prior_candidates:
+        prior_gw, prior_store = max(prior_candidates, key=lambda item: item[0])
+        if prior_store.get("frozen") is not True:
+            prior_latest = prior_store.get("latest")
+            if isinstance(prior_latest, dict):
+                prior_store["canonical"] = prior_latest
+                prior_store["frozen"] = True
+                prior_store["frozen_at_utc"] = datetime.now(timezone.utc).isoformat()
+                prior_store["freeze_source"] = (
+                    f"automatic rollover freeze when prediction advanced to GW{int(gw)}"
+                )
+                rollover_frozen.append(prior_gw)
+
     gw_store = history.setdefault(str(gw), {})
 
     previous_latest = gw_store.get("latest")
@@ -481,23 +513,22 @@ def archive_pipeline_team_snapshot() -> str:
         if old_signature != new_signature:
             gw_store.setdefault("reruns", []).append(previous_latest)
 
-    # The current GW's latest generated team is also its canonical History
-    # snapshot. Re-running while still on the same GW updates both. Once the
-    # prediction GW advances, this old GW key is never touched again.
+    # While this GW is live/upcoming, only `latest` moves.  `canonical` is
+    # initialized for audit continuity, but it is finalized from `latest` only
+    # when a later prediction GW is first archived (rollover block above).
+    # Never unfreeze or overwrite a canonical snapshot once frozen.
     gw_store["latest"] = snapshot
-    gw_store["canonical"] = snapshot
+    if "canonical" not in gw_store:
+        gw_store["canonical"] = snapshot
     gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
-
-    # Remove legacy Team-history freeze metadata if present. Fixture freezing is
-    # still handled independently by archive_fixture_snapshots.py.
-    gw_store.pop("frozen", None)
-    gw_store.pop("frozen_at_utc", None)
-    gw_store.pop("freeze_source", None)
 
     with history_path.open("w", encoding="utf-8") as f:
         json.dump(history, f, indent=2, ensure_ascii=False)
 
-    return f"GW{gw} Team history refreshed (latest + canonical)."
+    if rollover_frozen:
+        frozen_label = ", ".join(f"GW{x}" for x in sorted(rollover_frozen))
+        return f"GW{gw} Team history refreshed (latest); frozen {frozen_label} canonical."
+    return f"GW{gw} Team history refreshed (latest; canonical preserved)."
 
 
 # =============================================================================
