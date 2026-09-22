@@ -4,6 +4,9 @@ This page is presentation/filtering only. It reads generated prediction files an
 must not independently recalculate the football model. Shared presentation helpers
 live in utils/ui.py; page-specific prediction logic should stay upstream."""
 
+import os
+import json
+from datetime import datetime, timezone
 import pandas as pd
 import re
 import html
@@ -213,8 +216,8 @@ st.markdown("Advanced analysis combining Feature Engineering, Player xP Scoring,
 
 # --- Data Loading Functions ---
 
-@st.cache_data(ttl=60)
-def load_player_features():
+@st.cache_data(show_spinner=False)
+def _load_player_features_versioned(_mtime_ns):
     """Loads Phase 1 dataset: fpl_features.json."""
     try:
         df = pd.read_json("fpl_features.json")
@@ -233,8 +236,8 @@ def load_player_features():
         st.error(f"⚙️ Error loading player features (fpl_features.json): {e}")
         return pd.DataFrame()
 
-@st.cache_data(ttl=60)
-def load_fixture_predictions():
+@st.cache_data(show_spinner=False)
+def _load_fixture_predictions_versioned(_mtime_ns):
     """Loads Phase 3 dataset: fpl_fixture_predictions.json filtered for next single GW."""
     try:
         df = pd.read_json("fpl_fixture_predictions.json")
@@ -249,8 +252,8 @@ def load_fixture_predictions():
         st.error(f"⚙️ Error loading fixture predictions (fpl_fixture_predictions.json): {e}")
         return pd.DataFrame()
 
-@st.cache_data(ttl=60)
-def load_player_scores():
+@st.cache_data(show_spinner=False)
+def _load_player_scores_versioned(_mtime_ns):
     """Loads Phase 2 dataset: fpl_predictions_latest.json."""
     try:
         df = pd.read_json("fpl_predictions_latest.json")
@@ -269,19 +272,127 @@ def load_player_scores():
         st.warning(f"⚠️ Player scores missing (fpl_predictions_latest.json): {e}")
         return pd.DataFrame()
 
-@st.cache_data(ttl=60)
-def load_historical_matches():
+@st.cache_data(show_spinner=False)
+def _load_historical_matches_versioned(_mtime_ns):
     """Loads historical H2H match data if available."""
     try:
         return pd.read_json("fpl_historical_matches.json")
     except Exception:
         return pd.DataFrame()
 
+def _file_version(path):
+    try:
+        return int(os.stat(path).st_mtime_ns)
+    except OSError:
+        return 0
+
+
+# Dashboard freshness timestamps. Display date only so the public dashboard
+# does not imply a server/Oman timezone for visitors in other regions.
+
+
+def _parse_refresh_datetime(value):
+    """Parse an ISO/API timestamp into an aware datetime, or return None."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except (TypeError, ValueError):
+        return None
+
+
+def _format_refresh_date(dt):
+    """Return a timezone-neutral user-facing refresh date.
+
+    Streamlit executes on the server and this project intentionally avoids
+    browser-JavaScript/components for compatibility. Showing only the date
+    therefore avoids presenting a server timezone as if it were the visitor's.
+    """
+    if dt is None:
+        return "date unavailable"
+    return dt.astimezone(timezone.utc).strftime("%d %b %Y")
+
+
+def _file_refresh_datetime(path):
+    """Use a generated data file's timestamp as a safe freshness fallback."""
+    try:
+        return datetime.fromtimestamp(os.stat(path).st_mtime, tz=timezone.utc)
+    except OSError:
+        return None
+
+
+def _market_odds_refresh_datetime(path="market_odds.json"):
+    """
+    Read the newest bookmaker/API timestamp embedded in market_odds.json.
+
+    This is preferred over filesystem mtime because it survives Git/deployment
+    copies and continues to show the age of cached odds when --skip-odds is used.
+    """
+    candidates = []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        records = payload if isinstance(payload, list) else []
+        for record in records:
+            if not isinstance(record, dict):
+                continue
+            dt = _parse_refresh_datetime(record.get("last_update"))
+            if dt is not None:
+                candidates.append(dt)
+
+            breakdown = record.get("bookmaker_breakdown", [])
+            if isinstance(breakdown, list):
+                for book in breakdown:
+                    if not isinstance(book, dict):
+                        continue
+                    dt = _parse_refresh_datetime(book.get("last_update"))
+                    if dt is not None:
+                        candidates.append(dt)
+    except (OSError, json.JSONDecodeError, TypeError):
+        pass
+
+    if candidates:
+        return max(candidates)
+
+    return _file_refresh_datetime(path)
+
+
+def load_player_features():
+    return _load_player_features_versioned(_file_version("fpl_features.json"))
+
+def load_fixture_predictions():
+    return _load_fixture_predictions_versioned(_file_version("fpl_fixture_predictions.json"))
+
+def load_player_scores():
+    return _load_player_scores_versioned(_file_version("fpl_predictions_latest.json"))
+
+def load_historical_matches():
+    return _load_historical_matches_versioned(_file_version("fpl_historical_matches.json"))
+
 # Load Datasets
 player_df = load_player_features()
 fixture_df = load_fixture_predictions()
 score_df = load_player_scores()
 historical_df = load_historical_matches()
+
+# Data-freshness indicators shown to dashboard users.
+# FPL data is refreshed by fetch_fpl_data.py; market timestamps come directly
+# from the bookmaker/API payload and therefore remain stale when cached odds are reused.
+fpl_data_refresh_text = _format_refresh_date(
+    _file_refresh_datetime("fpl_features.json")
+)
+market_odds_refresh_text = _format_refresh_date(
+    _market_odds_refresh_datetime("market_odds.json")
+)
 
 # --- Safe & Clean Data Merge ---
 if not player_df.empty and not score_df.empty:
@@ -535,7 +646,6 @@ if not fixture_df.empty:
         f"{outcome_label} {outcome_prob:.1f}%"
     )
 
-players_in_model = len(player_df) if not player_df.empty else 0
 best_pick_detail = (
     f"{best_pick_xp:.2f} xP"
     if best_pick_xp is not None
@@ -580,6 +690,14 @@ st.markdown(
     line-height: 1.25;
     margin-top: 4px;
 }
+.performance-snapshot-card.freshness-card .performance-snapshot-value {
+    font-size: 1.12rem;
+    letter-spacing: 0.01em;
+}
+.performance-snapshot-card.freshness-card .performance-snapshot-detail {
+    font-size: 0.82rem;
+    font-weight: 800;
+}
 @media (max-width: 640px) {
     .performance-snapshot-grid {
         grid-template-columns: 1fr 1fr;
@@ -621,10 +739,10 @@ snapshot_html = (
     f'<div class="performance-snapshot-value">{html.escape(featured_match)}</div>'
     f'<div class="performance-snapshot-detail">{html.escape(featured_detail)}</div>'
     '</div>'
-    '<div class="performance-snapshot-card">'
-    '<div class="performance-snapshot-label">Players</div>'
-    f'<div class="performance-snapshot-value">{players_in_model}</div>'
-    '<div class="performance-snapshot-detail">in current model</div>'
+    '<div class="performance-snapshot-card freshness-card">'
+    '<div class="performance-snapshot-label">FPL Data</div>'
+    f'<div class="performance-snapshot-value">{html.escape(fpl_data_refresh_text)}</div>'
+    '<div class="performance-snapshot-detail">Last updated</div>'
     '</div>'
     '</div>'
 )
@@ -1307,6 +1425,17 @@ st.markdown(
     line-height: 1.35;
     margin: 4px 0 8px;
 }
+.market-freshness-inline {
+    color: #55554f;
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.25;
+    margin: 1px 0 8px;
+}
+.market-freshness-inline strong {
+    color: var(--fpl-text);
+    font-weight: 900;
+}
 @media (max-width: 640px) {
     .fixture-key-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1337,6 +1466,10 @@ st.markdown(
     .fixture-secondary-line {
         font-size: 0.76rem;
     }
+    .market-freshness-inline {
+        font-size: 0.78rem;
+        margin-bottom: 7px;
+    }
 }
 </style>
 """,
@@ -1349,6 +1482,10 @@ fixture_card.markdown(
     unsafe_allow_html=True,
 )
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
+fixture_card.markdown(
+    f'<div class="market-freshness-inline">Market odds last updated: &nbsp; <strong>{html.escape(market_odds_refresh_text)}</strong></div>',
+    unsafe_allow_html=True,
+)
 fixture_card.caption(
     "Score Distribution v3.2: the final H/D/A distribution selects the result type first; "
     "the displayed score is then chosen from the strongest scorelines within that result. "
