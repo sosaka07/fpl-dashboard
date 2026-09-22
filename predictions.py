@@ -1127,7 +1127,36 @@ if not player_filtered_df.empty:
                 min-width: 155px !important;
             }}
 
+            /* Keep horizontal scrolling inside the table viewport itself.
+               This is required for the sticky Player column to have the correct
+               scroll container on mobile browsers. */
+            .predictions-table-scroll {{
+                width: 100% !important;
+                max-width: 100% !important;
+                box-sizing: border-box !important;
+                overflow-x: auto !important;
+                overflow-y: auto !important;
+                position: relative !important;
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-x: contain;
+            }}
+
             @media (max-width: 640px) {{
+                html, body {{
+                    width: 100% !important;
+                    max-width: 100% !important;
+                    overflow-x: hidden !important;
+                }}
+
+                .predictions-table-scroll {{
+                    width: 100% !important;
+                    max-width: 100vw !important;
+                    overflow-x: scroll !important;
+                    overflow-y: auto !important;
+                    position: relative !important;
+                    contain: layout paint;
+                }}
+
                 table.predictions-default-table {{
                     min-width: 920px !important;
                     font-size: 0.72rem !important;
@@ -1145,8 +1174,10 @@ if not player_filtered_df.empty:
                     width: 92px !important;
                     min-width: 92px !important;
                     max-width: 92px !important;
+                    position: -webkit-sticky !important;
                     position: sticky !important;
                     left: 0 !important;
+                    background-clip: padding-box !important;
                 }}
 
                 /* Keep the Player column anchored while the remaining columns
@@ -1161,6 +1192,7 @@ if not player_filtered_df.empty:
                     z-index: 20 !important;
                     background: var(--fpl-card) !important;
                     border-right: 2px solid var(--fpl-border) !important;
+                    box-shadow: 3px 0 4px -3px rgba(0, 0, 0, 0.45) !important;
                 }}
                 table.predictions-default-table th:nth-child(2),
                 table.predictions-default-table td:nth-child(2) {{
@@ -1223,7 +1255,7 @@ if not player_filtered_df.empty:
             spellcheck="false"
             aria-label="Search player name"
         >
-        <div style="overflow-x: auto; max-height: 478px; overflow-y: auto;">
+        <div class="predictions-table-scroll" style="max-height: 478px;">
             {html_table}
         </div>
         <script>
