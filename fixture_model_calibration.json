@@ -1,6 +1,6 @@
 {
   "version": "step6_fixture_diagnostic_v4",
-  "saved_at_utc": "2026-09-22T08:41:37.531140+00:00",
+  "saved_at_utc": "2026-09-22T18:09:40.288520+00:00",
   "policy": {
     "mode": "SELF_CALIBRATING_GUARDED",
     "changes_predictions": true,
@@ -352,15 +352,15 @@
     "guidance": "Applied only to the next fixture prediction after completed historical results are audited. Generic, shrunk, progressively bounded, and promoted only when incremental historical xG replay does not worsen per-team goal MAE. Structural weights stay locked."
   },
   "outcome_probability_calibration": {
-    "version": "fixture_outcome_self_calibration_v1",
+    "version": "fixture_outcome_self_calibration_v2_5gw",
     "enabled": true,
     "active": true,
     "completed_fixture_count": 50,
     "probability_sample_count": 40,
     "minimum_completed_fixtures": 40,
     "minimum_probability_fixtures": 30,
-    "authority": 0.4,
-    "max_factor_deviation": 0.03,
+    "authority": 0.5,
+    "max_factor_deviation": 0.1,
     "predicted_mean_rates": {
       "H": 0.4289,
       "D": 0.2439,
@@ -377,20 +377,20 @@
       "A": 1.0699
     },
     "candidate_factors": {
-      "H": 0.97,
-      "D": 1.03,
-      "A": 1.0279
+      "H": 0.9,
+      "D": 1.1,
+      "A": 1.0349
     },
     "applied_factors": {
-      "H": 0.97,
-      "D": 1.03,
-      "A": 1.0279
+      "H": 0.9,
+      "D": 1.1,
+      "A": 1.0349
     },
     "validation": {
       "method": "completed_fixture_historical_replay_guard",
       "raw_multiclass_brier": 0.6415,
-      "candidate_multiclass_brier": 0.6353,
-      "brier_delta_candidate_minus_raw": -0.0062,
+      "candidate_multiclass_brier": 0.624,
+      "brier_delta_candidate_minus_raw": -0.0176,
       "raw_top_outcome_accuracy": 0.4,
       "candidate_top_outcome_accuracy": 0.4,
       "passed": true

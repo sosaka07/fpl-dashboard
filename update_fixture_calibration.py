@@ -60,10 +60,10 @@ PROGRESSIVE_RATIO_SHRINK_FIXTURES = 20.0
 OUTCOME_SELF_CALIBRATION_ENABLED = True
 OUTCOME_MIN_COMPLETED_FIXTURES = 40
 OUTCOME_MIN_PROB_FIXTURES = 30
-OUTCOME_RATIO_SHRINK_FIXTURES = 60.0
-OUTCOME_BASE_MAX_DEVIATION = 0.03
+OUTCOME_RATIO_SHRINK_FIXTURES = 40.0
+OUTCOME_BASE_MAX_DEVIATION = 0.10
 OUTCOME_PER_20_FIXTURES_DEVIATION = 0.01
-OUTCOME_MAX_FACTOR_DEVIATION = 0.12
+OUTCOME_MAX_FACTOR_DEVIATION = 0.15
 
 # Adaptive analytical-vs-Monte-Carlo source weighting. This begins only after
 # enough fixtures have archived both source probability vectors. Until then the
@@ -1234,7 +1234,7 @@ def build_outcome_probability_calibration(rows):
     )
 
     return {
-        'version': 'fixture_outcome_self_calibration_v1',
+        'version': 'fixture_outcome_self_calibration_v2_5gw',
         'enabled': OUTCOME_SELF_CALIBRATION_ENABLED,
         'active': validation_passed,
         'completed_fixture_count': n_total,

@@ -57,6 +57,7 @@ OUTPUT_FILE = "fpl_fixture_predictions.json"
 # preserved as the canonical pre-deadline model prediction.
 FIXTURE_HISTORY_FILE = "fixture_prediction_history.json"
 FIXTURE_CALIBRATION_FILE = "fixture_model_calibration.json"
+FPL_ACTUAL_HISTORY_FILE = "fpl_actual_history_26_27.json"
 
 OVERRIDES_FILE = "gameweek_overrides.json"
 
@@ -148,7 +149,7 @@ CS_MATRIX_IPF_ITERATIONS = 16
 # strength edge and current-season form. Draw is retained when those signals
 # are genuinely balanced.
 REPRESENTATIVE_CONVICTION_MIN = 0.070
-REPRESENTATIVE_DRAW_COMPETITIVE_GAP = 0.030
+REPRESENTATIVE_DRAW_COMPETITIVE_GAP = 0.045
 REPRESENTATIVE_RAZOR_CLOSE_SIDE_GAP = 0.055
 REPRESENTATIVE_RAZOR_CLOSE_XG_GAP = 0.22
 
@@ -167,6 +168,30 @@ FDR_STRENGTH = 0.10
 # Home advantage belongs mainly to the independent model.
 # Market xG already contains the market's view of home advantage.
 HOME_ADVANTAGE = 1.05
+
+# Current-season home advantage is learned only as a small residual around the
+# established baseline. The historical league home/away scoring environment
+# already contains venue effects, so this layer is deliberately slow and bounded.
+HOME_ADVANTAGE_PRIOR_MATCHES = 100.0
+HOME_ADVANTAGE_MIN = 1.00
+HOME_ADVANTAGE_MAX = 1.07
+
+# Lineup availability is a residual modifier only. Bookmaker odds already
+# incorporate team news, so missing/doubtful players are allowed to move the
+# football-only lambdas by only a few percent. No player is hardcoded.
+LINEUP_ATTACK_MAX_PENALTY = 0.05
+LINEUP_DEFENCE_MAX_PENALTY = 0.05
+LINEUP_ABSENCE_AMPLIFIER = 1.60
+
+# Adaptive Dixon-Coles low-score dependence. The existing -0.05 value remains
+# the prior; completed pre-deadline fixture predictions only nudge it gradually.
+DIXON_COLES_RHO_PRIOR = -0.05
+DIXON_COLES_RHO_MIN = -0.12
+DIXON_COLES_RHO_MAX = 0.02
+DIXON_COLES_RHO_PRIOR_MATCHES = 80.0
+DIXON_COLES_RHO_MIN_SAMPLES = 20
+DIXON_COLES_RHO_GRID_STEP = 0.0025
+DIXON_COLES_DEFENCE_OFFSET = 0.03
 
 
 # ------------------------------------------------------------
@@ -200,6 +225,23 @@ MC_HOME_ADVANTAGE_WEIGHT = 0.05
 # Maximum number of proportional-fitting passes used to make the
 # scoreline matrix consistent with the final 1X2 probabilities.
 SCORE_CALIBRATION_ITERATIONS = 8
+
+# Representative scoreline is no longer hard-conditioned on the winning H/D/A
+# category. Historical GW2-5 review showed that hard conditioning collapsed many
+# close away leans into 0-1. Instead, exact-score probability from both engines
+# leads the decision, with only a small coherence bonus for matching the leading
+# H/D/A category. This keeps score predictions probabilistic rather than forced.
+SCORE_OUTCOME_COHERENCE_BONUS = 0.15
+
+# Score Distribution v4.1: representative-score performance profile.
+# The underlying probability distribution remains untouched. These values only
+# help choose a believable single headline score from several near-equal cells.
+# Completed-match team performance and xG process automatically refresh each GW.
+SCORE_PROFILE_MIN_SHARE = 0.15
+SCORE_PROFILE_MAX_SHARE = 0.35
+SCORE_PROFILE_DISTANCE_WEIGHT = 0.22
+SCORE_PROFILE_MIN_MATCHES = 2
+SCORE_PROFILE_TOP_N_DIAGNOSTIC = 5
 
 # Minimum market probability required before using market calibration.
 MIN_VALID_MARKET_PROBABILITY = 0.001
@@ -244,6 +286,24 @@ LIVE_TEAM_WEIGHT_MAX = 0.75
 # grows naturally as more matches accumulate.
 LIVE_TEAM_FACTOR_MIN = 0.55
 LIVE_TEAM_FACTOR_MAX = 1.45
+
+# Current-season process form: expected goals are less outcome-noisy than raw
+# goals, so when archived FPL xG is available it carries the larger share of
+# the live attack/defence signal. This REPLACES part of the goals-only signal;
+# it does not add extra live-form authority.
+LIVE_XG_PROCESS_SHARE = 0.65
+LIVE_XG_PROCESS_FACTOR_MIN = 0.60
+LIVE_XG_PROCESS_FACTOR_MAX = 1.40
+
+# Within the xG-process stream, use an opponent-adjusted latent attack/defence
+# estimate rather than trusting raw xG averages alone. This does NOT add extra
+# live-form authority; it only improves the quality of the existing xG signal.
+LIVE_XG_LATENT_SHARE = 0.70
+LIVE_XG_LATENT_PRIOR_MATCHES = 3.0
+LIVE_XG_LATENT_RECENCY_DECAY = 0.90
+LIVE_XG_LATENT_ITERATIONS = 8
+LIVE_XG_LATENT_FACTOR_MIN = 0.70
+LIVE_XG_LATENT_FACTOR_MAX = 1.30
 
 
 # ============================================================
@@ -1775,20 +1835,129 @@ def load_promoted_team_form(base_dir=DATA_DIR, global_h2h_records=None):
 def get_dynamic_rho(
     h_defense,
     a_defense,
+    base_rho=DIXON_COLES_RHO_PRIOR,
 ):
+    """Fixture-specific rho around a learned population-level baseline.
 
-    avg_defense = (
-        h_defense
-        + a_defense
-    ) / 2.0
+    The historical behaviour is preserved as a small +/-0.03 defence-context
+    adjustment, but it now moves around the adaptively learned base rho rather
+    than around a permanently hardcoded -0.05.
+    """
+    avg_defense = (h_defense + a_defense) / 2.0
+    rho = safe_float(base_rho, DIXON_COLES_RHO_PRIOR)
 
     if avg_defense > 1.2:
-        return -0.08
+        rho -= DIXON_COLES_DEFENCE_OFFSET
+    elif avg_defense < 0.9:
+        rho += DIXON_COLES_DEFENCE_OFFSET
 
-    if avg_defense < 0.9:
-        return -0.02
+    return clamp(rho, DIXON_COLES_RHO_MIN, DIXON_COLES_RHO_MAX)
 
-    return -0.05
+
+def learn_adaptive_dixon_coles_rho(
+    history_file=FIXTURE_HISTORY_FILE,
+    target_gw=None,
+):
+    """Learn a conservative global Dixon-Coles rho from prior GWs only.
+
+    Uses each fixture's archived canonical pre-deadline xG and final score.
+    A grid-search maximises exact-score log likelihood, then the estimate is
+    heavily shrunk toward the existing -0.05 prior. No current/future GW is
+    allowed into the fit.
+    """
+    diag = {
+        "active": False,
+        "rho": DIXON_COLES_RHO_PRIOR,
+        "raw_fitted_rho": DIXON_COLES_RHO_PRIOR,
+        "sample_count": 0,
+        "sample_weight": 0.0,
+        "version": "adaptive_dixon_coles_rho_v1",
+    }
+    try:
+        with open(history_file, "r", encoding="utf-8") as f:
+            history = json.load(f)
+    except Exception:
+        return DIXON_COLES_RHO_PRIOR, diag
+
+    samples = []
+    for gw_key, fixtures in history.items() if isinstance(history, dict) else []:
+        try:
+            gw = int(gw_key)
+        except (TypeError, ValueError):
+            continue
+        if target_gw is not None and gw >= int(target_gw):
+            continue
+        if not isinstance(fixtures, dict):
+            continue
+
+        for fixture in fixtures.values():
+            if not isinstance(fixture, dict):
+                continue
+            pred = fixture.get("prediction") or {}
+            actual = fixture.get("actual") or {}
+            if not isinstance(pred, dict) or not isinstance(actual, dict):
+                continue
+            if not actual.get("finished", actual.get("finished_provisional", False)):
+                continue
+
+            lam_h = safe_float(pred.get("predicted_home_xg"), 0.0)
+            lam_a = safe_float(pred.get("predicted_away_xg"), 0.0)
+            try:
+                hg = int(actual.get("home_goals"))
+                ag = int(actual.get("away_goals"))
+            except (TypeError, ValueError):
+                continue
+            if lam_h <= 0.0 or lam_a <= 0.0 or hg < 0 or ag < 0:
+                continue
+            if hg > MAX_GOALS or ag > MAX_GOALS:
+                continue
+            samples.append((lam_h, lam_a, hg, ag))
+
+    n = len(samples)
+    diag["sample_count"] = n
+    if n < DIXON_COLES_RHO_MIN_SAMPLES:
+        return DIXON_COLES_RHO_PRIOR, diag
+
+    step = max(0.0005, float(DIXON_COLES_RHO_GRID_STEP))
+    grid = np.arange(
+        DIXON_COLES_RHO_MIN,
+        DIXON_COLES_RHO_MAX + step * 0.5,
+        step,
+    )
+    best_rho = DIXON_COLES_RHO_PRIOR
+    best_ll = -float("inf")
+
+    for rho in grid:
+        ll = 0.0
+        valid = True
+        for lam_h, lam_a, hg, ag in samples:
+            matrix = score_probability_matrix(
+                lam_h, lam_a, MAX_GOALS, float(rho), 0.0, 0.0
+            )
+            prob = max(1e-12, safe_float(matrix.get((hg, ag)), 0.0))
+            if prob <= 0.0:
+                valid = False
+                break
+            ll += math.log(prob)
+        if valid and ll > best_ll:
+            best_ll = ll
+            best_rho = float(rho)
+
+    # Strong early-season shrinkage. At 40 samples, history receives 1/3 of
+    # the authority; at 80, 1/2; and it only gradually grows thereafter.
+    w = n / (n + DIXON_COLES_RHO_PRIOR_MATCHES)
+    learned = clamp(
+        (1.0 - w) * DIXON_COLES_RHO_PRIOR + w * best_rho,
+        DIXON_COLES_RHO_MIN,
+        DIXON_COLES_RHO_MAX,
+    )
+    diag.update({
+        "active": True,
+        "rho": learned,
+        "raw_fitted_rho": best_rho,
+        "sample_weight": w,
+    })
+    return learned, diag
 
 
 # ============================================================
@@ -1961,8 +2130,157 @@ def summarize_score_matrix(
 
 
 # ============================================================
-# PLAYER XG
+# PLAYER XG / LINEUP AVAILABILITY
 # ============================================================
+
+def _player_availability_probability(player):
+    """Return a conservative 0..1 availability probability from FPL API fields.
+
+    `chance_of_playing_next_round` is preferred when supplied by FPL. Status is
+    only a fallback. This is intentionally simple and generic; the market remains
+    the primary team-news anchor elsewhere in the model.
+    """
+    chance = player.get("chance_of_playing_next_round")
+    if chance is not None:
+        try:
+            return clamp(float(chance) / 100.0, 0.0, 1.0)
+        except (TypeError, ValueError):
+            pass
+
+    status = str(player.get("status") or "").strip().lower()
+    if status == "a":
+        return 1.0
+    if status == "d":
+        return 0.75
+    if status in {"i", "s", "u", "n"}:
+        return 0.0
+    return 0.90
+
+
+def compute_lineup_availability_factors(players):
+    """Build small team-level attack/defence lineup availability modifiers.
+
+    High-role players matter more than fringe players. Attacking importance also
+    considers sample-shrunk xGI/90; defensive importance focuses on GKP/DEF role.
+    The resulting modifiers are intentionally capped at +/-5% because market odds
+    already reflect most public injury and team-news information.
+    """
+    by_team = {}
+    for player in players:
+        key = canonical_team_key(player.get("team_name", ""))
+        if key:
+            by_team.setdefault(key, []).append(player)
+
+    out = {}
+    for team, rows in by_team.items():
+        max_minutes = max([safe_float(r.get("minutes"), 0.0) for r in rows] + [1.0])
+        max_starts = max([safe_float(r.get("starts"), 0.0) for r in rows] + [1.0])
+
+        enriched = []
+        max_threat = 0.0
+        for row in rows:
+            minutes = safe_float(row.get("minutes"), 0.0)
+            starts = safe_float(row.get("starts"), 0.0)
+            role = 0.50 * clamp(minutes / max_minutes, 0.0, 1.0) + 0.50 * clamp(starts / max_starts, 0.0, 1.0)
+            xg = safe_float(row.get("expected_goals"), 0.0)
+            xa = safe_float(row.get("expected_assists"), 0.0)
+            sample_90s = max(minutes / 90.0, 5.0)
+            threat = (xg + xa) / sample_90s
+            max_threat = max(max_threat, threat)
+            enriched.append((row, role, threat))
+
+        attack_rows = []
+        defence_rows = []
+        for row, role, threat in enriched:
+            pos = int(safe_float(row.get("element_type"), 0.0))
+            avail = _player_availability_probability(row)
+            threat_norm = threat / max(max_threat, 0.05)
+            pos_attack_weight = {1: 0.05, 2: 0.30, 3: 1.00, 4: 1.00}.get(pos, 0.50)
+            attack_weight = role * pos_attack_weight * (0.40 + 0.60 * clamp(threat_norm, 0.0, 1.0))
+            if attack_weight > 0:
+                attack_rows.append((attack_weight, avail))
+
+            if pos in {1, 2}:
+                defence_weight = role * (1.10 if pos == 1 else 1.00)
+                if defence_weight > 0:
+                    defence_rows.append((defence_weight, avail))
+
+        # Focus on likely first-choice contributors instead of letting a large
+        # fringe-player pool dilute the availability signal.
+        attack_rows = sorted(attack_rows, reverse=True)[:7]
+        defence_rows = sorted(defence_rows, reverse=True)[:6]
+
+        def _weighted_missing(weighted_rows):
+            denom = sum(w for w, _ in weighted_rows)
+            if denom <= 0:
+                return 0.0
+            missing = sum(w * (1.0 - a) for w, a in weighted_rows) / denom
+            return clamp(missing * LINEUP_ABSENCE_AMPLIFIER, 0.0, 1.0)
+
+        attack_missing = _weighted_missing(attack_rows)
+        defence_missing = _weighted_missing(defence_rows)
+        attack_modifier = clamp(
+            1.0 - LINEUP_ATTACK_MAX_PENALTY * attack_missing,
+            1.0 - LINEUP_ATTACK_MAX_PENALTY,
+            1.0,
+        )
+        # >1 means the defence is weakened, so the opponent's lambda rises.
+        defence_conceding_modifier = clamp(
+            1.0 + LINEUP_DEFENCE_MAX_PENALTY * defence_missing,
+            1.0,
+            1.0 + LINEUP_DEFENCE_MAX_PENALTY,
+        )
+
+        out[team] = {
+            "attack_modifier": attack_modifier,
+            "defence_conceding_modifier": defence_conceding_modifier,
+            "attack_missing_share": attack_missing,
+            "defence_missing_share": defence_missing,
+        }
+    return out
+
+
+def learned_home_advantage_factor(live_xg_meta, league_home_avg, league_away_avg):
+    """Learn a slowly moving residual home-advantage factor from current xG.
+
+    Historical home/away league scoring averages already encode most venue
+    advantage. We therefore compare the current-season home/away xG ratio with
+    that historical ratio, shrink heavily toward HOME_ADVANTAGE, and bound the
+    result.
+    """
+    current_home = safe_float((live_xg_meta or {}).get("league_home_xg_per_team_match"), 0.0)
+    current_away = safe_float((live_xg_meta or {}).get("league_away_xg_per_team_match"), 0.0)
+    team_matches = int(safe_float((live_xg_meta or {}).get("team_matches_used"), 0.0))
+    matches = team_matches / 2.0
+
+    hist_home = max(0.25, safe_float(league_home_avg, 1.45))
+    hist_away = max(0.25, safe_float(league_away_avg, 1.20))
+    if current_home <= 0 or current_away <= 0 or matches <= 0:
+        return HOME_ADVANTAGE, {
+            "observed_residual": 1.0,
+            "sample_weight": 0.0,
+            "matches": 0,
+        }
+
+    historical_ratio = hist_home / hist_away
+    current_ratio = current_home / current_away
+    # Because the factor is applied as *HA to home and /HA to away, its effect
+    # on the home/away lambda ratio is squared.
+    observed_residual = math.sqrt(max(0.25, current_ratio / max(historical_ratio, 1e-9)))
+    sample_weight = matches / (matches + HOME_ADVANTAGE_PRIOR_MATCHES)
+    learned = math.exp(
+        (1.0 - sample_weight) * math.log(HOME_ADVANTAGE)
+        + sample_weight * math.log(max(0.50, observed_residual))
+    )
+    learned = clamp(learned, HOME_ADVANTAGE_MIN, HOME_ADVANTAGE_MAX)
+    return learned, {
+        "observed_residual": observed_residual,
+        "sample_weight": sample_weight,
+        "matches": int(matches),
+        "current_home_xg": current_home,
+        "current_away_xg": current_away,
+    }
+
 
 def compute_team_player_xg_ratio(players):
     """
@@ -2425,6 +2743,7 @@ def build_independent_mc_lambdas(
     player_profile_h=None,
     player_profile_a=None,
     h2h_info=None,
+    home_advantage_factor=HOME_ADVANTAGE,
 ):
     """Build Monte Carlo-only scoring rates from football evidence.
 
@@ -2487,8 +2806,13 @@ def build_independent_mc_lambdas(
 
     # Keep this component deliberately small. League home/away averages already
     # contain venue effects, so this is only a modest extra directional nudge.
-    home_adv_h = neutral * HOME_ADVANTAGE
-    home_adv_a = neutral / HOME_ADVANTAGE
+    applied_home_advantage = clamp(
+        safe_float(home_advantage_factor, HOME_ADVANTAGE),
+        HOME_ADVANTAGE_MIN,
+        HOME_ADVANTAGE_MAX,
+    )
+    home_adv_h = neutral * applied_home_advantage
+    home_adv_a = neutral / applied_home_advantage
 
     mc_h = (
         MC_DYNAMIC_FDR_WEIGHT * fdr_h
@@ -3711,6 +4035,20 @@ def archive_fixture_predictions(df_output, history_file=FIXTURE_HISTORY_FILE):
             "live_away_attack_factor": record.get("live_away_attack_factor"),
             "live_home_defence_factor": record.get("live_home_defence_factor"),
             "live_away_defence_factor": record.get("live_away_defence_factor"),
+            "live_xg_process_team_matches_used": record.get("live_xg_process_team_matches_used"),
+            "live_xg_process_share": record.get("live_xg_process_share"),
+            "live_home_goal_attack_factor": record.get("live_home_goal_attack_factor"),
+            "live_away_goal_attack_factor": record.get("live_away_goal_attack_factor"),
+            "live_home_xg_attack_factor": record.get("live_home_xg_attack_factor"),
+            "live_away_xg_attack_factor": record.get("live_away_xg_attack_factor"),
+            "live_home_goal_defence_factor": record.get("live_home_goal_defence_factor"),
+            "live_away_goal_defence_factor": record.get("live_away_goal_defence_factor"),
+            "live_home_xg_defence_factor": record.get("live_home_xg_defence_factor"),
+            "live_away_xg_defence_factor": record.get("live_away_xg_defence_factor"),
+            "live_home_xg_for_per_match": record.get("live_home_xg_for_per_match"),
+            "live_home_xg_against_per_match": record.get("live_home_xg_against_per_match"),
+            "live_away_xg_for_per_match": record.get("live_away_xg_for_per_match"),
+            "live_away_xg_against_per_match": record.get("live_away_xg_against_per_match"),
             "h2h_matches": record.get("h2h_matches"),
             "key_factor": record.get("key_factor"),
         }
@@ -3992,6 +4330,319 @@ def build_live_team_form_from_fpl_fixtures(fixtures, team_id_to_name, target_gw)
         'league_goals_per_team_match': league_goals_per_team_match,
         'completion_policy': 'finished_or_provisional_or_90min',
     }
+
+
+def build_live_xg_process_from_actual_history(
+    history_file,
+    fixtures,
+    team_id_to_name,
+    target_gw,
+):
+    """Build prediction-safe current-season xG attack/defence team ratings.
+
+    Source: the project's archived FPL player actuals, which contain Opta/FPL
+    expected_goals for completed Gameweeks. Player xG is summed to team xG.
+
+    Two xG views are calculated:
+      1. raw xG-for / xG-against relative to league average;
+      2. opponent-adjusted latent attack / defence ratings, estimated
+         iteratively with recency weighting and shrinkage toward neutral.
+
+    The final xG-process factor blends those two views. This replaces part of
+    the existing xG-process signal; it does NOT increase live-form authority.
+
+    Anti-leakage:
+      - only gw < target_gw is used;
+      - only completed official fixtures are eligible;
+      - team/GW rows are skipped when the official fixture list shows a
+        double-Gameweek, because FPL event player stats are event-aggregated and
+        cannot be cleanly allocated to individual opponents from this archive.
+    """
+    try:
+        with open(history_file, "r", encoding="utf-8") as f:
+            history = json.load(f)
+    except Exception:
+        return {}, {
+            "team_matches_used": 0,
+            "league_xg_per_team_match": None,
+            "source": "fpl_actual_history_unavailable",
+        }
+
+    fixture_counts = {}
+    fixture_opponent = {}
+    fixture_venue = {}
+    completed_team_games = set()
+    for fixture in fixtures if isinstance(fixtures, list) else []:
+        if not isinstance(fixture, dict):
+            continue
+        try:
+            gw = int(fixture.get("event"))
+        except (TypeError, ValueError):
+            continue
+        if gw >= int(target_gw):
+            continue
+
+        finished = bool(fixture.get("finished", False))
+        finished_provisional = bool(fixture.get("finished_provisional", False))
+        started = bool(fixture.get("started", False))
+        api_minutes = safe_float(fixture.get("minutes"), 0.0)
+        if not (finished or finished_provisional or (started and api_minutes >= 90.0)):
+            continue
+
+        home_id = fixture.get("team_h")
+        away_id = fixture.get("team_a")
+        if home_id is None or away_id is None:
+            continue
+        home_id = int(home_id)
+        away_id = int(away_id)
+        for team_id, opponent_id, venue in (
+            (home_id, away_id, "H"),
+            (away_id, home_id, "A"),
+        ):
+            key = (gw, team_id)
+            fixture_counts[key] = fixture_counts.get(key, 0) + 1
+            fixture_opponent[key] = opponent_id
+            fixture_venue[key] = venue
+            completed_team_games.add(key)
+
+    team_event = {}
+    for gw_key, players in history.items() if isinstance(history, dict) else []:
+        try:
+            gw = int(gw_key)
+        except (TypeError, ValueError):
+            continue
+        if gw >= int(target_gw) or not isinstance(players, dict):
+            continue
+
+        for row in players.values():
+            if not isinstance(row, dict):
+                continue
+            try:
+                team_id = int(row.get("team_id"))
+                opponent_id = int(row.get("opponent_team"))
+            except (TypeError, ValueError):
+                continue
+            key = (gw, team_id)
+            if key not in completed_team_games or fixture_counts.get(key, 0) != 1:
+                continue
+            if opponent_id != fixture_opponent.get(key):
+                continue
+
+            entry = team_event.setdefault(key, {
+                "xg_for": 0.0,
+                "opponents": set(),
+                "team_name": row.get("team_name") or team_id_to_name.get(team_id, ""),
+            })
+            entry["xg_for"] += max(0.0, safe_float(row.get("expected_goals"), 0.0))
+            entry["opponents"].add(opponent_id)
+
+    observations = []
+    all_team_match_xg = []
+    home_team_match_xg = []
+    away_team_match_xg = []
+    rows_by_team = {}
+
+    for (gw, team_id), entry in team_event.items():
+        if len(entry["opponents"]) != 1:
+            continue
+        opponent_id = next(iter(entry["opponents"]))
+        opp_entry = team_event.get((gw, opponent_id))
+        if not isinstance(opp_entry, dict) or len(opp_entry.get("opponents", set())) != 1:
+            continue
+
+        team_name = canonical_team_key(entry.get("team_name") or team_id_to_name.get(team_id, ""))
+        opp_name = canonical_team_key(opp_entry.get("team_name") or team_id_to_name.get(opponent_id, ""))
+        if not team_name or not opp_name:
+            continue
+
+        xgf = max(0.0, safe_float(entry.get("xg_for"), 0.0))
+        xga = max(0.0, safe_float(opp_entry.get("xg_for"), 0.0))
+        venue = fixture_venue.get((gw, team_id), "H")
+        obs = {
+            "gw": int(gw),
+            "team": team_name,
+            "opponent": opp_name,
+            "venue": venue,
+            "xgf": xgf,
+            "xga": xga,
+        }
+        observations.append(obs)
+        rows_by_team.setdefault(team_name, []).append(obs)
+        all_team_match_xg.append(xgf)
+        if venue == "H":
+            home_team_match_xg.append(xgf)
+        else:
+            away_team_match_xg.append(xgf)
+
+    if not all_team_match_xg:
+        return {}, {
+            "team_matches_used": 0,
+            "league_xg_per_team_match": None,
+            "source": "fpl_actual_history_xg",
+        }
+
+    league_xg = max(0.25, float(np.mean(all_team_match_xg)))
+    home_xg_base = max(0.25, float(np.mean(home_team_match_xg))) if home_team_match_xg else league_xg
+    away_xg_base = max(0.25, float(np.mean(away_team_match_xg))) if away_team_match_xg else league_xg
+
+    # --------------------------------------------------------
+    # Opponent-adjusted latent attack / defence ratings.
+    # --------------------------------------------------------
+    teams = sorted(rows_by_team)
+    attack = {team: 1.0 for team in teams}
+    defence = {team: 1.0 for team in teams}  # conceding factor: lower = stronger
+    latest_gw = max((obs["gw"] for obs in observations), default=max(1, int(target_gw) - 1))
+
+    def _weighted_log_rating(values, weights):
+        if not values or not weights:
+            return 1.0
+        total_w = sum(weights)
+        if total_w <= 0:
+            return 1.0
+        # Neutral pseudo-matches shrink small samples toward 1.0 in log space.
+        log_sum = sum(w * math.log(max(0.20, v)) for v, w in zip(values, weights))
+        denom = total_w + LIVE_XG_LATENT_PRIOR_MATCHES
+        return math.exp(log_sum / max(denom, 1e-9))
+
+    for _ in range(LIVE_XG_LATENT_ITERATIONS):
+        new_attack = {}
+        new_defence = {}
+        for team in teams:
+            att_values, att_weights = [], []
+            def_values, def_weights = [], []
+            for obs in rows_by_team.get(team, []):
+                age = max(0, latest_gw - int(obs["gw"]))
+                w = LIVE_XG_LATENT_RECENCY_DECAY ** age
+                opp = obs["opponent"]
+                own_base = home_xg_base if obs["venue"] == "H" else away_xg_base
+                opp_base = away_xg_base if obs["venue"] == "H" else home_xg_base
+
+                att_expected_without_own = own_base * max(0.40, defence.get(opp, 1.0))
+                def_expected_without_own = opp_base * max(0.40, attack.get(opp, 1.0))
+
+                att_values.append(max(0.20, obs["xgf"] / max(att_expected_without_own, 0.10)))
+                def_values.append(max(0.20, obs["xga"] / max(def_expected_without_own, 0.10)))
+                att_weights.append(w)
+                def_weights.append(w)
+
+            new_attack[team] = clamp(
+                _weighted_log_rating(att_values, att_weights),
+                LIVE_XG_LATENT_FACTOR_MIN,
+                LIVE_XG_LATENT_FACTOR_MAX,
+            )
+            new_defence[team] = clamp(
+                _weighted_log_rating(def_values, def_weights),
+                LIVE_XG_LATENT_FACTOR_MIN,
+                LIVE_XG_LATENT_FACTOR_MAX,
+            )
+
+        # Remove multiplicative scale drift so league-average attack/defence
+        # remain centred at 1.0. This makes ratings identifiable and stable.
+        if new_attack:
+            att_geo = math.exp(sum(math.log(max(0.20, v)) for v in new_attack.values()) / len(new_attack))
+            def_geo = math.exp(sum(math.log(max(0.20, v)) for v in new_defence.values()) / len(new_defence))
+            attack = {
+                t: clamp(v / max(att_geo, 1e-9), LIVE_XG_LATENT_FACTOR_MIN, LIVE_XG_LATENT_FACTOR_MAX)
+                for t, v in new_attack.items()
+            }
+            defence = {
+                t: clamp(v / max(def_geo, 1e-9), LIVE_XG_LATENT_FACTOR_MIN, LIVE_XG_LATENT_FACTOR_MAX)
+                for t, v in new_defence.items()
+            }
+
+    output = {}
+    for team, rows in rows_by_team.items():
+        n = len(rows)
+        xgf_pg = sum(v["xgf"] for v in rows) / max(n, 1)
+        xga_pg = sum(v["xga"] for v in rows) / max(n, 1)
+        raw_attack = clamp(
+            xgf_pg / league_xg,
+            LIVE_XG_PROCESS_FACTOR_MIN,
+            LIVE_XG_PROCESS_FACTOR_MAX,
+        )
+        raw_defence = clamp(
+            xga_pg / league_xg,
+            LIVE_XG_PROCESS_FACTOR_MIN,
+            LIVE_XG_PROCESS_FACTOR_MAX,
+        )
+        latent_attack = safe_float(attack.get(team), 1.0)
+        latent_defence = safe_float(defence.get(team), 1.0)
+        share = LIVE_XG_LATENT_SHARE
+
+        output[team] = {
+            "matches": n,
+            "xg_for_per_match": xgf_pg,
+            "xg_against_per_match": xga_pg,
+            "raw_attack_factor": raw_attack,
+            "raw_defence_factor": raw_defence,
+            "latent_attack_factor": latent_attack,
+            "latent_defence_factor": latent_defence,
+            "attack_factor": clamp(
+                (1.0 - share) * raw_attack + share * latent_attack,
+                LIVE_XG_PROCESS_FACTOR_MIN,
+                LIVE_XG_PROCESS_FACTOR_MAX,
+            ),
+            "defence_factor": clamp(
+                (1.0 - share) * raw_defence + share * latent_defence,
+                LIVE_XG_PROCESS_FACTOR_MIN,
+                LIVE_XG_PROCESS_FACTOR_MAX,
+            ),
+            "latent_share": share,
+        }
+
+    return output, {
+        "team_matches_used": len(all_team_match_xg),
+        "league_xg_per_team_match": league_xg,
+        "league_home_xg_per_team_match": home_xg_base,
+        "league_away_xg_per_team_match": away_xg_base,
+        "latent_share": LIVE_XG_LATENT_SHARE,
+        "latent_prior_matches": LIVE_XG_LATENT_PRIOR_MATCHES,
+        "latent_recency_decay": LIVE_XG_LATENT_RECENCY_DECAY,
+        "source": "fpl_actual_history_xg_opponent_adjusted",
+    }
+
+def merge_live_result_and_xg_process(live_result, live_xg):
+    """Replace part of noisy goals-form with xG process, without adding weight."""
+    if not isinstance(live_result, dict):
+        return None
+
+    merged = dict(live_result)
+    goal_attack = safe_float(live_result.get("attack_factor"), 1.0)
+    goal_defence = safe_float(live_result.get("defence_factor"), 1.0)
+
+    if isinstance(live_xg, dict) and int(live_xg.get("matches", 0) or 0) > 0:
+        xg_attack = safe_float(live_xg.get("attack_factor"), 1.0)
+        xg_defence = safe_float(live_xg.get("defence_factor"), 1.0)
+        share = LIVE_XG_PROCESS_SHARE
+        merged["goal_attack_factor"] = goal_attack
+        merged["goal_defence_factor"] = goal_defence
+        merged["xg_attack_factor"] = xg_attack
+        merged["xg_defence_factor"] = xg_defence
+        merged["xg_for_per_match"] = safe_float(live_xg.get("xg_for_per_match"), 0.0)
+        merged["xg_against_per_match"] = safe_float(live_xg.get("xg_against_per_match"), 0.0)
+        merged["xg_raw_attack_factor"] = safe_float(live_xg.get("raw_attack_factor"), xg_attack)
+        merged["xg_raw_defence_factor"] = safe_float(live_xg.get("raw_defence_factor"), xg_defence)
+        merged["xg_latent_attack_factor"] = safe_float(live_xg.get("latent_attack_factor"), xg_attack)
+        merged["xg_latent_defence_factor"] = safe_float(live_xg.get("latent_defence_factor"), xg_defence)
+        merged["xg_latent_share"] = safe_float(live_xg.get("latent_share"), 0.0)
+        merged["attack_factor"] = (1.0 - share) * goal_attack + share * xg_attack
+        merged["defence_factor"] = (1.0 - share) * goal_defence + share * xg_defence
+        merged["xg_process_share"] = share
+    else:
+        merged["goal_attack_factor"] = goal_attack
+        merged["goal_defence_factor"] = goal_defence
+        merged["xg_attack_factor"] = None
+        merged["xg_defence_factor"] = None
+        merged["xg_for_per_match"] = None
+        merged["xg_against_per_match"] = None
+        merged["xg_raw_attack_factor"] = None
+        merged["xg_raw_defence_factor"] = None
+        merged["xg_latent_attack_factor"] = None
+        merged["xg_latent_defence_factor"] = None
+        merged["xg_latent_share"] = 0.0
+        merged["xg_process_share"] = 0.0
+
+    return merged
 
 
 def blend_live_team_factor(prior_factor, live_factor, weight):
@@ -4632,6 +5283,23 @@ def predict_team_match_outcomes():
                         "clean_sheets",
                         0,
                     ),
+
+                "element_type":
+                    element.get(
+                        "element_type",
+                        0,
+                    ),
+
+                "status":
+                    element.get(
+                        "status",
+                        "a",
+                    ),
+
+                "chance_of_playing_next_round":
+                    element.get(
+                        "chance_of_playing_next_round"
+                    ),
             }
 
             for element
@@ -4646,6 +5314,7 @@ def predict_team_match_outcomes():
             player_defense_ratio,
             player_attack_profiles,
         ) = compute_team_player_xg_ratio(raw_players)
+        lineup_availability = compute_lineup_availability_factors(raw_players)
 
         # ----------------------------------------------------
         # FIXTURES
@@ -4672,9 +5341,62 @@ def predict_team_match_outcomes():
             target_gw,
         )
 
+        live_xg_process, live_xg_meta = build_live_xg_process_from_actual_history(
+            FPL_ACTUAL_HISTORY_FILE,
+            fix_resp,
+            fpl_teams_map,
+            target_gw,
+        )
+
         print(
             f"[Live Team Form] {live_team_meta.get('completed_matches_used', 0)} "
             f"completed prior-GW matches available for GW{target_gw}."
+        )
+        print(
+            f"[Live xG Process] {live_xg_meta.get('team_matches_used', 0)} "
+            f"team-match xG observations available before GW{target_gw}."
+        )
+        print(
+            f"[Opponent-Adjusted xG Ratings] active="
+            f"{bool(live_xg_meta.get('team_matches_used', 0))} | "
+            f"latent_share={LIVE_XG_LATENT_SHARE:.2f} | "
+            f"prior_matches={LIVE_XG_LATENT_PRIOR_MATCHES:.1f} | "
+            f"recency_decay={LIVE_XG_LATENT_RECENCY_DECAY:.2f}"
+        )
+
+        adaptive_rho_base, adaptive_rho_diag = learn_adaptive_dixon_coles_rho(
+            FIXTURE_HISTORY_FILE,
+            target_gw,
+        )
+        print(
+            f"[Adaptive Dixon-Coles] active={adaptive_rho_diag.get('active', False)} | "
+            f"rho={adaptive_rho_base:.4f} | "
+            f"raw_fit={adaptive_rho_diag.get('raw_fitted_rho', DIXON_COLES_RHO_PRIOR):.4f} | "
+            f"sample_weight={adaptive_rho_diag.get('sample_weight', 0.0):.3f} | "
+            f"samples={adaptive_rho_diag.get('sample_count', 0)}"
+        )
+
+        effective_home_advantage, home_adv_diag = learned_home_advantage_factor(
+            live_xg_meta,
+            league_home_avg,
+            league_away_avg,
+        )
+        print(
+            f"[Learned Home Advantage] factor={effective_home_advantage:.4f} | "
+            f"baseline={HOME_ADVANTAGE:.4f} | "
+            f"sample_weight={home_adv_diag.get('sample_weight', 0.0):.3f} | "
+            f"matches={home_adv_diag.get('matches', 0)}"
+        )
+
+        lineup_reductions = sum(
+            1 for v in lineup_availability.values()
+            if safe_float(v.get('attack_modifier'), 1.0) < 0.999
+            or safe_float(v.get('defence_conceding_modifier'), 1.0) > 1.001
+        )
+        print(
+            f"[Lineup Availability] active=True | affected_teams={lineup_reductions} | "
+            f"max_attack_penalty={LINEUP_ATTACK_MAX_PENALTY:.2%} | "
+            f"max_defence_penalty={LINEUP_DEFENCE_MAX_PENALTY:.2%}"
         )
 
         gw_fixtures = [
@@ -4989,8 +5711,13 @@ def predict_team_match_outcomes():
             # ------------------------------------------------
             # LIVE 26/27 TEAM FORM BLEND
             # ------------------------------------------------
-            live_h = live_team_form.get(norm_h)
-            live_a = live_team_form.get(norm_a)
+            live_h_raw = live_team_form.get(norm_h)
+            live_a_raw = live_team_form.get(norm_a)
+            live_xg_h = live_xg_process.get(norm_h)
+            live_xg_a = live_xg_process.get(norm_a)
+
+            live_h = merge_live_result_and_xg_process(live_h_raw, live_xg_h)
+            live_a = merge_live_result_and_xg_process(live_a_raw, live_xg_a)
 
             live_h_weight = safe_float(
                 live_h.get('weight', 0.0) if live_h else 0.0,
@@ -5052,6 +5779,16 @@ def predict_team_match_outcomes():
             )
 
             # ------------------------------------------------
+            # LINEUP AVAILABILITY (SMALL RESIDUAL ADJUSTMENT)
+            # ------------------------------------------------
+            lineup_h = lineup_availability.get(norm_h, {})
+            lineup_a = lineup_availability.get(norm_a, {})
+            lineup_attack_h = safe_float(lineup_h.get("attack_modifier"), 1.0)
+            lineup_attack_a = safe_float(lineup_a.get("attack_modifier"), 1.0)
+            lineup_defence_h = safe_float(lineup_h.get("defence_conceding_modifier"), 1.0)
+            lineup_defence_a = safe_float(lineup_a.get("defence_conceding_modifier"), 1.0)
+
+            # ------------------------------------------------
             # INDEPENDENT EXPECTED GOALS
             # ------------------------------------------------
             #
@@ -5073,7 +5810,9 @@ def predict_team_match_outcomes():
                 * blended_attack_h
                 * fdr_home_mod
                 * effective_away_defense
-                * HOME_ADVANTAGE,
+                * lineup_attack_h
+                * lineup_defence_a
+                * effective_home_advantage,
             )
 
             lam_a_independent = max(
@@ -5083,7 +5822,9 @@ def predict_team_match_outcomes():
                 * blended_attack_a
                 * fdr_away_mod
                 * effective_home_defense
-                / HOME_ADVANTAGE,
+                * lineup_attack_a
+                * lineup_defence_h
+                / effective_home_advantage,
             )
 
             # ------------------------------------------------
@@ -5204,6 +5945,7 @@ def predict_team_match_outcomes():
             dynamic_rho = get_dynamic_rho(
                 h_stats["home_defense"],
                 a_stats["away_defense"],
+                adaptive_rho_base,
             )
 
             market_total_for_dispersion = safe_float(
@@ -5276,6 +6018,7 @@ def predict_team_match_outcomes():
                 player_profile_h=player_profile_h,
                 player_profile_a=player_profile_a,
                 h2h_info=h2h_info,
+                home_advantage_factor=effective_home_advantage,
             )
             sim_outcome, sim_matrix = simulate_independent_match(
                 mc_lam_h,
@@ -5683,149 +6426,214 @@ def predict_team_match_outcomes():
                 "conditional_sim",
             )
 
-            analytic_conditional_top = conditioned_analytic.get(
-                "conditional_analytic_top1_score"
+            # Score Distribution v4.1 representative score.
+            #
+            # Exact-score probabilities remain the primary signal, but a single
+            # headline score should also reflect the scoring environment teams
+            # have actually produced. The performance profile is rebuilt every
+            # run from completed prior-GW data only, so no team/GW is hardcoded.
+            #
+            # Inputs to the representative profile:
+            #   - final model xG (lam_h / lam_a)
+            #   - current-season GF/GA rates
+            #   - current-season xG-for/xG-against process when available
+            #
+            # This does NOT change H/D/A, xG, CS or player xP. It only resolves
+            # near-equal exact-score cells so high-event teams do not repeatedly
+            # collapse to generic 1-1 / 0-1 displays.
+            score_analytic_weight = clamp(
+                safe_float(
+                    fixture_calibration.get('analytic_weight'),
+                    FOOTBALL_ANALYTIC_WEIGHT,
+                ),
+                0.0,
+                1.0,
             )
-            sim_conditional_top = conditioned_sim.get(
-                "conditional_sim_top1_score"
+            score_mc_weight = 1.0 - score_analytic_weight
+
+            live_h_matches = int((live_h or {}).get('matches', 0) or 0)
+            live_a_matches = int((live_a or {}).get('matches', 0) or 0)
+            live_profile_available = (
+                live_h_matches >= SCORE_PROFILE_MIN_MATCHES
+                and live_a_matches >= SCORE_PROFILE_MIN_MATCHES
             )
 
-            engine_score_consensus = bool(
-                analytic_conditional_top
-                and sim_conditional_top
-                and analytic_conditional_top == sim_conditional_top
+            live_h_authority = clamp(
+                safe_float((live_h or {}).get('weight', 0.0), 0.0), 0.0, 1.0
+            )
+            live_a_authority = clamp(
+                safe_float((live_a or {}).get('weight', 0.0), 0.0), 0.0, 1.0
+            )
+            score_profile_authority = (
+                0.5 * (live_h_authority + live_a_authority)
+                if live_profile_available
+                else 0.0
+            )
+            score_profile_share = (
+                SCORE_PROFILE_MIN_SHARE
+                + (SCORE_PROFILE_MAX_SHARE - SCORE_PROFILE_MIN_SHARE)
+                * score_profile_authority
+                if live_profile_available
+                else 0.0
             )
 
-            def parse_score_tuple(score_text):
-                try:
-                    h, a = str(score_text).split("-", 1)
-                    return int(h), int(a)
-                except Exception:
-                    return None
+            recent_goal_h = 0.5 * (
+                safe_float((live_h or {}).get('gf_per_match', lam_h), lam_h)
+                + safe_float((live_a or {}).get('ga_per_match', lam_h), lam_h)
+            )
+            recent_goal_a = 0.5 * (
+                safe_float((live_a or {}).get('gf_per_match', lam_a), lam_a)
+                + safe_float((live_h or {}).get('ga_per_match', lam_a), lam_a)
+            )
 
-            analytic_top_tuple = parse_score_tuple(analytic_conditional_top)
-            sim_top_tuple = parse_score_tuple(sim_conditional_top)
+            home_xg_for = (live_h or {}).get('xg_for_per_match')
+            away_xg_against = (live_a or {}).get('xg_against_per_match')
+            away_xg_for = (live_a or {}).get('xg_for_per_match')
+            home_xg_against = (live_h or {}).get('xg_against_per_match')
 
-            selected_score_method = "engine_consensus"
-            selected_score_support = 0.0
+            xg_profile_h = 0.5 * (
+                safe_float(home_xg_for, recent_goal_h)
+                + safe_float(away_xg_against, recent_goal_h)
+            )
+            xg_profile_a = 0.5 * (
+                safe_float(away_xg_for, recent_goal_a)
+                + safe_float(home_xg_against, recent_goal_a)
+            )
 
-            if engine_score_consensus and analytic_top_tuple is not None:
-                selected_tuple = analytic_top_tuple
-                selected_score_support = (
-                    safe_float(
-                        conditioned_analytic.get("conditional_analytic_top1_prob"),
-                        0.0,
+            # xG process is less noisy than raw goals, while actual GF/GA keeps
+            # the representative score grounded in realised team performance.
+            performance_goal_h = 0.40 * recent_goal_h + 0.60 * xg_profile_h
+            performance_goal_a = 0.40 * recent_goal_a + 0.60 * xg_profile_a
+
+            representative_target_h = clamp(
+                (1.0 - score_profile_share) * lam_h
+                + score_profile_share * performance_goal_h,
+                0.05,
+                MAX_GOALS,
+            )
+            representative_target_a = clamp(
+                (1.0 - score_profile_share) * lam_a
+                + score_profile_share * performance_goal_a,
+                0.05,
+                MAX_GOALS,
+            )
+            representative_target_total = representative_target_h + representative_target_a
+            representative_target_diff = representative_target_h - representative_target_a
+
+            all_score_keys = set(calibrated_matrix.keys()) | set(sim_matrix.keys())
+            scored_scorelines = []
+            for score_tuple in all_score_keys:
+                hg, ag = score_tuple
+                analytic_prob = safe_float(calibrated_matrix.get(score_tuple), 0.0)
+                sim_prob = safe_float(sim_matrix.get(score_tuple), 0.0)
+                probability_support = (
+                    score_analytic_weight * analytic_prob
+                    + score_mc_weight * sim_prob
+                )
+
+                score_outcome = (
+                    'home' if hg > ag else 'away' if hg < ag else 'draw'
+                )
+
+                # Score Distribution v4.2: outcome-first representative score.
+                # The calibrated H/D/A layer chooses the outcome family first.
+                # A draw can become the representative family only through the
+                # explicit competitive-draw logic above. Once that family is
+                # chosen, do not let a central 1-1 cell overrule a materially
+                # stronger Home/Away forecast simply because its individual
+                # exact-score probability is a little larger.
+                if score_outcome != representative_outcome:
+                    continue
+
+                # Resolve close probability cells *within* the chosen outcome
+                # family using the automatically updated team scoring profile.
+                # This lets a strong/high-event side move from 0-1 to 1-2/0-2,
+                # or from 1-0 to 2-0/2-1, as GF/GA and xG/xGA evidence evolves.
+                team_goal_distance = (
+                    abs(hg - representative_target_h)
+                    + abs(ag - representative_target_a)
+                )
+                total_goal_distance = abs(
+                    (hg + ag) - representative_target_total
+                )
+                goal_diff_distance = abs(
+                    (hg - ag) - representative_target_diff
+                )
+                performance_distance = (
+                    0.50 * team_goal_distance
+                    + 0.35 * total_goal_distance
+                    + 0.15 * goal_diff_distance
+                )
+                profile_multiplier = math.exp(
+                    -SCORE_PROFILE_DISTANCE_WEIGHT * performance_distance
+                )
+
+                selection_support = probability_support * profile_multiplier
+                scored_scorelines.append(
+                    (
+                        selection_support,
+                        probability_support,
+                        profile_multiplier,
+                        -performance_distance,
+                        score_tuple,
+                        score_outcome,
                     )
-                    + safe_float(
-                        conditioned_sim.get("conditional_sim_top1_prob"),
-                        0.0,
-                    )
-                ) / 2.0
+                )
 
+            scoreline_top_candidates = []
+            if scored_scorelines:
+                scored_scorelines.sort(reverse=True)
+                (
+                    selected_score_support,
+                    selected_raw_score_support,
+                    selected_profile_multiplier,
+                    _neg_performance_distance,
+                    selected_tuple,
+                    selected_score_outcome,
+                ) = scored_scorelines[0]
+                selected_score_method = 'outcome_first_adaptive_team_performance_v42'
+                for candidate in scored_scorelines[:SCORE_PROFILE_TOP_N_DIAGNOSTIC]:
+                    (
+                        candidate_support,
+                        candidate_raw_prob,
+                        candidate_profile_mult,
+                        candidate_neg_distance,
+                        candidate_tuple,
+                        candidate_outcome,
+                    ) = candidate
+                    scoreline_top_candidates.append({
+                        'score': f"{candidate_tuple[0]}-{candidate_tuple[1]}",
+                        'selection_support': round(candidate_support, 6),
+                        'raw_probability_support': round(candidate_raw_prob, 6),
+                        'profile_multiplier': round(candidate_profile_mult, 4),
+                        'performance_distance': round(-candidate_neg_distance, 4),
+                        'outcome': candidate_outcome,
+                    })
             else:
-                # Restrict the decision to the two actual engine leaders.
-                candidate_tuples = []
-                if analytic_top_tuple is not None:
-                    candidate_tuples.append(("analytic", analytic_top_tuple))
-                if (
-                    sim_top_tuple is not None
-                    and sim_top_tuple not in [item[1] for item in candidate_tuples]
-                ):
-                    candidate_tuples.append(("sim", sim_top_tuple))
-
-                if not candidate_tuples:
-                    # Defensive fallback only.
-                    selected_tuple = max(
-                        outcome_candidates,
-                        key=lambda item: item[1],
-                    )[0]
-                    selected_score_method = "matrix_fallback"
-                    selected_score_support = calibrated_matrix.get(
-                        selected_tuple,
-                        0.0,
-                    )
-                elif len(candidate_tuples) == 1:
-                    selected_tuple = candidate_tuples[0][1]
-                    selected_score_method = "single_engine_available"
-                else:
-                    scored_candidates = []
-
-                    for source, score_tuple in candidate_tuples:
-                        hg, ag = score_tuple
-
-                        # Compare ONLY the two engine-leading scorelines.
-                        # Probability support is the primary signal.
-                        analytic_prob = safe_float(
-                            calibrated_matrix.get(score_tuple, 0.0),
-                            0.0,
-                        )
-                        sim_prob = safe_float(
-                            sim_matrix.get(score_tuple, 0.0),
-                            0.0,
-                        )
-                        probability_support = (
-                            0.50 * analytic_prob
-                            + 0.50 * sim_prob
-                        )
-
-                        # xG is not allowed to invent a score. It is used only
-                        # when the two engine leaders have near-equal support.
-                        xg_distance = (
-                            abs(hg - lam_h)
-                            + abs(ag - lam_a)
-                        )
-
-                        scored_candidates.append(
-                            (
-                                score_tuple,
-                                probability_support,
-                                xg_distance,
-                            )
-                        )
-
-                    # First rank by combined engine support.
-                    scored_candidates.sort(
-                        key=lambda item: item[1],
-                        reverse=True,
-                    )
-
-                    support_winner = scored_candidates[0]
-                    support_runner_up = scored_candidates[1]
-
-                    top_support = max(0.0, support_winner[1])
-                    second_support = max(0.0, support_runner_up[1])
-
-                    # Relative support gap. A >=10% advantage is meaningful
-                    # enough to trust the probability evidence directly.
-                    # Below that, the engines are effectively split, so choose
-                    # whichever of THEIR TWO scores better matches final xG.
-                    if top_support > 0.0:
-                        relative_support_gap = (
-                            (top_support - second_support) / top_support
-                        )
-                    else:
-                        relative_support_gap = 0.0
-
-                    SCORE_SUPPORT_CLEAR_GAP = 0.10
-
-                    if relative_support_gap >= SCORE_SUPPORT_CLEAR_GAP:
-                        selected_tuple = support_winner[0]
-                        selected_score_support = support_winner[1]
-                        selected_score_method = "top2_clear_engine_support"
-                    else:
-                        # Near-tie: use final calibrated xG as the explicit
-                        # deciding context. If xG distance is also tied, fall
-                        # back to the slightly higher probability support.
-                        xg_ranked = sorted(
-                            scored_candidates,
-                            key=lambda item: (
-                                item[2],
-                                -item[1],
-                            ),
-                        )
-                        selected_tuple = xg_ranked[0][0]
-                        selected_score_support = xg_ranked[0][1]
-                        selected_score_method = "top2_close_support_xg_tiebreak"
+                # Defensive fallback only.
+                selected_tuple = max(
+                    calibrated_matrix.items(),
+                    key=lambda item: item[1],
+                )[0]
+                selected_raw_score_support = safe_float(
+                    calibrated_matrix.get(selected_tuple), 0.0
+                )
+                selected_score_support = selected_raw_score_support
+                selected_profile_multiplier = 1.0
+                selected_score_outcome = (
+                    'home' if selected_tuple[0] > selected_tuple[1]
+                    else 'away' if selected_tuple[0] < selected_tuple[1]
+                    else 'draw'
+                )
+                selected_score_method = 'full_matrix_fallback'
+                scoreline_top_candidates = [{
+                    'score': f"{selected_tuple[0]}-{selected_tuple[1]}",
+                    'selection_support': round(selected_score_support, 6),
+                    'raw_probability_support': round(selected_raw_score_support, 6),
+                    'profile_multiplier': 1.0,
+                    'performance_distance': None,
+                    'outcome': selected_score_outcome,
+                }]
 
             selected_calibrated_probability = calibrated_matrix.get(
                 selected_tuple,
@@ -5833,6 +6641,16 @@ def predict_team_match_outcomes():
             )
 
             selected_score = f"{selected_tuple[0]}-{selected_tuple[1]}"
+
+            # Diagnostic only: whether the two football engines independently
+            # leaned toward the same H/D/A outcome before final calibration.
+            # The new full-distribution score selector does not require this
+            # consensus; it is retained only for backwards-compatible JSON
+            # diagnostics consumed elsewhere in the dashboard.
+            engine_score_consensus = bool(
+                raw_analytic_outcome == raw_mc_outcome
+            )
+
             # ------------------------------------------------
             # FINAL OUTCOME PROBABILITIES
             # ------------------------------------------------
@@ -6110,6 +6928,21 @@ def predict_team_match_outcomes():
                     "fixture_calibration_sample_count":
                         fixture_calibration.get('sample_count', 0),
 
+                    "dixon_coles_rho": round(dynamic_rho, 4),
+                    "dixon_coles_base_rho": round(adaptive_rho_base, 4),
+                    "dixon_coles_raw_fitted_rho": round(
+                        adaptive_rho_diag.get('raw_fitted_rho', DIXON_COLES_RHO_PRIOR), 4
+                    ),
+                    "dixon_coles_sample_count": int(
+                        adaptive_rho_diag.get('sample_count', 0)
+                    ),
+                    "dixon_coles_sample_weight": round(
+                        adaptive_rho_diag.get('sample_weight', 0.0), 4
+                    ),
+                    "dixon_coles_version": adaptive_rho_diag.get(
+                        'version', 'adaptive_dixon_coles_rho_v1'
+                    ),
+
                     # -------------------------------
                     # FINAL SCORE
                     # -------------------------------
@@ -6264,11 +7097,11 @@ def predict_team_match_outcomes():
 
                     "score_selection_reason":
                         (
-                            "Current-form-aware representative outcome; exact score is chosen "
-                            "only from the analytical and Monte Carlo conditioned leaders. "
-                            "Clear combined support wins; when support is within 10%, final xG "
-                            "breaks the tie. Market information remains upstream in xG and "
-                            "calibrated 1X2 probabilities."
+                            "The calibrated H/D/A layer chooses the representative outcome family first. "
+                            "A draw can override only when the fixture is genuinely competitive under the "
+                            "bounded draw rule. The exact score is then selected inside that outcome family "
+                            "using analytical + Monte Carlo probability support and an automatically refreshed "
+                            "team-performance profile built from prior-GW GF/GA and xG process."
                         ),
 
                     # -------------------------------
@@ -6469,6 +7302,87 @@ def predict_team_match_outcomes():
                     "live_away_defence_factor":
                         round(safe_float(live_a.get('defence_factor', 1.0) if live_a else 1.0), 4),
 
+                    "live_xg_process_team_matches_used":
+                        live_xg_meta.get('team_matches_used', 0),
+
+                    "live_xg_process_share":
+                        LIVE_XG_PROCESS_SHARE,
+
+                    "live_xg_latent_share":
+                        LIVE_XG_LATENT_SHARE,
+                    "learned_home_advantage_factor":
+                        round(effective_home_advantage, 4),
+                    "learned_home_advantage_sample_weight":
+                        round(safe_float(home_adv_diag.get("sample_weight"), 0.0), 4),
+                    "home_lineup_attack_modifier":
+                        round(lineup_attack_h, 4),
+                    "away_lineup_attack_modifier":
+                        round(lineup_attack_a, 4),
+                    "home_lineup_defence_conceding_modifier":
+                        round(lineup_defence_h, 4),
+                    "away_lineup_defence_conceding_modifier":
+                        round(lineup_defence_a, 4),
+
+                    "live_home_xg_raw_attack_factor":
+                        round(safe_float(live_h.get('xg_raw_attack_factor', 1.0) if live_h and live_h.get('xg_raw_attack_factor') is not None else 1.0), 4),
+
+                    "live_away_xg_raw_attack_factor":
+                        round(safe_float(live_a.get('xg_raw_attack_factor', 1.0) if live_a and live_a.get('xg_raw_attack_factor') is not None else 1.0), 4),
+
+                    "live_home_xg_latent_attack_factor":
+                        round(safe_float(live_h.get('xg_latent_attack_factor', 1.0) if live_h and live_h.get('xg_latent_attack_factor') is not None else 1.0), 4),
+
+                    "live_away_xg_latent_attack_factor":
+                        round(safe_float(live_a.get('xg_latent_attack_factor', 1.0) if live_a and live_a.get('xg_latent_attack_factor') is not None else 1.0), 4),
+
+                    "live_home_xg_raw_defence_factor":
+                        round(safe_float(live_h.get('xg_raw_defence_factor', 1.0) if live_h and live_h.get('xg_raw_defence_factor') is not None else 1.0), 4),
+
+                    "live_away_xg_raw_defence_factor":
+                        round(safe_float(live_a.get('xg_raw_defence_factor', 1.0) if live_a and live_a.get('xg_raw_defence_factor') is not None else 1.0), 4),
+
+                    "live_home_xg_latent_defence_factor":
+                        round(safe_float(live_h.get('xg_latent_defence_factor', 1.0) if live_h and live_h.get('xg_latent_defence_factor') is not None else 1.0), 4),
+
+                    "live_away_xg_latent_defence_factor":
+                        round(safe_float(live_a.get('xg_latent_defence_factor', 1.0) if live_a and live_a.get('xg_latent_defence_factor') is not None else 1.0), 4),
+
+                    "live_home_goal_attack_factor":
+                        round(safe_float(live_h.get('goal_attack_factor', 1.0) if live_h else 1.0), 4),
+
+                    "live_away_goal_attack_factor":
+                        round(safe_float(live_a.get('goal_attack_factor', 1.0) if live_a else 1.0), 4),
+
+                    "live_home_xg_attack_factor":
+                        round(safe_float(live_h.get('xg_attack_factor', 1.0) if live_h and live_h.get('xg_attack_factor') is not None else 1.0), 4),
+
+                    "live_away_xg_attack_factor":
+                        round(safe_float(live_a.get('xg_attack_factor', 1.0) if live_a and live_a.get('xg_attack_factor') is not None else 1.0), 4),
+
+                    "live_home_goal_defence_factor":
+                        round(safe_float(live_h.get('goal_defence_factor', 1.0) if live_h else 1.0), 4),
+
+                    "live_away_goal_defence_factor":
+                        round(safe_float(live_a.get('goal_defence_factor', 1.0) if live_a else 1.0), 4),
+
+                    "live_home_xg_defence_factor":
+                        round(safe_float(live_h.get('xg_defence_factor', 1.0) if live_h and live_h.get('xg_defence_factor') is not None else 1.0), 4),
+
+                    "live_away_xg_defence_factor":
+                        round(safe_float(live_a.get('xg_defence_factor', 1.0) if live_a and live_a.get('xg_defence_factor') is not None else 1.0), 4),
+
+                    "live_home_xg_for_per_match":
+                        round(safe_float(live_h.get('xg_for_per_match', 0.0) if live_h and live_h.get('xg_for_per_match') is not None else 0.0), 3),
+
+                    "live_home_xg_against_per_match":
+                        round(safe_float(live_h.get('xg_against_per_match', 0.0) if live_h and live_h.get('xg_against_per_match') is not None else 0.0), 3),
+
+                    "live_away_xg_for_per_match":
+                        round(safe_float(live_a.get('xg_for_per_match', 0.0) if live_a and live_a.get('xg_for_per_match') is not None else 0.0), 3),
+
+                    "live_away_xg_against_per_match":
+                        round(safe_float(live_a.get('xg_against_per_match', 0.0) if live_a and live_a.get('xg_against_per_match') is not None else 0.0), 3),
+
                     "effective_home_conceding_factor":
                         round(effective_home_defense, 4),
 
@@ -6528,7 +7442,17 @@ def predict_team_match_outcomes():
 
                     "raw_analytic_outcome": raw_analytic_outcome,
                     "raw_mc_outcome": raw_mc_outcome,
-                    "conditioned_engine_score_consensus": bool(engine_score_consensus),
+                    # Conditioned score consensus refers specifically to
+                    # whether the two engines have the same top exact score
+                    # inside the already-selected representative H/D/A family.
+                    # Keep raw H/D/A engine agreement as a separate diagnostic.
+                    "conditioned_engine_score_consensus": bool(
+                        conditioned_analytic.get("conditional_analytic_top1_score")
+                        == conditioned_sim.get("conditional_sim_top1_score")
+                    ),
+                    "raw_engine_outcome_consensus": bool(
+                        raw_analytic_outcome == raw_mc_outcome
+                    ),
                     "conditioned_score_selection_method":
                         selected_score_method,
                     "selected_score_engine_support":
@@ -6631,6 +7555,14 @@ def predict_team_match_outcomes():
                     "representative_razor_close": bool(razor_close_match),
                     "conditional_home_goals": round(conditional_home_goals, 3),
                     "conditional_away_goals": round(conditional_away_goals, 3),
+                    "representative_target_home_goals": round(representative_target_h, 3),
+                    "representative_target_away_goals": round(representative_target_a, 3),
+                    "representative_target_total_goals": round(representative_target_total, 3),
+                    "representative_profile_share": round(score_profile_share, 4),
+                    "representative_profile_authority": round(score_profile_authority, 4),
+                    "representative_selected_profile_multiplier": round(selected_profile_multiplier, 4),
+                    "representative_score_method": selected_score_method,
+                    "representative_score_top_candidates": scoreline_top_candidates,
 
                     # -------------------------------
                     # MARKET DATA

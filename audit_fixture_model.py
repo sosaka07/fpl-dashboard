@@ -279,32 +279,75 @@ def audit_row(row: dict, index: int) -> list[Finding]:
                 f"Intentional draw exception: H/D/A leader is {leader}; reason={row.get('representative_reason')}.")
 
     # 6. Exact-score selector integrity.
+    #
+    # Score Distribution v4.2 is outcome-first: the calibrated H/D/A layer
+    # fixes the representative outcome family, then an adaptive team-performance
+    # profile may choose a score other than either engine's raw conditioned
+    # top-1 cell. Therefore engine top-1 agreement is diagnostic only; it is no
+    # longer a requirement that the headline equal one of those two cells.
     a_top = row.get("conditional_analytic_top1_score")
     s_top = row.get("conditional_sim_top1_score")
     selected = row.get("final_predicted_score")
-    consensus = bool(row.get("conditioned_engine_score_consensus"))
-    method = str(row.get("conditioned_score_selection_method", ""))
-
-    valid_candidates = {x for x in (a_top, s_top) if score_tuple(x) is not None}
-    if valid_candidates and selected not in valid_candidates:
-        add(findings, "ERROR", fixture, "exact_score",
-            f"Headline {selected} is neither conditioned engine leader ({a_top}, {s_top}).")
+    method = str(
+        row.get("representative_score_method")
+        or row.get("conditioned_score_selection_method", "")
+    )
 
     expected_consensus = bool(a_top and s_top and a_top == s_top)
-    if consensus != expected_consensus:
+    stored_consensus = row.get("conditioned_engine_score_consensus")
+    if isinstance(stored_consensus, bool) and stored_consensus != expected_consensus:
         add(findings, "ERROR", fixture, "exact_score",
-            f"conditioned_engine_score_consensus={consensus}, expected {expected_consensus}.")
+            f"conditioned_engine_score_consensus={stored_consensus}, expected {expected_consensus}.")
 
-    if expected_consensus and selected != a_top:
+    # The headline must belong to the representative H/D/A family.
+    selected_outcome = score_outcome(selected)
+    if selected_outcome is not None and rep in {"home", "draw", "away"} and selected_outcome != rep:
         add(findings, "ERROR", fixture, "exact_score",
-            f"Both engines agree on {a_top}, but headline is {selected}.")
+            f"Headline {selected} is {selected_outcome}, outside representative outcome family {rep}.")
 
-    if method == "engine_consensus" and not expected_consensus:
-        add(findings, "ERROR", fixture, "exact_score",
-            "Selection method says engine_consensus but conditioned leaders disagree.")
-    if method.startswith("top2_") and expected_consensus:
-        add(findings, "ERROR", fixture, "exact_score",
-            "Selection method says top2 disagreement but conditioned leaders agree.")
+    # For the new adaptive selector, validate its own ranked candidate list.
+    # The chosen score must be the first candidate produced by the selector,
+    # and every diagnostic candidate must remain inside the same outcome family.
+    if method.startswith("outcome_first_adaptive_team_performance"):
+        candidates = row.get("representative_score_top_candidates")
+        if not isinstance(candidates, list) or not candidates:
+            add(findings, "ERROR", fixture, "exact_score",
+                "Adaptive score selector is missing representative_score_top_candidates diagnostics.")
+        else:
+            top_score = candidates[0].get("score") if isinstance(candidates[0], dict) else None
+            if top_score != selected:
+                add(findings, "ERROR", fixture, "exact_score",
+                    f"Adaptive selector headline {selected} does not match its ranked top candidate {top_score}.")
+            for candidate in candidates:
+                if not isinstance(candidate, dict):
+                    continue
+                cand_score = candidate.get("score")
+                cand_out = score_outcome(cand_score)
+                declared_out = candidate.get("outcome")
+                if cand_out is not None and cand_out != rep:
+                    add(findings, "ERROR", fixture, "exact_score",
+                        f"Adaptive candidate {cand_score} falls outside representative outcome family {rep}.")
+                if declared_out in {"home", "draw", "away"} and declared_out != rep:
+                    add(findings, "ERROR", fixture, "exact_score",
+                        f"Adaptive candidate {cand_score} declares outcome {declared_out}, expected {rep}.")
+
+    # Preserve the stricter legacy checks for historical selector methods.
+    else:
+        valid_candidates = {x for x in (a_top, s_top) if score_tuple(x) is not None}
+        if valid_candidates and selected not in valid_candidates:
+            add(findings, "ERROR", fixture, "exact_score",
+                f"Headline {selected} is neither conditioned engine leader ({a_top}, {s_top}).")
+
+        if expected_consensus and selected != a_top:
+            add(findings, "ERROR", fixture, "exact_score",
+                f"Both engines agree on {a_top}, but headline is {selected}.")
+
+        if method == "engine_consensus" and not expected_consensus:
+            add(findings, "ERROR", fixture, "exact_score",
+                "Selection method says engine_consensus but conditioned leaders disagree.")
+        if method.startswith("top2_") and expected_consensus:
+            add(findings, "ERROR", fixture, "exact_score",
+                "Selection method says top2 disagreement but conditioned leaders agree.")
 
     # Conditioned result family must itself match selected representative outcome.
     for prefix in ("conditional_analytic", "conditional_sim"):
