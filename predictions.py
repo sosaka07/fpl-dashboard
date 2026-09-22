@@ -1145,6 +1145,22 @@ if not player_filtered_df.empty:
                     width: 92px !important;
                     min-width: 92px !important;
                     max-width: 92px !important;
+                    position: sticky !important;
+                    left: 0 !important;
+                }}
+
+                /* Keep the Player column anchored while the remaining columns
+                   scroll horizontally on phones. */
+                table.predictions-default-table th:nth-child(1) {{
+                    z-index: 30 !important;
+                    background: var(--fpl-table-head) !important;
+                    border-right: 2px solid var(--fpl-border) !important;
+                }}
+
+                table.predictions-default-table td:nth-child(1) {{
+                    z-index: 20 !important;
+                    background: var(--fpl-card) !important;
+                    border-right: 2px solid var(--fpl-border) !important;
                 }}
                 table.predictions-default-table th:nth-child(2),
                 table.predictions-default-table td:nth-child(2) {{
@@ -1483,7 +1499,7 @@ fixture_card.markdown(
 )
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
 fixture_card.markdown(
-    f'<div class="market-freshness-inline">Market odds last updated: &nbsp; <strong>{html.escape(market_odds_refresh_text)}</strong></div>',
+    f'<div class="market-freshness-inline">Market odds last updated &nbsp; <strong>{html.escape(market_odds_refresh_text)}</strong></div>',
     unsafe_allow_html=True,
 )
 fixture_card.caption(
