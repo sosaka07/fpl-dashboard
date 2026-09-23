@@ -211,6 +211,95 @@ if _predictions_page_theme_css.strip():
         unsafe_allow_html=True,
     )
 
+# The player table lives inside its own iframe. Keep its scrolling/sticky
+# mechanics independent from the visual theme, but mirror the active theme's
+# appearance with visual-only overrides.
+_predictions_theme_key = str(_predictions_page_theme_file or "").replace("\\", "/").lower()
+if "neumorph" in _predictions_theme_key:
+    _predictions_iframe_visual_css = """
+/* Neumorphism — visual properties only. Do not set position/overflow/layout. */
+table.neo-table {
+    border: 0 !important;
+    border-radius: 12px !important;
+    box-shadow:
+        0 4px 10px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+    background: var(--fpl-card) !important;
+}
+
+table.neo-table thead th {
+    background:
+        color-mix(in srgb, var(--fpl-card) 91%, var(--fpl-accent) 9%) !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+    border-top-width: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    border-style: solid !important;
+    border-color:
+        color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+}
+
+table.neo-table tbody td,
+table.neo-table tbody tr:nth-child(odd) td,
+table.neo-table tbody tr:nth-child(even) td {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+    border-top-width: 0 !important;
+    border-left-width: 0 !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    border-style: solid !important;
+    border-color:
+        color-mix(in srgb, var(--fpl-border) 12%, transparent) !important;
+}
+
+table.neo-table thead th:first-child {
+    background:
+        color-mix(in srgb, var(--fpl-card) 91%, var(--fpl-accent) 9%) !important;
+}
+
+table.neo-table tbody td:first-child,
+table.neo-table tbody tr:nth-child(odd) td:first-child,
+table.neo-table tbody tr:nth-child(even) td:first-child {
+    background: var(--fpl-card) !important;
+    border-right-color:
+        color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+}
+
+table.neo-table th:last-child,
+table.neo-table td:last-child {
+    border-right-width: 0 !important;
+}
+
+table.neo-table tbody tr:last-child td {
+    border-bottom-width: 0 !important;
+}
+
+table.neo-table tbody tr:hover td,
+table.neo-table tbody tr:hover td:first-child {
+    background:
+        color-mix(in srgb, var(--fpl-card) 95%, var(--fpl-accent) 5%) !important;
+}
+
+.fdr-badge {
+    border-width: 1px !important;
+    border-style: solid !important;
+    border-color:
+        color-mix(in srgb, #111111 38%, transparent) !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+}
+
+.availability-badge {
+    border-width: 1px !important;
+    box-shadow: none !important;
+}
+"""
+else:
+    _predictions_iframe_visual_css = ""
+
 st.title("✨ FPL Prediction Dashboard")
 st.markdown("Advanced analysis combining Feature Engineering, Player xP Scoring, Match Outcome Probability, and Historical H2H Blending.")
 
@@ -992,6 +1081,7 @@ if not player_filtered_df.empty:
             }}
 
             {css_styles}
+            {_predictions_iframe_visual_css}
             /* Keep the table iframe mechanics theme-independent.
                The parent page theme is applied through synced CSS variables below;
                injecting page-theme CSS here can override sticky/overflow behavior. */
