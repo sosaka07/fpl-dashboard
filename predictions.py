@@ -1574,7 +1574,7 @@ fixture_card.markdown(
 )
 fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
 fixture_card.markdown(
-    f'<div class="market-freshness-inline">Market odds last updated &nbsp; <strong>{html.escape(market_odds_refresh_text)}</strong></div>',
+    f'<div class="market-freshness-inline">Market odds last updated: &nbsp; <strong>{html.escape(market_odds_refresh_text)}</strong></div>',
     unsafe_allow_html=True,
 )
 fixture_card.caption(
