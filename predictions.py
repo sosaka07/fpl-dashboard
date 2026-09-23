@@ -286,7 +286,6 @@ def _file_version(path):
     except OSError:
         return 0
 
-
 # Dashboard freshness timestamps. Display date only so the public dashboard
 # does not imply a server/Oman timezone for visitors in other regions.
 
@@ -993,7 +992,9 @@ if not player_filtered_df.empty:
             }}
 
             {css_styles}
-            {_predictions_page_theme_css}
+            /* Keep the table iframe mechanics theme-independent.
+               The parent page theme is applied through synced CSS variables below;
+               injecting page-theme CSS here can override sticky/overflow behavior. */
             table.neo-table th {{
                 cursor: pointer;
                 user-select: none;
@@ -1127,36 +1128,7 @@ if not player_filtered_df.empty:
                 min-width: 155px !important;
             }}
 
-            /* Keep horizontal scrolling inside the table viewport itself.
-               This is required for the sticky Player column to have the correct
-               scroll container on mobile browsers. */
-            .predictions-table-scroll {{
-                width: 100% !important;
-                max-width: 100% !important;
-                box-sizing: border-box !important;
-                overflow-x: auto !important;
-                overflow-y: auto !important;
-                position: relative !important;
-                -webkit-overflow-scrolling: touch;
-                overscroll-behavior-x: contain;
-            }}
-
             @media (max-width: 640px) {{
-                html, body {{
-                    width: 100% !important;
-                    max-width: 100% !important;
-                    overflow-x: hidden !important;
-                }}
-
-                .predictions-table-scroll {{
-                    width: 100% !important;
-                    max-width: 100vw !important;
-                    overflow-x: scroll !important;
-                    overflow-y: auto !important;
-                    position: relative !important;
-                    contain: layout paint;
-                }}
-
                 table.predictions-default-table {{
                     min-width: 920px !important;
                     font-size: 0.72rem !important;
@@ -1174,25 +1146,6 @@ if not player_filtered_df.empty:
                     width: 92px !important;
                     min-width: 92px !important;
                     max-width: 92px !important;
-                    position: -webkit-sticky !important;
-                    position: sticky !important;
-                    left: 0 !important;
-                    background-clip: padding-box !important;
-                }}
-
-                /* Keep the Player column anchored while the remaining columns
-                   scroll horizontally on phones. */
-                table.predictions-default-table th:nth-child(1) {{
-                    z-index: 30 !important;
-                    background: var(--fpl-table-head) !important;
-                    border-right: 2px solid var(--fpl-border) !important;
-                }}
-
-                table.predictions-default-table td:nth-child(1) {{
-                    z-index: 20 !important;
-                    background: var(--fpl-card) !important;
-                    border-right: 2px solid var(--fpl-border) !important;
-                    box-shadow: 3px 0 4px -3px rgba(0, 0, 0, 0.45) !important;
                 }}
                 table.predictions-default-table th:nth-child(2),
                 table.predictions-default-table td:nth-child(2) {{
@@ -1255,7 +1208,7 @@ if not player_filtered_df.empty:
             spellcheck="false"
             aria-label="Search player name"
         >
-        <div class="predictions-table-scroll" style="max-height: 478px;">
+        <div style="overflow-x: auto; max-height: 478px; overflow-y: auto;">
             {html_table}
         </div>
         <script>
