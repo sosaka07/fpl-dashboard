@@ -292,6 +292,17 @@ table.neo-table tbody tr:hover td:first-child {
     box-shadow: none !important;
 }
 
+/* Neumorphism only: soften both TEAM and OPPONENT badges.
+   No table layout, sticky behavior, or badge colors are changed. */
+table.predictions-default-table td:nth-child(4) .fdr-badge,
+table.predictions-default-table td:nth-child(5) .fdr-badge,
+table.predictions-advanced-table td:nth-child(4) .fdr-badge,
+table.predictions-advanced-table td:nth-child(5) .fdr-badge {
+    border: 0 !important;
+    border-radius: 999px !important;
+    box-shadow: none !important;
+}
+
 .availability-badge {
     border-width: 1px !important;
     box-shadow: none !important;
