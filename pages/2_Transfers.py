@@ -3140,6 +3140,23 @@ def build_transfer_brief(players, target_gws):
         return []
 
     insights = []
+    used_player_keys = set()
+
+    def _brief_key(record):
+        try:
+            return str(player_key(record["player"]))
+        except Exception:
+            return str(record["player"].get("web_name", "")).strip().lower()
+
+    def _first_unused(ranked_records):
+        for record in ranked_records:
+            if _brief_key(record) not in used_player_keys:
+                return record
+        return None
+
+    def _mark_used(record):
+        if record is not None:
+            used_player_keys.add(_brief_key(record))
 
     # ----------------------------------------------------------------------
     # 1. UPSIDE WATCH
@@ -3150,7 +3167,7 @@ def build_transfer_brief(players, target_gws):
         if r["minutes"] >= 70.0
     ]
     if upside_pool:
-        upside = max(
+        upside_ranked = sorted(
             upside_pool,
             key=lambda r: (
                 r["next_xp"]
@@ -3158,7 +3175,9 @@ def build_transfer_brief(players, target_gws):
                 + 0.03 * r["gw_pts"]
                 + 0.08 * r["horizon_xp"]
             ),
+            reverse=True,
         )
+        upside = _first_unused(upside_ranked)
         p = upside["player"]
         insights.append({
             "kind": "upside",
@@ -3173,6 +3192,7 @@ def build_transfer_brief(players, target_gws):
                 ("Horizon xP", f"{upside['horizon_xp']:.2f}"),
             ],
         })
+        _mark_used(upside)
 
     # ----------------------------------------------------------------------
     # 2. POPULAR BLANK / UNDERPERFORMANCE RISK
@@ -3197,16 +3217,26 @@ def build_transfer_brief(players, target_gws):
                 + max(0.0, 3.0 - r["form"]) * 0.05
             )
 
-        risk = max(popular_pool, key=lambda r: r["risk_score"])
+        risk_ranked = sorted(
+            popular_pool,
+            key=lambda r: r["risk_score"],
+            reverse=True,
+        )
+        risk = next(
+            (
+                r for r in risk_ranked
+                if _brief_key(r) not in used_player_keys
+                and r["risk_score"] > 0.35
+                and (
+                    r["next_xp"] < popular_median_xp
+                    or r["fdr"] >= 4
+                    or r["minutes"] < 75
+                )
+            ),
+            None,
+        )
 
-        if (
-            risk["risk_score"] > 0.35
-            and (
-                risk["next_xp"] < popular_median_xp
-                or risk["fdr"] >= 4
-                or risk["minutes"] < 75
-            )
-        ):
+        if risk is not None:
             p = risk["player"]
             reasons = []
             if risk["next_xp"] < popular_median_xp:
@@ -3240,6 +3270,7 @@ def build_transfer_brief(players, target_gws):
                     ("Exp mins", f"{risk['minutes']:.0f}"),
                 ],
             })
+            _mark_used(risk)
 
     # ----------------------------------------------------------------------
     # 3. DIFFERENTIAL WATCH
@@ -3252,28 +3283,32 @@ def build_transfer_brief(players, target_gws):
     ]
 
     if differential_pool:
-        differential = max(
+        differential_ranked = sorted(
             differential_pool,
             key=lambda r: (
                 r["next_xp"]
                 + 0.08 * r["horizon_xp"]
                 + 0.08 * r["form"]
             ),
+            reverse=True,
         )
-        p = differential["player"]
-        insights.append({
-            "kind": "differential",
-            "icon": "🎯",
-            "title": "Differential",
-            "player": p.get("web_name", ""),
-            "summary": "Low ownership with a strong projected role and next-GW return.",
-            "metrics": [
-                ("Selected", f"{differential['ownership']:.1f}%"),
-                ("Next GW xP", f"{differential['next_xp']:.2f}"),
-                ("Exp mins", f"{differential['minutes']:.0f}"),
-                ("Horizon xP", f"{differential['horizon_xp']:.2f}"),
-            ],
-        })
+        differential = _first_unused(differential_ranked)
+        if differential is not None:
+            p = differential["player"]
+            insights.append({
+                "kind": "differential",
+                "icon": "🎯",
+                "title": "Differential",
+                "player": p.get("web_name", ""),
+                "summary": "Low ownership with a strong projected role and next-GW return.",
+                "metrics": [
+                    ("Selected", f"{differential['ownership']:.1f}%"),
+                    ("Next GW xP", f"{differential['next_xp']:.2f}"),
+                    ("Exp mins", f"{differential['minutes']:.0f}"),
+                    ("Horizon xP", f"{differential['horizon_xp']:.2f}"),
+                ],
+            })
+            _mark_used(differential)
 
     # ----------------------------------------------------------------------
     # 4. VALUE / ENABLER
@@ -3286,29 +3321,33 @@ def build_transfer_brief(players, target_gws):
     ]
 
     if value_pool:
-        value = max(
+        value_ranked = sorted(
             value_pool,
             key=lambda r: (
                 r["value"]
                 + 0.025 * r["form"]
             ),
+            reverse=True,
         )
-        p = value["player"]
-        insights.append({
-            "kind": "value",
-            "icon": "💰",
-            "title": "Best value",
-            "player": p.get("web_name", ""),
-            "summary": "Best balance of price, expected minutes and projected horizon output.",
-            "metrics": [
-                ("Price", f"£{value['cost']:.1f}m"),
-                ("Next GW xP", f"{value['next_xp']:.2f}"),
-                ("Exp mins", f"{value['minutes']:.0f}"),
-                ("Horizon xP", f"{value['horizon_xp']:.2f}"),
-            ],
-        })
+        value = _first_unused(value_ranked)
+        if value is not None:
+            p = value["player"]
+            insights.append({
+                "kind": "value",
+                "icon": "💰",
+                "title": "Best value",
+                "player": p.get("web_name", ""),
+                "summary": "Best balance of price, expected minutes and projected horizon output.",
+                "metrics": [
+                    ("Price", f"£{value['cost']:.1f}m"),
+                    ("Next GW xP", f"{value['next_xp']:.2f}"),
+                    ("Exp mins", f"{value['minutes']:.0f}"),
+                    ("Horizon xP", f"{value['horizon_xp']:.2f}"),
+                ],
+            })
+            _mark_used(value)
 
-    # Avoid repeating the same player in multiple editorial slots where possible.
+    # Safety dedupe only. Category selection above already prefers unused players.
     deduped = []
     seen = set()
     for item in insights:

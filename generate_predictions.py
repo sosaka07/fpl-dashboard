@@ -616,6 +616,7 @@ def build_live_history_profile(history):
         "recent_red90": weighted_per90("red_cards"),
         "recent_xgc90": weighted_per90("expected_goals_conceded"),
         "recent_saves90": weighted_per90("saves"),
+        "recent_defcon90": weighted_per90("defensive_contribution"),
         "recent_cbi90": weighted_per90("clearances_blocks_interceptions"),
         "recent_tackles90": weighted_per90("tackles"),
         "recent_recoveries90": weighted_per90("recoveries"),
@@ -2011,6 +2012,15 @@ def build_player_prediction_snapshot(predictions_df, gameweek):
             ),
             "predicted_dc_xp": _history_safe_value(
                 row.get("predicted_dc_xP")
+            ),
+            # Preserve the exact per-component xP model state for prospective
+            # post-GW calibration against official event-live ``explain``.
+            "xp_components": _history_safe_value(
+                (
+                    row.get("xp_components_by_gw", {})
+                    if isinstance(row.get("xp_components_by_gw", {}), dict)
+                    else {}
+                ).get(gw_key, {})
             ),
             "predicted_saves_per_90": _history_safe_value(
                 row.get("predicted_saves_per_90")
@@ -3710,7 +3720,18 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # displayed or passed into tactical xDC. This prevents 1 defensive
         # action in 1 minute from becoming 90 DC/90.
         # ----------------------------------------------------------------------
-        defcon_total = float(row.get('defcon', 0.0) or 0.0)
+        defcon_total = float(
+            row.get('defensive_contribution', row.get('defcon', 0.0)) or 0.0
+        )
+        official_dc_per90_value = row.get('defensive_contribution_per_90')
+        try:
+            official_dc_per90_value = (
+                float(official_dc_per90_value)
+                if official_dc_per90_value is not None
+                else None
+            )
+        except (TypeError, ValueError):
+            official_dc_per90_value = None
         total_cbi = float(row.get('clearances_blocks_interceptions', 0.0) or 0.0)
         total_tackles = float(row.get('tackles', 0.0) or 0.0)
         total_recoveries = float(row.get('recoveries', 0.0) or 0.0)
@@ -3901,18 +3922,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
         #       "What would his tiny sample look like if stretched to 90?"
         # ------------------------------------------------------------------
 
-        # Position-correct observed 26/27 defensive contribution total.
-        if pos in {"MID", "FWD"}:
-            current_dc_total = (
-                total_cbi
-                + total_tackles
-                + total_recoveries
-            )
-        elif pos == "DEF":
-            current_dc_total = (
-                total_cbi
-                + total_tackles
-            )
+        # Official FPL DefCon is primary for all outfield positions.
+        # Older cached rows remain compatible because ``defcon`` already
+        # contains the legacy reconstructed value.
+        if pos in {"DEF", "MID", "FWD"}:
+            current_dc_total = defcon_total
         else:
             current_dc_total = 0.0
 
@@ -3922,11 +3936,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
         CURRENT_DC_PER90_MIN_MINUTES = 60.0
 
         if minutes_26_27 >= CURRENT_DC_PER90_MIN_MINUTES:
-            current_dc_per_90 = (
-                (current_dc_total / minutes_26_27) * 90.0
-                if minutes_26_27 > 0
-                else 0.0
-            )
+            if official_dc_per90_value is not None:
+                current_dc_per_90 = official_dc_per90_value
+            else:
+                current_dc_per_90 = (
+                    (current_dc_total / minutes_26_27) * 90.0
+                    if minutes_26_27 > 0
+                    else 0.0
+                )
         else:
             current_dc_per_90 = None
 
@@ -3973,18 +3990,21 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             # Recent match-level defensive actions are only a small refinement
             # once at least two match-equivalents of live minutes exist.
-            recent_dc_per90 = 0.0
-            if pos in {"MID", "FWD"}:
-                recent_dc_per90 = (
-                    history_profile.get("recent_cbi90", 0.0)
-                    + history_profile.get("recent_tackles90", 0.0)
-                    + history_profile.get("recent_recoveries90", 0.0)
-                )
-            elif pos == "DEF":
-                recent_dc_per90 = (
-                    history_profile.get("recent_cbi90", 0.0)
-                    + history_profile.get("recent_tackles90", 0.0)
-                )
+            recent_dc_per90 = float(
+                history_profile.get("recent_defcon90", 0.0) or 0.0
+            )
+            if recent_dc_per90 <= 0.0:
+                if pos in {"MID", "FWD"}:
+                    recent_dc_per90 = (
+                        history_profile.get("recent_cbi90", 0.0)
+                        + history_profile.get("recent_tackles90", 0.0)
+                        + history_profile.get("recent_recoveries90", 0.0)
+                    )
+                elif pos == "DEF":
+                    recent_dc_per90 = (
+                        history_profile.get("recent_cbi90", 0.0)
+                        + history_profile.get("recent_tackles90", 0.0)
+                    )
 
             if minutes_26_27 >= 180.0 and recent_dc_per90 > 0:
                 recent_weight = min(

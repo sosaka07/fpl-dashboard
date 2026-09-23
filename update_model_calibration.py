@@ -87,6 +87,28 @@ def safe_int(value, default=0):
         return default
 
 
+def explain_point_components(explain):
+    """Aggregate official FPL event-live ``explain`` points by identifier."""
+    totals = defaultdict(float)
+    if not isinstance(explain, list):
+        return {}
+
+    for fixture_block in explain:
+        if not isinstance(fixture_block, dict):
+            continue
+        stats = fixture_block.get("stats") or []
+        if not isinstance(stats, list):
+            continue
+        for item in stats:
+            if not isinstance(item, dict):
+                continue
+            identifier = str(item.get("identifier") or "").strip()
+            if not identifier:
+                continue
+            totals[identifier] += safe_float(item.get("points"), 0.0) or 0.0
+
+    return {key: round(value, 4) for key, value in totals.items()}
+
 
 # ==============================================================================
 # FIXTURE COMPLETION FILTER
@@ -374,6 +396,15 @@ def metric_block(rows):
     xa_pred = [r["predicted_xa"] for r in rows]
     xa_act = [r["actual_xa"] for r in rows]
 
+    xdc_rows = [
+        r for r in rows
+        if r.get("predicted_xdc") is not None
+        and r.get("actual_defcon") is not None
+        and str(r.get("position", "")).upper() != "GKP"
+    ]
+    xdc_pred = [r["predicted_xdc"] for r in xdc_rows]
+    xdc_act = [r["actual_defcon"] for r in xdc_rows]
+
     return {
         "sample_size": len(rows),
 
@@ -412,8 +443,102 @@ def metric_block(rows):
             "bias_predicted_minus_actual": rounded(bias(xa_pred, xa_act)),
             "correlation": rounded(correlation(xa_pred, xa_act)),
         },
+
+        "xdc": {
+            "sample_size": len(xdc_rows),
+            "mean_predicted": rounded(mean(xdc_pred)),
+            "mean_actual": rounded(mean(xdc_act)),
+            "mae": rounded(mae(xdc_pred, xdc_act)),
+            "rmse": rounded(rmse(xdc_pred, xdc_act)),
+            "bias_predicted_minus_actual": rounded(bias(xdc_pred, xdc_act)),
+            "correlation": rounded(correlation(xdc_pred, xdc_act)),
+            "source": "official_defensive_contribution",
+        },
     }
 
+
+
+def component_points_block(rows):
+    """Compare archived model xP components with official FPL explain points.
+
+    Existing GW1-5 snapshots predate component archiving, so their actual
+    component mix is still reported but predicted-vs-actual component metrics
+    become available prospectively from GW6 onward.
+    """
+    identifiers = [
+        "minutes",
+        "goals_scored",
+        "assists",
+        "clean_sheets",
+        "goals_conceded",
+        "saves",
+        "defensive_contribution",
+        "bonus",
+        "yellow_cards",
+        "red_cards",
+        "own_goals",
+        "penalties_saved",
+        "penalties_missed",
+    ]
+    actual_totals = {key: 0.0 for key in identifiers}
+    explain_rows = 0
+
+    # Map official explain identifiers to the model's archived component names.
+    model_map = {
+        "minutes": "appearance",
+        "goals_scored": "goal",
+        "assists": "assist",
+        "clean_sheets": "clean_sheet",
+        "goals_conceded": "goals_conceded_penalty",
+        "saves": "saves",
+        "defensive_contribution": "defcon",
+    }
+    comparisons = {key: [] for key in model_map}
+
+    for row in rows:
+        actual_components = row.get("actual_point_components")
+        if not isinstance(actual_components, dict):
+            continue
+        explain_rows += 1
+        for key in identifiers:
+            actual_totals[key] += safe_float(actual_components.get(key), 0.0) or 0.0
+
+        predicted_components = row.get("predicted_xp_components")
+        if not isinstance(predicted_components, dict) or not predicted_components:
+            continue
+        for actual_key, predicted_key in model_map.items():
+            pred_val = safe_float(predicted_components.get(predicted_key), None)
+            if pred_val is None:
+                continue
+            act_val = safe_float(actual_components.get(actual_key), 0.0) or 0.0
+            comparisons[actual_key].append((pred_val, act_val))
+
+    actual_mean = {
+        key: rounded(value / explain_rows) if explain_rows else None
+        for key, value in actual_totals.items()
+    }
+
+    predicted_vs_actual = {}
+    for key, pairs in comparisons.items():
+        pred = [a for a, _ in pairs]
+        act = [b for _, b in pairs]
+        predicted_vs_actual[key] = {
+            "sample_size": len(pairs),
+            "mean_predicted_points": rounded(mean(pred)),
+            "mean_actual_points": rounded(mean(act)),
+            "mae": rounded(mae(pred, act)),
+            "bias_predicted_minus_actual": rounded(bias(pred, act)),
+        }
+
+    return {
+        "explain_row_count": explain_rows,
+        "actual_component_mean_points_per_player_gw": actual_mean,
+        "predicted_vs_actual": predicted_vs_actual,
+        "note": (
+            "Predicted component comparisons are prospective from snapshots that "
+            "archive xp_components; older snapshots remain actual-only."
+        ),
+    }
 
 
 def calibration_impact_metric_block(rows):
@@ -886,6 +1011,18 @@ def evaluate_gameweek(gw, prediction_history, actual_history, fixture_history):
             "actual_xa": safe_float(actual.get("expected_assists"), 0.0),
 
             "predicted_xdc": safe_float(pred.get("predicted_xdc"), None),
+            "predicted_dc_xp": safe_float(pred.get("predicted_dc_xp"), None),
+            "predicted_xp_components": (
+                pred.get("xp_components", {})
+                if isinstance(pred.get("xp_components", {}), dict)
+                else {}
+            ),
+            "actual_defcon": safe_float(
+                actual.get("defensive_contribution"), None
+            ),
+            "actual_point_components": explain_point_components(
+                actual.get("explain")
+            ),
 
             "price": (
                 pred.get("now_cost_m")
@@ -953,6 +1090,7 @@ def evaluate_gameweek(gw, prediction_history, actual_history, fixture_history):
         # Useful secondary view that isolates on-pitch performance from selection
         # / availability misses.
         "players_who_played": metric_block(played_rows),
+        "point_components": component_points_block(matched_rows),
 
         "by_position": position_breakdown(matched_rows),
         "by_predicted_xp": predicted_xp_breakdown(matched_rows),
@@ -1067,6 +1205,19 @@ def rebuild_rows_for_season(prediction_history, actual_history, fixture_history)
                 "predicted_xa": safe_float(pred.get("predicted_xa"), 0.0),
                 "raw_predicted_xa": safe_float(pred.get("raw_predicted_xa"), pred.get("predicted_xa")),
                 "actual_xa": safe_float(actual.get("expected_assists"), 0.0),
+                "predicted_xdc": safe_float(pred.get("predicted_xdc"), None),
+                "predicted_dc_xp": safe_float(pred.get("predicted_dc_xp"), None),
+                "predicted_xp_components": (
+                    pred.get("xp_components", {})
+                    if isinstance(pred.get("xp_components", {}), dict)
+                    else {}
+                ),
+                "actual_defcon": safe_float(
+                    actual.get("defensive_contribution"), None
+                ),
+                "actual_point_components": explain_point_components(
+                    actual.get("explain")
+                ),
                 "price": (
                     pred.get("now_cost_m")
                     if pred.get("now_cost_m") is not None
@@ -1469,6 +1620,7 @@ def main():
         "completed_gameweeks_used": completed_gws,
         "all_matched_players": metric_block(season_rows),
         "players_who_played": metric_block(season_played_rows),
+        "point_components": component_points_block(season_rows),
         "by_position": position_breakdown(season_rows),
         "by_predicted_xp": predicted_xp_breakdown(season_rows),
         "by_expected_minutes": expected_minute_breakdown(season_rows),
