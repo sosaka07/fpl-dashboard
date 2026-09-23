@@ -967,6 +967,39 @@ if not player_filtered_df.empty:
         'Status', 'Chance %', 'News', 'Raw Status'
     ]
 
+    # GKP-only model output for the table.
+    # Use the same effective saves expectation that feeds xP:
+    #     Pred xSaves = saves xP component × 3.
+    # This keeps the table and player overlay mathematically identical.
+    def _current_gw_predicted_xsaves(row):
+        component_map = row.get("xp_components_by_gw", {})
+        if not isinstance(component_map, dict) or not component_map:
+            return 0.0
+
+        gw_items = []
+        for key, value in component_map.items():
+            if not isinstance(value, dict):
+                continue
+            match = re.match(r"^GW(\d+)$", str(key).strip().upper())
+            gw_num = int(match.group(1)) if match else 999
+            gw_items.append((gw_num, value))
+
+        if not gw_items:
+            return 0.0
+
+        gw_items.sort(key=lambda item: item[0])
+        current_components = gw_items[0][1]
+        return round(
+            max(0.0, safe_num(current_components.get("saves")) * 3.0),
+            3,
+        )
+
+    if str(selected_pos).upper() == "GKP":
+        display_df["Pred xSaves"] = player_filtered_df.apply(
+            _current_gw_predicted_xsaves,
+            axis=1,
+        )
+
     # News/status are used to build the player badge/tooltips but do not need
     # their own wide table columns.
     display_df = display_df.drop(
@@ -983,6 +1016,8 @@ if not player_filtered_df.empty:
     # Position-specific columns that are genuinely useful in the default view.
     pos_filter = str(selected_pos).upper()
     if pos_filter == "GKP":
+        form_idx = default_columns.index('Form') + 1
+        default_columns.insert(form_idx, 'Pred xSaves')
         default_columns += ['Saves', 'Clean Sheets']
     elif pos_filter == "DEF":
         default_columns += ['Pred xDC', 'DefCon']
@@ -1034,6 +1069,8 @@ if not player_filtered_df.empty:
                     'CBI', 'Tackles', 'xGI', 'ICT Index'
                 }
             ]
+            form_idx = advanced_columns.index('Form') + 1
+            advanced_columns.insert(form_idx, 'Pred xSaves')
         elif pos_filter == "DEF":
             advanced_columns = [c for c in advanced_columns if c != 'Saves']
         elif pos_filter == "MID":
@@ -1047,6 +1084,103 @@ if not player_filtered_df.empty:
         display_df = display_df[advanced_columns].copy()
     else:
         display_df = compact_display_df
+    # Clickable player-detail payload. The overlay is rendered inside the existing
+    # table iframe so opening it does not rerun Streamlit or disturb table scroll.
+    overlay_gw = None
+    if not fixture_df.empty:
+        _gw_col = "event" if "event" in fixture_df.columns else (
+            "gameweek" if "gameweek" in fixture_df.columns else None
+        )
+        if _gw_col:
+            try:
+                overlay_gw = int(pd.to_numeric(fixture_df[_gw_col], errors="coerce").dropna().min())
+            except Exception:
+                overlay_gw = None
+
+    player_overlay_payload = []
+    for _, _row in player_filtered_df.iterrows():
+        _pos = str(_row.get("position", "") or "").upper()
+        _components_all = _row.get("xp_components_by_gw", {})
+        if not isinstance(_components_all, dict):
+            _components_all = {}
+
+        _gw_key = f"GW{overlay_gw}" if overlay_gw is not None else None
+        _components = (
+            _components_all.get(_gw_key, {})
+            if _gw_key and isinstance(_components_all.get(_gw_key, {}), dict)
+            else {}
+        )
+        if not _components and _components_all:
+            _first_key = next(iter(_components_all), None)
+            if _first_key and isinstance(_components_all.get(_first_key), dict):
+                _gw_key = _first_key
+                _components = _components_all[_first_key]
+
+        _goal_points_per_goal = {"GKP": 6.0, "DEF": 6.0, "MID": 5.0, "FWD": 4.0}.get(_pos, 0.0)
+        _cs_points = {"GKP": 4.0, "DEF": 4.0, "MID": 1.0, "FWD": 0.0}.get(_pos, 0.0)
+        _dc_threshold = 10 if _pos == "DEF" else (12 if _pos in {"MID", "FWD"} else None)
+
+        _goal_x = safe_num(
+            _components.get(
+                "attack_goal_expectation_final",
+                _components.get("attack_goal_expectation_pre_reconcile", _row.get("predicted_xg", 0.0)),
+            )
+        )
+        _assist_x = safe_num(
+            _components.get(
+                "attack_assist_expectation_final",
+                _components.get("attack_assist_expectation_pre_reconcile", _row.get("predicted_xa", 0.0)),
+            )
+        )
+        _component_total = (
+            safe_num(_components.get("appearance"))
+            + safe_num(_components.get("clean_sheet"))
+            + safe_num(_components.get("goal"))
+            + safe_num(_components.get("assist"))
+            + safe_num(_components.get("defcon"))
+            + safe_num(_components.get("saves"))
+            - safe_num(_components.get("goals_conceded_penalty"))
+            - safe_num(_components.get("discipline_penalty"))
+        )
+
+        _opp = str(_row.get("opponent_team", "N/A") or "N/A")
+        _team = str(_row.get("team_name", _row.get("team_venue", "N/A")) or "N/A")
+        player_overlay_payload.append({
+            "name": str(_row.get("web_name", "Player") or "Player"),
+            "position": _pos,
+            "team": _team,
+            "opponent": _opp,
+            "price": round(safe_num(_row.get("now_cost_m", safe_num(_row.get("now_cost")) / 10.0)), 1),
+            "predicted_xp": round(safe_num(_row.get("predicted_xP")), 2),
+            "expected_minutes": round(safe_num(_row.get("expected_minutes")), 1),
+            "predicted_xg": round(_goal_x, 3),
+            "predicted_xa": round(_assist_x, 3),
+            "predicted_xdc": round(safe_num(_row.get("predicted_xDC")), 2),
+            # Final xSaves is derived from the exact saves-points component so
+            # the overlay arithmetic remains auditable: xSaves ÷ 3 = save xP.
+            "predicted_xsaves": round(
+                max(0.0, safe_num(_components.get("saves")) * 3.0),
+                3,
+            ),
+            "cs_probability": round(safe_num(_components.get("cs_probability", _row.get("fixture_cs_prob", 0.0))), 2),
+            "goal_points_per_goal": _goal_points_per_goal,
+            "clean_sheet_points": _cs_points,
+            "dc_threshold": _dc_threshold,
+            "components": {
+                "appearance": round(safe_num(_components.get("appearance")), 4),
+                "goal": round(safe_num(_components.get("goal")), 4),
+                "assist": round(safe_num(_components.get("assist")), 4),
+                "clean_sheet": round(safe_num(_components.get("clean_sheet")), 4),
+                "defcon": round(safe_num(_components.get("defcon")), 4),
+                "saves": round(safe_num(_components.get("saves")), 4),
+                "goals_conceded_penalty": round(safe_num(_components.get("goals_conceded_penalty")), 4),
+                "discipline_penalty": round(safe_num(_components.get("discipline_penalty")), 4),
+                "calculated_total": round(_component_total, 4),
+            },
+        })
+
+    overlay_payload_json = json.dumps(player_overlay_payload, ensure_ascii=False)
+
     table_classes = (
         "neo-table predictions-advanced-table"
         if show_advanced_stats
@@ -1229,6 +1363,75 @@ if not player_filtered_df.empty:
                 min-width: 155px !important;
             }}
 
+            /* Clickable player xP breakdown overlay. */
+            table.neo-table tbody tr {{ cursor: pointer; }}
+            .prediction-player-overlay {{
+                position: fixed; inset: 0; z-index: 9999;
+                display: none; align-items: center; justify-content: center;
+                padding: 14px; box-sizing: border-box;
+                background: color-mix(in srgb, var(--fpl-text) 28%, transparent);
+                backdrop-filter: blur(2px);
+            }}
+            .prediction-player-overlay.open {{ display: flex; }}
+            .prediction-player-overlay-card {{
+                width: min(620px, calc(100vw - 28px));
+                max-height: calc(100vh - 28px); overflow: auto;
+                box-sizing: border-box;
+                border: 1px solid color-mix(in srgb, var(--fpl-border) 18%, transparent);
+                border-radius: 18px;
+                background: var(--fpl-card); color: var(--fpl-text);
+                padding: 16px;
+                box-shadow: 0 10px 28px color-mix(in srgb, var(--fpl-text) 18%, transparent);
+            }}
+            .prediction-player-overlay-head {{
+                display:flex; justify-content:space-between; align-items:flex-start;
+                gap:12px; margin-bottom:12px;
+            }}
+            .prediction-player-overlay-name {{ font-size:1.18rem; font-weight:900; line-height:1.1; }}
+            .prediction-player-overlay-meta {{ color:var(--fpl-muted); font-size:.80rem; font-weight:700; margin-top:4px; }}
+            .prediction-player-overlay-xp {{
+                font-size:1.10rem; font-weight:900; white-space:nowrap;
+                padding:8px 11px; border-radius:12px;
+                background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-accent) 12%);
+            }}
+            .prediction-player-overlay-close {{
+                border:0; border-radius:999px; width:30px; height:30px; cursor:pointer;
+                font-weight:900; background:color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-text) 12%);
+                color:var(--fpl-text);
+            }}
+            .prediction-player-summary-grid {{
+                display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:10px 0 14px;
+            }}
+            .prediction-player-summary-item {{
+                border-radius:12px; padding:8px 9px;
+                background:color-mix(in srgb, var(--fpl-card) 94%, var(--fpl-text) 6%);
+            }}
+            .prediction-player-summary-label {{ color:var(--fpl-muted); font-size:.66rem; font-weight:800; text-transform:uppercase; }}
+            .prediction-player-summary-value {{ font-size:.90rem; font-weight:900; margin-top:2px; }}
+            .prediction-xp-title {{ font-size:.92rem; font-weight:900; margin:4px 0 7px; }}
+            .prediction-xp-row {{
+                display:grid; grid-template-columns:minmax(120px,1fr) minmax(150px,1.35fr) 74px;
+                gap:8px; align-items:center; padding:7px 4px;
+                border-bottom:1px solid color-mix(in srgb, var(--fpl-border) 10%, transparent);
+                font-size:.79rem;
+            }}
+            .prediction-xp-row:last-child {{ border-bottom:0; }}
+            .prediction-xp-label {{ font-weight:800; }}
+            .prediction-xp-formula {{ color:var(--fpl-muted); }}
+            .prediction-xp-value {{ text-align:right; font-weight:900; }}
+            .prediction-xp-total {{
+                margin-top:8px; padding:10px; border-radius:12px;
+                display:flex; justify-content:space-between; align-items:center;
+                background:color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-accent) 12%);
+                font-weight:900;
+            }}
+            .prediction-xp-note {{ color:var(--fpl-muted); font-size:.70rem; line-height:1.35; margin-top:9px; }}
+            @media (max-width: 640px) {{
+                .prediction-player-summary-grid {{ grid-template-columns:repeat(2,minmax(0,1fr)); }}
+                .prediction-xp-row {{ grid-template-columns:minmax(95px,.8fr) minmax(120px,1.3fr) 58px; font-size:.70rem; }}
+                .prediction-player-overlay-card {{ padding:12px; }}
+            }}
+
             @media (max-width: 640px) {{
                 table.predictions-default-table {{
                     min-width: 920px !important;
@@ -1312,6 +1515,25 @@ if not player_filtered_df.empty:
         <div style="overflow-x: auto; max-height: 478px; overflow-y: auto;">
             {html_table}
         </div>
+        <div id="prediction-player-overlay" class="prediction-player-overlay" aria-hidden="true">
+            <div class="prediction-player-overlay-card" role="dialog" aria-modal="true" aria-label="Player prediction breakdown">
+                <div class="prediction-player-overlay-head">
+                    <div>
+                        <div id="ppo-name" class="prediction-player-overlay-name"></div>
+                        <div id="ppo-meta" class="prediction-player-overlay-meta"></div>
+                    </div>
+                    <div style="display:flex;align-items:flex-start;gap:8px;">
+                        <div id="ppo-xp" class="prediction-player-overlay-xp"></div>
+                        <button id="ppo-close" class="prediction-player-overlay-close" type="button" aria-label="Close">×</button>
+                    </div>
+                </div>
+                <div id="ppo-summary" class="prediction-player-summary-grid"></div>
+                <div class="prediction-xp-title">Predicted xP breakdown</div>
+                <div id="ppo-breakdown"></div>
+                <div class="prediction-xp-total"><span>Total Predicted xP</span><span id="ppo-total"></span></div>
+                <div class="prediction-xp-note">Bonus is not forecast or added to predicted xP. Goal/assist points use the displayed event expectation and official positional FPL scoring. Clean-sheet and DefCon values are probability-weighted expected points.</div>
+            </div>
+        </div>
         <script>
             document.addEventListener("DOMContentLoaded", () => {{
                 const table = document.querySelector('table.neo-table');
@@ -1320,7 +1542,67 @@ if not player_filtered_df.empty:
                 const tbody = table.querySelector('tbody') || table;
                 const rows = Array.from(tbody.querySelectorAll('tr')).filter(r => !r.querySelector('th'));
                 
-                rows.forEach((row, idx) => row.setAttribute('data-orig-index', idx));
+                const playerOverlayData = {overlay_payload_json};
+                const overlay = document.getElementById('prediction-player-overlay');
+                const closeBtn = document.getElementById('ppo-close');
+
+                function escapeHtml(value) {{
+                    return String(value ?? '').replace(/[&<>"']/g, ch => ({{
+                        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'
+                    }})[ch]);
+                }}
+                function signed(value) {{
+                    const n = Number(value || 0);
+                    return `${{n >= 0 ? '+' : '−'}}${{Math.abs(n).toFixed(2)}}`;
+                }}
+                function summaryItem(label, value) {{
+                    return `<div class="prediction-player-summary-item"><div class="prediction-player-summary-label">${{escapeHtml(label)}}</div><div class="prediction-player-summary-value">${{escapeHtml(value)}}</div></div>`;
+                }}
+                function breakdownRow(label, formula, value) {{
+                    return `<div class="prediction-xp-row"><div class="prediction-xp-label">${{escapeHtml(label)}}</div><div class="prediction-xp-formula">${{escapeHtml(formula)}}</div><div class="prediction-xp-value">${{signed(value)}}</div></div>`;
+                }}
+                function openPlayerOverlay(index) {{
+                    const p = playerOverlayData[index];
+                    if (!p || !overlay) return;
+                    document.getElementById('ppo-name').textContent = p.name;
+                    document.getElementById('ppo-meta').textContent = `${{p.position}} · ${{p.team}} · £${{Number(p.price).toFixed(1)}}m · vs ${{p.opponent}}`;
+                    document.getElementById('ppo-xp').textContent = `${{Number(p.predicted_xp).toFixed(2)}} xP`;
+                    document.getElementById('ppo-summary').innerHTML = [
+                        summaryItem('Expected mins', Number(p.expected_minutes).toFixed(1)),
+                        summaryItem('Pred xG', Number(p.predicted_xg).toFixed(3)),
+                        summaryItem('Pred xA', Number(p.predicted_xa).toFixed(3)),
+                        summaryItem('Pred xDC', Number(p.predicted_xdc).toFixed(2))
+                    ].join('');
+
+                    const c = p.components || {{}};
+                    const rowsHtml = [];
+                    rowsHtml.push(breakdownRow('Appearance', `${{Number(p.expected_minutes).toFixed(1)}} expected mins`, c.appearance));
+                    if (Number(p.goal_points_per_goal) > 0) rowsHtml.push(breakdownRow('Goals', `${{Number(p.predicted_xg).toFixed(3)}} xG × ${{Number(p.goal_points_per_goal).toFixed(0)}} pts`, c.goal));
+                    if (p.position !== 'GKP') rowsHtml.push(breakdownRow('Assists', `${{Number(p.predicted_xa).toFixed(3)}} xA × 3 pts`, c.assist));
+                    if (Number(p.clean_sheet_points) > 0) rowsHtml.push(breakdownRow('Clean sheet', `${{Number(p.cs_probability).toFixed(1)}}% CS × ${{Number(p.clean_sheet_points).toFixed(0)}} pts`, c.clean_sheet));
+                    if (p.dc_threshold) rowsHtml.push(breakdownRow('DefCon', `${{Number(p.predicted_xdc).toFixed(2)}} xDC · ${{p.dc_threshold}} threshold`, c.defcon));
+                    if (p.position === 'GKP') rowsHtml.push(breakdownRow('Saves', `${{Number(p.predicted_xsaves).toFixed(3)}} xSaves ÷ 3`, c.saves));
+                    if (Number(c.goals_conceded_penalty || 0) > 0) rowsHtml.push(breakdownRow('Goals conceded', 'Expected FPL deduction', -Number(c.goals_conceded_penalty)));
+                    if (Number(c.discipline_penalty || 0) > 0) rowsHtml.push(breakdownRow('Discipline', 'Expected card deduction', -Number(c.discipline_penalty)));
+                    document.getElementById('ppo-breakdown').innerHTML = rowsHtml.join('');
+                    document.getElementById('ppo-total').textContent = `${{Number(p.predicted_xp).toFixed(2)}} xP`;
+                    overlay.classList.add('open');
+                    overlay.setAttribute('aria-hidden','false');
+                }}
+                function closePlayerOverlay() {{
+                    if (!overlay) return;
+                    overlay.classList.remove('open');
+                    overlay.setAttribute('aria-hidden','true');
+                }}
+
+                rows.forEach((row, idx) => {{
+                    row.setAttribute('data-orig-index', idx);
+                    row.setAttribute('data-player-index', idx);
+                    row.addEventListener('click', () => openPlayerOverlay(Number(row.getAttribute('data-player-index'))));
+                }});
+                if (closeBtn) closeBtn.addEventListener('click', closePlayerOverlay);
+                if (overlay) overlay.addEventListener('click', ev => {{ if (ev.target === overlay) closePlayerOverlay(); }});
+                document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape') closePlayerOverlay(); }});
                 
                 const headers = table.querySelectorAll('th');
                 

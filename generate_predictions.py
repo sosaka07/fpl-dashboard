@@ -8,6 +8,10 @@ from datetime import datetime, timezone
 from scipy.stats import poisson
 from dynamic_fdr import load_dynamic_team_ratings, effective_fdr
 
+# Transparent scoring mode: final player xP is the exact sum of FPL-rule components.
+# Legacy calibration/multiplier code is retained below for audit/backward reference.
+TRANSPARENT_COMPONENT_XP = True
+
 
 # ==============================================================================
 # [KEYWORD: STRING_NORMALIZATION]
@@ -1701,6 +1705,50 @@ def apply_bounded_player_calibration(df, calibration):
     df["raw_predicted_xg"] = df["predicted_xg"]
     df["raw_predicted_xa"] = df["predicted_xa"]
 
+    # In transparent-component mode, xG/xA calibration is consumed upstream
+    # while the attacking events are constructed. The old residual xP factor
+    # remains visible for diagnostics but is deliberately NOT applied after
+    # FPL scoring, otherwise the displayed xP could not equal its components.
+    if TRANSPARENT_COMPONENT_XP:
+        position_counts = (
+            df["position"].astype(str).str.upper().value_counts().to_dict()
+            if "position" in df.columns
+            else {}
+        )
+        applied_count = 0
+        for idx, row in df.iterrows():
+            xp_factor, xg_factor, xa_factor = player_calibration_factors(
+                calibration, row.get("position")
+            )
+            if abs(xg_factor - 1.0) > 1e-9 or abs(xa_factor - 1.0) > 1e-9:
+                applied_count += 1
+            df.at[idx, "player_calibration_xp_factor"] = round(xp_factor, 4)
+            df.at[idx, "player_calibration_xg_factor"] = round(xg_factor, 4)
+            df.at[idx, "player_calibration_xa_factor"] = round(xa_factor, 4)
+
+        df["predicted_points"] = df["predicted_xP"]
+        print(
+            f"[Player Calibration] Stage: {calibration.get('stage', 'UNKNOWN')} | "
+            f"completed GWs: {calibration.get('completed_gameweeks', 0)}"
+        )
+        print(
+            f"[Player Calibration] Event calibration applied: "
+            f"{'YES' if calibration.get('enabled', False) else 'NO'} | "
+            f"players with non-neutral xG/xA factors: {applied_count}"
+        )
+        print(
+            "[Player Calibration] Residual xP multiplier is diagnostic-only; "
+            "final xP is the exact sum of FPL scoring components."
+        )
+        for pos in ["GKP", "DEF", "MID", "FWD"]:
+            xp_factor, xg_factor, xa_factor = player_calibration_factors(calibration, pos)
+            affected = int(position_counts.get(pos, 0) or 0)
+            print(
+                f"[Player Calibration] {pos}: xP residual ×{xp_factor:.4f} (diagnostic) | "
+                f"xG ×{xg_factor:.4f} | xA ×{xa_factor:.4f} | players: {affected}"
+            )
+        return df
+
     applied_count = 0
 
     for idx, row in df.iterrows():
@@ -2801,6 +2849,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
     # ==========================================================================
     def calculate_horizon_metrics(row):
         pos = str(row.get("position", "MID")).upper()
+        _xp_calibration_factor, xg_calibration_factor, xa_calibration_factor = (
+            player_calibration_factors(player_model_calibration, pos)
+        )
         team_name = str(row.get("team_name", ""))
         norm_team = normalize_team_name(team_name)
         defensive_reliability = float(
@@ -4263,28 +4314,18 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if gw == start_gw and norm_team in gw_start_fixture_lookup:
                 ctx = gw_start_fixture_lookup[norm_team]
 
-                # Calibrated fixture-model CS is the primary current-GW signal,
-                # but blend a bounded share of the team's own defensive prior so
-                # recent/structural team defending is not discarded entirely.
-                # This keeps market/fixture information dominant while letting
-                # strong or weak defensive teams differentiate similar fixtures.
+                # CURRENT-GW CLEAN-SHEET SOURCE OF TRUTH
+                # ----------------------------------------
+                # The calibrated fixture model already produces the final CS
+                # probability shown in the fixture card.  Player xP must use
+                # that exact same probability so the dashboard is internally
+                # consistent (e.g. Arsenal 50.1% here = Raya/DEF 50.1%).
+                #
+                # Historical/live defensive priors still remain part of the
+                # FUTURE-GW defensive model below; they must not re-blend the
+                # already-final current-GW fixture probability a second time.
                 fixture_cs_prob = float(ctx["cs_prob"])
-                historical_cs_prob = float(
-                    historical_defensive_prior.get(
-                        "home_cs_rate" if bool(ctx.get("is_home", True)) else "away_cs_rate",
-                        historical_defensive_prior.get("cs_rate", fixture_cs_prob),
-                    )
-                    or fixture_cs_prob
-                )
-                historical_cs_prob = max(0.05, min(0.70, historical_cs_prob))
-                defensive_prior_weight = max(
-                    0.15,
-                    min(0.35, 0.35 * float(defensive_reliability)),
-                )
-                cs_prob = (
-                    fixture_cs_prob * (1.0 - defensive_prior_weight)
-                    + historical_cs_prob * defensive_prior_weight
-                )
+                cs_prob = fixture_cs_prob
                 calibrated_fixture = bool(ctx.get("calibrated_fixture", False))
                 fixture_team_xg = ctx.get("expected_xg")
                 fixture_opponent_xg = ctx.get("opponent_xg")
@@ -4406,6 +4447,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             predicted_saves = (
                 raw_saves_per_90
+                * max(0.0, min(1.0, expected_minutes / 90.0))
                 * (1.0 + (opp_fdr - 3.0) * 0.10)
                 * start_penalty
             )
@@ -4633,6 +4675,61 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if gw == start_gw:
                 capped_model_xp *= current_availability_mult
 
+            if TRANSPARENT_COMPONENT_XP:
+                availability_for_gw = (
+                    float(current_availability_mult) if gw == start_gw else 1.0
+                )
+                appearance_points_if_available = (
+                    2.0 if expected_minutes >= 60.0
+                    else (min(1.0, 2.0 * max(0.0, expected_minutes) / 90.0) if expected_minutes > 0.0 else 0.0)
+                )
+                component_appearance = appearance_points_if_available * availability_for_gw
+
+                predicted_goal_events = 0.0
+                predicted_assist_events = 0.0
+                if pos != "GKP":
+                    predicted_goal_events = (
+                        base_xg_90
+                        * fdr_multiplier
+                        * effective_attack_quality_multiplier
+                        * float(xg_calibration_factor)
+                        * availability_for_gw
+                    )
+                    predicted_assist_events = (
+                        base_xa_90
+                        * fdr_multiplier
+                        * effective_attack_quality_multiplier
+                        * float(xa_calibration_factor)
+                        * availability_for_gw
+                    )
+
+                goal_points_per_event = {"FWD": 4.0, "MID": 5.0, "DEF": 6.0}.get(pos, 0.0)
+                component_goal = predicted_goal_events * goal_points_per_event
+                component_assist = predicted_assist_events * 3.0
+
+                sixty_plus = expected_minutes >= 60.0
+                if pos == "MID":
+                    component_cs = cs_prob * 1.0 * availability_for_gw if sixty_plus else 0.0
+                elif pos in {"DEF", "GKP"}:
+                    component_cs = cs_prob * 4.0 * availability_for_gw if sixty_plus else 0.0
+                else:
+                    component_cs = 0.0
+
+                component_dc = raw_dc_expected_xp * availability_for_gw
+                component_saves = (predicted_saves / 3.0) * availability_for_gw if pos == "GKP" else 0.0
+                component_gc_penalty = (
+                    goals_conceded_penalty * availability_for_gw
+                    if pos in {"DEF", "GKP"} else 0.0
+                )
+                component_discipline_penalty = discipline_penalty * availability_for_gw
+
+                match_event_xp = (
+                    component_appearance + component_cs + component_goal + component_assist
+                    + component_dc + component_saves
+                    - component_gc_penalty - component_discipline_penalty
+                )
+                capped_model_xp = max(0.0, match_event_xp)
+
             xp_components_by_gw[gw_key] = {
                 "appearance": round(component_appearance, 4),
                 "clean_sheet": round(component_cs, 4),
@@ -4677,35 +4774,37 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 # retained separately and applied AFTER budget reconciliation so
                 # the team scaling step cannot give the damping back.
                 "attack_goal_expectation_raw_pre_reconcile": round(
-                    (
-                        component_goal
-                        / (4.0 if pos == "FWD" else 5.0 if pos == "MID" else 6.0 if pos == "DEF" else 1.0)
-                    )
-                    * float(raw_quality_multiplier)
-                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    (component_goal / goal_points_per_event) if TRANSPARENT_COMPONENT_XP and goal_points_per_event > 0.0
+                    else (
+                        (component_goal / (4.0 if pos == "FWD" else 5.0 if pos == "MID" else 6.0 if pos == "DEF" else 1.0))
+                        * float(raw_quality_multiplier)
+                        * float(current_availability_mult if gw == start_gw else 1.0)
+                    ),
                     6,
                 ) if pos != "GKP" else 0.0,
                 "attack_assist_expectation_raw_pre_reconcile": round(
-                    (component_assist / 3.0)
-                    * float(raw_quality_multiplier)
-                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    (component_assist / 3.0) if TRANSPARENT_COMPONENT_XP
+                    else (component_assist / 3.0) * float(raw_quality_multiplier) * float(current_availability_mult if gw == start_gw else 1.0),
                     6,
                 ) if pos != "GKP" else 0.0,
                 "attack_goal_expectation_pre_reconcile": round(
-                    (
-                        component_goal
-                        / (4.0 if pos == "FWD" else 5.0 if pos == "MID" else 6.0 if pos == "DEF" else 1.0)
-                    )
-                    * float(effective_attack_quality_multiplier)
-                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    (component_goal / goal_points_per_event) if TRANSPARENT_COMPONENT_XP and goal_points_per_event > 0.0
+                    else (
+                        (component_goal / (4.0 if pos == "FWD" else 5.0 if pos == "MID" else 6.0 if pos == "DEF" else 1.0))
+                        * float(effective_attack_quality_multiplier)
+                        * float(current_availability_mult if gw == start_gw else 1.0)
+                    ),
                     6,
                 ) if pos != "GKP" else 0.0,
                 "attack_assist_expectation_pre_reconcile": round(
-                    (component_assist / 3.0)
-                    * float(effective_attack_quality_multiplier)
-                    * float(current_availability_mult if gw == start_gw else 1.0),
+                    (component_assist / 3.0) if TRANSPARENT_COMPONENT_XP
+                    else (component_assist / 3.0) * float(effective_attack_quality_multiplier) * float(current_availability_mult if gw == start_gw else 1.0),
                     6,
                 ) if pos != "GKP" else 0.0,
+                "xg_calibration_factor": round(float(xg_calibration_factor), 4),
+                "xa_calibration_factor": round(float(xa_calibration_factor), 4),
+                "xp_residual_calibration_factor_diagnostic": round(float(_xp_calibration_factor), 4),
+                "appearance_points_if_available": round(float(appearance_points_if_available if TRANSPARENT_COMPONENT_XP else appearance_xp), 2),
             }
 
             if gw == start_gw:
@@ -4857,17 +4956,15 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 immediate_xp,
                 gw_xp_map,
                 round(
-                    base_xg_90
-                    * primary_fdr_mult
-                    * primary_effective_attack_quality_multiplier
-                    * current_availability_mult,
+                    float(xp_components_by_gw.get(f"GW{start_gw}", {}).get(
+                        "attack_goal_expectation_pre_reconcile", 0.0
+                    ) or 0.0),
                     2
                 ),
                 round(
-                    base_xa_90
-                    * primary_fdr_mult
-                    * primary_effective_attack_quality_multiplier
-                    * current_availability_mult,
+                    float(xp_components_by_gw.get(f"GW{start_gw}", {}).get(
+                        "attack_assist_expectation_pre_reconcile", 0.0
+                    ) or 0.0),
                     2
                 ),
                 round(raw_dc_per_90, 2),
@@ -5093,6 +5190,31 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 _components["team_attack_goal_scale"] = 1.0
                 _components["team_attack_assist_scale"] = 1.0
                 _components["team_attack_budget_reconciled"] = False
+
+                # Transparent xP audit fields: these must describe the SAME
+                # goal/assist components that feed final xP. The Predictions
+                # overlay reads these first, so never expose a pre-reconcile
+                # event expectation beside a post-reconcile points component.
+                _pos = str(_row.get("position", "") or "").upper()
+                _goal_pts = {"FWD": 4.0, "MID": 5.0, "DEF": 6.0}.get(_pos, 0.0)
+                if TRANSPARENT_COMPONENT_XP:
+                    _components["attack_goal_expectation_final"] = round(
+                        max(
+                            0.0,
+                            float(_components.get("goal", 0.0) or 0.0)
+                            / _goal_pts,
+                        ),
+                        6,
+                    ) if _goal_pts > 0.0 else 0.0
+                    _components["attack_assist_expectation_final"] = round(
+                        max(
+                            0.0,
+                            float(_components.get("assist", 0.0) or 0.0)
+                            / 3.0,
+                        ),
+                        6,
+                    ) if _pos != "GKP" else 0.0
+
                 _components_all[current_gw_key] = _components
                 df.at[_idx, "xp_components_by_gw"] = _components_all
             continue
@@ -5145,6 +5267,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
         _new_model_xp *= _avail
         _new_model_xp = max(0.0, _new_model_xp)
 
+        if TRANSPARENT_COMPONENT_XP:
+            # Team-xG reconciliation only changes goal/assist components. All
+            # other FPL-rule components are already final, so simply re-sum.
+            _new_model_xp = max(0.0, _new_pre)
+
         _components["goal"] = round(_new_goal_component, 4)
         _components["assist"] = round(_new_assist_component, 4)
         _components["pre_multiplier_xp"] = round(_new_pre, 4)
@@ -5161,25 +5288,47 @@ def generate_predictions(start_gw=None, max_horizon=None):
         _components["team_attack_goal_scale"] = round(_goal_scale, 4)
         _components["team_attack_assist_scale"] = round(_assist_scale, 4)
         _components["team_attack_budget_reconciled"] = True
+
+        # Final event expectations are derived directly from the FINAL points
+        # components. This guarantees, for example, that a MID displayed as
+        # 0.560 xG also has exactly 0.560 × 5 = 2.80 goal xP.
+        if TRANSPARENT_COMPONENT_XP:
+            _goal_pts = {"FWD": 4.0, "MID": 5.0, "DEF": 6.0}.get(_pos, 0.0)
+            _components["attack_goal_expectation_final"] = round(
+                max(0.0, _new_goal_component / _goal_pts),
+                6,
+            ) if _goal_pts > 0.0 else 0.0
+            _components["attack_assist_expectation_final"] = round(
+                max(0.0, _new_assist_component / 3.0),
+                6,
+            ) if _pos != "GKP" else 0.0
+
         _components_all[current_gw_key] = _components
         df.at[_idx, "xp_components_by_gw"] = _components_all
 
         # Immediate display attacking expectations must describe the same
         # reconciled probabilities consumed by xP.
         try:
-            df.at[_idx, "predicted_xg"] = round(
-                max(0.0, float(_row.get("predicted_xg", 0.0) or 0.0) * _goal_scale),
-                2,
-            )
+            if TRANSPARENT_COMPONENT_XP:
+                _goal_pts = {"FWD": 4.0, "MID": 5.0, "DEF": 6.0}.get(_pos, 0.0)
+                if _goal_pts > 0.0:
+                    df.at[_idx, "predicted_xg"] = round(max(0.0, _new_goal_component / _goal_pts), 3)
+                    df.at[_idx, "predicted_xa"] = round(max(0.0, _new_assist_component / 3.0), 3)
+            else:
+                df.at[_idx, "predicted_xg"] = round(
+                    max(0.0, float(_row.get("predicted_xg", 0.0) or 0.0) * _goal_scale),
+                    2,
+                )
         except (TypeError, ValueError):
             pass
-        try:
-            df.at[_idx, "predicted_xa"] = round(
-                max(0.0, float(_row.get("predicted_xa", 0.0) or 0.0) * _assist_scale),
-                2,
-            )
-        except (TypeError, ValueError):
-            pass
+        if not TRANSPARENT_COMPONENT_XP:
+            try:
+                df.at[_idx, "predicted_xa"] = round(
+                    max(0.0, float(_row.get("predicted_xa", 0.0) or 0.0) * _assist_scale),
+                    2,
+                )
+            except (TypeError, ValueError):
+                pass
 
         _gw_map = dict(_row.get("predicted_xp_by_gw", {}) or {})
         _gw_map[current_gw_key] = round(_new_model_xp, 2)
