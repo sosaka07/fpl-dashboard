@@ -1372,3 +1372,28 @@ table.neo-table thead th {
     }
 }
 
+
+
+/* =====================================================================
+   MOBILE DOCK — STREAMLIT CLOUD "MANAGE APP" CLEARANCE
+   Keeps the preferred dock unchanged locally; only lifts it when a hosted
+   Streamlit viewer/manage badge is present.
+   ===================================================================== */
+@media (max-width: 768px) {
+    /* Community Cloud has used viewerBadge-style wrappers for its Manage app
+       control. Support both the legacy class pattern and likely test IDs. */
+    body:has([class*="viewerBadge"]) .st-key-fpl_mobile_bottom_dock,
+    body:has([data-testid*="viewerBadge"]) .st-key-fpl_mobile_bottom_dock,
+    body:has([data-testid*="manageApp"]) .st-key-fpl_mobile_bottom_dock,
+    body:has([data-testid*="ManageApp"]) .st-key-fpl_mobile_bottom_dock {
+        bottom: calc(3.45rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    /* Give the page enough scroll clearance when the dock is lifted. */
+    body:has([class*="viewerBadge"]) [data-testid="stMainBlockContainer"],
+    body:has([data-testid*="viewerBadge"]) [data-testid="stMainBlockContainer"],
+    body:has([data-testid*="manageApp"]) [data-testid="stMainBlockContainer"],
+    body:has([data-testid*="ManageApp"]) [data-testid="stMainBlockContainer"] {
+        padding-bottom: calc(9rem + env(safe-area-inset-bottom)) !important;
+    }
+}
