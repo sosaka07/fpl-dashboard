@@ -1469,3 +1469,85 @@ table.neo-table thead th {
         font-size: 0.53rem !important;
     }
 }
+
+
+/* =====================================================================
+   UNIVERSAL PHONE NORMALIZATION
+   Goal: one mobile visual scale across common 320–480 CSS-px phones.
+   Avoid device-brand breakpoints; use one shared content shell and fixed
+   readable type floors. Desktop/tablet remain unchanged.
+   ===================================================================== */
+@media (max-width: 480px) {
+    :root {
+        --fpl-phone-gutter: 12px;
+        --fpl-phone-shell-max: 392px;
+        --fpl-phone-base-font: 15px;
+    }
+
+    html {
+        -webkit-text-size-adjust: 100% !important;
+        text-size-adjust: 100% !important;
+    }
+
+    body,
+    .stApp {
+        font-size: var(--fpl-phone-base-font) !important;
+    }
+
+    /* One consistent app shell regardless of iPhone / Pixel / Galaxy width. */
+    [data-testid="stMainBlockContainer"] {
+        width: min(
+            calc(100vw - (2 * var(--fpl-phone-gutter))),
+            var(--fpl-phone-shell-max)
+        ) !important;
+        max-width: var(--fpl-phone-shell-max) !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Do not allow browser/device-specific tiny control text. */
+    button,
+    input,
+    select,
+    textarea,
+    [data-baseweb="select"] {
+        font-size: max(0.82rem, 13px) !important;
+    }
+
+    /* Keep common app captions readable across narrow and wide phones. */
+    [data-testid="stCaptionContainer"],
+    [data-testid="stCaptionContainer"] * {
+        font-size: max(0.68rem, 11px) !important;
+    }
+
+    /* Dock uses the same stable phone scale. Keep bottom anchored.
+       A right exclusion zone remains for Streamlit Community Cloud chrome. */
+    .st-key-fpl_mobile_bottom_dock {
+        left: max(0.45rem, env(safe-area-inset-left)) !important;
+        right: calc(5.95rem + env(safe-area-inset-right)) !important;
+        width: auto !important;
+        max-width: 360px !important;
+        transform: none !important;
+        bottom: calc(0.45rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.14rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        min-height: 3.55rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        font-size: 1.30rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: max(0.56rem, 9px) !important;
+    }
+}

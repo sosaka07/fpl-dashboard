@@ -2408,3 +2408,99 @@ div[data-testid="stHorizontalBlock"] {
         padding-right: 0.72rem !important;
     }
 }
+
+
+/* =====================================================================
+   TEAM — UNIVERSAL PHONE SCALE
+   One stable sizing system for 320–480 CSS-px phones.
+   ===================================================================== */
+@media (max-width: 480px) {
+    /* Main Team surfaces inherit the universal shell rather than scaling
+       differently by percentage on every phone width. */
+    .team-mobile-summary-wrap,
+    .st-key-team_pitch_heading,
+    .st-key-oldlook_pitch_surface,
+    .st-key-team_bench_heading,
+    .st-key-oldlook_bench_surface,
+    .st-key-send_squad_to_transfers,
+    .st-key-team_interaction_hint {
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Stable scoreboard typography. */
+    .team-mobile-scoreboard-label,
+    .team-mobile-scoreboard-sub-label {
+        font-size: max(0.52rem, 8px) !important;
+    }
+
+    .team-mobile-scoreboard-side-main {
+        font-size: max(0.94rem, 15px) !important;
+    }
+
+    .team-mobile-scoreboard-side-sub {
+        font-size: max(0.80rem, 13px) !important;
+    }
+
+    .team-mobile-scoreboard-total {
+        font-size: clamp(1.70rem, 8.2vw, 2.00rem) !important;
+    }
+
+    .team-mobile-scoreboard-caption {
+        font-size: max(0.50rem, 8px) !important;
+    }
+
+    .team-mobile-captain-bonus {
+        font-size: max(0.48rem, 8px) !important;
+    }
+
+    /* Stable player-card text floors so wider emulated devices do not
+       appear to shrink labels into unreadable sizes. */
+    .st-key-oldlook_pitch_surface .player-card .player-name,
+    .st-key-oldlook_bench_surface .player-card-bench .player-name {
+        font-size: max(0.68rem, 11px) !important;
+        line-height: 1.05 !important;
+    }
+
+    .st-key-oldlook_pitch_surface .player-card .player-pos-team,
+    .st-key-oldlook_bench_surface .player-card-bench .player-pos-team {
+        font-size: max(0.48rem, 8px) !important;
+        line-height: 1.05 !important;
+    }
+
+    .st-key-oldlook_pitch_surface .player-card .player-badge,
+    .st-key-oldlook_bench_surface .player-card-bench .player-badge {
+        font-size: max(0.48rem, 8px) !important;
+    }
+
+    /* Keep one consistent pitch/bench rhythm. */
+    .st-key-oldlook_pitch_surface {
+        padding-top: 17px !important;
+        padding-bottom: 17px !important;
+    }
+
+    .st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
+        gap: 12px !important;
+    }
+
+    .st-key-oldlook_bench_surface {
+        padding-top: 12px !important;
+        padding-bottom: 20px !important;
+    }
+
+    /* Keep the compact left-aligned handoff button. */
+    .st-key-send_squad_to_transfers {
+        margin-left: 0 !important;
+        margin-right: auto !important;
+    }
+
+    .st-key-send_squad_to_transfers [data-testid="stButton"] {
+        width: auto !important;
+    }
+
+    .st-key-send_squad_to_transfers [data-testid="stButton"] button {
+        width: auto !important;
+        min-width: 0 !important;
+    }
+}
