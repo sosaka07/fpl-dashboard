@@ -196,6 +196,7 @@ load_css(
     "style.css",
     missing_warning="⚠️ External stylesheet '{file_name}' not found. Defaulting to standard styles.",
 )
+
 render_mobile_bottom_dock("predictions")
 
 # Optional aesthetic-only refinement for this page under the active visual theme.
@@ -515,16 +516,43 @@ if not player_df.empty and not score_df.empty:
         keep='first'
     )
 
-    # Columns already present in player_df should not be duplicated
-    # unnecessarily by the merge.
+    # Columns already present in both files must have an explicit source of
+    # truth.  fpl_predictions_latest.json is authoritative for generated model
+    # outputs; otherwise a stale prediction column in fpl_features.json can be
+    # combined with a newer component map and create impossible xP arithmetic.
+    prediction_authoritative_cols = {
+        'predicted_xP', 'predicted_points', 'predicted_xp_by_gw',
+        'optimizer_xP', 'optimizer_xp_by_gw',
+        'predicted_xg', 'predicted_xa', 'predicted_xDC',
+        'predicted_dc_xP', 'predicted_saves_per_90',
+        'expected_minutes',
+        'fixture_cs_prob', 'fixture_cs_prob_by_gw',
+        'projected_opponent_xg_by_gw',
+        'xp_components_by_gw',
+        'availability_multiplier', 'availability_label',
+        'availability_chance',
+    }
+
     overlap_cols = [
         c for c in score_df.columns
         if c in player_df.columns
         and c not in ['_player_key']
     ]
 
-    if overlap_cols:
-        score_df = score_df.drop(columns=overlap_cols)
+    authoritative_overlap = [
+        c for c in overlap_cols
+        if c in prediction_authoritative_cols
+    ]
+    feature_overlap = [
+        c for c in overlap_cols
+        if c not in prediction_authoritative_cols
+    ]
+
+    if authoritative_overlap:
+        player_df = player_df.drop(columns=authoritative_overlap)
+
+    if feature_overlap:
+        score_df = score_df.drop(columns=feature_overlap)
 
     player_df = player_df.merge(
         score_df,
@@ -673,184 +701,6 @@ if player_df.empty and fixture_df.empty and score_df.empty:
     st.error("🚫 Pipeline Error: All data files are missing or invalid.")
     st.stop()
 
-# --- Compact Performance Snapshot ---
-st.subheader("🏆 Performance Snapshot")
-
-best_pick_name = "N/A"
-best_pick_xp = None
-
-if not player_df.empty and 'predicted_xP' in player_df.columns:
-    sort_cols = [c for c in ['predicted_xP', 'starts', 'avg_mins'] if c in player_df.columns]
-    top_player = player_df.sort_values(
-        by=sort_cols,
-        ascending=[False] * len(sort_cols),
-    ).head(1)
-    if not top_player.empty:
-        p0 = top_player.iloc[0]
-        best_pick_name = str(p0.get('web_name', 'N/A'))
-        best_pick_xp = safe_num(p0.get('predicted_xP', 0.0))
-
-featured_match = "Pending Data"
-featured_detail = "Awaiting fixture prediction"
-
-if not fixture_df.empty:
-    next_fix = fixture_df.iloc[0]
-    score_pred = (
-        next_fix.get('final_predicted_score')
-        or next_fix.get('most_likely_score')
-        or '1-1'
-    )
-    score_prob = safe_num(
-        next_fix.get(
-            'final_confidence',
-            next_fix.get('most_likely_prob', 0.0),
-        )
-    )
-
-    home_prob = safe_num(next_fix.get('home_win_prob'))
-    draw_prob = safe_num(next_fix.get('draw_prob'))
-    away_prob = safe_num(next_fix.get('away_win_prob'))
-
-    raw_featured = [
-        (str(next_fix.get('home_team', 'Home')), home_prob, "home"),
-        ("Draw", draw_prob, "draw"),
-        (str(next_fix.get('away_team', 'Away')), away_prob, "away"),
-    ]
-    outcome_label, outcome_prob, outcome_side = max(
-        raw_featured,
-        key=lambda x: x[1],
-    )
-
-    try:
-        featured_h, featured_a = [
-            int(part.strip())
-            for part in str(score_pred).split("-", 1)
-        ]
-        featured_score_is_draw = featured_h == featured_a
-    except Exception:
-        featured_score_is_draw = False
-
-    if featured_score_is_draw and outcome_side == "home":
-        outcome_label = f"{next_fix.get('home_team', 'Home')} or Draw"
-        outcome_prob = min(100.0, home_prob + draw_prob)
-    elif featured_score_is_draw and outcome_side == "away":
-        outcome_label = f"{next_fix.get('away_team', 'Away')} or Draw"
-        outcome_prob = min(100.0, away_prob + draw_prob)
-
-    featured_match = (
-        f"{next_fix.get('home_team', 'Home')} vs "
-        f"{next_fix.get('away_team', 'Away')}"
-    )
-    featured_detail = (
-        f"{score_pred} · {score_prob:.1f}% exact · "
-        f"{outcome_label} {outcome_prob:.1f}%"
-    )
-
-best_pick_detail = (
-    f"{best_pick_xp:.2f} xP"
-    if best_pick_xp is not None
-    else "No prediction"
-)
-
-st.markdown(
-    """
-<style>
-.performance-snapshot-grid {
-    display: grid;
-    grid-template-columns: 1fr 1.7fr 0.85fr;
-    gap: 10px;
-    margin: 4px 0 2px;
-}
-.performance-snapshot-card {
-    border: 2px solid var(--fpl-border);
-    box-shadow: 2px 2px 0 var(--fpl-border);
-    background: var(--fpl-card);
-    padding: 10px 12px;
-    min-width: 0;
-}
-.performance-snapshot-label {
-    color: #676761;
-    font-size: 0.72rem;
-    font-weight: 800;
-    line-height: 1.05;
-    margin-bottom: 5px;
-    text-transform: uppercase;
-}
-.performance-snapshot-value {
-    color: var(--fpl-text);
-    font-size: 1.02rem;
-    font-weight: 900;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
-}
-.performance-snapshot-detail {
-    color: #55554f;
-    font-size: 0.78rem;
-    font-weight: 700;
-    line-height: 1.25;
-    margin-top: 4px;
-}
-.performance-snapshot-card.freshness-card .performance-snapshot-value {
-    font-size: 1.12rem;
-    letter-spacing: 0.01em;
-}
-.performance-snapshot-card.freshness-card .performance-snapshot-detail {
-    font-size: 0.82rem;
-    font-weight: 800;
-}
-@media (max-width: 640px) {
-    .performance-snapshot-grid {
-        grid-template-columns: 1fr 1fr;
-        gap: 7px;
-    }
-    .performance-snapshot-card {
-        padding: 8px 9px;
-    }
-    .performance-snapshot-card.featured {
-        grid-column: 1 / -1;
-        grid-row: 2;
-    }
-    .performance-snapshot-label {
-        font-size: 0.58rem;
-        margin-bottom: 3px;
-    }
-    .performance-snapshot-value {
-        font-size: 0.86rem;
-    }
-    .performance-snapshot-detail {
-        font-size: 0.67rem;
-        margin-top: 2px;
-    }
-}
-</style>
-""",
-    unsafe_allow_html=True,
-)
-
-snapshot_html = (
-    '<div class="performance-snapshot-grid">'
-    '<div class="performance-snapshot-card">'
-    '<div class="performance-snapshot-label">Best Pick</div>'
-    f'<div class="performance-snapshot-value">{html.escape(best_pick_name)}</div>'
-    f'<div class="performance-snapshot-detail">{html.escape(best_pick_detail)}</div>'
-    '</div>'
-    '<div class="performance-snapshot-card featured">'
-    '<div class="performance-snapshot-label">Featured Match</div>'
-    f'<div class="performance-snapshot-value">{html.escape(featured_match)}</div>'
-    f'<div class="performance-snapshot-detail">{html.escape(featured_detail)}</div>'
-    '</div>'
-    '<div class="performance-snapshot-card freshness-card">'
-    '<div class="performance-snapshot-label">FPL Data</div>'
-    f'<div class="performance-snapshot-value">{html.escape(fpl_data_refresh_text)}</div>'
-    '<div class="performance-snapshot-detail">Last updated</div>'
-    '</div>'
-    '</div>'
-)
-
-st.markdown(snapshot_html, unsafe_allow_html=True)
-
-st.divider()
-
 # --- Sidebar Filters ---
 st.sidebar.header("🔍 Filter Players")
 
@@ -880,12 +730,41 @@ else:
     selected_cost = 15.0
 
 # --- Player xP Rankings Table ---
+st.markdown(
+    """
+<style>
+.player-freshness-inline {
+    margin: -0.20rem 0 0.45rem 0;
+    font-size: 0.76rem;
+    line-height: 1.15;
+    color: var(--fpl-muted);
+}
+.player-freshness-inline strong {
+    color: var(--fpl-text);
+    font-weight: 800;
+}
+@media (max-width: 640px) {
+    .player-freshness-inline {
+        margin: -0.10rem 0 0.32rem 0;
+        font-size: 0.62rem;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
 player_card = st.container(border=True)
 player_card.markdown(
     '<span class="predictions-rankings-marker" aria-hidden="true"></span>',
     unsafe_allow_html=True,
 )
 player_card.subheader("📊 Player Expected Points Rankings")
+player_card.markdown(
+    f'<div class="player-freshness-inline">FPL data last updated: &nbsp; '
+    f'<strong>{html.escape(fpl_data_refresh_text)}</strong></div>',
+    unsafe_allow_html=True,
+)
 
 # Player search is intentionally NOT a Streamlit widget.
 # In Advanced Stats mode the table is very wide, so a Streamlit text_input would
@@ -1152,7 +1031,12 @@ if not player_filtered_df.empty:
             "team": _team,
             "opponent": _opp,
             "price": round(safe_num(_row.get("now_cost_m", safe_num(_row.get("now_cost")) / 10.0)), 1),
-            "predicted_xp": round(safe_num(_row.get("predicted_xP")), 2),
+            "predicted_xp": round(
+                _component_total
+                if _components
+                else safe_num(_row.get("predicted_xP")),
+                2,
+            ),
             "expected_minutes": round(safe_num(_row.get("expected_minutes")), 1),
             "predicted_xg": round(_goal_x, 3),
             "predicted_xa": round(_assist_x, 3),
@@ -1740,7 +1624,8 @@ if not player_filtered_df.empty:
     </html>
     """
 
-    st.iframe(full_html, height=540)
+    with st.container(key="predictions_rankings_iframe_shell"):
+        st.iframe(full_html, height=540)
 
 else:
     player_card.warning("No players match the selected filters or dataset is missing required columns.")
@@ -1856,6 +1741,60 @@ st.markdown(
         margin-bottom: 7px;
     }
 }
+    /* Mobile-only scanability improvements. */
+    @media (max-width: 640px) {
+        /* Leave reliable touch gutters around the iframe. This gives the user
+           somewhere to swipe vertically without the nested table capturing it. */
+        .st-key-predictions_rankings_iframe_shell {
+            width: 90% !important;
+            max-width: 90% !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+        }
+
+        .st-key-predictions_rankings_iframe_shell iframe {
+            border-radius: 0.72rem !important;
+        }
+
+        /* Pull the fixture section slightly in from the phone edges. */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-fixtures-marker) {
+            width: 94% !important;
+            max-width: 94% !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+        }
+
+        /* Compact the collapsed fixture rows. Detailed diagnostics still open
+           exactly as before when the row is tapped. */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-fixtures-marker)
+        div[data-testid="stExpander"] > details > summary {
+            padding-top: 0.48rem !important;
+            padding-bottom: 0.48rem !important;
+            min-height: 3.15rem !important;
+        }
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-fixtures-marker)
+        div[data-testid="stExpander"] > details > summary p {
+            font-size: 0.68rem !important;
+            line-height: 1.18 !important;
+            margin: 0 !important;
+            letter-spacing: -0.01em !important;
+        }
+
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-fixtures-marker)
+        div[data-testid="stExpander"] > details > summary {
+            padding-left: 0.38rem !important;
+            padding-right: 0.38rem !important;
+        }
+
+        /* Reduce wasted spacing between fixture rows without changing details. */
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.predictions-fixtures-marker)
+        div[data-testid="stExpander"] {
+            margin-bottom: 0.34rem !important;
+        }
+    }
+
+
 </style>
 """,
     unsafe_allow_html=True,
@@ -2093,10 +2032,15 @@ if not fixture_df.empty:
                     else:
                         h2h_away_wins += 1
 
+        summary_confidence_label = (
+            "Double-Chance Probability"
+            if outcome_type_label == "Double-Chance Probability"
+            else "Outcome Confidence"
+        )
         summary = (
-            f"⚽ **{home}** vs **{away}** — Score: **{display_score}** "
-            f"(Exact Score Probability: {exact_score_prob:.1f}% · "
-            f"{outcome_type_label}: {outcome_confidence:.1f}%)"
+            f"⚽ **{home}** vs **{away}** — Score: **{display_score}**  \n"
+            f"(Exact Score Probability: **{exact_score_prob:.1f}%** · "
+            f"{summary_confidence_label}: **{outcome_confidence:.1f}%**)"
         )
 
         with fixture_card.expander(summary):
