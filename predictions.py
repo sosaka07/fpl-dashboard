@@ -11,7 +11,7 @@ import pandas as pd
 import re
 import html
 import streamlit as st
-from utils.ui import load_css
+from utils.ui import load_css, render_mobile_bottom_dock
 from utils.theme import visual_theme_page_stylesheet
 
 # --- 1. MUST BE FIRST STREAMLIT COMMAND ---
@@ -196,6 +196,7 @@ load_css(
     "style.css",
     missing_warning="⚠️ External stylesheet '{file_name}' not found. Defaulting to standard styles.",
 )
+render_mobile_bottom_dock("predictions")
 
 # Optional aesthetic-only refinement for this page under the active visual theme.
 _predictions_page_theme_file = visual_theme_page_stylesheet("predictions")

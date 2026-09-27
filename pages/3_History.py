@@ -17,7 +17,7 @@ import streamlit as st
 import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
-from utils.ui import load_css
+from utils.ui import load_css, render_mobile_bottom_dock
 
 
 st.set_page_config(
@@ -28,6 +28,7 @@ st.set_page_config(
 
 
 load_css("style.css")
+render_mobile_bottom_dock("history")
 
 
 # Mobile-only History layout. Desktop presentation is intentionally unchanged.

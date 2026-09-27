@@ -15,7 +15,7 @@ import streamlit as st
 import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
-from utils.ui import load_css, render_neo_table
+from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock
 from utils.common import normalize_position, extract_cost
 
 # Premier League season boundary. The actual selectable range is detected
@@ -31,6 +31,7 @@ st.set_page_config(
 
 # --- Dynamic External CSS Loader & Pitch Styles ---
 load_css("style.css")
+render_mobile_bottom_dock("team")
 
 
 # Page-specific pitch / bench styling lives outside the Python logic.
@@ -4936,7 +4937,8 @@ def render_pitch_visualizer(
     mids = [p for p in starting_xi if p['element_type'] == 3]
     fwds = [p for p in starting_xi if p['element_type'] == 4]
 
-    st.subheader("FC Pitch Visualizer")
+    with st.container(key="team_pitch_heading"):
+        st.subheader("FC Pitch Visualizer")
 
     with st.container(key="team_visualiser_shell"):
         with st.container(key="oldlook_pitch_surface"):
@@ -4965,7 +4967,8 @@ def render_pitch_visualizer(
                 vice_key=vice_key,
             )
 
-        st.subheader("🪑 Bench")
+        with st.container(key="team_bench_heading"):
+            st.subheader("🪑 Bench")
         with st.container(key="oldlook_bench_surface"):
             _render_oldlook_row(
                 bench, target_gws,
@@ -5689,49 +5692,89 @@ if squad_data:
         st.session_state.get('custom_lineup_active', False)
     )
 
-    st.subheader(
-        f"🏆 {'Custom' if custom_active else 'Optimal'} Squad Summary "
-        f"({gw_range_label})"
-    )
-
-    mcol1, mcol2, mcol3, mcol4 = st.columns(4)
-    mcol1.metric("Selected Formation", active_formation)
-    mcol2.metric(
-        f"Base XI xP ({gw_range_label})",
-        f"{active_xi_xp:.2f} xP",
-        delta=(
-            f"{active_xi_xp - model_xi_xp:+.2f} vs optimal"
-            if custom_active
-            else None
-        ),
-    )
-    mcol3.metric(
-        "Captain-Adjusted xP",
-        f"{captain_adjusted_xp:.2f} xP",
-        delta=f"+{captain_bonus_xp:.2f} captain bonus",
-    )
+    primary_gw = int(target_gws[0])
     squad_value_m = float(squad_data.get('squad_cost', 0.0) or 0.0)
-    mcol4.metric(
-        "Current Squad Value",
-        f"£{squad_value_m:.1f}M",
-    )
 
-    if custom_active:
-        st.caption(
-            f"✏️ Custom XI active · Model-optimal XI: **{model_xi_xp:.2f} xP** · "
-            f"Current bench: **{active_bench_xp:.2f} xP**."
+    # Desktop keeps the existing four-metric summary. On mobile, the same data
+    # is condensed into an FPL-style three-column scoreboard so the pitch starts
+    # much higher on the screen.
+    with st.container(key="team_summary_desktop_heading"):
+        st.subheader(
+            f"🏆 {'Custom' if custom_active else 'Optimal'} Squad Summary "
+            f"({gw_range_label})"
         )
-    else:
-        st.caption(
-            f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
+
+    with st.container(key="team_summary_desktop"):
+        mcol1, mcol2, mcol3, mcol4 = st.columns(4)
+        mcol1.metric("Selected Formation", active_formation)
+        mcol2.metric(
+            f"Base XI xP ({gw_range_label})",
+            f"{active_xi_xp:.2f} xP",
+            delta=(
+                f"{active_xi_xp - model_xi_xp:+.2f} vs optimal"
+                if custom_active
+                else None
+            ),
         )
+        mcol3.metric(
+            "Captain-Adjusted xP",
+            f"{captain_adjusted_xp:.2f} xP",
+            delta=f"+{captain_bonus_xp:.2f} captain bonus",
+        )
+        mcol4.metric(
+            "Current Squad Value",
+            f"£{squad_value_m:.1f}M",
+        )
+
+    # Mobile scoreboard:
+    # left  = formation + base XI xP
+    # centre = captain-adjusted total (primary number)
+    # right = squad value + upcoming GW
+    mobile_summary_html = (
+        '<div class="team-mobile-summary-wrap">'
+        f'<div class="team-mobile-summary-title">'
+        f'{"Custom" if custom_active else "Optimal"} Squad · {gw_range_label}'
+        '</div>'
+        '<div class="team-mobile-scoreboard">'
+        '<div class="team-mobile-scoreboard-side">'
+        '<div class="team-mobile-scoreboard-label">Formation</div>'
+        f'<div class="team-mobile-scoreboard-side-main">{html.escape(str(active_formation))}</div>'
+        '<div class="team-mobile-scoreboard-sub-label">Base xP</div>'
+        f'<div class="team-mobile-scoreboard-side-sub">{active_xi_xp:.2f}</div>'
+        '</div>'
+        '<div class="team-mobile-scoreboard-centre">'
+        '<div class="team-mobile-scoreboard-label">Total xP</div>'
+        f'<div class="team-mobile-scoreboard-total">{captain_adjusted_xp:.2f}</div>'
+        '<div class="team-mobile-scoreboard-caption">Captain adjusted</div>'
+        f'<div class="team-mobile-captain-bonus">+{captain_bonus_xp:.2f} captain</div>'
+        '</div>'
+        '<div class="team-mobile-scoreboard-side">'
+        '<div class="team-mobile-scoreboard-label">Squad value</div>'
+        f'<div class="team-mobile-scoreboard-side-main">£{squad_value_m:.1f}M</div>'
+        '<div class="team-mobile-scoreboard-sub-label">Upcoming</div>'
+        f'<div class="team-mobile-scoreboard-side-sub">GW{primary_gw}</div>'
+        '</div>'
+        '</div>'
+        '</div>'
+    )
+    st.markdown(mobile_summary_html, unsafe_allow_html=True)
+
+    with st.container(key="team_summary_status"):
+        if custom_active:
+            st.caption(
+                f"✏️ Custom XI active · Model-optimal XI: **{model_xi_xp:.2f} xP** · "
+                f"Current bench: **{active_bench_xp:.2f} xP**."
+            )
+        else:
+            st.caption(
+                f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
+            )
 
     # TEAM -> TRANSFERS handoff moved directly below the pitch.
 
     # -------------------------------------------------------------------------
     # PRIMARY MOBILE-FIRST TEAM VIEW
     # -------------------------------------------------------------------------
-    primary_gw = int(target_gws[0])
     primary_captain, primary_vice, _ = resolve_captaincy_for_gw(
         active_xi,
         primary_gw,
@@ -5818,10 +5861,11 @@ if squad_data:
         }
         st.switch_page("pages/2_Transfers.py")
 
-    st.caption(
-        "Tap any player card to captain, vice-captain, bench, replace or remove them. "
-        "XI/bench swaps automatically enforce a valid FPL formation."
-    )
+    with st.container(key="team_interaction_hint"):
+        st.caption(
+            "Tap any player card to captain, vice-captain, bench, replace or remove them. "
+            "XI/bench swaps automatically enforce a valid FPL formation."
+        )
 
     # -------------------------------------------------------------------------
     # MANUAL XI / BENCH SWAP CONTROLS

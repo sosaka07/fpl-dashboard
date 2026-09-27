@@ -46,6 +46,35 @@ def load_css(file_name="style.css", *, missing_warning=None):
         pass
 
 
+def render_mobile_bottom_dock(active_page):
+    """Render the mobile bottom dock using Streamlit buttons + st.switch_page.
+
+    Buttons avoid browser-native links entirely, so navigation stays in the same
+    Streamlit session/tab and the current appearance/theme is preserved.
+    """
+    active_page = str(active_page or "").strip().lower()
+    items = [
+        ("predictions", "predictions.py", "📊", "Predictions"),
+        ("team", "pages/1_Team.py", "⚽", "Team"),
+        ("transfers", "pages/2_Transfers.py", "🔁", "Transfers"),
+        ("history", "pages/3_History.py", "📚", "History"),
+    ]
+
+    with st.container(key="fpl_mobile_bottom_dock"):
+        cols = st.columns(4, gap="small")
+        for col, (key, page, icon, label) in zip(cols, items):
+            is_active = key == active_page
+            with col:
+                clicked = st.button(
+                    label,
+                    key=f"fpl_mobile_dock_{key}",
+                    type="primary" if is_active else "secondary",
+                    width="stretch",
+                )
+                if clicked and not is_active:
+                    st.switch_page(page)
+
+
 def render_neo_table(
     df,
     *,

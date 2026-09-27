@@ -19,7 +19,7 @@ import requests
 import numpy as np
 import pandas as pd
 import streamlit as st
-from utils.ui import load_css, render_neo_table
+from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock
 
 
 st.set_page_config(
@@ -39,6 +39,7 @@ load_css(
         "Using Streamlit defaults."
     ),
 )
+render_mobile_bottom_dock("transfers")
 
 
 # Page-specific Transfer Planner styling lives outside the Python logic.

@@ -1229,3 +1229,686 @@ div[data-testid="stHorizontalBlock"] {
     color: #111111 !important;
     -webkit-text-fill-color: #111111 !important;
 }
+
+
+/* =====================================================================
+   MOBILE COMPACT TEAM SCOREBOARD
+   Desktop retains the existing four Streamlit metric cards.
+   ===================================================================== */
+.team-mobile-summary-wrap {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    .st-key-team_summary_desktop_heading,
+    .st-key-team_summary_desktop,
+    .st-key-team_summary_status {
+        display: none !important;
+    }
+
+    .team-mobile-summary-wrap {
+        display: block !important;
+        margin: 0.15rem 0 0.48rem 0 !important;
+    }
+
+    .team-mobile-summary-title {
+        margin: 0 0 0.28rem 0;
+        text-align: center;
+        color: var(--fpl-muted);
+        font-size: 0.67rem;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+    }
+
+    .team-mobile-scoreboard {
+        width: 100%;
+        min-height: 5.35rem;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr) minmax(0, 1fr);
+        align-items: stretch;
+        gap: 0.20rem;
+        padding: 0.35rem;
+        box-sizing: border-box;
+
+        background: var(--fpl-card);
+        color: var(--fpl-text);
+        border: 1px solid color-mix(in srgb, var(--fpl-border) 42%, transparent);
+        border-radius: 1rem;
+        box-shadow: 0 4px 12px color-mix(in srgb, var(--fpl-text) 10%, transparent);
+    }
+
+    .team-mobile-scoreboard-side,
+    .team-mobile-scoreboard-centre {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        border-radius: 0.78rem;
+        box-sizing: border-box;
+    }
+
+    .team-mobile-scoreboard-centre {
+        padding: 0.28rem 0.16rem;
+        background: color-mix(
+            in srgb,
+            var(--fpl-card) 89%,
+            var(--fpl-accent) 11%
+        );
+    }
+
+    .team-mobile-scoreboard-label,
+    .team-mobile-scoreboard-sub-label {
+        color: var(--fpl-muted);
+        font-size: 0.55rem;
+        font-weight: 800;
+        line-height: 1.05;
+        text-transform: uppercase;
+        letter-spacing: 0.025em;
+    }
+
+    .team-mobile-scoreboard-side-main {
+        margin: 0.08rem 0 0.20rem 0;
+        color: var(--fpl-text);
+        font-size: 1.03rem;
+        font-weight: 900;
+        line-height: 1.05;
+        white-space: nowrap;
+    }
+
+    .team-mobile-scoreboard-side-sub {
+        margin-top: 0.06rem;
+        color: var(--fpl-text);
+        font-size: 0.88rem;
+        font-weight: 900;
+        line-height: 1.05;
+        white-space: nowrap;
+    }
+
+    .team-mobile-scoreboard-total {
+        margin-top: 0.04rem;
+        color: var(--fpl-text);
+        font-size: clamp(1.52rem, 8vw, 2.05rem);
+        font-weight: 950;
+        line-height: 0.98;
+        letter-spacing: -0.04em;
+        white-space: nowrap;
+    }
+
+    .team-mobile-scoreboard-caption {
+        margin-top: 0.12rem;
+        color: var(--fpl-muted);
+        font-size: 0.54rem;
+        font-weight: 800;
+        line-height: 1.05;
+    }
+
+    .team-mobile-captain-bonus {
+        margin-top: 0.13rem;
+        padding: 0.08rem 0.30rem;
+        border-radius: 999px;
+        background: color-mix(
+            in srgb,
+            var(--fpl-green) 16%,
+            var(--fpl-card)
+        );
+        color: var(--fpl-text);
+        font-size: 0.52rem;
+        font-weight: 850;
+        line-height: 1.05;
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 380px) {
+    .team-mobile-scoreboard {
+        min-height: 5.05rem;
+        padding: 0.28rem;
+        gap: 0.10rem;
+    }
+
+    .team-mobile-scoreboard-side-main {
+        font-size: 0.92rem;
+    }
+
+    .team-mobile-scoreboard-side-sub {
+        font-size: 0.80rem;
+    }
+
+    .team-mobile-scoreboard-total {
+        font-size: 1.55rem;
+    }
+}
+
+
+/* =====================================================================
+   MOBILE TEAM CLEANUP — COMPACT FPL-STYLE VIEW
+   Presentation only. No Team/optimizer/pitch interaction functionality.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* 1. Pull the pitch upward after the scoreboard. */
+    .team-mobile-summary-wrap {
+        margin: 0.02rem 0 0.12rem 0 !important;
+    }
+
+    /* 2. Shorter scoreboard while preserving the dominant centre Total xP. */
+    .team-mobile-summary-title {
+        display: none !important;
+    }
+
+    .team-mobile-scoreboard {
+        min-height: 4.55rem !important;
+        padding: 0.24rem 0.28rem !important;
+        gap: 0.14rem !important;
+        border-radius: 0.90rem !important;
+        box-shadow: 0 3px 9px color-mix(
+            in srgb,
+            var(--fpl-text) 9%,
+            transparent
+        ) !important;
+    }
+
+    .team-mobile-scoreboard-side,
+    .team-mobile-scoreboard-centre {
+        border-radius: 0.70rem !important;
+    }
+
+    .team-mobile-scoreboard-centre {
+        padding: 0.16rem 0.10rem !important;
+    }
+
+    .team-mobile-scoreboard-label,
+    .team-mobile-scoreboard-sub-label {
+        font-size: 0.50rem !important;
+        line-height: 1 !important;
+    }
+
+    .team-mobile-scoreboard-side-main {
+        margin: 0.05rem 0 0.14rem 0 !important;
+        font-size: 0.94rem !important;
+        line-height: 1 !important;
+    }
+
+    .team-mobile-scoreboard-side-sub {
+        margin-top: 0.03rem !important;
+        font-size: 0.80rem !important;
+        line-height: 1 !important;
+    }
+
+    .team-mobile-scoreboard-total {
+        margin-top: 0 !important;
+        font-size: clamp(1.48rem, 7.4vw, 1.90rem) !important;
+        line-height: 0.94 !important;
+    }
+
+    .team-mobile-scoreboard-caption {
+        margin-top: 0.07rem !important;
+        font-size: 0.49rem !important;
+    }
+
+    .team-mobile-captain-bonus {
+        margin-top: 0.08rem !important;
+        padding: 0.05rem 0.24rem !important;
+        font-size: 0.47rem !important;
+    }
+
+    /* 3. Smaller heading, immediately attached to the pitch. */
+    .st-key-team_pitch_heading {
+        margin: 0.10rem 0 0.04rem 0 !important;
+        padding: 0 !important;
+    }
+
+    .st-key-team_pitch_heading h1,
+    .st-key-team_pitch_heading h2,
+    .st-key-team_pitch_heading h3 {
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 0.92rem !important;
+        line-height: 1.10 !important;
+        letter-spacing: -0.01em !important;
+    }
+
+    /* 4. Slightly taller field rhythm without widening the pitch. */
+    .st-key-oldlook_pitch_surface {
+        padding: 11px 0 15px !important;
+    }
+
+    .st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
+        gap: 15px !important;
+    }
+
+    /* 5. Compact player cards: same information, less white padding. */
+    [class*="st-key-spacedrow_"] .player-card,
+    [class*="st-key-spacedrow_"] .player-card-bench {
+        min-height: 60px !important;
+        padding: 4px 2px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-name {
+        margin-bottom: 0 !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-pos-team {
+        margin-bottom: 2px !important;
+    }
+
+    /* 6. Bench is visually secondary to the XI. */
+    .st-key-team_bench_heading {
+        margin: 0.22rem 0 0.05rem 0 !important;
+        padding: 0 !important;
+    }
+
+    .st-key-team_bench_heading h1,
+    .st-key-team_bench_heading h2,
+    .st-key-team_bench_heading h3 {
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 0.92rem !important;
+        line-height: 1.10 !important;
+    }
+
+    .st-key-oldlook_bench_surface {
+        padding: 7px 0 10px !important;
+        border-width: 1px !important;
+        box-shadow: 0 3px 10px color-mix(
+            in srgb,
+            var(--fpl-text) 12%,
+            transparent
+        ) !important;
+    }
+
+    .st-key-oldlook_bench_surface .player-card-bench {
+        box-shadow: 2px 2px 0 color-mix(
+            in srgb,
+            var(--fpl-border) 76%,
+            transparent
+        ) !important;
+    }
+
+    /* 7. Slimmer transfer handoff, closer to the bench. */
+    .st-key-send_squad_to_transfers {
+        margin-top: 0.14rem !important;
+        margin-bottom: 0.04rem !important;
+    }
+
+    .st-key-send_squad_to_transfers [data-testid="stButton"] button {
+        min-height: 2.05rem !important;
+        padding: 0.28rem 0.62rem !important;
+        border-radius: 0.66rem !important;
+    }
+
+    .st-key-send_squad_to_transfers [data-testid="stButton"] button p {
+        font-size: 0.72rem !important;
+        line-height: 1 !important;
+    }
+
+    /* 8. Interaction instruction becomes a small, unobtrusive hint. */
+    .st-key-team_interaction_hint {
+        margin: 0.02rem 0 0.02rem 0 !important;
+        padding: 0 !important;
+        max-height: 1.55rem !important;
+        overflow: hidden !important;
+    }
+
+    .st-key-team_interaction_hint [data-testid="stCaptionContainer"],
+    .st-key-team_interaction_hint [data-testid="stCaptionContainer"] * {
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 0.56rem !important;
+        line-height: 1.16 !important;
+        color: var(--fpl-muted) !important;
+        -webkit-text-fill-color: var(--fpl-muted) !important;
+    }
+
+    /* 9. Team-page-only breathing room above the fixed mobile dock. */
+    body:has(.team-mobile-summary-wrap) [data-testid="stMainBlockContainer"] {
+        padding-bottom: calc(6.55rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    /* 10. The redundant "Optimal Squad · GWx" line is intentionally hidden
+       above; Upcoming GW remains inside the right-hand scoreboard column. */
+}
+
+@media (max-width: 380px) {
+    .team-mobile-scoreboard {
+        min-height: 4.35rem !important;
+        padding: 0.20rem 0.22rem !important;
+    }
+
+    .team-mobile-scoreboard-side-main {
+        font-size: 0.88rem !important;
+    }
+
+    .team-mobile-scoreboard-side-sub {
+        font-size: 0.74rem !important;
+    }
+
+    .team-mobile-scoreboard-total {
+        font-size: 1.46rem !important;
+    }
+
+    .st-key-team_interaction_hint [data-testid="stCaptionContainer"],
+    .st-key-team_interaction_hint [data-testid="stCaptionContainer"] * {
+        font-size: 0.52rem !important;
+    }
+}
+
+
+/* =====================================================================
+   MOBILE TEAM REFINEMENT — RESTORE BREATHING ROOM / READABILITY
+   Presentation only. No Team, captaincy, optimizer or interaction logic.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* Pitch: compact overall, but not cramped against the green border. */
+    .st-key-oldlook_pitch_surface {
+        padding: 18px 6px 20px !important;
+        border-width: 2px !important;
+        border-radius: 12px !important;
+        box-shadow: 3px 3px 0 var(--fpl-border) !important;
+    }
+
+    .st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
+        gap: 14px !important;
+    }
+
+    /* Restore the accepted mobile card proportions. */
+    [class*="st-key-spacedrow_"] .player-card,
+    [class*="st-key-spacedrow_"] .player-card-bench {
+        min-height: 64px !important;
+        padding: 5px 2px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-name {
+        margin-bottom: 1px !important;
+    }
+
+    [class*="st-key-spacedrow_"] .player-pos-team {
+        margin-bottom: 3px !important;
+    }
+
+    /* C/VC: sit on the top border, centred, with reserved name space.
+       Stronger selector deliberately overrides older mobile captain rules. */
+    .st-key-oldlook_pitch_surface .player-card {
+        position: relative !important;
+    }
+
+    .st-key-oldlook_pitch_surface .player-card .captain-marker,
+    .st-key-oldlook_pitch_surface .player-card .vice-marker {
+        position: absolute !important;
+        top: -8px !important;
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) !important;
+        z-index: 35 !important;
+        min-width: 17px !important;
+        height: 17px !important;
+        padding: 0 3px !important;
+        margin: 0 !important;
+        font-size: 0.52rem !important;
+        line-height: 1 !important;
+        box-shadow: none !important;
+    }
+
+    .st-key-oldlook_pitch_surface
+    .player-card:has(.captain-marker),
+    .st-key-oldlook_pitch_surface
+    .player-card:has(.vice-marker) {
+        padding-top: 9px !important;
+    }
+
+    .st-key-oldlook_pitch_surface
+    .player-card:has(.captain-marker) .player-name,
+    .st-key-oldlook_pitch_surface
+    .player-card:has(.vice-marker) .player-name {
+        padding-top: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    /* Bench: restore a proper dugout with enough internal room for all
+       four cards + their shadows. Nothing should visually spill outside. */
+    .st-key-oldlook_bench_surface {
+        padding: 11px 7px 13px !important;
+        border-width: 2px !important;
+        border-radius: 12px !important;
+        box-shadow: 3px 3px 0 var(--fpl-border) !important;
+        overflow: hidden !important;
+    }
+
+    .st-key-oldlook_bench_surface
+    [class*="st-key-spacedrow_"] .player-card-bench {
+        min-height: 64px !important;
+        padding: 5px 2px !important;
+        box-shadow: 2px 2px 0 var(--fpl-border) !important;
+    }
+
+    /* Right-side scoreboard hierarchy:
+       squad value is the main value; upcoming GW is a distinct accent pill. */
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-label {
+        color: var(--fpl-text) !important;
+        font-weight: 900 !important;
+    }
+
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-side-main {
+        color: var(--fpl-text) !important;
+        font-weight: 900 !important;
+        font-size: 0.92rem !important;
+    }
+
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-sub-label {
+        color: var(--fpl-muted) !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.04em !important;
+        margin-top: 0.02rem !important;
+    }
+
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-side-sub {
+        margin-top: 0.07rem !important;
+        padding: 0.08rem 0.30rem !important;
+        border-radius: 999px !important;
+        background: color-mix(
+            in srgb,
+            var(--fpl-accent) 18%,
+            var(--fpl-card)
+        ) !important;
+        border: 1px solid color-mix(
+            in srgb,
+            var(--fpl-accent) 46%,
+            transparent
+        ) !important;
+        color: var(--fpl-text) !important;
+        font-size: 0.72rem !important;
+        font-weight: 900 !important;
+        line-height: 1 !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-oldlook_pitch_surface {
+        padding-top: 16px !important;
+        padding-bottom: 18px !important;
+    }
+
+    .st-key-oldlook_bench_surface {
+        padding-top: 9px !important;
+        padding-bottom: 11px !important;
+    }
+
+    .st-key-oldlook_pitch_surface .player-card .captain-marker,
+    .st-key-oldlook_pitch_surface .player-card .vice-marker {
+        top: -7px !important;
+        min-width: 16px !important;
+        height: 16px !important;
+        font-size: 0.49rem !important;
+    }
+}
+
+
+/* =====================================================================
+   MOBILE TEAM POLISH — BALANCED PITCH/BENCH SPACING + SCOREBOARD CLARITY
+   Presentation only.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* Right summary: remove the isolated orange GW pill.
+       Use typography/color hierarchy only. */
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-label,
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-sub-label {
+        color: var(--fpl-text) !important;
+        font-weight: 850 !important;
+    }
+
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-side-main {
+        color: var(--fpl-text) !important;
+        font-size: 0.88rem !important;
+        font-weight: 800 !important;
+    }
+
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-side-sub {
+        margin-top: 0.04rem !important;
+        padding: 0 !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        color: var(--fpl-accent) !important;
+        font-size: 0.78rem !important;
+        font-weight: 800 !important;
+        line-height: 1 !important;
+        box-shadow: none !important;
+    }
+
+    /* Pitch: make bottom clearance match the GK clearance at the top.
+       The last FWD row gets its own bottom breathing room. */
+    .st-key-oldlook_pitch_surface {
+        padding-top: 18px !important;
+        padding-bottom: 18px !important;
+    }
+
+    [class*="st-key-spacedrow_fwd_"] {
+        margin-bottom: 10px !important;
+    }
+
+    /* Bench: equal top/bottom visual breathing room around the cards. */
+    .st-key-oldlook_bench_surface {
+        padding-top: 11px !important;
+        padding-bottom: 11px !important;
+    }
+
+    [class*="st-key-spacedrow_bench_"] {
+        margin-bottom: 7px !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-oldlook_pitch_surface {
+        padding-top: 16px !important;
+        padding-bottom: 16px !important;
+    }
+
+    [class*="st-key-spacedrow_fwd_"] {
+        margin-bottom: 9px !important;
+    }
+
+    .st-key-oldlook_bench_surface {
+        padding-top: 9px !important;
+        padding-bottom: 9px !important;
+    }
+
+    [class*="st-key-spacedrow_bench_"] {
+        margin-bottom: 6px !important;
+    }
+}
+
+
+/* =====================================================================
+   MOBILE TEAM POLISH — SUMMARY DIVIDERS + BENCH UNIFORMITY
+   Presentation only. No Team functionality changed.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* Summary: all values stay neutral/black; separation comes from a fine rule. */
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side:last-child
+    .team-mobile-scoreboard-side-sub {
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+        background: transparent !important;
+        border: 0 !important;
+        box-shadow: none !important;
+    }
+
+    /* Fine divider between top and bottom information on LEFT and RIGHT only. */
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side
+    .team-mobile-scoreboard-sub-label {
+        width: 62% !important;
+        margin-top: 0.08rem !important;
+        padding-top: 0.12rem !important;
+        border-top: 1px solid color-mix(
+            in srgb,
+            var(--fpl-border) 42%,
+            transparent
+        ) !important;
+        text-align: center !important;
+    }
+
+    /* Bench: restore genuinely even breathing room around the full row. */
+    .st-key-oldlook_bench_surface {
+        padding: 12px 8px 16px !important;
+        overflow: hidden !important;
+    }
+
+    .st-key-oldlook_bench_surface
+    > div[data-testid="stVerticalBlock"] {
+        padding-bottom: 2px !important;
+    }
+
+    [class*="st-key-spacedrow_bench_"] {
+        margin: 0 !important;
+        padding-bottom: 2px !important;
+        align-items: center !important;
+    }
+
+    /* Bench cards use the same rounded visual language as pitch cards. */
+    .st-key-oldlook_bench_surface .player-card-bench {
+        border-radius: 16px !important;
+        overflow: hidden !important;
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0 var(--fpl-border) !important;
+    }
+
+    .st-key-oldlook_bench_surface .player-card-bench .player-badge {
+        border-radius: 999px !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-oldlook_bench_surface {
+        padding: 10px 7px 14px !important;
+    }
+
+    .team-mobile-scoreboard > .team-mobile-scoreboard-side
+    .team-mobile-scoreboard-sub-label {
+        width: 58% !important;
+    }
+}
+
+
+/* Final mobile bench spacing polish:
+   match bottom breathing room to the existing top breathing room. */
+@media (max-width: 640px) {
+    .st-key-oldlook_bench_surface {
+        padding-bottom: 20px !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-oldlook_bench_surface {
+        padding-bottom: 17px !important;
+    }
+}

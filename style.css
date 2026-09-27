@@ -1191,3 +1191,184 @@ table.neo-table tbody tr:nth-child(even) td:first-child {
 table.neo-table thead th {
     background: var(--fpl-table-head) !important;
 }
+
+
+/* ==========================================================================
+   MOBILE APP DOCK
+   Visual matches the original perfect dock; navigation remains st.switch_page.
+   ========================================================================== */
+.st-key-fpl_mobile_bottom_dock {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    [data-testid="stSidebarNav"],
+    [data-testid="stSidebarNavSeparator"] {
+        display: none !important;
+    }
+
+    [data-testid="stPageLink"] {
+        display: none !important;
+    }
+
+    [data-testid="stMainBlockContainer"] {
+        padding-bottom: calc(6.25rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock {
+        display: block !important;
+        position: fixed !important;
+        z-index: 999999 !important;
+        left: 50% !important;
+        bottom: calc(0.55rem + env(safe-area-inset-bottom)) !important;
+        transform: translateX(-50%) !important;
+        width: min(calc(100vw - 1rem), 520px) !important;
+        min-height: 4.35rem !important;
+        padding: 0.42rem 0.45rem !important;
+        margin: 0 !important;
+
+        background: color-mix(in srgb, var(--fpl-card) 96%, transparent) !important;
+        color: var(--fpl-text) !important;
+        border: 1px solid color-mix(in srgb, var(--fpl-border) 42%, transparent) !important;
+        border-radius: 1.25rem !important;
+        box-shadow: 0 10px 30px color-mix(in srgb, var(--fpl-text) 18%, transparent) !important;
+        backdrop-filter: blur(18px) !important;
+        -webkit-backdrop-filter: blur(18px) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock > div,
+    .st-key-fpl_mobile_bottom_dock [data-testid="stVerticalBlock"] {
+        gap: 0 !important;
+    }
+
+    /* Force the dock to remain one equal four-item row even if global mobile
+       column CSS elsewhere in the app wraps Streamlit columns. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.28rem !important;
+        align-items: stretch !important;
+        width: 100% !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    /* Actual Streamlit buttons are used only as click targets. Their visible
+       face is rebuilt with pseudo-elements to reproduce the original dock. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        position: relative !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 3.50rem !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.10rem !important;
+
+        border: 1px solid transparent !important;
+        border-radius: 0.95rem !important;
+        background: transparent !important;
+        color: var(--fpl-text) !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+
+        -webkit-tap-highlight-color: transparent !important;
+        touch-action: manipulation !important;
+        transition:
+            transform 100ms ease,
+            background-color 120ms ease,
+            box-shadow 120ms ease !important;
+    }
+
+    /* Hide Streamlit's own text but keep it in the accessibility tree. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button p {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        padding: 0 !important;
+        margin: -1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        display: block !important;
+        font-size: 1.42rem !important;
+        line-height: 1 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        display: block !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        font-size: 0.64rem !important;
+        font-weight: 800 !important;
+        line-height: 1.05 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    .st-key-fpl_mobile_dock_predictions button::before { content: "📊"; }
+    .st-key-fpl_mobile_dock_predictions button::after  { content: "Predictions"; }
+
+    .st-key-fpl_mobile_dock_team button::before { content: "⚽"; }
+    .st-key-fpl_mobile_dock_team button::after  { content: "Team"; }
+
+    .st-key-fpl_mobile_dock_transfers button::before { content: "🔁"; }
+    .st-key-fpl_mobile_dock_transfers button::after  { content: "Transfers"; }
+
+    .st-key-fpl_mobile_dock_history button::before { content: "📚"; }
+    .st-key-fpl_mobile_dock_history button::after  { content: "History"; }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button:hover {
+        background: color-mix(
+            in srgb,
+            var(--fpl-card) 90%,
+            var(--fpl-accent) 10%
+        ) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button:active {
+        transform: scale(0.96) !important;
+    }
+
+    /* Active page reproduces the original orange rounded inner pill. */
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[kind="primary"],
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[data-testid="stBaseButton-primary"] {
+        background: color-mix(
+            in srgb,
+            var(--fpl-accent) 22%,
+            var(--fpl-card)
+        ) !important;
+        box-shadow: inset 0 0 0 1px color-mix(
+            in srgb,
+            var(--fpl-accent) 58%,
+            transparent
+        ) !important;
+        border-color: transparent !important;
+    }
+}
+
