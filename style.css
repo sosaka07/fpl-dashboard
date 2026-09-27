@@ -1551,3 +1551,216 @@ table.neo-table thead th {
         font-size: max(0.56rem, 9px) !important;
     }
 }
+
+
+/* =====================================================================
+   DESKTOP APP DOCK — SAME NAVIGATION, BOTTOM-LEFT POSITION
+   Reuses the existing st.button + st.switch_page dock.
+   ===================================================================== */
+@media (min-width: 769px) {
+    /* Sidebar remains controls-only on desktop too. */
+    [data-testid="stSidebarNav"],
+    [data-testid="stSidebarNavSeparator"] {
+        display: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock {
+        display: block !important;
+        position: fixed !important;
+        z-index: 999999 !important;
+        left: 1.10rem !important;
+        right: auto !important;
+        bottom: 1.00rem !important;
+        transform: none !important;
+
+        width: 390px !important;
+        max-width: 390px !important;
+        min-height: 4.15rem !important;
+        padding: 0.38rem 0.42rem !important;
+        margin: 0 !important;
+
+        background: color-mix(
+            in srgb,
+            var(--fpl-card) 96%,
+            transparent
+        ) !important;
+        color: var(--fpl-text) !important;
+        border: 1px solid color-mix(
+            in srgb,
+            var(--fpl-border) 42%,
+            transparent
+        ) !important;
+        border-radius: 1.18rem !important;
+        box-shadow: 0 10px 30px color-mix(
+            in srgb,
+            var(--fpl-text) 18%,
+            transparent
+        ) !important;
+        backdrop-filter: blur(18px) !important;
+        -webkit-backdrop-filter: blur(18px) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.24rem !important;
+        align-items: stretch !important;
+        width: 100% !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 3.35rem !important;
+        padding: 0 !important;
+        border-radius: 0.90rem !important;
+        border: 1px solid transparent !important;
+        background: transparent !important;
+        color: var(--fpl-text) !important;
+        box-shadow: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        font-size: 1.30rem !important;
+        line-height: 1 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: 0.62rem !important;
+        font-weight: 800 !important;
+        line-height: 1.05 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[kind="primary"],
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[data-testid="stBaseButton-primary"] {
+        background: color-mix(
+            in srgb,
+            var(--fpl-accent) 22%,
+            var(--fpl-card)
+        ) !important;
+        box-shadow: inset 0 0 0 1px color-mix(
+            in srgb,
+            var(--fpl-accent) 58%,
+            transparent
+        ) !important;
+    }
+
+    /* Prevent content from hiding behind the fixed desktop dock. */
+    [data-testid="stMainBlockContainer"] {
+        padding-bottom: 6.75rem !important;
+    }
+}
+
+
+/* =====================================================================
+   DESKTOP DOCK — MATCH MOBILE VISUAL LANGUAGE, PROPORTIONAL PC SCALE
+   Same st.button + st.switch_page functionality.
+   ===================================================================== */
+@media (min-width: 769px) {
+    .st-key-fpl_mobile_bottom_dock {
+        width: clamp(430px, 30vw, 560px) !important;
+        max-width: 560px !important;
+        min-height: 4.70rem !important;
+        padding: 0.44rem 0.48rem !important;
+        border-radius: 1.30rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        gap: 0.30rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        position: relative !important;
+        min-height: 3.78rem !important;
+        border-radius: 1.00rem !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.12rem !important;
+        overflow: hidden !important;
+    }
+
+    /* Hide Streamlit's native button label visually, as on mobile. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button p {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        padding: 0 !important;
+        margin: -1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        display: block !important;
+        font-size: clamp(1.40rem, 1.35vw, 1.72rem) !important;
+        line-height: 1 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        display: block !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        font-size: clamp(0.64rem, 0.58vw, 0.76rem) !important;
+        font-weight: 800 !important;
+        line-height: 1.05 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    /* Same icons and labels as the mobile dock. */
+    .st-key-fpl_mobile_dock_predictions button::before { content: "📊" !important; }
+    .st-key-fpl_mobile_dock_predictions button::after  { content: "Predictions" !important; }
+
+    .st-key-fpl_mobile_dock_team button::before { content: "⚽" !important; }
+    .st-key-fpl_mobile_dock_team button::after  { content: "Team" !important; }
+
+    .st-key-fpl_mobile_dock_transfers button::before { content: "🔁" !important; }
+    .st-key-fpl_mobile_dock_transfers button::after  { content: "Transfers" !important; }
+
+    .st-key-fpl_mobile_dock_history button::before { content: "📚" !important; }
+    .st-key-fpl_mobile_dock_history button::after  { content: "History" !important; }
+
+    /* Keep the same active-page orange inner pill. */
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[kind="primary"],
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[data-testid="stBaseButton-primary"] {
+        background: color-mix(
+            in srgb,
+            var(--fpl-accent) 22%,
+            var(--fpl-card)
+        ) !important;
+        box-shadow: inset 0 0 0 1px color-mix(
+            in srgb,
+            var(--fpl-accent) 58%,
+            transparent
+        ) !important;
+        border-color: transparent !important;
+    }
+}
