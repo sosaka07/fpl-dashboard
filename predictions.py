@@ -1312,9 +1312,88 @@ if not player_filtered_df.empty:
             }}
             .prediction-xp-note {{ color:var(--fpl-muted); font-size:.70rem; line-height:1.35; margin-top:9px; }}
             @media (max-width: 640px) {{
-                .prediction-player-summary-grid {{ grid-template-columns:repeat(2,minmax(0,1fr)); }}
-                .prediction-xp-row {{ grid-template-columns:minmax(95px,.8fr) minmax(120px,1.3fr) 58px; font-size:.70rem; }}
-                .prediction-player-overlay-card {{ padding:12px; }}
+                /* Mobile overlay must fit entirely inside the iframe viewport.
+                   Avoid fixed minimum grid columns that can force horizontal overflow. */
+                .prediction-player-overlay {{
+                    padding: 7px !important;
+                }}
+
+                .prediction-player-overlay-card {{
+                    width: calc(100% - 2px) !important;
+                    max-width: calc(100% - 2px) !important;
+                    min-width: 0 !important;
+                    padding: 11px !important;
+                    overflow-x: hidden !important;
+                }}
+
+                .prediction-player-overlay-head {{
+                    gap: 7px !important;
+                }}
+
+                .prediction-player-overlay-head > div:first-child {{
+                    min-width: 0 !important;
+                    flex: 1 1 auto !important;
+                }}
+
+                .prediction-player-overlay-name {{
+                    font-size: 1.02rem !important;
+                    overflow-wrap: anywhere !important;
+                }}
+
+                .prediction-player-overlay-meta {{
+                    font-size: .72rem !important;
+                    line-height: 1.25 !important;
+                    overflow-wrap: anywhere !important;
+                }}
+
+                .prediction-player-overlay-xp {{
+                    flex: 0 0 auto !important;
+                    font-size: .98rem !important;
+                    padding: 7px 9px !important;
+                }}
+
+                .prediction-player-overlay-close {{
+                    flex: 0 0 30px !important;
+                }}
+
+                .prediction-player-summary-grid {{
+                    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                    gap: 7px !important;
+                }}
+
+                .prediction-player-summary-item {{
+                    min-width: 0 !important;
+                    padding: 7px 8px !important;
+                }}
+
+                .prediction-xp-row {{
+                    grid-template-columns: minmax(0, .85fr) minmax(0, 1.30fr) auto !important;
+                    gap: 5px !important;
+                    padding: 7px 2px !important;
+                    font-size: .68rem !important;
+                }}
+
+                .prediction-xp-label,
+                .prediction-xp-formula {{
+                    min-width: 0 !important;
+                    overflow-wrap: anywhere !important;
+                }}
+
+                .prediction-xp-value {{
+                    min-width: 0 !important;
+                    white-space: nowrap !important;
+                    padding-left: 2px !important;
+                }}
+
+                .prediction-xp-total {{
+                    gap: 8px !important;
+                    padding: 9px !important;
+                }}
+
+                .prediction-xp-note {{
+                    font-size: .65rem !important;
+                    line-height: 1.28 !important;
+                }}
             }}
 
             @media (max-width: 640px) {{
