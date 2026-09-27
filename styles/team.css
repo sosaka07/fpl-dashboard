@@ -2250,3 +2250,89 @@ div[data-testid="stHorizontalBlock"] {
         margin-bottom: 0 !important;
     }
 }
+
+
+/* =====================================================================
+   TEAM POLISH FIX — BENCH BOTTOM CLEARANCE + MOBILE C/VC VISIBILITY
+   CSS only. No Team/optimizer/captaincy functionality changed.
+   ===================================================================== */
+
+/* Pitch cards stay rounded, but C/VC markers must be allowed outside the card. */
+.st-key-oldlook_pitch_surface .player-card {
+    overflow: visible !important;
+}
+
+/* Bench cards keep clean rounded clipping. */
+.st-key-oldlook_bench_surface .player-card-bench {
+    overflow: hidden !important;
+}
+
+/* ---------------- MOBILE ---------------- */
+@media (max-width: 640px) {
+    .st-key-oldlook_pitch_surface .player-card .captain-marker,
+    .st-key-oldlook_pitch_surface .player-card .vice-marker {
+        position: absolute !important;
+        top: -8px !important;
+        left: 50% !important;
+        right: auto !important;
+        transform: translateX(-50%) !important;
+        z-index: 40 !important;
+        min-width: 17px !important;
+        height: 17px !important;
+        padding: 0 3px !important;
+        margin: 0 !important;
+        font-size: 0.52rem !important;
+        line-height: 1 !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+    }
+
+    .st-key-oldlook_pitch_surface
+    .player-card:has(.captain-marker),
+    .st-key-oldlook_pitch_surface
+    .player-card:has(.vice-marker) {
+        padding-top: 9px !important;
+    }
+
+    /* Equal visual breathing room above and below the bench cards. */
+    .st-key-oldlook_bench_surface {
+        padding-top: 11px !important;
+        padding-bottom: 22px !important;
+        overflow: hidden !important;
+    }
+
+    .st-key-oldlook_bench_surface
+    [class*="st-key-spacedrow_bench_"] {
+        margin-bottom: 5px !important;
+        padding-bottom: 3px !important;
+    }
+}
+
+/* ---------------- DESKTOP / PC ---------------- */
+@media (min-width: 641px) {
+    .st-key-oldlook_bench_surface {
+        padding-top: 16px !important;
+        padding-bottom: 26px !important;
+        overflow: hidden !important;
+    }
+
+    .st-key-oldlook_bench_surface
+    [class*="st-key-spacedrow_bench_"] {
+        margin-bottom: 6px !important;
+        padding-bottom: 4px !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-oldlook_bench_surface {
+        padding-bottom: 19px !important;
+    }
+
+    .st-key-oldlook_pitch_surface .player-card .captain-marker,
+    .st-key-oldlook_pitch_surface .player-card .vice-marker {
+        top: -7px !important;
+        min-width: 16px !important;
+        height: 16px !important;
+        font-size: 0.49rem !important;
+    }
+}
