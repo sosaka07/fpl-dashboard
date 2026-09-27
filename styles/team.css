@@ -2336,3 +2336,75 @@ div[data-testid="stHorizontalBlock"] {
         font-size: 0.49rem !important;
     }
 }
+
+
+/* =====================================================================
+   MOBILE TEAM — LESS EDGE-TO-EDGE / MORE BREATHING ROOM
+   Presentation only. No Team functionality changed.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* Pull the three key surfaces slightly in from the phone edges. */
+    .team-mobile-summary-wrap,
+    .st-key-oldlook_pitch_surface,
+    .st-key-oldlook_bench_surface {
+        width: 94% !important;
+        max-width: 94% !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        box-sizing: border-box !important;
+    }
+
+    /* A touch more compact vertically, without returning to the cramped look. */
+    .st-key-oldlook_pitch_surface {
+        padding-top: 15px !important;
+        padding-bottom: 15px !important;
+    }
+
+    .st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
+        gap: 11px !important;
+    }
+
+    .st-key-oldlook_bench_surface {
+        padding-top: 11px !important;
+        padding-bottom: 19px !important;
+    }
+
+    /* Keep headings aligned with the now-inset pitch/bench surfaces. */
+    .st-key-team_pitch_heading,
+    .st-key-team_bench_heading {
+        width: 94% !important;
+        max-width: 94% !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+    }
+
+    /* Handoff button follows the same visual inset. */
+    .st-key-send_squad_to_transfers {
+        width: 94% !important;
+        max-width: 94% !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+    }
+}
+
+
+/* Restore compact left-aligned Send to Transfers button on mobile. */
+@media (max-width: 640px) {
+    .st-key-send_squad_to_transfers {
+        width: auto !important;
+        max-width: none !important;
+        margin-left: 0 !important;
+        margin-right: auto !important;
+    }
+
+    .st-key-send_squad_to_transfers [data-testid="stButton"] {
+        width: auto !important;
+    }
+
+    .st-key-send_squad_to_transfers [data-testid="stButton"] button {
+        width: auto !important;
+        min-width: 0 !important;
+        padding-left: 0.72rem !important;
+        padding-right: 0.72rem !important;
+    }
+}

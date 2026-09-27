@@ -1397,3 +1397,75 @@ table.neo-table thead th {
         padding-bottom: calc(9rem + env(safe-area-inset-bottom)) !important;
     }
 }
+
+
+/* =====================================================================
+   MOBILE DOCK — BOTTOM-ANCHORED WITH STREAMLIT OVERLAY EXCLUSION ZONE
+   The dock stays a real bottom dock. On phones it reserves the lower-right
+   corner for Streamlit Community Cloud's floating viewer/manage controls.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* Try to suppress known/likely Streamlit Community Cloud floating badges
+       where their DOM is exposed to app CSS. */
+    [class*="viewerBadge"],
+    [class*="ViewerBadge"],
+    [class*="manageApp"],
+    [class*="ManageApp"],
+    [data-testid*="viewerBadge"],
+    [data-testid*="ViewerBadge"],
+    [data-testid*="manageApp"],
+    [data-testid*="ManageApp"],
+    [aria-label*="Manage app"],
+    [title*="Manage app"] {
+        display: none !important;
+    }
+
+    /* Reliable fallback: keep the dock at the bottom and leave a right-side
+       exclusion zone rather than lifting the whole dock upward. */
+    .st-key-fpl_mobile_bottom_dock {
+        left: 0.55rem !important;
+        right: 6.65rem !important;
+        width: auto !important;
+        max-width: none !important;
+        transform: none !important;
+        bottom: calc(0.48rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    /* Four items still remain equal. Tighten only typography slightly so
+       the shortened dock remains clean on iPhone-width screens. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.16rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        min-height: 3.45rem !important;
+        padding-left: 0.02rem !important;
+        padding-right: 0.02rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        font-size: 1.28rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: 0.56rem !important;
+    }
+
+    /* Normal bottom scroll clearance: dock is not lifted anymore. */
+    [data-testid="stMainBlockContainer"] {
+        padding-bottom: calc(6.35rem + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+/* Very narrow phones get a slightly smaller exclusion zone so labels keep
+   enough width, while still protecting the Streamlit corner overlay. */
+@media (max-width: 375px) {
+    .st-key-fpl_mobile_bottom_dock {
+        right: 6.15rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: 0.53rem !important;
+    }
+}
