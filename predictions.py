@@ -1488,6 +1488,40 @@ if not player_filtered_df.empty:
                 if (closeBtn) closeBtn.addEventListener('click', closePlayerOverlay);
                 if (overlay) overlay.addEventListener('click', ev => {{ if (ev.target === overlay) closePlayerOverlay(); }});
                 document.addEventListener('keydown', ev => {{ if (ev.key === 'Escape') closePlayerOverlay(); }});
+
+                // Close the player overlay when the user taps/clicks anywhere
+                // outside the table iframe as well. Keep the parent click intact
+                // so navigation, sidebar controls and scrolling still work.
+                let parentOutsidePointerHandler = null;
+                try {{
+                    if (window.parent && window.parent !== window && window.parent.document) {{
+                        parentOutsidePointerHandler = () => {{
+                            if (overlay && overlay.classList.contains('open')) {{
+                                closePlayerOverlay();
+                            }}
+                        }};
+                        window.parent.document.addEventListener(
+                            'pointerdown',
+                            parentOutsidePointerHandler,
+                            true
+                        );
+                    }}
+                }} catch (_) {{
+                    // Existing iframe backdrop / close button / Escape behavior
+                    // remains available if Streamlit ever blocks parent access.
+                }}
+
+                window.addEventListener('beforeunload', () => {{
+                    try {{
+                        if (parentOutsidePointerHandler && window.parent && window.parent.document) {{
+                            window.parent.document.removeEventListener(
+                                'pointerdown',
+                                parentOutsidePointerHandler,
+                                true
+                            );
+                        }}
+                    }} catch (_) {{}}
+                }});
                 
                 const headers = table.querySelectorAll('th');
                 
