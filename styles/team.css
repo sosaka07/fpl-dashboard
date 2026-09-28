@@ -2411,96 +2411,519 @@ div[data-testid="stHorizontalBlock"] {
 
 
 /* =====================================================================
-   TEAM — UNIVERSAL PHONE SCALE
-   One stable sizing system for 320–480 CSS-px phones.
+   TEAM MANUAL SQUAD — POSITION CAPS / MULTI-LINE SELECTED PLAYERS
+   Selected player chips wrap onto new lines instead of being pushed out.
    ===================================================================== */
-@media (max-width: 480px) {
-    /* Main Team surfaces inherit the universal shell rather than scaling
-       differently by percentage on every phone width. */
-    .team-mobile-summary-wrap,
-    .st-key-team_pitch_heading,
-    .st-key-oldlook_pitch_surface,
-    .st-key-team_bench_heading,
-    .st-key-oldlook_bench_surface,
-    .st-key-send_squad_to_transfers,
-    .st-key-team_interaction_hint {
+.st-key-team_quick_search_player_pool [data-baseweb="select"] > div,
+[class*="st-key-team_select_gkps_"] [data-baseweb="select"] > div,
+[class*="st-key-team_select_defs_"] [data-baseweb="select"] > div,
+[class*="st-key-team_select_mids_"] [data-baseweb="select"] > div,
+[class*="st-key-team_select_fwds_"] [data-baseweb="select"] > div {
+    height: auto !important;
+    min-height: 2.65rem !important;
+    align-items: flex-start !important;
+    align-content: flex-start !important;
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+}
+
+.st-key-team_quick_search_player_pool [data-baseweb="select"] [data-baseweb="tag"],
+[class*="st-key-team_select_gkps_"] [data-baseweb="select"] [data-baseweb="tag"],
+[class*="st-key-team_select_defs_"] [data-baseweb="select"] [data-baseweb="tag"],
+[class*="st-key-team_select_mids_"] [data-baseweb="select"] [data-baseweb="tag"],
+[class*="st-key-team_select_fwds_"] [data-baseweb="select"] [data-baseweb="tag"] {
+    max-width: calc(100% - 0.35rem) !important;
+    margin-top: 0.14rem !important;
+    margin-bottom: 0.14rem !important;
+}
+
+.st-key-team_quick_search_player_pool [data-baseweb="select"] [data-baseweb="tag"] > span,
+[class*="st-key-team_select_gkps_"] [data-baseweb="select"] [data-baseweb="tag"] > span,
+[class*="st-key-team_select_defs_"] [data-baseweb="select"] [data-baseweb="tag"] > span,
+[class*="st-key-team_select_mids_"] [data-baseweb="select"] [data-baseweb="tag"] > span,
+[class*="st-key-team_select_fwds_"] [data-baseweb="select"] [data-baseweb="tag"] > span {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+/* On phones give the wrapped selections a little more vertical breathing room. */
+@media (max-width: 640px) {
+    .st-key-team_quick_search_player_pool [data-baseweb="select"] > div,
+    [class*="st-key-team_select_gkps_"] [data-baseweb="select"] > div,
+    [class*="st-key-team_select_defs_"] [data-baseweb="select"] > div,
+    [class*="st-key-team_select_mids_"] [data-baseweb="select"] > div,
+    [class*="st-key-team_select_fwds_"] [data-baseweb="select"] > div {
+        min-height: 2.85rem !important;
+    }
+}
+
+
+/* =====================================================================
+   TEAM MANUAL SQUAD — FORCE ONE SELECTED PLAYER PER LINE
+   BaseWeb nests the selected tags inside an inner flex wrapper. Target that
+   wrapper as well as the tags so every chosen player gets its own visible row.
+   ===================================================================== */
+
+/* Let the multiselect control grow vertically. */
+.st-key-team_quick_search_player_pool [data-baseweb="select"] > div,
+[class*="st-key-team_select_gkps_"] [data-baseweb="select"] > div,
+[class*="st-key-team_select_defs_"] [data-baseweb="select"] > div,
+[class*="st-key-team_select_mids_"] [data-baseweb="select"] > div,
+[class*="st-key-team_select_fwds_"] [data-baseweb="select"] > div {
+    height: auto !important;
+    min-height: 2.65rem !important;
+    overflow: visible !important;
+}
+
+/* This is the inner BaseWeb value/tag container that was still keeping all
+   selected players on one horizontal line. */
+.st-key-team_quick_search_player_pool [data-baseweb="select"] > div > div:first-child,
+[class*="st-key-team_select_gkps_"] [data-baseweb="select"] > div > div:first-child,
+[class*="st-key-team_select_defs_"] [data-baseweb="select"] > div > div:first-child,
+[class*="st-key-team_select_mids_"] [data-baseweb="select"] > div > div:first-child,
+[class*="st-key-team_select_fwds_"] [data-baseweb="select"] > div > div:first-child {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    align-content: flex-start !important;
+    gap: 0.22rem !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    overflow: visible !important;
+}
+
+/* One player chip = one row. */
+.st-key-team_quick_search_player_pool [data-baseweb="tag"],
+[class*="st-key-team_select_gkps_"] [data-baseweb="tag"],
+[class*="st-key-team_select_defs_"] [data-baseweb="tag"],
+[class*="st-key-team_select_mids_"] [data-baseweb="tag"],
+[class*="st-key-team_select_fwds_"] [data-baseweb="tag"] {
+    flex: 0 0 calc(100% - 0.35rem) !important;
+    width: calc(100% - 0.35rem) !important;
+    max-width: calc(100% - 0.35rem) !important;
+    min-width: 0 !important;
+    margin: 0.06rem 0 !important;
+    box-sizing: border-box !important;
+}
+
+/* Keep the player's full label readable before truncating at the very end,
+   while preserving the remove-x button. */
+.st-key-team_quick_search_player_pool [data-baseweb="tag"] > span:first-child,
+[class*="st-key-team_select_gkps_"] [data-baseweb="tag"] > span:first-child,
+[class*="st-key-team_select_defs_"] [data-baseweb="tag"] > span:first-child,
+[class*="st-key-team_select_mids_"] [data-baseweb="tag"] > span:first-child,
+[class*="st-key-team_select_fwds_"] [data-baseweb="tag"] > span:first-child {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+/* Keep the dropdown/search caret area aligned to the top-right as the control
+   grows to multiple lines. */
+.st-key-team_quick_search_player_pool [data-baseweb="select"] > div > div:last-child,
+[class*="st-key-team_select_gkps_"] [data-baseweb="select"] > div > div:last-child,
+[class*="st-key-team_select_defs_"] [data-baseweb="select"] > div > div:last-child,
+[class*="st-key-team_select_mids_"] [data-baseweb="select"] > div > div:last-child,
+[class*="st-key-team_select_fwds_"] [data-baseweb="select"] > div > div:last-child {
+    align-self: flex-start !important;
+    margin-top: 0.30rem !important;
+}
+
+@media (max-width: 640px) {
+    .st-key-team_quick_search_player_pool [data-baseweb="select"] > div,
+    [class*="st-key-team_select_gkps_"] [data-baseweb="select"] > div,
+    [class*="st-key-team_select_defs_"] [data-baseweb="select"] > div,
+    [class*="st-key-team_select_mids_"] [data-baseweb="select"] > div,
+    [class*="st-key-team_select_fwds_"] [data-baseweb="select"] > div {
+        min-height: 2.85rem !important;
+    }
+}
+
+
+/* =====================================================================
+   TEAM MANUAL SQUAD — RELIABLE ONE-PLAYER-PER-LINE TAG LAYOUT
+   Scoped to the manual position selector container, not dynamic widget keys.
+   ===================================================================== */
+
+.st-key-team_manual_position_selectors div[data-testid="stMultiSelect"]
+[data-baseweb="select"] > div {
+    height: auto !important;
+    min-height: 2.65rem !important;
+    align-items: flex-start !important;
+    overflow: visible !important;
+}
+
+/* BaseWeb's value container is the element holding both tags and the search
+   input. Force it to wrap, then make every selected tag take a whole row. */
+.st-key-team_manual_position_selectors div[data-testid="stMultiSelect"]
+[data-baseweb="select"] > div > div:first-child {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    align-content: flex-start !important;
+    gap: 0.20rem !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+}
+
+.st-key-team_manual_position_selectors div[data-testid="stMultiSelect"]
+[data-baseweb="tag"] {
+    display: flex !important;
+    flex: 0 0 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0.05rem 0 !important;
+    box-sizing: border-box !important;
+}
+
+/* Preserve remove-X and keep long labels visible as far as the width allows. */
+.st-key-team_manual_position_selectors div[data-testid="stMultiSelect"]
+[data-baseweb="tag"] > span:first-child {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+/* Keep the search/input row available underneath selected players. */
+.st-key-team_manual_position_selectors div[data-testid="stMultiSelect"] input {
+    flex: 1 1 100% !important;
+    width: 100% !important;
+    min-width: 3rem !important;
+}
+
+/* Keep the dropdown caret aligned at the top-right while the control grows. */
+.st-key-team_manual_position_selectors div[data-testid="stMultiSelect"]
+[data-baseweb="select"] > div > div:last-child {
+    align-self: flex-start !important;
+    margin-top: 0.28rem !important;
+}
+
+@media (max-width: 640px) {
+    .st-key-team_manual_position_selectors {
         width: 100% !important;
-        max-width: 100% !important;
+    }
+
+    .st-key-team_manual_position_selectors div[data-testid="stMultiSelect"]
+    [data-baseweb="select"] > div {
+        min-height: 2.85rem !important;
+    }
+}
+
+
+/* =====================================================================
+   TEAM MANUAL SELECTORS — STACK SELECTED PLAYERS VERTICALLY
+   One selected player = one row inside the EXISTING multiselect.
+   ===================================================================== */
+
+.st-key-team_manual_position_selectors [data-baseweb="select"] {
+    width: 100% !important;
+}
+
+.st-key-team_manual_position_selectors [data-baseweb="select"] > div {
+    height: auto !important;
+    min-height: 2.55rem !important;
+    overflow: visible !important;
+    align-items: flex-start !important;
+}
+
+/* The wrapper that actually owns the selected BaseWeb tags becomes a
+   single-column grid. This forces every selected player onto its own row. */
+.st-key-team_manual_position_selectors [data-baseweb="select"]
+*:has(> [data-baseweb="tag"]) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-auto-flow: row !important;
+    grid-auto-rows: auto !important;
+    gap: 0.18rem !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+}
+
+/* Each selected player chip fills that one grid column. */
+.st-key-team_manual_position_selectors [data-baseweb="tag"] {
+    display: flex !important;
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+}
+
+/* Keep the player label visible while preserving its remove X. */
+.st-key-team_manual_position_selectors [data-baseweb="tag"] > *:first-child {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+/* Search input also gets its own row below the selected names. */
+.st-key-team_manual_position_selectors [data-baseweb="select"] input {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    min-width: 3rem !important;
+}
+
+@media (max-width: 640px) {
+    .st-key-team_manual_position_selectors [data-baseweb="select"]
+    *:has(> [data-baseweb="tag"]) {
+        gap: 0.14rem !important;
+    }
+}
+
+
+/* =====================================================================
+   vXX — MOBILE TEAM PLAYER ACTION CARD POLISH
+   Built on the exact 2685-line current team.css.
+   Presentation only: no Team / captaincy / lineup / replace logic changes.
+   ===================================================================== */
+@media (max-width: 640px) {
+
+    /* Balanced modal size: compact, but not cramped. */
+    .st-key-team_player_overlay {
+        position: fixed !important;
+        top: 50% !important;
+        left: 50% !important;
+        transform: translate(-50%, -50%) !important;
+        width: 88vw !important;
+        max-width: 430px !important;
+        max-height: 72dvh !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain !important;
+        -webkit-overflow-scrolling: touch !important;
+
+        padding: 12px !important;
+        border-width: 2px !important;
+        border-radius: 18px !important;
+        box-shadow: 5px 5px 0 var(--fpl-border) !important;
         box-sizing: border-box !important;
     }
 
-    /* Stable scoreboard typography. */
-    .team-mobile-scoreboard-label,
-    .team-mobile-scoreboard-sub-label {
-        font-size: max(0.52rem, 8px) !important;
+    .st-key-team_player_overlay > div[data-testid="stVerticalBlock"] {
+        gap: 0.52rem !important;
     }
 
-    .team-mobile-scoreboard-side-main {
-        font-size: max(0.94rem, 15px) !important;
+    /* ---------- Header ---------- */
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_close_"]) {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) 34px !important;
+        gap: 0.48rem !important;
+        align-items: start !important;
     }
 
-    .team-mobile-scoreboard-side-sub {
-        font-size: max(0.80rem, 13px) !important;
-    }
-
-    .team-mobile-scoreboard-total {
-        font-size: clamp(1.70rem, 8.2vw, 2.00rem) !important;
-    }
-
-    .team-mobile-scoreboard-caption {
-        font-size: max(0.50rem, 8px) !important;
-    }
-
-    .team-mobile-captain-bonus {
-        font-size: max(0.48rem, 8px) !important;
-    }
-
-    /* Stable player-card text floors so wider emulated devices do not
-       appear to shrink labels into unreadable sizes. */
-    .st-key-oldlook_pitch_surface .player-card .player-name,
-    .st-key-oldlook_bench_surface .player-card-bench .player-name {
-        font-size: max(0.68rem, 11px) !important;
-        line-height: 1.05 !important;
-    }
-
-    .st-key-oldlook_pitch_surface .player-card .player-pos-team,
-    .st-key-oldlook_bench_surface .player-card-bench .player-pos-team {
-        font-size: max(0.48rem, 8px) !important;
-        line-height: 1.05 !important;
-    }
-
-    .st-key-oldlook_pitch_surface .player-card .player-badge,
-    .st-key-oldlook_bench_surface .player-card-bench .player-badge {
-        font-size: max(0.48rem, 8px) !important;
-    }
-
-    /* Keep one consistent pitch/bench rhythm. */
-    .st-key-oldlook_pitch_surface {
-        padding-top: 17px !important;
-        padding-bottom: 17px !important;
-    }
-
-    .st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
-        gap: 12px !important;
-    }
-
-    .st-key-oldlook_bench_surface {
-        padding-top: 12px !important;
-        padding-bottom: 20px !important;
-    }
-
-    /* Keep the compact left-aligned handoff button. */
-    .st-key-send_squad_to_transfers {
-        margin-left: 0 !important;
-        margin-right: auto !important;
-    }
-
-    .st-key-send_squad_to_transfers [data-testid="stButton"] {
-        width: auto !important;
-    }
-
-    .st-key-send_squad_to_transfers [data-testid="stButton"] button {
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_close_"])
+    > div[data-testid="stColumn"] {
         width: auto !important;
         min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
+    }
+
+    .st-key-team_player_overlay h3 {
+        margin: 0 !important;
+        padding-right: 0.15rem !important;
+        font-size: 1.00rem !important;
+        line-height: 1.10 !important;
+        letter-spacing: -0.01em !important;
+    }
+
+    .st-key-team_player_overlay [data-testid="stCaptionContainer"] {
+        margin-top: 0.10rem !important;
+        font-size: 0.62rem !important;
+        line-height: 1.20 !important;
+    }
+
+    .st-key-team_player_overlay [class*="st-key-overlay_close_"] button {
+        width: 32px !important;
+        min-width: 32px !important;
+        height: 32px !important;
+        min-height: 32px !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        font-size: 0.76rem !important;
+        box-shadow: 0 3px 8px color-mix(in srgb, var(--fpl-text) 10%, transparent) !important;
+    }
+
+    /* ---------- Captain / Vice Captain ---------- */
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_c_"]),
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_vc_"]) {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.45rem !important;
+    }
+
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_c_"])
+    > div[data-testid="stColumn"],
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_vc_"])
+    > div[data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
+    }
+
+    .st-key-team_player_overlay [class*="st-key-overlay_c_"] button,
+    .st-key-team_player_overlay [class*="st-key-overlay_vc_"] button {
+        width: 100% !important;
+        min-height: 2.25rem !important;
+        padding: 0.34rem 0.42rem !important;
+        border-radius: 0.78rem !important;
+        font-size: 0.66rem !important;
+        font-weight: 750 !important;
+        line-height: 1.08 !important;
+        white-space: normal !important;
+        text-align: center !important;
+    }
+
+    /* ---------- Section rhythm ---------- */
+    .st-key-team_player_overlay h5 {
+        margin: 0.18rem 0 0.02rem !important;
+        font-size: 0.72rem !important;
+        line-height: 1.05 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.025em !important;
+    }
+
+    .st-key-team_player_overlay [data-testid="stSelectbox"] {
+        margin: 0 !important;
+    }
+
+    .st-key-team_player_overlay [data-testid="stSelectbox"] label,
+    .st-key-team_player_overlay [data-testid="stWidgetLabel"] {
+        margin-bottom: 0.12rem !important;
+        font-size: 0.61rem !important;
+        line-height: 1.10 !important;
+    }
+
+    .st-key-team_player_overlay [data-baseweb="select"] > div {
+        min-height: 2.35rem !important;
+        height: 2.35rem !important;
+        border-radius: 0.72rem !important;
+    }
+
+    .st-key-team_player_overlay [data-baseweb="select"] span {
+        font-size: 0.65rem !important;
+    }
+
+    /* ---------- Main action buttons ---------- */
+    .st-key-team_player_overlay [class*="st-key-overlay_swap_go_"] button,
+    .st-key-team_player_overlay [class*="st-key-overlay_replace_go_"] button {
+        min-height: 2.35rem !important;
+        padding: 0.34rem 0.45rem !important;
+        border-radius: 0.78rem !important;
+        font-size: 0.67rem !important;
+        font-weight: 800 !important;
+    }
+
+    /* Replace + Remove remain side-by-side and readable. */
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_replace_go_"]) {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 0.45rem !important;
+    }
+
+    .st-key-team_player_overlay
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_replace_go_"])
+    > div[data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
+    }
+
+    .st-key-team_player_overlay [class*="st-key-overlay_remove_"] button {
+        min-height: 2.35rem !important;
+        padding: 0.34rem 0.45rem !important;
+        border-radius: 0.78rem !important;
+        font-size: 0.65rem !important;
+        font-weight: 700 !important;
+    }
+
+    /* ---------- Weekly xP stays at the bottom ---------- */
+    .st-key-team_player_overlay [data-testid="stExpander"] {
+        margin-top: 0.10rem !important;
+    }
+
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary {
+        min-height: 2.35rem !important;
+        padding: 0.34rem 0.50rem !important;
+        border-radius: 0.78rem !important;
+    }
+
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary p {
+        margin: 0 !important;
+        font-size: 0.64rem !important;
+        line-height: 1.05 !important;
+        font-weight: 750 !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-team_player_overlay {
+        width: 90vw !important;
+        max-height: 70dvh !important;
+        padding: 10px !important;
+    }
+
+    .st-key-team_player_overlay [class*="st-key-overlay_c_"] button,
+    .st-key-team_player_overlay [class*="st-key-overlay_vc_"] button {
+        font-size: 0.62rem !important;
+        padding-left: 0.28rem !important;
+        padding-right: 0.28rem !important;
+    }
+}
+
+
+/* =====================================================================
+   MOBILE TEAM PLAYER OVERLAY — WEEKLY xP SUMMARY READABILITY
+   Surgical visual-only override. No Team logic or table behaviour changes.
+   ===================================================================== */
+@media (max-width: 640px) {
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary {
+        min-height: 2.55rem !important;
+        padding: 0.42rem 0.58rem !important;
+        overflow: visible !important;
+    }
+
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary p,
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary span {
+        font-size: 0.72rem !important;
+        line-height: 1.15 !important;
+        font-weight: 800 !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+    }
+
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary
+    [data-testid="stMarkdownContainer"] {
+        min-width: 0 !important;
+        overflow: visible !important;
+    }
+}
+
+@media (max-width: 380px) {
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary p,
+    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary span {
+        font-size: 0.69rem !important;
     }
 }

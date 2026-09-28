@@ -4601,9 +4601,20 @@ def _render_team_player_overlay(
             f"{POS_MAP.get(selected.get('element_type'), 'MID')} · "
             f"{selected.get('team_name', 'N/A')}"
         )
+        if target_gws:
+            gw_start = int(target_gws[0])
+            gw_end = int(target_gws[-1])
+            gw_range_label = (
+                f"GW{gw_start}"
+                if gw_start == gw_end
+                else f"GW{gw_start} - GW{gw_end}"
+            )
+        else:
+            gw_range_label = "Selected horizon"
+
         h1.caption(
             f"{'Bench' if is_bench else 'Starting XI'} · "
-            f"{horizon_xp:.1f} xP over {len(target_gws)} selected GW"
+            f"{horizon_xp:.1f} xP · {gw_range_label}"
         )
 
         if h2.button("✕", key=f"overlay_close_{selected_id}", width="stretch"):
@@ -4614,7 +4625,7 @@ def _render_team_player_overlay(
             c1, c2 = st.columns(2)
 
             if c1.button(
-                f"© Captain · GW{action_gw}",
+                "Captain",
                 key=f"overlay_c_{selected_id}_{action_gw}",
                 width="stretch",
             ):
@@ -4647,7 +4658,7 @@ def _render_team_player_overlay(
                 st.rerun()
 
             if c2.button(
-                f"VC Vice Captain · GW{action_gw}",
+                "Vice Captain",
                 key=f"overlay_vc_{selected_id}_{action_gw}",
                 width="stretch",
             ):
@@ -5368,6 +5379,8 @@ selected_search_labels = selection_card.multiselect(
     "🔍 Quick Search Player Pool (Type name, team, or position):",
     options=search_options,
     placeholder="Search and pick any player...",
+    max_selections=15,
+    key="team_quick_search_player_pool",
 )
 
 # -------------------------------------------------------------------------
@@ -5416,25 +5429,118 @@ def _labels_for_ids(option_map, ids):
 default_gkps = (
     _labels_for_ids(gkps_opts, persisted_team_ids)
     if persisted_team_ids
-    else [lbl for lbl in selected_search_labels if lbl in gkps_opts]
+    else [lbl for lbl in selected_search_labels if lbl in gkps_opts][:2]
 )
 default_defs = (
     _labels_for_ids(defs_opts, persisted_team_ids)
     if persisted_team_ids
-    else [lbl for lbl in selected_search_labels if lbl in defs_opts]
+    else [lbl for lbl in selected_search_labels if lbl in defs_opts][:5]
 )
 default_mids = (
     _labels_for_ids(mids_opts, persisted_team_ids)
     if persisted_team_ids
-    else [lbl for lbl in selected_search_labels if lbl in mids_opts]
+    else [lbl for lbl in selected_search_labels if lbl in mids_opts][:5]
 )
 default_fwds = (
     _labels_for_ids(fwds_opts, persisted_team_ids)
     if persisted_team_ids
-    else [lbl for lbl in selected_search_labels if lbl in fwds_opts]
+    else [lbl for lbl in selected_search_labels if lbl in fwds_opts][:3]
 )
 
-col1, col2, col3, col4 = selection_card.columns(4)
+st.markdown(
+    """
+<style>
+/* Manual squad: keep searchable multiselects, but show selected names as a
+   secondary, readable one-player-per-line summary underneath. */
+.st-key-team_manual_position_selectors
+div[data-testid="stMultiSelect"] [data-baseweb="tag"] {
+    display: none !important;
+}
+
+.st-key-team_manual_position_selectors
+div[data-testid="stMultiSelect"] [data-baseweb="select"] > div {
+    min-height: 2.40rem !important;
+}
+
+.team-selected-player-summary {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.16rem;
+    margin-top: 0.22rem;
+    margin-bottom: 0.10rem;
+    width: 100%;
+}
+
+.team-selected-player-label {
+    margin: 0.02rem 0 0.10rem 0.10rem;
+    font-size: 0.56rem;
+    font-weight: 750;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--fpl-muted);
+}
+
+.team-selected-player-line {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.24rem 0.42rem;
+    border-radius: 0.50rem;
+    background: color-mix(in srgb, var(--fpl-card) 97%, var(--fpl-text) 3%);
+    color: var(--fpl-text);
+    border: 1px solid color-mix(in srgb, var(--fpl-border) 16%, transparent);
+    box-shadow:
+        1px 1px 3px color-mix(in srgb, var(--fpl-text) 5%, transparent),
+        -1px -1px 3px color-mix(in srgb, white 38%, transparent);
+    font-size: 0.64rem;
+    font-weight: 650;
+    line-height: 1.10;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    /* Give each positional group some breathing room on phone. */
+    .st-key-team_manual_position_selectors
+    div[data-testid="stColumn"] {
+        margin-bottom: 0.62rem !important;
+    }
+
+    .team-selected-player-summary {
+        gap: 0.16rem;
+        margin-top: 0.28rem;
+        margin-bottom: 0.16rem;
+    }
+
+    .team-selected-player-label {
+        margin: 0.02rem 0 0.10rem 0.10rem;
+        font-size: 0.54rem;
+        line-height: 1.10;
+    }
+
+    .team-selected-player-line {
+        padding: 0.27rem 0.42rem;
+        border-radius: 0.52rem;
+        font-size: 0.63rem;
+        line-height: 1.12;
+        box-shadow:
+            1px 1px 3px color-mix(in srgb, var(--fpl-text) 5%, transparent),
+            -1px -1px 3px color-mix(in srgb, white 36%, transparent);
+    }
+
+    /* Slightly separate the selector itself from the selected-player summary. */
+    .st-key-team_manual_position_selectors
+    div[data-testid="stMultiSelect"] {
+        margin-bottom: 0.04rem !important;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+with selection_card.container(key="team_manual_position_selectors"):
+    col1, col2, col3, col4 = st.columns(4)
 
 # Explicit widget keys let us detect when Streamlit has cleaned a page widget.
 # If the key is absent, `default=` restores the persistent team automatically.
@@ -5453,34 +5559,62 @@ selector_key_suffix = (
     else str(active_state_key)
 )
 
+def _stack_selected_players(labels):
+    """Render currently selected players one per visible line."""
+    if not labels:
+        return
+    rows = "".join(
+        f'<div class="team-selected-player-line">{html.escape(str(label))}</div>'
+        for label in labels
+    )
+    st.markdown(
+        '<div class="team-selected-player-summary">'
+        '<div class="team-selected-player-label">Selected players</div>'
+        f'{rows}'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+
 with col1:
     selected_gkps = st.multiselect(
-        "Goalkeepers",
+        "GKP — choose 2",
         list(gkps_opts.keys()),
         default=default_gkps,
+        max_selections=2,
         key=f"team_select_gkps_{selector_key_suffix}",
     )
+    _stack_selected_players(selected_gkps)
+
 with col2:
     selected_defs = st.multiselect(
-        "Defenders",
+        "DEF — choose 5",
         list(defs_opts.keys()),
         default=default_defs,
+        max_selections=5,
         key=f"team_select_defs_{selector_key_suffix}",
     )
+    _stack_selected_players(selected_defs)
+
 with col3:
     selected_mids = st.multiselect(
-        "Midfielders",
+        "MID — choose 5",
         list(mids_opts.keys()),
         default=default_mids,
+        max_selections=5,
         key=f"team_select_mids_{selector_key_suffix}",
     )
+    _stack_selected_players(selected_mids)
+
 with col4:
     selected_fwds = st.multiselect(
-        "Forwards",
+        "FWD — choose 3",
         list(fwds_opts.keys()),
         default=default_fwds,
+        max_selections=3,
         key=f"team_select_fwds_{selector_key_suffix}",
     )
+    _stack_selected_players(selected_fwds)
 
 # Safely extract IDs for locked constraints
 chosen_ids = []
