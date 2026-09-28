@@ -39,6 +39,7 @@ load_css(
         "Using Streamlit defaults."
     ),
 )
+
 render_mobile_bottom_dock("transfers")
 
 
@@ -181,24 +182,6 @@ st.markdown(
 )
 
 
-nav1, nav2, nav3 = st.columns(3)
-with nav1:
-    try:
-        st.page_link("predictions.py", label="Back to Main Dashboard", icon="🏠")
-    except Exception:
-        pass
-with nav2:
-    try:
-        st.page_link("pages/1_Team.py", label="Open Team Optimizer", icon="⚽")
-    except Exception:
-        pass
-with nav3:
-    try:
-        st.page_link("pages/3_History.py", label="Model History", icon="📚")
-    except Exception:
-        pass
-
-
 # ==============================================================================
 # BASIC HELPERS
 # ==============================================================================
@@ -316,7 +299,7 @@ def get_expected_minutes(player):
         return 0.0
 
 
-def player_gw_xp(player, gw, optimizer=True):
+def player_gw_xp(player, gw, optimizer=False):
     key = f"GW{int(gw)}"
     map_key = "optimizer_xp_by_gw" if optimizer else "predicted_xp_by_gw"
     xp_map = player.get(map_key, {}) or {}
@@ -3050,8 +3033,8 @@ def player_rows(players, gws):
             "Cost": f"£{get_cost_m(p):.1f}M",
 
             # Put the actual recommendation signal up front.
-            "Avg decision xP": round(
-                sum(player_gw_xp(p, gw, optimizer=True) for gw in gws) / max(len(gws), 1),
+            "Avg predicted xP": round(
+                sum(player_gw_xp(p, gw, optimizer=False) for gw in gws) / max(len(gws), 1),
                 2,
             ),
 
@@ -3114,7 +3097,7 @@ def build_transfer_brief(players, target_gws):
     # Precompute comparable signals once.
     enriched = []
     for p in eligible:
-        next_xp = player_gw_xp(p, start_gw, optimizer=True)
+        next_xp = player_gw_xp(p, start_gw, optimizer=False)
         horizon_xp = weighted_horizon_xp(p, target_gws)
         fdr = fixture_fdr(p, start_gw)
         ownership = get_selected_percent(p)
@@ -3539,6 +3522,566 @@ def render_transfer_brief(insights, target_gws):
     )
 
 
+
+# ==============================================================================
+# TRANSFER EVIDENCE — HISTORICAL MODEL VS ACTUAL
+# ==============================================================================
+PLAYER_PREDICTION_HISTORY_FILE = "player_prediction_history.json"
+
+
+def _safe_float(value, default=None):
+    try:
+        if value is None:
+            return default
+        out = float(value)
+        if math.isnan(out) or math.isinf(out):
+            return default
+        return out
+    except (TypeError, ValueError):
+        return default
+
+
+def _load_player_prediction_history(path=PLAYER_PREDICTION_HISTORY_FILE):
+    """Read the frozen per-GW player prediction archive without mutating it."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _history_row_for_gw(player, gw):
+    """Return the player's actual current-season history row for one GW."""
+    rows = player.get("current_season_history", []) or []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        try:
+            if int(row.get("round", 0) or 0) == int(gw):
+                return row
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _actual_xg_from_history_row(row):
+    """Official FPL history xG field, with defensive fallbacks for schema changes."""
+    if not isinstance(row, dict):
+        return None
+    for key in ("expected_goals", "xG", "expected_goals_total"):
+        value = _safe_float(row.get(key))
+        if value is not None:
+            return value
+    return None
+
+
+def _actual_defcon_from_history_row(row):
+    """Official defensive-contribution count from FPL event/history data."""
+    if not isinstance(row, dict):
+        return None
+    for key in (
+        "defensive_contribution",
+        "defensive_contributions",
+        "defensive_contribution_total",
+    ):
+        value = _safe_float(row.get(key))
+        if value is not None:
+            return value
+    return None
+
+
+def build_historical_transfer_evidence(players):
+    """
+    Compare frozen pre-GW model predictions against actual completed-GW outcomes.
+
+    Uses player_prediction_history.json (`latest` snapshot) so historical evidence
+    is prospective rather than today's model rerun with hindsight.
+    """
+    archive = _load_player_prediction_history()
+    if not archive:
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), 0
+
+    player_by_id = {}
+    for p in players or []:
+        pid = p.get("id")
+        if pid is None:
+            continue
+        try:
+            player_by_id[str(int(pid))] = p
+        except (TypeError, ValueError):
+            player_by_id[str(pid)] = p
+
+    aggregates = {}
+    matched_gws = set()
+
+    for gw_key, gw_store in archive.items():
+        try:
+            gw = int(gw_key)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(gw_store, dict):
+            continue
+
+        snapshot = gw_store.get("latest") or gw_store.get("canonical")
+        if not isinstance(snapshot, dict):
+            continue
+        predicted_players = snapshot.get("players", {}) or {}
+        if not isinstance(predicted_players, dict):
+            continue
+
+        any_actual = False
+
+        for archive_pid, pred in predicted_players.items():
+            if not isinstance(pred, dict):
+                continue
+
+            raw_pid = pred.get("id", archive_pid)
+            try:
+                pid = str(int(raw_pid))
+            except (TypeError, ValueError):
+                pid = str(raw_pid)
+
+            current = player_by_id.get(pid)
+            if not current:
+                continue
+
+            actual = _history_row_for_gw(current, gw)
+            if not isinstance(actual, dict):
+                continue
+
+            actual_points = _safe_float(actual.get("total_points"))
+            if actual_points is None:
+                continue
+
+            predicted_xp = _safe_float(pred.get("predicted_xp"))
+            if predicted_xp is None:
+                continue
+
+            predicted_xg = _safe_float(pred.get("predicted_xg"), 0.0) or 0.0
+            actual_xg = _actual_xg_from_history_row(actual)
+            if actual_xg is None:
+                actual_xg = 0.0
+
+            minutes = _safe_float(actual.get("minutes"), 0.0) or 0.0
+            any_actual = True
+
+            bucket = aggregates.setdefault(
+                pid,
+                {
+                    "Player": current.get("web_name", pred.get("web_name", "")),
+                    "Pos": POS_MAP.get(get_position_id(current), pred.get("position", "")),
+                    "Team": current.get("team_name", pred.get("team_name", "")),
+                    "GWs": 0,
+                    "Pred xP": 0.0,
+                    "Actual Pts": 0.0,
+                    "Pred xG": 0.0,
+                    "Actual xG": 0.0,
+                    "Minutes": 0.0,
+                },
+            )
+            bucket["GWs"] += 1
+            bucket["Pred xP"] += predicted_xp
+            bucket["Actual Pts"] += actual_points
+            bucket["Pred xG"] += predicted_xg
+            bucket["Actual xG"] += actual_xg
+            bucket["Minutes"] += minutes
+
+        if any_actual:
+            matched_gws.add(gw)
+
+    rows = []
+    for item in aggregates.values():
+        if int(item.get("GWs", 0) or 0) <= 0:
+            continue
+        row = dict(item)
+        row["Δ Pts"] = row["Actual Pts"] - row["Pred xP"]
+        row["Δ xG"] = row["Actual xG"] - row["Pred xG"]
+
+        for col in ("Pred xP", "Actual Pts", "Δ Pts"):
+            row[col] = round(float(row[col]), 2)
+        for col in ("Pred xG", "Actual xG", "Δ xG"):
+            row[col] = round(float(row[col]), 3)
+        row["Minutes"] = round(float(row["Minutes"]), 0)
+        rows.append(row)
+
+    evidence_df = pd.DataFrame(rows)
+    if evidence_df.empty:
+        return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), len(matched_gws)
+
+    over = evidence_df.sort_values(
+        ["Δ Pts", "Actual Pts", "Pred xP"],
+        ascending=[False, False, False],
+    ).head(12).reset_index(drop=True)
+
+    under = evidence_df.sort_values(
+        ["Δ Pts", "Pred xP", "Actual Pts"],
+        ascending=[True, False, True],
+    ).head(12).reset_index(drop=True)
+
+    # ------------------------------------------------------------------
+    # Actual DefCon reliability from official completed-GW player history.
+    # Thresholds are the FPL defensive-contribution thresholds:
+    # DEF 10, MID/FWD 12. Goalkeepers do not use this DefCon route.
+    # Denominator shown to the user is completed GWs, with Apps alongside it.
+    # ------------------------------------------------------------------
+    completed_gws = sorted(matched_gws)
+    defcon_rows = []
+
+    for p in players or []:
+        pos_id = get_position_id(p)
+        threshold = 10 if pos_id == 2 else (12 if pos_id in (3, 4) else None)
+        if threshold is None:
+            continue
+
+        hits = 0
+        apps = 0
+        total_dc = 0.0
+        last_dc = None
+
+        for gw in completed_gws:
+            actual = _history_row_for_gw(p, gw)
+            if not isinstance(actual, dict):
+                continue
+            minutes = _safe_float(actual.get("minutes"), 0.0) or 0.0
+            dc = _actual_defcon_from_history_row(actual)
+            if dc is None:
+                continue
+
+            if minutes > 0:
+                apps += 1
+                total_dc += dc
+                last_dc = dc
+                if dc >= threshold:
+                    hits += 1
+
+        if apps <= 0:
+            continue
+
+        gw_den = max(len(completed_gws), 1)
+        defcon_rows.append(
+            {
+                "Player": p.get("web_name", ""),
+                "Pos": POS_MAP.get(pos_id, ""),
+                "Team": p.get("team_name", ""),
+                "Hits / GWs": f"{hits}/{gw_den}",
+                "Apps": apps,
+                "Hit rate": round(100.0 * hits / gw_den, 1),
+                "Avg DC": round(total_dc / apps, 2),
+                "Last DC": round(last_dc or 0.0, 1),
+                "Threshold": threshold,
+            }
+        )
+
+    defcon = pd.DataFrame(defcon_rows)
+    if not defcon.empty:
+        defcon = defcon.sort_values(
+            ["Hit rate", "Avg DC", "Apps"],
+            ascending=[False, False, False],
+        ).head(16).reset_index(drop=True)
+
+    return over, under, defcon, len(matched_gws)
+
+
+
+def market_watch_rows(players_subset, target_gws):
+    """
+    Market Watch rows tied directly to the currently selected horizon.
+
+    Avg xP = average per GW across the selected horizon.
+    Horizon xP = total projected xP across the selected horizon.
+    """
+    subset = list(players_subset or [])
+    gws = list(target_gws or [])
+    df = player_rows(subset, gws)
+    if df.empty:
+        return df
+
+    horizon_totals = [
+        round(
+            sum(player_gw_xp(p, gw, optimizer=False) for gw in gws),
+            2,
+        )
+        for p in subset
+    ]
+    df["Horizon xP"] = horizon_totals
+
+    # Put horizon-sensitive outputs next to each other.
+    preferred = [
+        "Player",
+        "Pos",
+        "Team",
+        "Cost",
+        "Avg predicted xP",
+        "Horizon xP",
+        "Expected mins",
+        "26/27 xG/90",
+        "26/27 xA/90",
+        "Form",
+        "Selected %",
+        "Availability",
+        "Avg FDR",
+    ]
+    cols = [c for c in preferred if c in df.columns]
+    extras = [c for c in df.columns if c not in cols]
+    return df[cols + extras]
+
+
+
+def _fmt_card_value(value, digits=2, suffix=""):
+    try:
+        if value is None or (isinstance(value, float) and math.isnan(value)):
+            return "—"
+        if isinstance(value, (int, float)):
+            return f"{value:.{digits}f}{suffix}"
+        return f"{value}{suffix}"
+    except Exception:
+        return "—"
+
+
+def render_market_watch_mobile_table(df, mode="popular", limit=12):
+    """Compact phone table: still a table, but only decision-useful columns."""
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
+        st.info("No Market Watch players available.")
+        return
+
+    compact = df.head(int(limit)).copy()
+
+    # Keep the phone table readable without forcing a huge 12-column canvas.
+    if mode == "popular":
+        wanted = [
+            "Player",
+            "Pos",
+            "Cost",
+            "Avg predicted xP",
+            "Horizon xP",
+            "Selected %",
+        ]
+    else:
+        wanted = [
+            "Player",
+            "Pos",
+            "Cost",
+            "Avg predicted xP",
+            "Horizon xP",
+            "Avg FDR",
+        ]
+
+    cols = [c for c in wanted if c in compact.columns]
+    compact = compact[cols]
+
+    # Shorter headers only for the phone rendering.
+    compact = compact.rename(
+        columns={
+            "Avg predicted xP": "Avg xP",
+            "Horizon xP": "Horizon",
+            "Selected %": "Owned %",
+            "Avg FDR": "FDR",
+        }
+    )
+
+    st.markdown(
+        '<div class="mw-phone-table">'
+        + _desktop_transfer_table_html(compact)
+        + '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+
+def render_evidence_mobile_table(df, mode, limit=12):
+    """Compact evidence table for phones; no card conversion."""
+    if df is None or not isinstance(df, pd.DataFrame) or df.empty:
+        st.info("No matching historical evidence is available yet.")
+        return
+
+    compact = df.head(int(limit)).copy()
+
+    if mode == "defcon":
+        wanted = [
+            "Player",
+            "Hits / GWs",
+            "Hit rate",
+            "Avg DC",
+            "Last DC",
+        ]
+        compact = compact[[c for c in wanted if c in compact.columns]]
+        compact = compact.rename(
+            columns={
+                "Hits / GWs": "Hits/GW",
+                "Hit rate": "Hit %",
+                "Avg DC": "Avg DC",
+                "Last DC": "Last DC",
+            }
+        )
+    else:
+        wanted = [
+            "Player",
+            "Pred xP",
+            "Actual Pts",
+            "Δ Pts",
+            "Pred xG",
+            "Actual xG",
+        ]
+        compact = compact[[c for c in wanted if c in compact.columns]]
+        compact = compact.rename(
+            columns={
+                "Actual Pts": "Actual",
+                "Pred xG": "P xG",
+                "Actual xG": "A xG",
+            }
+        )
+
+    st.markdown(
+        '<div class="evidence-phone-table">'
+        + _desktop_transfer_table_html(compact)
+        + '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+
+def render_transfer_evidence(players):
+    """Historical evidence: desktop tables, phone-first compact cards."""
+    over, under, defcon, completed_gw_count = build_historical_transfer_evidence(players)
+
+    with st.container(key="transfer_evidence"):
+        st.markdown("#### 📊 Transfer Evidence")
+
+        if completed_gw_count:
+            st.caption(
+                f"Frozen pre-deadline predictions versus official actuals across "
+                f"{completed_gw_count} completed Gameweeks."
+            )
+        else:
+            st.caption(
+                "Historical evidence appears once frozen predictions can be matched "
+                "to completed-GW actuals."
+            )
+
+        evidence_mode = st.radio(
+            "Transfer evidence view",
+            ["📈 Over", "📉 Under", "🛡️ DefCon"],
+            horizontal=True,
+            label_visibility="collapsed",
+            key="transfer_evidence_mode",
+        )
+
+        common_cols = [
+            "Player", "Pos", "Team", "GWs",
+            "Pred xP", "Actual Pts", "Δ Pts",
+            "Pred xG", "Actual xG", "Δ xG",
+        ]
+
+        if evidence_mode == "📈 Over":
+            st.caption(
+                "Actual points exceeded the model's frozen xP by the largest margin."
+            )
+            selected_df = over
+            mode_key = "over"
+            sort_col = "Δ Pts"
+            sort_desc = True
+
+        elif evidence_mode == "📉 Under":
+            st.caption(
+                "Actual points trailed the model's frozen xP by the largest margin."
+            )
+            selected_df = under
+            mode_key = "under"
+            sort_col = "Δ Pts"
+            sort_desc = False
+
+        else:
+            st.caption(
+                "Official DefCon reliability. DEF threshold 10; MID/FWD threshold 12."
+            )
+            selected_df = defcon
+            mode_key = "defcon"
+            sort_col = "Hit rate"
+            sort_desc = True
+
+        if selected_df is None or selected_df.empty:
+            st.info("No matching historical evidence is available yet.")
+        else:
+            display_df = (
+                selected_df[[c for c in common_cols if c in selected_df.columns]]
+                if mode_key != "defcon"
+                else selected_df
+            )
+
+            with st.container(key="transfer_evidence_desktop"):
+                render_sortable_transfer_table(
+                    display_df,
+                    height=390,
+                    default_sort=sort_col,
+                    default_desc=sort_desc,
+                )
+
+            with st.container(key="transfer_evidence_mobile"):
+                render_evidence_mobile_table(
+                    selected_df,
+                    mode_key,
+                    limit=12,
+                )
+
+
+
+def _model_signal_grid_html(insights):
+    """One coherent Neumorphic signal grid for desktop and mobile."""
+    cards = []
+    title_override = {
+        "risk": "Trap / Risk",
+        "upside": "Best Upside",
+        "differential": "Differential",
+        "value": "Best Value",
+    }
+
+    for item in insights or []:
+        kind = str(item.get("kind", ""))
+        title = title_override.get(kind, str(item.get("title", "")))
+        metrics = item.get("metrics", []) or []
+
+        metric_html = "".join(
+            '<div class="transfer-signal-metric">'
+            f'<span>{html.escape(str(label))}</span>'
+            f'<strong>{html.escape(str(value))}</strong>'
+            '</div>'
+            for label, value in metrics[:4]
+        )
+
+        cards.append(
+            '<article class="transfer-signal-card">'
+            '<div class="transfer-signal-head">'
+            f'<span>{html.escape(str(item.get("icon", "")))} '
+            f'{html.escape(title)}</span>'
+            f'<strong>{html.escape(str(item.get("player", "")))}</strong>'
+            '</div>'
+            f'<div class="transfer-signal-summary">{html.escape(str(item.get("summary", "")))}</div>'
+            f'<div class="transfer-signal-metrics">{metric_html}</div>'
+            '</article>'
+        )
+
+    return '<div class="transfer-signal-grid">' + "".join(cards) + '</div>'
+
+
+def render_model_signals(players, target_gws):
+    insights = build_transfer_brief(players, target_gws)
+    if not insights:
+        return
+
+    with st.container(key="transfer_model_signals"):
+        st.markdown("#### 🎯 Model Signals")
+        st.caption(
+            "Compact forward-looking signals from the same transfer model used by the planner."
+        )
+        st.markdown(
+            _model_signal_grid_html(insights),
+            unsafe_allow_html=True,
+        )
+
+
 # ==============================================================================
 # PUBLIC FPL SQUAD IMPORT
 # ==============================================================================
@@ -3664,6 +4207,24 @@ def apply_transfer_fpl_squad(import_result, all_players):
 # ==============================================================================
 # UI
 # ==============================================================================
+
+# Transfers page vertical start — presentation only.
+st.markdown(
+    r"""
+<style>
+div[data-testid="stMainBlockContainer"] {
+    padding-top: 1.0rem !important;
+}
+@media (max-width: 640px) {
+    div[data-testid="stMainBlockContainer"] {
+        padding-top: 0.55rem !important;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
 st.markdown("## 🔁 Transfer Planner")
 st.caption(
     "Find popular picks, differentials and enablers, compare direct replacements, "
@@ -3874,71 +4435,9 @@ with st.sidebar:
 
     effective_max_hits = int(max_hits_per_gw) if allow_hits else 0
 
-transfer_brief = build_transfer_brief(
-    players,
-    target_gws,
-)
-render_transfer_brief(
-    transfer_brief,
-    target_gws,
-)
+# Transfer Intelligence Brief removed from the main page flow.
+# Market Watch is rendered responsively after the two transfer tools.
 
-st.divider()
-
-st.markdown("### 🔎 Market Watch")
-tab_popular, tab_diff, tab_enable = st.tabs(
-    ["🔥 Most Selected", "🎯 Differentials", "💰 Enablers"]
-)
-
-with tab_popular:
-    popular = shortlist_popular(players, target_gws)
-    st.caption(
-        "Highest ownership first, with projected xP/form/fixtures used as quality context."
-    )
-    render_sortable_transfer_table(
-        player_rows(popular, target_gws),
-        height=500,
-        default_sort="Selected %",
-        default_desc=True,
-    )
-
-with tab_diff:
-    diff_max = st.slider(
-        "Maximum ownership for differential",
-        min_value=2,
-        max_value=20,
-        value=10,
-        step=1,
-    )
-    differentials = shortlist_differentials(
-        players,
-        target_gws,
-        max_ownership=float(diff_max),
-    )
-    st.caption(
-        "Low-ownership players ranked by projected xP, form, minutes and fixture difficulty."
-    )
-    render_sortable_transfer_table(
-        player_rows(differentials, target_gws),
-        height=500,
-        default_sort="Avg decision xP",
-        default_desc=True,
-    )
-
-with tab_enable:
-    enablers = shortlist_enablers(players, target_gws)
-    st.caption(
-        "Lower-cost players with strong projected xP per £m and playable minutes."
-    )
-    render_sortable_transfer_table(
-        player_rows(enablers, target_gws),
-        height=500,
-        default_sort="Avg decision xP",
-        default_desc=True,
-    )
-
-
-st.divider()
 st.markdown("### 🔄 Direct Transfer Finder")
 st.caption(
     "Choose a player you own and compare the best same-position replacements "
@@ -4057,7 +4556,7 @@ if selected_out_label != "Select a player...":
             "Form": round(float(p.get("form", 0) or 0), 1),
             f"GW{start_gw} fixture": fixture_label(p, start_gw),
             f"GW{start_gw} xP": round(
-                player_gw_xp(p, start_gw, optimizer=True),
+                player_gw_xp(p, start_gw, optimizer=False),
                 2,
             ),
             "Horizon xP": round(item["in_xp"], 2),
@@ -4257,244 +4756,247 @@ if selected_out_label != "Select a player...":
 
 
 st.divider()
-st.markdown("### 🧠 My Squad → Strategised Transfer Route")
-st.caption(
-    "Enter your current 15-player squad. The route keeps squad and bank state from "
-    "one Gameweek to the next, rolls unused free transfers, can use multiple banked "
-    "FTs in one week, and can optionally take paid -4 transfers when their projected "
-    "net value justifies the hit."
-)
+with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False):
+    st.caption(
+        "Load or enter your current 15-player squad, then build the week-by-week "
+        "transfer route. Your selected squad remains saved between pages."
+    )
+    with st.container(key="transfer_fpl_import_card"):
+        st.markdown("#### 🔗 Load My FPL Squad")
+        fpl_id_col, fpl_load_col = st.columns([3, 1])
+        with fpl_id_col:
+            transfer_fpl_entry = st.text_input(
+                "FPL Team ID / Entry ID",
+                value=str(st.session_state.get("last_transfer_fpl_entry_id", "") or ""),
+                placeholder="e.g. 1234567",
+                key="transfer_fpl_entry_input",
+                help="The numeric ID from your FPL team/profile URL — not a footballer's player ID.",
+            )
+        with fpl_load_col:
+            st.write("")
+            st.write("")
+            transfer_load_fpl = st.button(
+                "Load FPL Team",
+                type="primary",
+                width="stretch",
+                key="transfer_load_fpl_team_button",
+            )
 
-with st.container(key="transfer_fpl_import_card"):
-    st.markdown("#### 🔗 Load My FPL Squad")
-    fpl_id_col, fpl_load_col = st.columns([3, 1])
-    with fpl_id_col:
-        transfer_fpl_entry = st.text_input(
-            "FPL Team ID / Entry ID",
-            value=str(st.session_state.get("last_transfer_fpl_entry_id", "") or ""),
-            placeholder="e.g. 1234567",
-            key="transfer_fpl_entry_input",
-            help="The numeric ID from your FPL team/profile URL — not a footballer's player ID.",
-        )
-    with fpl_load_col:
-        st.write("")
-        st.write("")
-        transfer_load_fpl = st.button(
-            "Load FPL Team",
-            type="primary",
-            width="stretch",
-            key="transfer_load_fpl_team_button",
-        )
-
-    if transfer_load_fpl:
-        normalized_entry = normalize_fpl_entry_id(transfer_fpl_entry)
-        if normalized_entry is None:
-            st.error("Enter a valid positive FPL Team ID / Entry ID.")
-        else:
-            with st.spinner("Loading the latest public FPL squad..."):
-                imported_squad, import_error = fetch_public_fpl_squad(
-                    normalized_entry, preferred_gw=start_gw
-                )
-            if import_error or not imported_squad:
-                st.error(import_error or "Could not load that FPL squad.")
+        if transfer_load_fpl:
+            normalized_entry = normalize_fpl_entry_id(transfer_fpl_entry)
+            if normalized_entry is None:
+                st.error("Enter a valid positive FPL Team ID / Entry ID.")
             else:
-                imported_ok, validation_error = apply_transfer_fpl_squad(imported_squad, players)
-                if not imported_ok:
-                    st.error(validation_error)
-                else:
-                    st.session_state["transfer_fpl_import_flash"] = (
-                        f"Loaded 15 players from FPL Team ID {normalized_entry} "
-                        f"(latest public squad: GW{imported_squad['gameweek']}) "
-                        f"with £{float(imported_squad.get('bank_m', 0.0) or 0.0):.1f}m in the bank."
+                with st.spinner("Loading the latest public FPL squad..."):
+                    imported_squad, import_error = fetch_public_fpl_squad(
+                        normalized_entry, preferred_gw=start_gw
                     )
-                    st.rerun()
+                if import_error or not imported_squad:
+                    st.error(import_error or "Could not load that FPL squad.")
+                else:
+                    imported_ok, validation_error = apply_transfer_fpl_squad(imported_squad, players)
+                    if not imported_ok:
+                        st.error(validation_error)
+                    else:
+                        st.session_state["transfer_fpl_import_flash"] = (
+                            f"Loaded 15 players from FPL Team ID {normalized_entry} "
+                            f"(latest public squad: GW{imported_squad['gameweek']}) "
+                            f"with £{float(imported_squad.get('bank_m', 0.0) or 0.0):.1f}m in the bank."
+                        )
+                        st.rerun()
 
-    transfer_import_flash = st.session_state.pop("transfer_fpl_import_flash", None)
-    if transfer_import_flash:
-        st.success(f"✅ {transfer_import_flash}")
+        transfer_import_flash = st.session_state.pop("transfer_fpl_import_flash", None)
+        if transfer_import_flash:
+            st.success(f"✅ {transfer_import_flash}")
 
-    transfer_import_info = st.session_state.get("transfer_fpl_import_info")
-    if isinstance(transfer_import_info, dict) and transfer_import_info.get("entry_id"):
-        import_label = (
-            f"FPL Team ID **{transfer_import_info['entry_id']}** · "
-            f"Imported from **GW{transfer_import_info.get('gameweek', '?')}**"
-        )
-        if transfer_import_info.get("entry_name"):
-            import_label += f" · **{transfer_import_info['entry_name']}**"
-        import_label += (
-            f" · Bank **£{float(transfer_import_info.get('bank_m', 0.0) or 0.0):.1f}m**"
-        )
-        st.caption(import_label)
+        transfer_import_info = st.session_state.get("transfer_fpl_import_info")
+        if isinstance(transfer_import_info, dict) and transfer_import_info.get("entry_id"):
+            import_label = (
+                f"FPL Team ID **{transfer_import_info['entry_id']}** · "
+                f"Imported from **GW{transfer_import_info.get('gameweek', '?')}**"
+            )
+            if transfer_import_info.get("entry_name"):
+                import_label += f" · **{transfer_import_info['entry_name']}**"
+            import_label += (
+                f" · Bank **£{float(transfer_import_info.get('bank_m', 0.0) or 0.0):.1f}m**"
+            )
+            st.caption(import_label)
 
-# --------------------------------------------------------------------------
-# PERSISTED TRANSFER SQUAD
-# --------------------------------------------------------------------------
-# Page widget keys can be cleaned by Streamlit when navigating away. Keep the
-# selected squad in a separate ordinary session-state key and rebuild widget
-# defaults whenever the Transfers page is opened again.
-persisted_transfer_ids = {
-    str(pid)
-    for pid in (st.session_state.get("persisted_transfer_squad_ids", []) or [])
-}
-
-# A Team-page import is authoritative on first arrival.
-if imported_team_players and not persisted_transfer_ids:
+    # --------------------------------------------------------------------------
+    # PERSISTED TRANSFER SQUAD
+    # --------------------------------------------------------------------------
+    # Page widget keys can be cleaned by Streamlit when navigating away. Keep the
+    # selected squad in a separate ordinary session-state key and rebuild widget
+    # defaults whenever the Transfers page is opened again.
     persisted_transfer_ids = {
-        str(p.get("id"))
-        for p in imported_team_players
-        if p.get("id") is not None
-    }
-    st.session_state["persisted_transfer_squad_ids"] = list(
-        persisted_transfer_ids
-    )
-
-if persisted_transfer_ids:
-    st.success(
-        f"✅ Squad loaded: {len(persisted_transfer_ids)}/15 players. "
-        "It will stay filled while you move between pages."
-    )
-
-with st.container(key="transfer_squad_position_grid"):
-    position_columns = st.columns(4)
-selected_by_pos = {}
-
-for col, pos_id in zip(position_columns, [1, 2, 3, 4]):
-    pos_players = [
-        p for p in players
-        if get_position_id(p) == pos_id
-    ]
-    labels = {
-        f"{p.get('web_name')} ({p.get('team_name')} · £{get_cost_m(p):.1f}M)": p
-        for p in sorted(pos_players, key=lambda x: x.get("web_name", ""))
+        str(pid)
+        for pid in (st.session_state.get("persisted_transfer_squad_ids", []) or [])
     }
 
-    widget_key = f"transfer_team_pos_{pos_id}"
-    desired_labels = [
-        label
-        for label, p in labels.items()
-        if str(p.get("id")) in persisted_transfer_ids
+    # A Team-page import is authoritative on first arrival.
+    if imported_team_players and not persisted_transfer_ids:
+        persisted_transfer_ids = {
+            str(p.get("id"))
+            for p in imported_team_players
+            if p.get("id") is not None
+        }
+        st.session_state["persisted_transfer_squad_ids"] = list(
+            persisted_transfer_ids
+        )
+
+    if persisted_transfer_ids:
+        st.success(
+            f"✅ Squad loaded: {len(persisted_transfer_ids)}/15 players. "
+            "It will stay filled while you move between pages."
+        )
+
+    with st.container(key="transfer_squad_position_grid"):
+        position_columns = st.columns(4)
+    selected_by_pos = {}
+
+    for col, pos_id in zip(position_columns, [1, 2, 3, 4]):
+        pos_players = [
+            p for p in players
+            if get_position_id(p) == pos_id
+        ]
+        labels = {
+            f"{p.get('web_name')} ({p.get('team_name')} · £{get_cost_m(p):.1f}M)": p
+            for p in sorted(pos_players, key=lambda x: x.get("web_name", ""))
+        }
+
+        widget_key = f"transfer_team_pos_{pos_id}"
+        desired_labels = [
+            label
+            for label, p in labels.items()
+            if str(p.get("id")) in persisted_transfer_ids
+        ]
+
+        # When returning from another page the widget key may have been removed.
+        # Re-seed it from the durable squad state every time it is missing.
+        if widget_key not in st.session_state:
+            st.session_state[widget_key] = desired_labels
+
+        with col:
+            chosen = st.multiselect(
+                f"{POS_MAP[pos_id]} — choose {POS_LIMITS[pos_id]}",
+                list(labels.keys()),
+                max_selections=POS_LIMITS[pos_id],
+                key=widget_key,
+            )
+            selected_by_pos[pos_id] = [labels[label] for label in chosen]
+
+    # Persist user edits to the non-widget squad store on every rerun. This is what
+    # makes an edited Transfer squad survive Team/App/History navigation as well.
+    current_transfer_squad = [
+        p
+        for pos_id in [1, 2, 3, 4]
+        for p in selected_by_pos.get(pos_id, [])
     ]
+    if current_transfer_squad:
+        st.session_state["persisted_transfer_squad_ids"] = [
+            p.get("id")
+            for p in current_transfer_squad
+            if p.get("id") is not None
+        ]
 
-    # When returning from another page the widget key may have been removed.
-    # Re-seed it from the durable squad state every time it is missing.
-    if widget_key not in st.session_state:
-        st.session_state[widget_key] = desired_labels
+    my_squad = list(current_transfer_squad)
 
-    with col:
-        chosen = st.multiselect(
-            f"{POS_MAP[pos_id]} — choose {POS_LIMITS[pos_id]}",
-            list(labels.keys()),
-            max_selections=POS_LIMITS[pos_id],
-            key=widget_key,
-        )
-        selected_by_pos[pos_id] = [labels[label] for label in chosen]
+    if my_squad:
+        total_cost = sum(get_cost_m(p) for p in my_squad)
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Players selected", f"{len(my_squad)}/15")
+        c2.metric("Squad value", f"£{total_cost:.1f}M")
+        c3.metric("Money in bank", f"£{starting_itb:.1f}M")
 
-# Persist user edits to the non-widget squad store on every rerun. This is what
-# makes an edited Transfer squad survive Team/App/History navigation as well.
-current_transfer_squad = [
-    p
-    for pos_id in [1, 2, 3, 4]
-    for p in selected_by_pos.get(pos_id, [])
-]
-if current_transfer_squad:
-    st.session_state["persisted_transfer_squad_ids"] = [
-        p.get("id")
-        for p in current_transfer_squad
-        if p.get("id") is not None
-    ]
+    def save_current_transfer_route(show_progress=False):
+        valid, error = validate_squad(my_squad)
+        if not valid:
+            return False, error
 
-my_squad = list(current_transfer_squad)
+        progress_bar = None
+        progress_text = None
+        progress_callback = None
+        if show_progress:
+            progress_text = st.empty()
+            progress_bar = st.progress(0)
 
-if my_squad:
-    total_cost = sum(get_cost_m(p) for p in my_squad)
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Players selected", f"{len(my_squad)}/15")
-    c2.metric("Squad value", f"£{total_cost:.1f}M")
-    c3.metric("Money in bank", f"£{starting_itb:.1f}M")
+            def progress_callback(completed, total, gw, phase):
+                total = max(1, int(total))
+                completed = max(0, min(int(completed), total))
+                pct = int(round(100.0 * completed / total))
+                if phase == "completed":
+                    label = f"Transfer route: GW{gw} complete ({completed}/{total})"
+                else:
+                    label = f"Transfer route: optimizing GW{gw} ({completed + 1}/{total})"
+                progress_text.caption(label)
+                progress_bar.progress(pct)
 
-def save_current_transfer_route(show_progress=False):
-    valid, error = validate_squad(my_squad)
-    if not valid:
-        return False, error
-
-    progress_bar = None
-    progress_text = None
-    progress_callback = None
-    if show_progress:
-        progress_text = st.empty()
-        progress_bar = st.progress(0)
-
-        def progress_callback(completed, total, gw, phase):
-            total = max(1, int(total))
-            completed = max(0, min(int(completed), total))
-            pct = int(round(100.0 * completed / total))
-            if phase == "completed":
-                label = f"Transfer route: GW{gw} complete ({completed}/{total})"
-            else:
-                label = f"Transfer route: optimizing GW{gw} ({completed + 1}/{total})"
-            progress_text.caption(label)
-            progress_bar.progress(pct)
-
-    route = build_transfer_route(
-        my_squad,
-        players,
-        target_gws,
-        starting_bank_m=starting_itb,
-        starting_ft=starting_ft,
-        saved_ft_cap=saved_ft_cap,
-        max_hits_per_gw=effective_max_hits,
-        progress_callback=progress_callback,
-    )
-
-    if progress_bar is not None:
-        progress_bar.progress(100)
-        progress_text.caption("Transfer route complete")
-    st.session_state["transfer_route"] = route
-    st.session_state["transfer_route_signature"] = (
-        tuple(sorted(player_key(p) for p in my_squad)),
-        tuple(target_gws),
-        float(starting_itb),
-        int(starting_ft),
-        int(saved_ft_cap),
-        int(effective_max_hits),
-    )
-    return True, None
-
-
-# Team exports request one automatic route build so the page is immediately
-# useful after navigation. This runs only once for each exported squad.
-if (
-    team_import_payload
-    and team_import_payload.get("auto_build_route")
-    and len(my_squad) == 15
-    and st.session_state.get("_auto_route_import_token")
-        != st.session_state.get("_team_import_token")
-):
-    ok, auto_error = save_current_transfer_route()
-    if ok:
-        st.session_state["_auto_route_import_token"] = st.session_state.get(
-            "_team_import_token"
-        )
-        st.session_state["team_to_transfers_payload"]["auto_build_route"] = False
-        st.success("Transfer route generated automatically from your Team squad.")
-    elif auto_error:
-        st.warning(
-            "The Team squad was imported, but the route could not be generated: "
-            + str(auto_error)
+        route = build_transfer_route(
+            my_squad,
+            players,
+            target_gws,
+            starting_bank_m=starting_itb,
+            starting_ft=starting_ft,
+            saved_ft_cap=saved_ft_cap,
+            max_hits_per_gw=effective_max_hits,
+            progress_callback=progress_callback,
         )
 
+        if progress_bar is not None:
+            progress_bar.progress(100)
+            progress_text.caption("Transfer route complete")
+        st.session_state["transfer_route"] = route
+        st.session_state["transfer_route_signature"] = (
+            tuple(sorted(player_key(p) for p in my_squad)),
+            tuple(target_gws),
+            float(starting_itb),
+            int(starting_ft),
+            int(saved_ft_cap),
+            int(effective_max_hits),
+        )
+        return True, None
 
-if st.button(
-    "🚀 Build / Refresh My Transfer Route",
-    type="primary",
-    width="stretch",
-):
-    ok, error = save_current_transfer_route(show_progress=True)
-    if not ok:
-        st.error(error)
-    else:
-        st.success("Transfer route generated.")
 
+    # Team exports request one automatic route build so the page is immediately
+    # useful after navigation. This runs only once for each exported squad.
+    if (
+        team_import_payload
+        and team_import_payload.get("auto_build_route")
+        and len(my_squad) == 15
+        and st.session_state.get("_auto_route_import_token")
+            != st.session_state.get("_team_import_token")
+    ):
+        ok, auto_error = save_current_transfer_route()
+        if ok:
+            st.session_state["_auto_route_import_token"] = st.session_state.get(
+                "_team_import_token"
+            )
+            st.session_state["team_to_transfers_payload"]["auto_build_route"] = False
+            st.success("Transfer route generated automatically from your Team squad.")
+        elif auto_error:
+            st.warning(
+                "The Team squad was imported, but the route could not be generated: "
+                + str(auto_error)
+            )
+
+
+    if st.button(
+        "🚀 Build / Refresh My Transfer Route",
+        type="primary",
+        width="stretch",
+    ):
+        ok, error = save_current_transfer_route(show_progress=True)
+        if not ok:
+            st.error(error)
+        else:
+            st.success("Transfer route generated.")
+
+
+
+# ==============================================================================
+# COLLAPSED MARKET WATCH
+# Keeps Market Watch available without adding permanent scroll length.
+# ==============================================================================
 # --------------------------------------------------------------------------
 # OPTIONAL HIT ANALYSIS
 # --------------------------------------------------------------------------
@@ -4700,6 +5202,7 @@ if route and signature == current_signature:
 
             if idx < len(route) - 1:
                 st.divider()
+
 
 
 st.markdown(
@@ -5104,6 +5607,212 @@ st.markdown(
     .st-key-transfer_fpl_import_card [data-testid="stHorizontalBlock"] {
         gap: 0.4rem !important;
     }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+
+# v23 — Market Watch / Evidence responsive TABLE design
+st.markdown(
+    r"""
+<style>
+
+/* =========================================================
+   SEGMENTED SELECTORS
+   ========================================================= */
+.st-key-market_watch_views div[role="radiogroup"],
+.st-key-transfer_evidence div[role="radiogroup"] {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    width: min(100%, 560px) !important;
+    gap: 0.28rem !important;
+    padding: 0.28rem !important;
+    margin: 0.28rem 0 0.55rem !important;
+    border-radius: 1rem !important;
+    background: color-mix(in srgb, var(--fpl-card) 95%, var(--fpl-bg)) !important;
+    border: 1px solid color-mix(in srgb, var(--fpl-border) 17%, transparent) !important;
+    box-shadow:
+        5px 5px 12px color-mix(in srgb, var(--fpl-text) 7%, transparent),
+        -5px -5px 12px color-mix(in srgb, white 50%, transparent) !important;
+}
+
+.st-key-market_watch_views div[role="radiogroup"] > label,
+.st-key-transfer_evidence div[role="radiogroup"] > label {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 2.40rem !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0.40rem 0.68rem !important;
+    margin: 0 !important;
+    border-radius: 0.76rem !important;
+    background: transparent !important;
+    box-sizing: border-box !important;
+    cursor: pointer !important;
+}
+
+.st-key-market_watch_views div[role="radiogroup"] > label > div:first-child,
+.st-key-transfer_evidence div[role="radiogroup"] > label > div:first-child {
+    display: none !important;
+}
+
+.st-key-market_watch_views div[role="radiogroup"] > label p,
+.st-key-transfer_evidence div[role="radiogroup"] > label p {
+    margin: 0 !important;
+    font-weight: 800 !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+}
+
+.st-key-market_watch_views div[role="radiogroup"] > label:has(input:checked),
+.st-key-transfer_evidence div[role="radiogroup"] > label:has(input:checked) {
+    background: color-mix(in srgb, var(--fpl-accent) 18%, var(--fpl-card)) !important;
+    box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--fpl-accent) 52%, transparent),
+        0 3px 8px color-mix(in srgb, var(--fpl-accent) 10%, transparent) !important;
+}
+
+
+/* =========================================================
+   DESKTOP
+   ========================================================= */
+.st-key-market_watch_desktop,
+.st-key-transfer_evidence_desktop {
+    display: block !important;
+}
+
+.st-key-market_watch_mobile,
+.st-key-transfer_evidence_mobile {
+    display: none !important;
+}
+
+.st-key-market_watch_desktop .transfer-table-scroll,
+.st-key-transfer_evidence_desktop .transfer-table-scroll {
+    border-radius: 0.92rem !important;
+    border: 1px solid color-mix(in srgb, var(--fpl-border) 17%, transparent) !important;
+    background: var(--fpl-card) !important;
+    box-shadow:
+        6px 6px 14px color-mix(in srgb, var(--fpl-text) 6%, transparent),
+        -6px -6px 14px color-mix(in srgb, white 48%, transparent) !important;
+}
+
+
+/* =========================================================
+   MOBILE — TABLE, NOT CARDS
+   ========================================================= */
+@media (max-width: 640px) {
+
+    .st-key-market_watch_views div[role="radiogroup"],
+    .st-key-transfer_evidence div[role="radiogroup"] {
+        width: 100% !important;
+        gap: 0.18rem !important;
+        padding: 0.22rem !important;
+        border-radius: 0.86rem !important;
+    }
+
+    .st-key-market_watch_views div[role="radiogroup"] > label,
+    .st-key-transfer_evidence div[role="radiogroup"] > label {
+        min-height: 2.18rem !important;
+        padding: 0.30rem 0.16rem !important;
+        border-radius: 0.64rem !important;
+    }
+
+    .st-key-market_watch_views div[role="radiogroup"] > label p,
+    .st-key-transfer_evidence div[role="radiogroup"] > label p {
+        font-size: 0.60rem !important;
+        line-height: 1.05 !important;
+    }
+
+    .st-key-market_watch_desktop,
+    .st-key-transfer_evidence_desktop {
+        display: none !important;
+    }
+
+    .st-key-market_watch_mobile,
+    .st-key-transfer_evidence_mobile {
+        display: block !important;
+        width: 100% !important;
+    }
+
+    /* Compact native Neumorphic table shell */
+    .mw-phone-table,
+    .evidence-phone-table {
+        width: 100% !important;
+        max-height: 420px !important;
+        overflow: auto !important;
+        border-radius: 0.82rem !important;
+        border: 1px solid color-mix(in srgb, var(--fpl-border) 17%, transparent) !important;
+        background: var(--fpl-card) !important;
+        box-shadow:
+            4px 4px 10px color-mix(in srgb, var(--fpl-text) 7%, transparent),
+            -4px -4px 10px color-mix(in srgb, white 48%, transparent) !important;
+        -webkit-overflow-scrolling: touch !important;
+        scrollbar-width: thin !important;
+        isolation: isolate !important;
+    }
+
+    .mw-phone-table table.neo-table,
+    .evidence-phone-table table.neo-table {
+        width: 100% !important;
+        min-width: 0 !important;
+        table-layout: fixed !important;
+        margin: 0 !important;
+        border: 0 !important;
+        box-shadow: none !important;
+        background: transparent !important;
+    }
+
+    .mw-phone-table table.neo-table th,
+    .mw-phone-table table.neo-table td,
+    .evidence-phone-table table.neo-table th,
+    .evidence-phone-table table.neo-table td {
+        padding: 0.42rem 0.30rem !important;
+        font-size: 0.56rem !important;
+        line-height: 1.10 !important;
+        vertical-align: middle !important;
+        border-right: 1px solid var(--fpl-border-soft) !important;
+        border-bottom: 1px solid var(--fpl-border-soft) !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+
+    .mw-phone-table table.neo-table th,
+    .evidence-phone-table table.neo-table th {
+        background: color-mix(in srgb, var(--fpl-table-head) 38%, var(--fpl-card)) !important;
+        font-size: 0.50rem !important;
+        font-weight: 900 !important;
+        text-transform: uppercase !important;
+    }
+
+    /* Player gets more width; remaining columns share the rest. */
+    .mw-phone-table table.neo-table th:first-child,
+    .mw-phone-table table.neo-table td:first-child,
+    .evidence-phone-table table.neo-table th:first-child,
+    .evidence-phone-table table.neo-table td:first-child {
+        width: 28% !important;
+        font-weight: 800 !important;
+        text-align: left !important;
+    }
+
+    .mw-phone-table table.neo-table th:not(:first-child),
+    .mw-phone-table table.neo-table td:not(:first-child),
+    .evidence-phone-table table.neo-table th:not(:first-child),
+    .evidence-phone-table table.neo-table td:not(:first-child) {
+        text-align: center !important;
+    }
+
+    /* Six-column tables need slightly tighter secondary columns. */
+    .mw-phone-table table.neo-table th:nth-child(2),
+    .mw-phone-table table.neo-table td:nth-child(2) {
+        width: 10% !important;
+    }
+
+    /* No nested horizontal-scroll trickery; the compact mobile tables fit
+       the phone viewport by design. */
 }
 </style>
 """,
