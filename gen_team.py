@@ -347,6 +347,10 @@ def solve_current_gw_joint(players, budget=1000):
     }
 
     objective = np.zeros(total_vars, dtype=float)
+    # Primary objective is the DISPLAYED/raw scoring XI only. Bench economics and
+    # decision-only form/role evidence are allowed to
+    # break near-ties, never to materially downgrade the XI.
+    primary_objective = np.zeros(total_vars, dtype=float)
 
     for i, p in enumerate(players):
         try:
@@ -362,6 +366,7 @@ def solve_current_gw_joint(players, budget=1000):
 
         # Starter: total value becomes full xP.
         objective[n + i] += xp[i] * (1.0 - bench_weight)
+        primary_objective[n + i] += float(p.get('predicted_points', 0.0) or 0.0)
 
         # Useful cheap defensive reserves receive a small squad-value bonus.
         # It is cancelled on the starter variable, so it only matters if the
@@ -415,12 +420,9 @@ def solve_current_gw_joint(players, budget=1000):
         coeff[:n] = mask
         add_row(coeff, 0, 3)
 
-        # Diversify the XI: at most two starters from one club. The 15-player
-        # squad may still contain the normal FPL maximum of three. This prevents
-        # one incorrect fixture read from simultaneously sinking three starters.
-        starter_coeff = np.zeros(total_vars)
-        starter_coeff[n:] = mask
-        add_row(starter_coeff, 0, 2)
+        # FPL's actual club constraint is max three players in the 15-man squad.
+        # Do NOT add a separate max-two-starters rule here: it is not an FPL rule
+        # and it can make the pipeline artifact disagree with the Team-page MILP.
 
     # ---------- starting XI ----------
     coeff = np.zeros(total_vars)
@@ -458,19 +460,38 @@ def solve_current_gw_joint(players, budget=1000):
             upper[i] = 0.0
             upper[n + i] = 0.0
 
+    base_A = np.vstack(rows)
+    base_lb = np.array(lbs, dtype=float)
+    base_ub = np.array(ubs, dtype=float)
+    bounds = Bounds(lower, upper)
+    integrality = np.ones(total_vars)
+
+    # Stage 1: maximize the starting XI.
+    primary_res = milp(
+        c=-primary_objective,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=LinearConstraint(base_A, base_lb, base_ub),
+    )
+    if not primary_res.success or primary_res.x is None:
+        return None
+
+    # Stage 2: bench quality/budget efficiency may break a near-tie only.
+    # A one-GW pipeline team may sacrifice at most 0.10 decision xP from the
+    # best XI; this keeps the pipeline artifact aligned with the Team page.
+    primary_optimum = float(np.dot(primary_objective, primary_res.x))
+    stage2_A = np.vstack([base_A, primary_objective])
+    stage2_lb = np.append(base_lb, primary_optimum - 0.10)
+    stage2_ub = np.append(base_ub, np.inf)
+
     res = milp(
         c=-objective,
-        integrality=np.ones(total_vars),
-        bounds=Bounds(lower, upper),
-        constraints=LinearConstraint(
-            np.vstack(rows),
-            np.array(lbs, dtype=float),
-            np.array(ubs, dtype=float),
-        ),
+        integrality=integrality,
+        bounds=bounds,
+        constraints=LinearConstraint(stage2_A, stage2_lb, stage2_ub),
     )
-
     if not res.success or res.x is None:
-        return None
+        res = primary_res
 
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     xi_idx = np.where(res.x[n:] > 0.5)[0]

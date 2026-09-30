@@ -1085,6 +1085,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
     weights = horizon_weights(target_gws)
     weighted_xi_coeff = np.zeros(total_vars, dtype=float)
+    # Primary football objective: displayed/raw XI + captain xP only. Bench quality
+    # and decision-only role/form evidence are secondary so hidden tie-breakers
+    # cannot override a materially better visible XI.
+    primary_xi_coeff = np.zeros(total_vars, dtype=float)
 
     # ------------------------------------------------------------------
     # ROLE + CAPTAIN-AWARE OBJECTIVE
@@ -1113,21 +1117,27 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             bench_w = bench_insurance_weight(p)
 
             if planned_chip == 'Bench Boost':
-                # Bench Boost scores all 15 players. The squad variable therefore
-                # receives the full xP and the starter variable needs no extra
-                # contribution for this GW.
+                # Bench Boost is the one case where the bench is part of the
+                # primary scoring objective because all 15 players score.
                 weighted_xi_coeff[i] += xp_val * gw_w
+                primary_xi_coeff[i] += xp_by_gw[gi, i] * gw_w
             else:
+                # Normal GW: bench value is secondary only. The primary objective
+                # sees the starting XI at full displayed/raw xP and ignores reserves.
                 weighted_xi_coeff[i] += xp_val * gw_w * bench_w
                 weighted_xi_coeff[start + i] += (
                     xp_val * gw_w * (1.0 - bench_w)
                 )
+                primary_xi_coeff[start + i] += xp_by_gw[gi, i] * gw_w
 
             # Normal captaincy = one extra copy. Triple Captain = two extra
-            # copies on top of the starter's normal points.
+            # copies on top of the starter's normal points. Captaincy is primary.
             captain_multiplier = 2.0 if planned_chip == 'Triple Captain' else 1.0
             weighted_xi_coeff[captain_start + i] += (
                 xp_val * gw_w * captain_multiplier
+            )
+            primary_xi_coeff[captain_start + i] += (
+                xp_by_gw[gi, i] * gw_w * captain_multiplier
             )
 
     # ------------------------------------------------------------------
@@ -1360,18 +1370,54 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     bounds = Bounds(lower_bounds, upper_bounds)
     integrality = np.ones(total_vars)
 
-    res = milp(
-        c=-weighted_xi_coeff,
+    # ------------------------------------------------------------------
+    # LEXICOGRAPHIC XI-FIRST OPTIMIZATION
+    # ------------------------------------------------------------------
+    # Stage 1 finds the best possible DISPLAYED/raw XI + captain xP score. Stage 2 may
+    # improve bench insurance/budget efficiency, but only inside a very small
+    # primary-score tolerance. This prevents a stronger bench from replacing a
+    # materially better starter (the churn observed around small price moves).
+    #
+    # 0.10 weighted xP per selected GW is deliberately below normal forecast
+    # noise and is small enough that the visible XI remains the controlling
+    # decision. Bench Boost remains fully primary above.
+    XI_PRIMARY_TOLERANCE_PER_GW = 0.10
+
+    primary_res = milp(
+        c=-primary_xi_coeff,
         integrality=integrality,
         bounds=bounds,
         constraints=constraints,
     )
 
-    if not res.success or res.x is None:
+    if not primary_res.success or primary_res.x is None:
         return None, (
             "No legal squad could be found for the selected locks and horizon. "
             "Check budget, position limits, max-3-per-team, and player availability."
         )
+
+    primary_optimum = float(np.dot(primary_xi_coeff, primary_res.x))
+    primary_tolerance = XI_PRIMARY_TOLERANCE_PER_GW * total_horizon_weight
+
+    # Keep every Stage-2 solution within the permitted XI/captain loss.
+    primary_floor_row = csr_matrix(primary_xi_coeff.reshape(1, -1))
+    A_stage2 = sparse_vstack([A, primary_floor_row], format="csr")
+    constraints_stage2 = LinearConstraint(
+        A_stage2,
+        np.append(np.array(lbs), primary_optimum - primary_tolerance),
+        np.append(np.array(ubs), np.inf),
+    )
+
+    res = milp(
+        c=-weighted_xi_coeff,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints_stage2,
+    )
+
+    # Defensive fallback: Stage 1 is already a valid legal optimum.
+    if not res.success or res.x is None:
+        res = primary_res
 
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
@@ -1429,7 +1475,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_chip_aware_role_budget_v13_fixed_xi",
+        "optimization_method": "joint_squad_weekly_xi_primary_lexicographic_v14",
         "planned_chip_schedule": {
             str(gw): chip for gw, chip in sorted(chip_schedule.items())
         },
@@ -1893,49 +1939,21 @@ def player_gw_xp(player, gw):
 
 
 def fixed_squad_decision_xp(player, gw):
+    """Weekly-XI authority: use the same displayed/raw xP shown to the user.
+
+    Availability and expected minutes are already embedded upstream in predicted
+    xP. Once the legal 15-player squad is fixed, hidden price, bench, form or
+    role tie-breakers must not make a lower displayed-xP player start ahead of a
+    higher displayed-xP player.
     """
-    Decision xP for WEEKLY XI selection once the 15-player squad is fixed.
-
-    Important separation:
-      - squad construction may use budget/value/bench-economics;
-      - weekly XI selection must not use player price or starter rebates.
-
-    We therefore use upstream optimizer xP plus the existing Team live-role
-    reliability adjustment, but no budget-efficiency or bench-value terms.
-    """
-    key = f"GW{int(gw)}"
-    optimizer_map = player.get("optimizer_xp_by_gw", {}) or {}
-    raw_map = player.get("predicted_xp_by_gw", {}) or {}
-
-    try:
-        if key in optimizer_map:
-            base = max(0.0, float(optimizer_map[key] or 0.0))
-        elif key in raw_map:
-            base = max(0.0, float(raw_map[key] or 0.0))
-        else:
-            base = max(
-                0.0,
-                float(
-                    player.get(
-                        "optimizer_xP",
-                        player.get("predicted_xP", player.get("predicted_points", 0.0)),
-                    )
-                    or 0.0
-                ),
-            )
-    except (TypeError, ValueError):
-        base = 0.0
-
-    return base * live_role_reliability_multiplier(player, gw, [gw])
-
+    return player_gw_xp(player, gw)
 
 def choose_best_weekly_xi(squad, gw):
     """
     Pick the best legal XI from an existing 15-player squad for one GW.
 
-    Selection uses decision xP only. Player price, bench-budget rebates and
-    squad-construction economics cannot change who starts once the squad exists.
-    Displayed totals remain raw player xP.
+    Selection uses displayed/raw xP only. Player price, bench-budget rebates and
+    squad-construction tie-breakers cannot change who starts once the squad exists.
     """
     if not squad:
         return [], [], '', 0.0

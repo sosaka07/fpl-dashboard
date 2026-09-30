@@ -1715,28 +1715,17 @@ TEAM_TARGET_IN_BONUS_PER_GW = 0.14
 TEAM_TARGET_OUT_PENALTY_PER_GW = 0.10
 
 def _active_team_target_keys(gws):
-    gws = list(gws or [])
-    if not gws:
-        return None
-    try:
-        selected_start = int(st.session_state.get("transfer_start_gw", gws[0]))
-        selected_end = int(st.session_state.get("transfer_end_gw", gws[-1]))
-    except (TypeError, ValueError):
-        selected_start, selected_end = int(gws[0]), int(gws[-1])
-    horizon_key = f"{selected_start}_{selected_end}"
-    targets = st.session_state.get("model_optimal_targets_by_horizon", {}) or {}
-    payload = targets.get(horizon_key) if isinstance(targets, dict) else None
-    if not isinstance(payload, dict):
-        return None
-    try:
-        current_mtime = os.path.getmtime("fpl_predictions_latest.json")
-    except OSError:
-        current_mtime = None
-    stored_mtime = payload.get("prediction_mtime")
-    if stored_mtime is not None and current_mtime is not None and abs(float(stored_mtime)-float(current_mtime)) > 1e-6:
-        return None
-    ids = [str(pid) for pid in (payload.get("player_ids", []) or []) if pid is not None]
-    return set(ids) if len(ids) == 15 else None
+    """Team's re-optimized 15 is intentionally NOT a transfer target.
+
+    Transfers must evaluate the actually owned squad from marginal OUT -> IN
+    improvement (xP, fixtures, form/role, blanks, bank and FT/hit cost). A small
+    market-price movement can legitimately reshuffle a global 15-man optimum;
+    allowing that moving target to steer transfers creates artificial churn.
+
+    Keep this compatibility hook returning no target so the older call sites and
+    diagnostic fields remain harmless without rewriting unrelated transfer logic.
+    """
+    return None
 
 def _same_team_same_position_close_call_prefers_out(player_out, player_in, gws):
     """Return True when a proposed sideways teammate swap should be rejected.

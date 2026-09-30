@@ -3544,11 +3544,36 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # player-specific replacement mapping is hard-coded.
         # ------------------------------------------------------------------
         team_selection_role_floor = 0.0
+
+        # A single isolated start should not make a player look nailed after
+        # several completed league fixtures.  The normal live-role model above
+        # already knows about every completed opportunity (including cameos and
+        # zero-minute non-appearances); this extra latest-selection boost is only
+        # warranted when the latest start has some evidence of durability.
+        #
+        # Keep the fast-learning behaviour in GW1/GW2, and also allow a genuine
+        # replacement opportunity (injury/suspension/selection vacancy) to earn
+        # the boost.  Otherwise, from the third completed opportunity onward,
+        # require either repeated starts or at least a 50% season start rate.
+        role_opportunities = int(history_profile.get("opportunities", 0) or 0)
+        live_start_rate_for_selection = max(
+            0.0,
+            min(1.0, float(history_profile.get("start_rate", 0.0) or 0.0)),
+        )
+        latest_start_has_durability = (
+            role_opportunities <= 2
+            or starts_26_27 >= 2.0
+            or live_start_rate_for_selection >= 0.50
+            or latest_regular_absences > 0
+            or positional_opportunity_pressure > 0.0
+        )
+
         if (
             start_gw > 1
             and latest_role_is_current_team_sample
             and latest_role_started
             and current_availability_mult > 0.0
+            and latest_start_has_durability
         ):
             latest_minute_share = latest_role_minutes / 90.0
             team_selection_role_floor = (
