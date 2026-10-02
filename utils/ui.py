@@ -50,12 +50,7 @@ def load_css(file_name="style.css", *, missing_warning=None):
 
 
 def render_page_logo():
-    """Render the FP2 dashboard logo safely at the top-right of every page.
-
-    Uses a dedicated keyed Streamlit container with an explicit minimum height
-    so page-specific CSS cannot collapse/crop the logo. The logo stays in
-    normal document flow.
-    """
+    """Render the FP2 logo at the top-right, clear of Streamlit mobile chrome."""
     logo_path = Path(__file__).resolve().parents[1] / "assets" / "fp2_logo.png"
     if not logo_path.exists():
         return
@@ -68,17 +63,6 @@ def render_page_logo():
         .st-key-fp2_page_logo_slot {
             width: 100% !important;
             min-height: 64px !important;
-            height: auto !important;
-            overflow: visible !important;
-            margin: 0 !important;
-            padding: 0 !important;
-        }
-        .st-key-fp2_page_logo_slot > div,
-        .st-key-fp2_page_logo_slot [data-testid="stVerticalBlock"],
-        .st-key-fp2_page_logo_slot [data-testid="stElementContainer"],
-        .st-key-fp2_page_logo_slot [data-testid="stMarkdownContainer"] {
-            min-height: 0 !important;
-            height: auto !important;
             overflow: visible !important;
             margin: 0 !important;
             padding: 0 !important;
@@ -91,7 +75,6 @@ def render_page_logo():
             align-items: center;
             overflow: visible;
             margin: 0 0 0.35rem 0;
-            padding: 0;
             box-sizing: border-box;
         }
         .fp2-page-logo {
@@ -100,14 +83,8 @@ def render_page_logo():
             height: 52px;
             max-width: 18vw;
             object-fit: contain;
-            object-position: center;
-            flex: 0 0 auto;
         }
         @media (max-width: 640px) {
-            /* Streamlit's mobile menu / running-status controls occupy the
-               top-right corner. Keep the FP2 logo in normal flow, but move
-               it below that chrome so it can never sit underneath the
-               three-dot menu or loading indicator. */
             .st-key-fp2_page_logo_slot {
                 min-height: 84px !important;
                 padding-top: 38px !important;
@@ -117,7 +94,6 @@ def render_page_logo():
                 min-height: 42px;
                 margin-bottom: 0.25rem;
                 padding-right: 0.15rem;
-                align-items: center;
             }
             .fp2-page-logo {
                 width: 78px;
