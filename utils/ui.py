@@ -6,6 +6,9 @@ logic must remain outside this module."""
 
 from __future__ import annotations
 
+import base64
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 
@@ -44,6 +47,94 @@ def load_css(file_name="style.css", *, missing_warning=None):
     except FileNotFoundError:
         # Safe fallback: missing optional theme override must never stop the app.
         pass
+
+
+def render_page_logo():
+    """Render the FP2 dashboard logo safely at the top-right of every page.
+
+    Uses a dedicated keyed Streamlit container with an explicit minimum height
+    so page-specific CSS cannot collapse/crop the logo. The logo stays in
+    normal document flow.
+    """
+    logo_path = Path(__file__).resolve().parents[1] / "assets" / "fp2_logo.png"
+    if not logo_path.exists():
+        return
+
+    encoded = base64.b64encode(logo_path.read_bytes()).decode("ascii")
+
+    st.markdown(
+        """
+        <style>
+        .st-key-fp2_page_logo_slot {
+            width: 100% !important;
+            min-height: 64px !important;
+            height: auto !important;
+            overflow: visible !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .st-key-fp2_page_logo_slot > div,
+        .st-key-fp2_page_logo_slot [data-testid="stVerticalBlock"],
+        .st-key-fp2_page_logo_slot [data-testid="stElementContainer"],
+        .st-key-fp2_page_logo_slot [data-testid="stMarkdownContainer"] {
+            min-height: 0 !important;
+            height: auto !important;
+            overflow: visible !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .fp2-page-logo-row {
+            width: 100%;
+            min-height: 60px;
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            overflow: visible;
+            margin: 0 0 0.35rem 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        .fp2-page-logo {
+            display: block;
+            width: 104px;
+            height: 52px;
+            max-width: 18vw;
+            object-fit: contain;
+            object-position: center;
+            flex: 0 0 auto;
+        }
+        @media (max-width: 640px) {
+            /* Streamlit's mobile menu / running-status controls occupy the
+               top-right corner. Keep the FP2 logo in normal flow, but move
+               it below that chrome so it can never sit underneath the
+               three-dot menu or loading indicator. */
+            .st-key-fp2_page_logo_slot {
+                min-height: 84px !important;
+                padding-top: 38px !important;
+                box-sizing: border-box !important;
+            }
+            .fp2-page-logo-row {
+                min-height: 42px;
+                margin-bottom: 0.25rem;
+                padding-right: 0.15rem;
+                align-items: center;
+            }
+            .fp2-page-logo {
+                width: 78px;
+                height: 40px;
+                max-width: 24vw;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    with st.container(key="fp2_page_logo_slot"):
+        st.markdown(
+            f'<div class="fp2-page-logo-row"><img class="fp2-page-logo" src="data:image/png;base64,{encoded}" alt="FP2 logo"></div>',
+            unsafe_allow_html=True,
+        )
 
 
 def render_mobile_bottom_dock(active_page):

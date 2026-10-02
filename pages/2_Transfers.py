@@ -19,7 +19,7 @@ import requests
 import numpy as np
 import pandas as pd
 import streamlit as st
-from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock
+from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 
 
 st.set_page_config(
@@ -51,6 +51,10 @@ load_css(
         "Using Streamlit defaults."
     ),
 )
+
+# Render after all Transfer-page stylesheets are loaded.
+# This prevents later CSS injection from collapsing/cropping the logo container.
+render_page_logo()
 
 
 # Mobile-only layout refinements. Desktop remains unchanged.

@@ -11,7 +11,7 @@ import pandas as pd
 import re
 import html
 import streamlit as st
-from utils.ui import load_css, render_mobile_bottom_dock
+from utils.ui import load_css, render_mobile_bottom_dock, render_page_logo
 from utils.theme import visual_theme_page_stylesheet
 
 # --- 1. MUST BE FIRST STREAMLIT COMMAND ---
@@ -20,6 +20,8 @@ st.set_page_config(
     page_icon="⚽",
     layout="wide"
 )
+
+render_page_logo()
 
 # --- 2. Navigation Link & Helper Functions ---
 nav_team, nav_transfers, nav_history = st.columns(3)

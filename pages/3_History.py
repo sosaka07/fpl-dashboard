@@ -17,7 +17,7 @@ import streamlit as st
 import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
-from utils.ui import load_css, render_mobile_bottom_dock
+from utils.ui import load_css, render_mobile_bottom_dock, render_page_logo
 
 
 st.set_page_config(
@@ -25,6 +25,8 @@ st.set_page_config(
     page_icon="📚",
     layout="wide",
 )
+
+render_page_logo()
 
 
 load_css("style.css")

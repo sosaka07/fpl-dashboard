@@ -16,7 +16,7 @@ import streamlit.components.v1 as components
 import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
-from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock
+from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 from utils.common import normalize_position, extract_cost
 
 # Premier League season boundary. The actual selectable range is detected
@@ -29,6 +29,8 @@ st.set_page_config(
     page_icon="⚽",
     layout="wide"
 )
+
+render_page_logo()
 
 # --- Dynamic External CSS Loader & Pitch Styles ---
 load_css("style.css")
