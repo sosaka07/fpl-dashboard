@@ -12,6 +12,7 @@ import html
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
@@ -31,21 +32,608 @@ st.set_page_config(
 
 # --- Dynamic External CSS Loader & Pitch Styles ---
 load_css("style.css")
-render_mobile_bottom_dock("team")
+
+if "team_screenshot_mode" not in st.session_state:
+    st.session_state["team_screenshot_mode"] = False
+if "team_capture_requested" not in st.session_state:
+    st.session_state["team_capture_requested"] = False
+
+TEAM_SCREENSHOT_MODE = bool(st.session_state.get("team_screenshot_mode", False))
+
+# Keep the fixed bottom dock away from the bench during normal use.
+st.markdown(
+    """
+    <style>
+    [data-testid="stMainBlockContainer"] {
+        padding-bottom: 8.5rem !important;
+    }
+
+    /* Match Screenshot to the existing Send to Transfers button without
+       modifying the Transfers button itself. */
+    .st-key-enter_team_screenshot_mode button {
+        width: 136px !important;
+        min-width: 136px !important;
+        max-width: 136px !important;
+        justify-content: center !important;
+        white-space: nowrap !important;
+    }
+
+    .st-key-team_summary_status {
+        margin-top: 0.65rem !important;
+    }
+
+    @media (max-width: 760px) {
+        .st-key-enter_team_screenshot_mode button {
+            width: 130px !important;
+            min-width: 130px !important;
+            max-width: 130px !important;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+if not TEAM_SCREENSHOT_MODE:
+    render_mobile_bottom_dock("team")
 
 
 # Page-specific pitch / bench styling lives outside the Python logic.
 load_css("styles/team.css")
 
+# Mobile pitch readability override.
+# Keep PC/tablet untouched. On phones, use narrower cards inside their existing
+# spacer-column tracks plus larger row separation, similar to established FPL apps.
+st.markdown(
+    """
+    <style>
+    @media (max-width: 640px) {
+        /* More vertical field space: rows should read as four distinct lines. */
+        .st-key-oldlook_pitch_surface {
+            padding-top: 14px !important;
+            padding-bottom: 18px !important;
+        }
+
+        .st-key-oldlook_pitch_surface > div[data-testid="stVerticalBlock"] {
+            gap: 20px !important;
+        }
+
+        /* The Streamlit spacer-column system already gives symmetric positions.
+           Make the cards narrower INSIDE those tracks to create visible gaps. */
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_"] .player-card {
+            width: 84% !important;
+            max-width: 84% !important;
+            min-width: 0 !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            min-height: 64px !important;
+            padding: 5px 2px !important;
+            box-sizing: border-box !important;
+        }
+
+        /* Remove legacy extra row margins; the 20px parent gap owns vertical rhythm. */
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_"] {
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+        }
+
+        /* Bench gets the same clean separation between four cards. */
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_"] .player-card-bench {
+            width: 84% !important;
+            max-width: 84% !important;
+            min-width: 0 !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            min-height: 58px !important;
+            padding: 5px 2px !important;
+            box-sizing: border-box !important;
+        }
+
+        /* Keep the badge completely inside the narrower card. */
+        .st-key-oldlook_pitch_surface .player-badge,
+        .st-key-oldlook_bench_surface .player-badge {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            overflow: hidden !important;
+            padding: 2px 2px !important;
+            gap: 1px !important;
+        }
+
+        .st-key-oldlook_pitch_surface .badge-cost,
+        .st-key-oldlook_pitch_surface .badge-xp,
+        .st-key-oldlook_bench_surface .badge-cost,
+        .st-key-oldlook_bench_surface .badge-xp {
+            min-width: 0 !important;
+            max-width: 50% !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: clip !important;
+            font-size: 0.43rem !important;
+        }
+
+        .st-key-oldlook_pitch_surface .player-name {
+            font-size: 0.58rem !important;
+        }
+        .st-key-oldlook_pitch_surface .player-pos-team {
+            font-size: 0.43rem !important;
+        }
+
+        .st-key-oldlook_bench_surface .player-name {
+            font-size: 0.55rem !important;
+        }
+        .st-key-oldlook_bench_surface .player-pos-team {
+            font-size: 0.41rem !important;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
-# Navigation link matching app structure
-st.page_link("predictions.py", label="Back to Main Dashboard", icon="🏠")
+if TEAM_SCREENSHOT_MODE:
+    st.markdown(
+        """
+        <style>
+        [data-testid="stSidebar"],
+        [data-testid="stSidebarCollapsedControl"],
+        [data-testid="stHeader"],
+        [data-testid="stToolbar"],
+        [data-testid="stDecoration"],
+        [data-testid="stExpander"],
+        footer,
+        .mobile-bottom-dock,
+        .bottom-dock,
+        [class*="bottom-dock"],
+        [class*="mobile-bottom"] {
+            display: none !important;
+        }
 
-st.title("⚽ Interactive Squad Builder & Optimizer")
-st.markdown("Automated squad optimization using Mixed-Integer Linear Programming (MILP) balanced against budget, position, and multi-gameweek horizons.")
+        body > div[data-testid="stAppViewContainer"] div[style*="position: fixed"][style*="bottom: 0"] {
+            display: none !important;
+        }
+
+        /* Exit control floats over the frame and does not consume vertical
+           capture space. Chrome supports :has(), which Streamlit runs in. */
+        [data-testid="stHorizontalBlock"]:has(.st-key-exit_team_screenshot_mode) {
+            position: absolute !important;
+            height: 0 !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+            z-index: 1000 !important;
+            width: 100% !important;
+        }
+        .st-key-exit_team_screenshot_mode {
+            position: fixed !important;
+            top: 0.8rem !important;
+            right: 1.0rem !important;
+            z-index: 1001 !important;
+        }
+
+        .st-key-capture_team_screenshot_mode {
+            position: fixed !important;
+            right: 1.0rem !important;
+            bottom: 1.0rem !important;
+            z-index: 1001 !important;
+        }
+
+        [data-testid="stAppViewContainer"],
+        [data-testid="stMain"],
+        .main {
+            background: #ecebe7 !important;
+        }
+
+        [data-testid="stMainBlockContainer"] {
+            max-width: 1120px !important;
+            width: min(1120px, 94vw) !important;
+            margin: 0.75rem auto 0.95rem auto !important;
+            padding: 0 !important;
+            background: transparent !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            box-sizing: border-box !important;
+            min-height: 0 !important;
+            height: auto !important;
+            flex: 0 0 auto !important;
+            align-self: flex-start !important;
+        }
+
+        .st-key-team_capture_frame {
+            width: 100% !important;
+            margin: 0 auto !important;
+            padding: 22px !important;
+            background: #ecebe7 !important;
+            border: 1px solid #c9c5bd !important;
+            border-radius: 22px !important;
+            box-shadow:
+                10px 10px 22px rgba(176, 172, 164, 0.34),
+                -8px -8px 18px rgba(255, 255, 255, 0.78) !important;
+            box-sizing: border-box !important;
+            min-height: 0 !important;
+            height: auto !important;
+            overflow: hidden !important;
+        }
+
+        [data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"] {
+            min-height: 0 !important;
+            height: auto !important;
+            flex: 0 0 auto !important;
+        }
+
+        [data-testid="stVerticalBlock"] {
+            gap: 0.50rem !important;
+        }
+
+        /* In screenshot mode, give the real player cards breathing room
+           without changing the optimizer or underlying Team-page structure. */
+        .st-key-oldlook_pitch_surface .player-card {
+            transform: scale(0.94) !important;
+            transform-origin: center center !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_"] {
+            margin-top: 0.18rem !important;
+            margin-bottom: 0.18rem !important;
+        }
+
+        /* Remove separators / leftover chrome from the clean capture frame. */
+        [data-testid="stMainBlockContainer"] hr {
+            display: none !important;
+        }
+
+        /* Give the status/caption breathing room below the points summary. */
+        .st-key-team_summary_status {
+            margin-top: 0.85rem !important;
+            margin-bottom: 0.55rem !important;
+        }
+
+        /* Keep section headings visibly above their surfaces instead of
+           visually merging into the pitch / bench borders. */
+        .st-key-team_pitch_heading {
+            margin-top: 0.35rem !important;
+            margin-bottom: 0.55rem !important;
+            padding-bottom: 0.12rem !important;
+            position: relative !important;
+            z-index: 3 !important;
+        }
+
+        .st-key-team_bench_heading {
+            margin-top: 0.75rem !important;
+            margin-bottom: 0.55rem !important;
+            padding-bottom: 0.12rem !important;
+            position: relative !important;
+            z-index: 3 !important;
+        }
+
+        .st-key-team_pitch_heading h2,
+        .st-key-team_bench_heading h2 {
+            line-height: 1.22 !important;
+            margin: 0 !important;
+        }
+
+        /* Desktop capture: fit the complete framed card into one normal
+           browser viewport while keeping equal left/right margins. */
+        @media (min-width: 1101px) {
+            [data-testid="stMainBlockContainer"] {
+                zoom: 0.86 !important;
+                max-width: 1280px !important;
+                width: min(1280px, 96vw) !important;
+                margin: 0.35rem auto 0.45rem auto !important;
+            }
+
+            .st-key-team_capture_frame {
+                padding: 24px !important;
+            }
+
+            .st-key-team_summary_status {
+                margin-top: 0.55rem !important;
+                margin-bottom: 0.35rem !important;
+            }
+            .st-key-team_pitch_heading {
+                margin-top: 0.18rem !important;
+                margin-bottom: 0.30rem !important;
+            }
+            .st-key-team_bench_heading {
+                margin-top: 0.45rem !important;
+                margin-bottom: 0.32rem !important;
+            }
+        }
+
+        /* Desktop/tablet screenshot mode keeps the real UI at native scale. */
+        @media (max-width: 1100px) and (min-width: 761px) {
+            [data-testid="stMainBlockContainer"] {
+                max-width: 980px !important;
+                width: 96vw !important;
+            }
+            .st-key-team_capture_frame {
+                padding: 20px !important;
+            }
+        }
+
+        /* Mobile: preserve the app's real responsive cards, but give the
+           screenshot frame equal side margins and clear section-title gaps. */
+        @media (max-width: 760px) {
+            [data-testid="stMainBlockContainer"] {
+                width: calc(100% - 24px) !important;
+                max-width: 420px !important;
+                margin: 12px auto 18px auto !important;
+                zoom: 1 !important;
+                overflow: visible !important;
+            }
+
+            .st-key-team_capture_frame {
+                /* Keep the screenshot border, but preserve almost the same usable
+                   width as the normal mobile Team page. The previous 16px inset
+                   made every st.columns card track materially narrower. */
+                padding: 4px !important;
+                border-radius: 18px !important;
+            }
+
+            [data-testid="stVerticalBlock"] {
+                gap: 0.42rem !important;
+            }
+
+            .st-key-team_summary_status {
+                margin-top: 0.72rem !important;
+                margin-bottom: 0.60rem !important;
+            }
+
+            .st-key-team_pitch_heading {
+                margin-top: 0.55rem !important;
+                margin-bottom: 0.70rem !important;
+                padding-bottom: 0.20rem !important;
+            }
+
+            .st-key-team_bench_heading {
+                margin-top: 0.90rem !important;
+                margin-bottom: 0.70rem !important;
+                padding-bottom: 0.20rem !important;
+            }
+
+            .st-key-team_pitch_heading h2,
+            .st-key-team_bench_heading h2 {
+                line-height: 1.25 !important;
+                margin: 0 !important;
+            }
+
+            /* Screenshot Mode deliberately reuses the SAME mobile card geometry
+               as the normal Team page. No additional scaling/width overrides here. */
+            .st-key-oldlook_pitch_surface .player-card,
+            .st-key-oldlook_bench_surface .player-card-bench {
+                transform: none !important;
+            }
+
+            /* The price and horizon xP must remain on one line inside the pill,
+               exactly like the normal mobile Team cards. */
+            .st-key-oldlook_pitch_surface .player-badge,
+            .st-key-oldlook_bench_surface .player-badge {
+                flex-wrap: nowrap !important;
+                min-width: 0 !important;
+                overflow: hidden !important;
+            }
+            .st-key-oldlook_pitch_surface .badge-cost,
+            .st-key-oldlook_pitch_surface .badge-xp,
+            .st-key-oldlook_bench_surface .badge-cost,
+            .st-key-oldlook_bench_surface .badge-xp {
+                white-space: nowrap !important;
+                flex-shrink: 0 !important;
+            }
+
+            /* Keep the player surfaces from rising underneath the headings. */
+            .st-key-team_visualiser_shell,
+            .st-key-oldlook_pitch_surface,
+            .st-key-oldlook_bench_surface {
+                position: relative !important;
+                z-index: 1 !important;
+            }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    shot_spacer, shot_col, exit_col = st.columns([6.6, 1.5, 1.9])
+    with shot_col:
+        if st.button(
+            "📸 Save Screenshot",
+            key="capture_team_screenshot_mode",
+            width="content",
+            help="Capture exactly the bordered Team frame as a PNG.",
+        ):
+            st.session_state["team_capture_requested"] = True
+            st.rerun()
+
+    with exit_col:
+        if st.button(
+            "✕ Exit Screenshot Mode",
+            key="exit_team_screenshot_mode",
+            width="content",
+        ):
+            st.session_state["team_capture_requested"] = False
+            st.session_state["team_screenshot_mode"] = False
+            # Screenshot mode must never leave a stale horizon result behind.
+            # Force one clean re-evaluation of the currently selected horizon
+            # when the normal Team page resumes.
+            st.session_state.pop("active_gw_key", None)
+            st.rerun()
+else:
+    st.page_link("predictions.py", label="Back to Main Dashboard", icon="🏠")
+
+    st.title("⚽ Interactive Squad Builder & Optimizer")
+    st.markdown(
+        "Automated squad optimization using Mixed-Integer Linear Programming (MILP) "
+        "balanced against budget, position, and multi-gameweek horizons."
+    )
+
+# Mobile-only final geometry tune.
+# Keep the improved spacing from the latest version, but restore the previous
+# card proportions and text sizes that were more readable.
+st.markdown(
+    """
+    <style>
+    @media (max-width: 640px) {
+        /* Keep the improved pitch symmetry / row spacing. */
+        .st-key-oldlook_pitch_surface {
+            padding-top: 14px !important;
+            padding-bottom: 24px !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_gkp_"],
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_def_"],
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_mid_"] {
+            padding-bottom: 10px !important;
+            box-sizing: border-box !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_fwd_"] {
+            padding-bottom: 0 !important;
+            box-sizing: border-box !important;
+        }
+
+        /* Restore the previous preferred row-specific card widths.
+           This prevents the five MID cards from touching each other. */
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_gkp_"] .player-card {
+            width: 128% !important;
+            max-width: 128% !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_def_"] .player-card {
+            width: 132% !important;
+            max-width: 132% !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_mid_"] .player-card {
+            width: 114% !important;
+            max-width: 114% !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_fwd_"] .player-card {
+            width: 128% !important;
+            max-width: 128% !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_"] .player-card {
+            min-width: 0 !important;
+            min-height: 54px !important;
+            padding: 4px 4px !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            border-radius: 12px !important;
+            box-sizing: border-box !important;
+        }
+
+        /* Restore the larger, more readable text. */
+        .st-key-oldlook_pitch_surface .player-name {
+            font-size: 0.58rem !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+        }
+
+        .st-key-oldlook_pitch_surface [class*="st-key-spacedrow_mid_"] .player-name {
+            font-size: 0.55rem !important;
+        }
+
+        /* Keep C / VC badges fully above the player name on mobile.
+           The base team.css already centres them horizontally; only lift them
+           a few pixels more so Mbeumo/Saka remain completely unobstructed. */
+        .st-key-oldlook_pitch_surface .player-card .captain-marker,
+        .st-key-oldlook_pitch_surface .player-card .vice-marker {
+            top: -11px !important;
+        }
+
+        /* Keep enough clearance for the badge without wasting card space. */
+        .st-key-oldlook_pitch_surface .player-card:has(.captain-marker),
+        .st-key-oldlook_pitch_surface .player-card:has(.vice-marker) {
+            padding-top: 9px !important;
+        }
+
+        .st-key-oldlook_pitch_surface .player-pos-team {
+            font-size: 0.43rem !important;
+        }
+
+        /* Keep the latest bench spacing/centering, but remove excess white
+           space inside each card and restore the previous readable text. */
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] .player-card-bench {
+            width: 126% !important;
+            max-width: 126% !important;
+            min-width: 0 !important;
+            min-height: 58px !important;
+            padding: 4px 4px !important;
+            margin-left: auto !important;
+            margin-right: auto !important;
+            border-radius: 12px !important;
+            box-sizing: border-box !important;
+        }
+
+        /* Bench name size adapts to the actual player-name length.
+           Short names use the available white space; only genuinely long
+           names step down enough to fit cleanly. */
+        .st-key-oldlook_bench_surface .player-name {
+            line-height: 1.04 !important;
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: clip !important;
+            overflow-wrap: normal !important;
+            word-break: normal !important;
+            min-height: 1.9em !important;
+            display: block !important;
+        }
+
+        .st-key-oldlook_bench_surface .player-name.bench-name-short {
+            font-size: 0.60rem !important;
+        }
+
+        .st-key-oldlook_bench_surface .player-name.bench-name-medium {
+            font-size: 0.53rem !important;
+        }
+
+        .st-key-oldlook_bench_surface .player-name.bench-name-long {
+            font-size: 0.48rem !important;
+        }
+
+        .st-key-oldlook_bench_surface .player-pos-team {
+            font-size: 0.39rem !important;
+        }
+
+        .st-key-oldlook_pitch_surface .player-badge,
+        .st-key-oldlook_bench_surface .player-badge {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            overflow: hidden !important;
+            padding: 2px 3px !important;
+            gap: 2px !important;
+            border-radius: 8px !important;
+        }
+
+        .st-key-oldlook_pitch_surface .badge-cost,
+        .st-key-oldlook_pitch_surface .badge-xp,
+        .st-key-oldlook_bench_surface .badge-cost,
+        .st-key-oldlook_bench_surface .badge-xp {
+            min-width: 0 !important;
+            max-width: 50% !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: clip !important;
+            font-size: 0.43rem !important;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 
 # --- HELPER FUNCTIONS FOR MILP OPTIMIZATION ---
+
 
 def extract_gw_xp_map(p, target_gws, optimizer=False):
     """
@@ -4426,9 +5014,17 @@ def generate_card_html(
             '</div>'
         )
     else:
+        web_name = str(p.get("web_name") or "Player")
+        if len(web_name) <= 8:
+            bench_name_size_class = "bench-name-short"
+        elif len(web_name) <= 11:
+            bench_name_size_class = "bench-name-medium"
+        else:
+            bench_name_size_class = "bench-name-long"
+
         inner_html = (
             f'{captain_marker}'
-            f'<div class="player-name">{p["web_name"]}</div>'
+            f'<div class="player-name {bench_name_size_class}">{web_name}</div>'
             f'<div class="player-pos-team">{pos_str} • {p.get("team_name", "N/A")}</div>'
             f'<div class="player-badge">'
             f'<span class="badge-cost">£{cost_val:.1f}M</span>'
@@ -5090,6 +5686,25 @@ if isinstance(_transfers_payload, dict):
     st.session_state.pop("squad_data", None)
     st.session_state.pop("active_gw_key", None)
 
+def _invalidate_team_horizon_state():
+    """Invalidate only horizon-derived Team state when a GW selector changes."""
+    for _key in (
+        "active_gw_key",
+        "squad_data",
+        "chip_plan",
+        "chip_opportunities",
+        "chip_plan_range",
+        "manual_chip_strategy",
+        "manual_chip_strategy_signature",
+        "custom_starting_xi",
+        "custom_bench",
+        "custom_lineup_active",
+        "team_selected_player_id",
+        "team_pending_removed_player",
+    ):
+        st.session_state.pop(_key, None)
+
+
 st.sidebar.header("🗓️ Gameweek Horizon Range")
 
 # Streamlit can discard page-specific widget keys while navigating. Restore Team
@@ -5111,6 +5726,7 @@ start_gw = st.sidebar.selectbox(
     format_func=lambda x: f"Gameweek {x}",
     index=0,
     key="team_start_gw",
+    on_change=_invalidate_team_horizon_state,
 )
 
 end_options = [gw for gw in available_gws if gw >= start_gw]
@@ -5134,6 +5750,7 @@ end_gw = st.sidebar.selectbox(
     format_func=lambda x: f"Gameweek {x}",
     index=default_end_index,
     key="team_end_gw",
+    on_change=_invalidate_team_horizon_state,
 )
 
 # Persist every user horizon change independently of this page's widget keys.
@@ -5194,8 +5811,6 @@ horizon_changed = (
 )
 
 if horizon_changed:
-    st.session_state.active_gw_key = active_state_key
-
     if team_squad_mode == "user" and len(user_squad_ids) == 15:
         # Lock all 15 user-owned players into the optimizer. The solver can still
         # choose the best legal XI/captain/bench for the NEW horizon, but it cannot
@@ -5205,33 +5820,43 @@ if horizon_changed:
             user_squad_ids,
             base_budget=1000,
         )
-        st.session_state.squad_data, squad_err = solve_optimal_squad(
+        _candidate_squad, squad_err = solve_optimal_squad(
             all_players,
             user_squad_ids,
             budget=owned_squad_budget,
         )
 
-        if squad_err or not st.session_state.squad_data:
-            # Do not silently discard the user's squad if fresh player data makes
-            # one of the stored IDs unavailable. Keep the previous squad visible
-            # and surface a warning instead.
-            st.warning(
-                "Your saved squad could not be fully re-evaluated for this horizon. "
-                "The previous squad has been kept instead of replacing it with the "
-                "model default."
+        if squad_err or not _candidate_squad:
+            # Safety first: never display an old-horizon result under a new
+            # horizon label. Stop instead of silently keeping stale predictions.
+            st.error(
+                "The saved squad could not be re-evaluated for the selected "
+                "Gameweek horizon. No previous-horizon prediction has been "
+                "shown. Please reset to the model-optimal squad or refresh "
+                "the prediction data."
             )
-        else:
-            st.session_state["persisted_team_squad_ids"] = list(user_squad_ids)
+            st.stop()
+
+        st.session_state.squad_data = _candidate_squad
+        st.session_state["persisted_team_squad_ids"] = list(user_squad_ids)
     else:
         # No user-owned squad: normal model-following behaviour.
         st.session_state["team_squad_mode"] = "model"
-        st.session_state.squad_data, _ = solve_optimal_squad(all_players, [], budget=1000)
-
-        new_horizon_squad = (
-            st.session_state.squad_data.get("squad", [])
-            if st.session_state.squad_data
-            else []
+        _candidate_squad, squad_err = solve_optimal_squad(
+            all_players,
+            [],
+            budget=1000,
         )
+        if squad_err or not _candidate_squad:
+            st.error(
+                "The optimizer could not produce a valid squad for the selected "
+                "Gameweek horizon. The previous horizon has not been reused."
+            )
+            st.stop()
+
+        st.session_state.squad_data = _candidate_squad
+
+        new_horizon_squad = st.session_state.squad_data.get("squad", [])
         st.session_state["persisted_team_squad_ids"] = [
             p.get("id")
             for p in new_horizon_squad
@@ -5243,6 +5868,9 @@ if horizon_changed:
             target_gws,
             locked_player_ids=[],
         )
+
+    # Mark this horizon as active ONLY after a successful fresh solve.
+    st.session_state.active_gw_key = active_state_key
 
     # A horizon change invalidates lineup/chip calculations, regardless of mode.
     st.session_state.pop('chip_plan', None)
@@ -5850,149 +6478,267 @@ if squad_data:
     # Desktop keeps the existing four-metric summary. On mobile, the same data
     # is condensed into an FPL-style three-column scoreboard so the pitch starts
     # much higher on the screen.
-    with st.container(key="team_summary_desktop_heading"):
-        st.subheader(
-            f"🏆 {'Custom' if custom_active else 'Optimal'} Squad Summary "
-            f"({gw_range_label})"
-        )
-
-    with st.container(key="team_summary_desktop"):
-        mcol1, mcol2, mcol3, mcol4 = st.columns(4)
-        mcol1.metric("Selected Formation", active_formation)
-        mcol2.metric(
-            f"Base XI xP ({gw_range_label})",
-            f"{active_xi_xp:.2f} xP",
-            delta=(
-                f"{active_xi_xp - model_xi_xp:+.2f} vs optimal"
-                if custom_active
-                else None
-            ),
-        )
-        mcol3.metric(
-            "Captain-Adjusted xP",
-            f"{captain_adjusted_xp:.2f} xP",
-            delta=f"+{captain_bonus_xp:.2f} captain bonus",
-        )
-        mcol4.metric(
-            "Current Squad Value",
-            f"£{squad_value_m:.1f}M",
-        )
-
-    # Mobile scoreboard:
-    # left  = formation + base XI xP
-    # centre = captain-adjusted total (primary number)
-    # right = squad value + upcoming GW
-    mobile_summary_html = (
-        '<div class="team-mobile-summary-wrap">'
-        f'<div class="team-mobile-summary-title">'
-        f'{"Custom" if custom_active else "Optimal"} Squad · {gw_range_label}'
-        '</div>'
-        '<div class="team-mobile-scoreboard">'
-        '<div class="team-mobile-scoreboard-side">'
-        '<div class="team-mobile-scoreboard-label">Formation</div>'
-        f'<div class="team-mobile-scoreboard-side-main">{html.escape(str(active_formation))}</div>'
-        '<div class="team-mobile-scoreboard-sub-label">Base xP</div>'
-        f'<div class="team-mobile-scoreboard-side-sub">{active_xi_xp:.2f}</div>'
-        '</div>'
-        '<div class="team-mobile-scoreboard-centre">'
-        '<div class="team-mobile-scoreboard-label">Total xP</div>'
-        f'<div class="team-mobile-scoreboard-total">{captain_adjusted_xp:.2f}</div>'
-        '<div class="team-mobile-scoreboard-caption">Captain adjusted</div>'
-        f'<div class="team-mobile-captain-bonus">+{captain_bonus_xp:.2f} captain</div>'
-        '</div>'
-        '<div class="team-mobile-scoreboard-side">'
-        '<div class="team-mobile-scoreboard-label">Squad value</div>'
-        f'<div class="team-mobile-scoreboard-side-main">£{squad_value_m:.1f}M</div>'
-        '<div class="team-mobile-scoreboard-sub-label">Upcoming</div>'
-        f'<div class="team-mobile-scoreboard-side-sub">GW{primary_gw}</div>'
-        '</div>'
-        '</div>'
-        '</div>'
-    )
-    st.markdown(mobile_summary_html, unsafe_allow_html=True)
-
-    with st.container(key="team_summary_status"):
-        if custom_active:
-            st.caption(
-                f"✏️ Custom XI active · Model-optimal XI: **{model_xi_xp:.2f} xP** · "
-                f"Current bench: **{active_bench_xp:.2f} xP**."
-            )
-        else:
-            st.caption(
-                f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
+    with st.container(key="team_capture_frame"):
+        with st.container(key="team_summary_desktop_heading"):
+            st.subheader(
+                f"🏆 {'Custom' if custom_active else 'Optimal'} Squad Summary "
+                f"({gw_range_label})"
             )
 
-    # TEAM -> TRANSFERS handoff moved directly below the pitch.
+        with st.container(key="team_summary_desktop"):
+            mcol1, mcol2, mcol3, mcol4 = st.columns(4)
+            mcol1.metric("Selected Formation", active_formation)
+            mcol2.metric(
+                f"Base XI xP ({gw_range_label})",
+                f"{active_xi_xp:.2f} xP",
+                delta=(
+                    f"{active_xi_xp - model_xi_xp:+.2f} vs optimal"
+                    if custom_active
+                    else None
+                ),
+            )
+            mcol3.metric(
+                "Captain-Adjusted xP",
+                f"{captain_adjusted_xp:.2f} xP",
+                delta=f"+{captain_bonus_xp:.2f} captain bonus",
+            )
+            mcol4.metric(
+                "Current Squad Value",
+                f"£{squad_value_m:.1f}M",
+            )
 
-    # -------------------------------------------------------------------------
-    # PRIMARY MOBILE-FIRST TEAM VIEW
-    # -------------------------------------------------------------------------
-    primary_captain, primary_vice, _ = resolve_captaincy_for_gw(
-        active_xi,
-        primary_gw,
-        st.session_state.captaincy_choices,
-    )
-    primary_c_key = lineup_player_key(primary_captain) if primary_captain else None
-    primary_vc_key = lineup_player_key(primary_vice) if primary_vice else None
+        # Mobile scoreboard:
+        # left  = formation + base XI xP
+        # centre = captain-adjusted total (primary number)
+        # right = squad value + upcoming GW
+        mobile_summary_html = (
+            '<div class="team-mobile-summary-wrap">'
+            f'<div class="team-mobile-summary-title">'
+            f'{"Custom" if custom_active else "Optimal"} Squad · {gw_range_label}'
+            '</div>'
+            '<div class="team-mobile-scoreboard">'
+            '<div class="team-mobile-scoreboard-side">'
+            '<div class="team-mobile-scoreboard-label">Formation</div>'
+            f'<div class="team-mobile-scoreboard-side-main">{html.escape(str(active_formation))}</div>'
+            '<div class="team-mobile-scoreboard-sub-label">Base xP</div>'
+            f'<div class="team-mobile-scoreboard-side-sub">{active_xi_xp:.2f}</div>'
+            '</div>'
+            '<div class="team-mobile-scoreboard-centre">'
+            '<div class="team-mobile-scoreboard-label">Total xP</div>'
+            f'<div class="team-mobile-scoreboard-total">{captain_adjusted_xp:.2f}</div>'
+            '<div class="team-mobile-scoreboard-caption">Captain adjusted</div>'
+            f'<div class="team-mobile-captain-bonus">+{captain_bonus_xp:.2f} captain</div>'
+            '</div>'
+            '<div class="team-mobile-scoreboard-side">'
+            '<div class="team-mobile-scoreboard-label">Squad value</div>'
+            f'<div class="team-mobile-scoreboard-side-main">£{squad_value_m:.1f}M</div>'
+            '<div class="team-mobile-scoreboard-sub-label">Upcoming</div>'
+            f'<div class="team-mobile-scoreboard-side-sub">GW{primary_gw}</div>'
+            '</div>'
+            '</div>'
+            '</div>'
+        )
+        st.markdown(mobile_summary_html, unsafe_allow_html=True)
 
-    render_pitch_visualizer(
-        active_xi,
-        active_bench,
-        target_gws,
-        all_players_full,
-        squad_data,
-        captain_key=primary_c_key,
-        vice_key=primary_vc_key,
-    )
+        with st.container(key="team_summary_status"):
+            if custom_active:
+                st.caption(
+                    f"✏️ Custom XI active · Model-optimal XI: **{model_xi_xp:.2f} xP** · "
+                    f"Current bench: **{active_bench_xp:.2f} xP**."
+                )
+            else:
+                st.caption(
+                    f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
+                )
 
-    current_squad = active_xi + active_bench
+        # TEAM -> TRANSFERS handoff moved directly below the pitch.
 
-    if st.button(
-        "🔁 Send to Transfers",
-        key="send_squad_to_transfers",
-        width="content",
-    ):
-        squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
-        exported_ids = [
-            p.get("id")
-            for p in current_squad
-            if p.get("id") is not None
-        ]
-        if len(exported_ids) == 15:
-            st.session_state["team_squad_mode"] = "user"
-            st.session_state["persisted_user_team_squad_ids"] = list(exported_ids)
-            st.session_state["persisted_team_squad_ids"] = list(exported_ids)
+        # -------------------------------------------------------------------------
+        # PRIMARY MOBILE-FIRST TEAM VIEW
+        # -------------------------------------------------------------------------
+        primary_captain, primary_vice, _ = resolve_captaincy_for_gw(
+            active_xi,
+            primary_gw,
+            st.session_state.captaincy_choices,
+        )
+        primary_c_key = lineup_player_key(primary_captain) if primary_captain else None
+        primary_vc_key = lineup_player_key(primary_vice) if primary_vice else None
 
-        st.session_state["persisted_transfer_squad_ids"] = list(exported_ids)
-        for _pos_id in (1, 2, 3, 4):
-            st.session_state.pop(f"transfer_team_pos_{_pos_id}", None)
-
-        # If this is still the exact squad loaded from an FPL Team ID, carry
-        # the OFFICIAL bank value from FPL rather than inferring bank as
-        # £100m - current squad cost. The latter is not equivalent once player
-        # prices have moved.
-        exported_id_set = {str(pid) for pid in exported_ids if pid is not None}
-        saved_fpl_import = st.session_state.get("fpl_import_info") or {}
-        imported_id_set = {
-            str(pid)
-            for pid in (saved_fpl_import.get("element_ids", []) or [])
-            if pid is not None
-        }
-        use_official_bank = bool(
-            imported_id_set
-            and exported_id_set == imported_id_set
-            and saved_fpl_import.get("bank_m") is not None
+        render_pitch_visualizer(
+            active_xi,
+            active_bench,
+            target_gws,
+            all_players_full,
+            squad_data,
+            captain_key=primary_c_key,
+            vice_key=primary_vc_key,
         )
 
-        handoff_bank_m = (
-            float(saved_fpl_import.get("bank_m", 0.0) or 0.0)
-            if use_official_bank
-            else round(max(0.0, 100.0 - squad_cost_m), 1)
-        )
+        current_squad = active_xi + active_bench
 
-        st.session_state["team_to_transfers_payload"] = {
-            "player_ids": list(exported_ids),
-            "player_fallbacks": [
+    # Screenshot Mode uses the actual themed Team UI above as the capture surface.
+    if TEAM_SCREENSHOT_MODE:
+        if st.session_state.get("team_capture_requested", False):
+            # Clear first so a future rerun cannot download repeatedly.
+            st.session_state["team_capture_requested"] = False
+
+            safe_range = re.sub(r"[^A-Za-z0-9_-]+", "_", str(gw_range_label)).strip("_")
+            capture_name = f"optimal_team_{safe_range or 'FPL'}.png"
+            capture_request_id = os.urandom(4).hex()
+
+            # Capture exactly the visible screenshot-mode border.
+            # No extra crop, no reconstructed frame, no guessed padding.
+            capture_html = f"""
+            <div id="team-capture-run-{capture_request_id}" style="display:none"></div>
+            <script type="module">
+            (async function() {{
+                const pdoc = window.parent.document;
+                const runId = "{capture_request_id}";
+                if (pdoc.body.dataset.lastTeamCaptureRun === runId) return;
+                pdoc.body.dataset.lastTeamCaptureRun = runId;
+
+                function notice(message, ok) {{
+                    let box = pdoc.getElementById("team-capture-notice");
+                    if (!box) {{
+                        box = pdoc.createElement("div");
+                        box.id = "team-capture-notice";
+                        Object.assign(box.style, {{
+                            position: "fixed",
+                            left: "50%",
+                            bottom: "18px",
+                            transform: "translateX(-50%)",
+                            zIndex: "999999",
+                            padding: "10px 16px",
+                            borderRadius: "12px",
+                            fontFamily: "sans-serif",
+                            fontSize: "13px",
+                            boxShadow: "0 4px 18px rgba(0,0,0,.18)"
+                        }});
+                        pdoc.body.appendChild(box);
+                    }}
+                    box.textContent = message;
+                    box.style.background = ok ? "#ffffff" : "#fff1ef";
+                    box.style.color = ok ? "#222222" : "#8a1f11";
+                    clearTimeout(box._timer);
+                    box._timer = setTimeout(() => box.remove(), 3200);
+                }}
+
+                const hidden = [
+                    pdoc.querySelector('.st-key-capture_team_screenshot_mode'),
+                    pdoc.querySelector('.st-key-exit_team_screenshot_mode')
+                ].filter(Boolean);
+
+                try {{
+                    notice("Preparing screenshot…", true);
+
+                    // Capture exactly the bordered screenshot frame.
+                    const target = pdoc.querySelector('.st-key-team_capture_frame');
+                    if (!target) throw new Error("Screenshot border not found");
+
+                    hidden.forEach(el => {{
+                        el.dataset.captureOldVisibility = el.style.visibility || "";
+                        el.style.visibility = "hidden";
+                    }});
+
+                    await new Promise(resolve => setTimeout(resolve, 120));
+
+                    const mod = await import("https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/+esm");
+                    const pixelRatio = Math.min(
+                        2,
+                        Math.max(1.5, window.parent.devicePixelRatio || 1.5)
+                    );
+
+                    // Capture the bordered element itself, exactly as rendered.
+                    const dataUrl = await mod.toPng(target, {{
+                        cacheBust: true,
+                        pixelRatio: pixelRatio,
+                        backgroundColor: "#ecebe7",
+                        skipAutoScale: true
+                    }});
+
+                    hidden.forEach(el => {{
+                        el.style.visibility = el.dataset.captureOldVisibility || "";
+                        delete el.dataset.captureOldVisibility;
+                    }});
+
+                    const link = pdoc.createElement("a");
+                    link.download = {capture_name!r};
+                    link.href = dataUrl;
+                    pdoc.body.appendChild(link);
+                    link.click();
+                    link.remove();
+
+                    delete pdoc.body.dataset.lastTeamCaptureRun;
+                    notice("Screenshot saved.", true);
+                }} catch (err) {{
+                    hidden.forEach(el => {{
+                        el.style.visibility = el.dataset.captureOldVisibility || "";
+                        delete el.dataset.captureOldVisibility;
+                    }});
+                    delete pdoc.body.dataset.lastTeamCaptureRun;
+                    notice(
+                        "Could not capture screenshot: " +
+                        (err && err.message ? err.message : String(err)),
+                        false
+                    );
+                    console.error("Team screenshot capture failed", err);
+                }}
+            }})();
+            </script>
+            """
+            components.html(capture_html, height=0)
+
+        st.stop()
+
+    action_col_left, action_col_spacer, action_col_right = st.columns([1.8, 6.4, 1.8], vertical_alignment="center")
+
+    with action_col_left:
+        if st.button(
+            "🔁 Send to Transfers",
+            key="send_squad_to_transfers",
+            width="content",
+        ):
+            squad_cost_m = float(squad_data.get("squad_cost", 0.0) or 0.0)
+            exported_ids = [
+                p.get("id")
+                for p in current_squad
+                if p.get("id") is not None
+            ]
+            if len(exported_ids) == 15:
+                st.session_state["team_squad_mode"] = "user"
+                st.session_state["persisted_user_team_squad_ids"] = list(exported_ids)
+                st.session_state["persisted_team_squad_ids"] = list(exported_ids)
+
+            st.session_state["persisted_transfer_squad_ids"] = list(exported_ids)
+            for _pos_id in (1, 2, 3, 4):
+                st.session_state.pop(f"transfer_team_pos_{_pos_id}", None)
+
+            # If this is still the exact squad loaded from an FPL Team ID, carry
+            # the OFFICIAL bank value from FPL rather than inferring bank as
+            # £100m - current squad cost. The latter is not equivalent once player
+            # prices have moved.
+            exported_id_set = {str(pid) for pid in exported_ids if pid is not None}
+            saved_fpl_import = st.session_state.get("fpl_import_info") or {}
+            imported_id_set = {
+                str(pid)
+                for pid in (saved_fpl_import.get("element_ids", []) or [])
+                if pid is not None
+            }
+            use_official_bank = bool(
+                imported_id_set
+                and exported_id_set == imported_id_set
+                and saved_fpl_import.get("bank_m") is not None
+            )
+
+            handoff_bank_m = (
+                float(saved_fpl_import.get("bank_m", 0.0) or 0.0)
+                if use_official_bank
+                else round(max(0.0, 100.0 - squad_cost_m), 1)
+            )
+
+            st.session_state["team_to_transfers_payload"] = {
+                "player_ids": list(exported_ids),
+                "player_fallbacks": [
                 {
                     "web_name": p.get("web_name", ""),
                     "team_name": p.get("team_name", ""),
@@ -6011,7 +6757,17 @@ if squad_data:
                 else "Team page"
             ),
         }
-        st.switch_page("pages/2_Transfers.py")
+            st.switch_page("pages/2_Transfers.py")
+
+    with action_col_right:
+        if st.button(
+            "📸 Screenshot",
+            key="enter_team_screenshot_mode",
+            help="Show only the real themed summary, pitch and bench for a uniform screenshot.",
+            width="content",
+        ):
+            st.session_state["team_screenshot_mode"] = True
+            st.rerun()
 
     with st.container(key="team_interaction_hint"):
         st.caption(
