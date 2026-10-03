@@ -20,6 +20,7 @@ import requests
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 
 
@@ -5643,17 +5644,25 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         }
         [class*="st-key-transfer_decision_"] table.neo-table th {
             background: color-mix(in srgb, var(--fpl-accent) 8%, var(--fpl-card)) !important;
-            color: var(--fpl-text) !important;
+            color: var(--text-color) !important;
             border: 0 !important;
-            border-bottom: 1px solid color-mix(in srgb, var(--fpl-text) 12%, transparent) !important;
+            border-bottom: 1px solid color-mix(in srgb, var(--text-color) 12%, transparent) !important;
             box-shadow: none !important;
         }
         [class*="st-key-transfer_decision_"] table.neo-table td {
             background: transparent !important;
-            color: var(--fpl-text) !important;
+            color: var(--text-color) !important;
             border: 0 !important;
-            border-bottom: 1px solid color-mix(in srgb, var(--fpl-text) 7%, transparent) !important;
+            border-bottom: 1px solid color-mix(in srgb, var(--text-color) 7%, transparent) !important;
             box-shadow: none !important;
+        }
+
+        /* Use Streamlit's live theme text colour for every table descendant.
+           This keeps Decision Board text readable in both light and dark mode
+           on desktop and mobile. */
+        [class*="st-key-transfer_decision_"] table.neo-table th *,
+        [class*="st-key-transfer_decision_"] table.neo-table td * {
+            color: var(--text-color) !important;
         }
         [class*="st-key-transfer_decision_"] table.neo-table tbody tr:last-child td {
             border-bottom: 0 !important;
@@ -5664,6 +5673,87 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         </style>
         """,
         unsafe_allow_html=True,
+    )
+
+
+    # Decision Board live theme contrast.
+    # CSS variables can be stale during Streamlit theme changes, so detect the
+    # actual rendered page background and explicitly set only these table cells.
+    components.html(
+        """
+        <script>
+        (() => {
+            const pdoc = window.parent.document;
+
+            function rgbFrom(value) {
+                const m = String(value || "").match(
+                    /rgba?\\(\\s*([\\d.]+)[,\\s]+([\\d.]+)[,\\s]+([\\d.]+)/
+                );
+                return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+            }
+
+            function isDark(rgb) {
+                if (!rgb) return false;
+                const lin = rgb.map(v => {
+                    const c = v / 255;
+                    return c <= 0.03928
+                        ? c / 12.92
+                        : Math.pow((c + 0.055) / 1.055, 2.4);
+                });
+                return (0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]) < 0.38;
+            }
+
+            function applyDecisionBoardContrast() {
+                const app =
+                    pdoc.querySelector('[data-testid="stAppViewContainer"]') ||
+                    pdoc.body;
+                const bg = pdoc.defaultView.getComputedStyle(app).backgroundColor;
+                const fg = isDark(rgbFrom(bg)) ? "#f7f8fb" : "#111111";
+                const muted = isDark(rgbFrom(bg)) ? "#d9dde6" : "#242424";
+
+                pdoc.querySelectorAll(
+                    '[class*="st-key-transfer_decision_"] table.neo-table th'
+                ).forEach(el => {
+                    el.style.setProperty("color", fg, "important");
+                    el.style.setProperty("-webkit-text-fill-color", fg, "important");
+                });
+
+                pdoc.querySelectorAll(
+                    '[class*="st-key-transfer_decision_"] table.neo-table td'
+                ).forEach(el => {
+                    el.style.setProperty("color", muted, "important");
+                    el.style.setProperty("-webkit-text-fill-color", muted, "important");
+                });
+
+                pdoc.querySelectorAll(
+                    '[class*="st-key-transfer_decision_"] table.neo-table th *, ' +
+                    '[class*="st-key-transfer_decision_"] table.neo-table td *'
+                ).forEach(el => {
+                    el.style.setProperty("color", fg, "important");
+                    el.style.setProperty("-webkit-text-fill-color", fg, "important");
+                });
+            }
+
+            applyDecisionBoardContrast();
+            setTimeout(applyDecisionBoardContrast, 120);
+            setTimeout(applyDecisionBoardContrast, 450);
+
+            const observer = new MutationObserver(() => {
+                clearTimeout(window.__fp2DecisionThemeTimer);
+                window.__fp2DecisionThemeTimer =
+                    setTimeout(applyDecisionBoardContrast, 60);
+            });
+
+            observer.observe(pdoc.documentElement, {
+                attributes: true,
+                attributeFilter: ["style", "class", "data-theme"],
+                subtree: false
+            });
+        })();
+        </script>
+        """,
+        height=0,
+        width=0,
     )
 
     def save_current_transfer_route(show_progress=False):
@@ -5837,12 +5927,33 @@ if route and signature == current_signature:
     # leave the previous page's sortable controls/table visible as faded stale UI.
     route_table_placeholder = st.empty()
     with route_table_placeholder.container():
-        render_sortable_transfer_table(
-            pd.DataFrame(route_rows),
-            height=540,
-            default_sort="GW",
-            default_desc=False,
+        route_table_height = min(540, max(220, 92 + (len(route_rows) * 42)))
+        mobile_route_table_height = min(330, max(150, 42 + (len(route_rows) * 27)))
+        st.markdown(
+            f"""
+            <style>
+            @media (max-width: 640px) {{
+                .st-key-transfer_route_table_shell iframe {{
+                    height: {mobile_route_table_height}px !important;
+                    min-height: {mobile_route_table_height}px !important;
+                }}
+                .st-key-transfer_route_table_shell {{
+                    min-height: 0 !important;
+                    margin-bottom: 0 !important;
+                    padding-bottom: 0 !important;
+                }}
+            }}
+            </style>
+            """,
+            unsafe_allow_html=True,
         )
+        with st.container(key="transfer_route_table_shell"):
+            render_sortable_transfer_table(
+                pd.DataFrame(route_rows),
+                height=route_table_height,
+                default_sort="GW",
+                default_desc=False,
+            )
 
     st.caption(
         "Transfer decisions are horizon-aware. Free transfers are not treated as "
