@@ -176,6 +176,31 @@ st.markdown(
 
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
+# Match the normal Team UI and the screenshot preview to the clean exported
+# screenshot: no heavy surface drop-shadows, and bench cards should read the
+# same as the pitch cards in both light and dark themes.
+st.markdown(
+    """
+    <style>
+    .st-key-oldlook_pitch_surface,
+    .st-key-oldlook_bench_surface,
+    .st-key-oldlook_pitch_surface > div,
+    .st-key-oldlook_bench_surface > div,
+    .st-key-oldlook_pitch_surface [data-testid="stVerticalBlock"],
+    .st-key-oldlook_bench_surface [data-testid="stVerticalBlock"] {
+        box-shadow: none !important;
+        filter: none !important;
+    }
+
+    .st-key-oldlook_bench_surface .player-card-bench {
+        box-shadow: none !important;
+        filter: none !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 if TEAM_SCREENSHOT_MODE:
     st.markdown(
         """
