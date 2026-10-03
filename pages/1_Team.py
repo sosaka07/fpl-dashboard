@@ -6675,9 +6675,29 @@ if squad_data:
                         pdoc.querySelector('[data-testid="stAppViewContainer"]') ||
                         pdoc.querySelector('[data-testid="stMain"]') ||
                         pdoc.body;
-                    const exportBackground = pdoc.defaultView
-                        .getComputedStyle(appRoot)
-                        .backgroundColor;
+
+                    // Read Streamlit's actual theme variable first. On mobile,
+                    // the app container can report transparent even in Light mode,
+                    // which html-to-image then resolves as black.
+                    const rootStyles = pdoc.defaultView.getComputedStyle(pdoc.documentElement);
+                    const bodyStyles = pdoc.defaultView.getComputedStyle(pdoc.body);
+                    const appStyles = pdoc.defaultView.getComputedStyle(appRoot);
+
+                    const themeBackground =
+                        rootStyles.getPropertyValue("--background-color").trim();
+
+                    const isTransparent = (value) =>
+                        !value ||
+                        value === "transparent" ||
+                        value === "rgba(0, 0, 0, 0)";
+
+                    const exportBackground = !isTransparent(themeBackground)
+                        ? themeBackground
+                        : !isTransparent(appStyles.backgroundColor)
+                            ? appStyles.backgroundColor
+                            : !isTransparent(bodyStyles.backgroundColor)
+                                ? bodyStyles.backgroundColor
+                                : "#ecebe7";
 
                     const pinned = [];
                     function pinComputedStyle(el, props) {{
@@ -6754,6 +6774,15 @@ if squad_data:
                         "background", "background-color", "color",
                         "border", "border-radius", "box-shadow", "opacity"
                     ]));
+
+                    // Bench cards: remove export-time shadow completely.
+                    // This avoids the ugly rectangular shadow edge visible on
+                    // mobile captures. Pitch cards are left exactly as rendered.
+                    target.querySelectorAll(".player-card-bench").forEach((node) => {{
+                        pinInlineStyle(node, {{
+                            "box-shadow": "none"
+                        }});
+                    }});
 
                     const dataUrl = await mod.toPng(target, {{
                         cacheBust: true,
