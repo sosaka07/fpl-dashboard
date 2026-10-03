@@ -98,6 +98,39 @@ export default function(component) {
         return getComputedStyle(parentElement).getPropertyValue(name).trim();
     }
 
+    function parseColor(value) {
+        const raw = String(value || "").trim();
+        if (!raw) return null;
+
+        const rgbMatch = raw.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+        if (rgbMatch) {
+            return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+        }
+
+        const hexMatch = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+        if (hexMatch) {
+            let hex = hexMatch[1];
+            if (hex.length === 3) hex = hex.split("").map(ch => ch + ch).join("");
+            return [
+                parseInt(hex.slice(0, 2), 16),
+                parseInt(hex.slice(2, 4), 16),
+                parseInt(hex.slice(4, 6), 16),
+            ];
+        }
+        return null;
+    }
+
+    function isDarkColor(value) {
+        const rgb = parseColor(value);
+        if (!rgb) return false;
+        const [r, g, b] = rgb.map(channel => {
+            const c = channel / 255;
+            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        });
+        const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return luminance < 0.36;
+    }
+
     function sync() {
         for (const [source, target] of mappings) {
             const value = read(source);
@@ -107,6 +140,12 @@ export default function(component) {
         const text = read("--st-text-color");
         const bg = read("--st-background-color");
         const secondary = read("--st-secondary-background-color");
+
+        // Expose Streamlit's live Light/Dark state to ordinary CSS. This lets
+        // shared presentation elements such as the FP2 logo switch instantly
+        // without a Python rerun or page-specific logic.
+        const modeSource = bg || getComputedStyle(document.body).backgroundColor;
+        root.dataset.fplColorMode = isDarkColor(modeSource) ? "dark" : "light";
 
         if (text) {
             root.style.setProperty(

@@ -50,12 +50,20 @@ def load_css(file_name="style.css", *, missing_warning=None):
 
 
 def render_page_logo():
-    """Render the FP2 logo at the top-right, clear of Streamlit mobile chrome."""
-    logo_path = Path(__file__).resolve().parents[1] / "assets" / "fp2_logo.png"
-    if not logo_path.exists():
+    """Render the FP2 logo at the top-right and follow live Light/Dark mode."""
+    assets_dir = Path(__file__).resolve().parents[1] / "assets"
+    light_logo_path = assets_dir / "fp2_logo.png"
+    dark_logo_path = assets_dir / "fp2_logo_dark.png"
+
+    if not light_logo_path.exists():
         return
 
-    encoded = base64.b64encode(logo_path.read_bytes()).decode("ascii")
+    light_encoded = base64.b64encode(light_logo_path.read_bytes()).decode("ascii")
+    dark_encoded = (
+        base64.b64encode(dark_logo_path.read_bytes()).decode("ascii")
+        if dark_logo_path.exists()
+        else light_encoded
+    )
 
     st.markdown(
         """
@@ -84,6 +92,24 @@ def render_page_logo():
             max-width: 18vw;
             object-fit: contain;
         }
+
+        /* Light is the safe default until the live theme bridge runs. */
+        .fp2-page-logo-dark {
+            display: none;
+        }
+        html[data-fpl-color-mode="dark"] .fp2-page-logo-light {
+            display: none !important;
+        }
+        html[data-fpl-color-mode="dark"] .fp2-page-logo-dark {
+            display: block !important;
+        }
+        html[data-fpl-color-mode="light"] .fp2-page-logo-light {
+            display: block !important;
+        }
+        html[data-fpl-color-mode="light"] .fp2-page-logo-dark {
+            display: none !important;
+        }
+
         @media (max-width: 640px) {
             .st-key-fp2_page_logo_slot {
                 min-height: 84px !important;
@@ -108,7 +134,12 @@ def render_page_logo():
 
     with st.container(key="fp2_page_logo_slot"):
         st.markdown(
-            f'<div class="fp2-page-logo-row"><img class="fp2-page-logo" src="data:image/png;base64,{encoded}" alt="FP2 logo"></div>',
+            (
+                '<div class="fp2-page-logo-row">'
+                f'<img class="fp2-page-logo fp2-page-logo-light" src="data:image/png;base64,{light_encoded}" alt="FP2 logo">'
+                f'<img class="fp2-page-logo fp2-page-logo-dark" src="data:image/png;base64,{dark_encoded}" alt="FP2 logo">'
+                '</div>'
+            ),
             unsafe_allow_html=True,
         )
 
