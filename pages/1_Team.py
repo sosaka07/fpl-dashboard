@@ -6668,12 +6668,15 @@ if squad_data:
                     );
 
                     // Capture the bordered element itself, exactly as rendered.
-                    // On mobile in Dark mode, html-to-image can occasionally lose
-                    // theme-derived card/surface fills and fall back to a mixed
-                    // light/dark result. Freeze the CURRENT computed styles inline
-                    // immediately before export so the PNG matches the live preview.
-                    const renderedBackground = pdoc.defaultView
-                        .getComputedStyle(target)
+                    // Freeze CURRENT computed styles inline immediately before export
+                    // so the PNG matches the live preview. Use the app container's
+                    // real themed background (light or dark) as the export canvas.
+                    const appRoot =
+                        pdoc.querySelector('[data-testid="stAppViewContainer"]') ||
+                        pdoc.querySelector('[data-testid="stMain"]') ||
+                        pdoc.body;
+                    const exportBackground = pdoc.defaultView
+                        .getComputedStyle(appRoot)
                         .backgroundColor;
 
                     const pinned = [];
@@ -6684,6 +6687,18 @@ if squad_data:
                         props.forEach((prop) => {{
                             const value = cs.getPropertyValue(prop);
                             if (value) el.style.setProperty(prop, value, "important");
+                        }});
+                        pinned.push(() => {{
+                            if (previous === null) el.removeAttribute("style");
+                            else el.setAttribute("style", previous);
+                        }});
+                    }}
+
+                    function pinInlineStyle(el, styleMap) {{
+                        if (!el) return;
+                        const previous = el.getAttribute("style");
+                        Object.entries(styleMap).forEach(([prop, value]) => {{
+                            el.style.setProperty(prop, value, "important");
                         }});
                         pinned.push(() => {{
                             if (previous === null) el.removeAttribute("style");
@@ -6702,6 +6717,29 @@ if squad_data:
                         "background", "background-color", "color",
                         "border", "border-radius", "box-shadow", "opacity"
                     ]);
+                    pinInlineStyle(target, {{
+                        "background": exportBackground,
+                        "background-color": exportBackground
+                    }});
+
+                    // Streamlit mobile wrappers can export with default white block
+                    // fills even though they render transparent in the live page.
+                    // Force those layout wrappers transparent to remove the ugly
+                    // rectangular edge artifact, especially around the bench cards.
+                    const transparentWrappers = target.querySelectorAll(
+                        '.st-key-oldlook_pitch_surface [data-testid="stHorizontalBlock"], ' +
+                        '.st-key-oldlook_pitch_surface [data-testid="column"], ' +
+                        '.st-key-oldlook_pitch_surface [data-testid="column"] > div, ' +
+                        '.st-key-oldlook_bench_surface [data-testid="stHorizontalBlock"], ' +
+                        '.st-key-oldlook_bench_surface [data-testid="column"], ' +
+                        '.st-key-oldlook_bench_surface [data-testid="column"] > div'
+                    );
+                    transparentWrappers.forEach((node) => pinInlineStyle(node, {{
+                        "background": "transparent",
+                        "background-color": "transparent",
+                        "box-shadow": "none",
+                        "border": "0"
+                    }}));
 
                     const captureNodes = [
                         ...target.querySelectorAll('.st-key-team_pitch_heading, .st-key-team_bench_heading'),
@@ -6720,7 +6758,7 @@ if squad_data:
                     const dataUrl = await mod.toPng(target, {{
                         cacheBust: true,
                         pixelRatio: pixelRatio,
-                        backgroundColor: renderedBackground,
+                        backgroundColor: exportBackground,
                         skipAutoScale: true
                     }});
 
