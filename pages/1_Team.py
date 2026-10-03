@@ -6924,6 +6924,26 @@ if squad_data:
                             </span>
                         </div>`;
                     target.appendChild(watermark);
+
+                    // Mobile browsers can start html-to-image before the embedded
+                    // logo has finished decoding. The URL text is immediate, which
+                    // is why mobile captures could show the website but omit FP2.
+                    // Wait only for this already-embedded data-URL image; no layout
+                    // or screenshot functionality is changed.
+                    const watermarkLogo = watermark.querySelector("img");
+                    if (watermarkLogo) {{
+                        try {{
+                            if (!watermarkLogo.complete) {{
+                                await watermarkLogo.decode();
+                            }} else if (typeof watermarkLogo.decode === "function") {{
+                                await watermarkLogo.decode();
+                            }}
+                        }} catch (_) {{
+                            await new Promise(resolve => setTimeout(resolve, 80));
+                        }}
+                    }}
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
                     pinned.push(() => {{
                         try {{ watermark.remove(); }} catch (_) {{}}
                     }});
