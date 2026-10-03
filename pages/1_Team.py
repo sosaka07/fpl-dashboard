@@ -227,7 +227,9 @@ if TEAM_SCREENSHOT_MODE:
         [data-testid="stAppViewContainer"],
         [data-testid="stMain"],
         .main {
-            background: #ecebe7 !important;
+            /* Follow the active Streamlit theme:
+               light mode stays light; dark mode becomes dark. */
+            background: var(--background-color) !important;
         }
 
         [data-testid="stMainBlockContainer"] {
@@ -250,12 +252,26 @@ if TEAM_SCREENSHOT_MODE:
             width: 100% !important;
             margin: 0 auto !important;
             padding: 22px !important;
-            background: #ecebe7 !important;
-            border: 1px solid #c9c5bd !important;
+            /* Theme-aware screenshot canvas. This is the important fix:
+               no hard-coded light background when Streamlit is in Dark mode. */
+            background: var(--background-color) !important;
+            border: 1px solid color-mix(
+                in srgb,
+                var(--text-color) 18%,
+                transparent
+            ) !important;
             border-radius: 22px !important;
             box-shadow:
-                10px 10px 22px rgba(176, 172, 164, 0.34),
-                -8px -8px 18px rgba(255, 255, 255, 0.78) !important;
+                10px 10px 22px color-mix(
+                    in srgb,
+                    var(--text-color) 16%,
+                    transparent
+                ),
+                -8px -8px 18px color-mix(
+                    in srgb,
+                    var(--background-color) 74%,
+                    white 26%
+                ) !important;
             box-sizing: border-box !important;
             min-height: 0 !important;
             height: auto !important;
@@ -6651,10 +6667,16 @@ if squad_data:
                     );
 
                     // Capture the bordered element itself, exactly as rendered.
+                    // Use the frame's ACTUAL rendered background so Dark mode
+                    // exports dark instead of being forced onto a light canvas.
+                    const renderedBackground = pdoc.defaultView
+                        .getComputedStyle(target)
+                        .backgroundColor;
+
                     const dataUrl = await mod.toPng(target, {{
                         cacheBust: true,
                         pixelRatio: pixelRatio,
-                        backgroundColor: "#ecebe7",
+                        backgroundColor: renderedBackground,
                         skipAutoScale: true
                     }});
 
