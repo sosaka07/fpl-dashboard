@@ -6668,11 +6668,54 @@ if squad_data:
                     );
 
                     // Capture the bordered element itself, exactly as rendered.
-                    // Use the frame's ACTUAL rendered background so Dark mode
-                    // exports dark instead of being forced onto a light canvas.
+                    // On mobile in Dark mode, html-to-image can occasionally lose
+                    // theme-derived card/surface fills and fall back to a mixed
+                    // light/dark result. Freeze the CURRENT computed styles inline
+                    // immediately before export so the PNG matches the live preview.
                     const renderedBackground = pdoc.defaultView
                         .getComputedStyle(target)
                         .backgroundColor;
+
+                    const pinned = [];
+                    function pinComputedStyle(el, props) {{
+                        if (!el) return;
+                        const cs = pdoc.defaultView.getComputedStyle(el);
+                        const previous = el.getAttribute("style");
+                        props.forEach((prop) => {{
+                            const value = cs.getPropertyValue(prop);
+                            if (value) el.style.setProperty(prop, value, "important");
+                        }});
+                        pinned.push(() => {{
+                            if (previous === null) el.removeAttribute("style");
+                            else el.setAttribute("style", previous);
+                        }});
+                    }}
+
+                    function restorePinnedStyles() {{
+                        while (pinned.length) {{
+                            const restore = pinned.pop();
+                            try {{ restore(); }} catch (_) {{}}
+                        }}
+                    }}
+
+                    pinComputedStyle(target, [
+                        "background", "background-color", "color",
+                        "border", "border-radius", "box-shadow", "opacity"
+                    ]);
+
+                    const captureNodes = [
+                        ...target.querySelectorAll('.st-key-team_pitch_heading, .st-key-team_bench_heading'),
+                        ...target.querySelectorAll('.st-key-oldlook_pitch_surface, .st-key-oldlook_bench_surface'),
+                        ...target.querySelectorAll('.player-card, .player-card-bench'),
+                        ...target.querySelectorAll('.player-name, .player-pos-team'),
+                        ...target.querySelectorAll('.player-badge, .badge-cost, .badge-xp'),
+                        ...target.querySelectorAll('.captain-marker, .vice-marker')
+                    ];
+
+                    captureNodes.forEach((node) => pinComputedStyle(node, [
+                        "background", "background-color", "color",
+                        "border", "border-radius", "box-shadow", "opacity"
+                    ]));
 
                     const dataUrl = await mod.toPng(target, {{
                         cacheBust: true,
@@ -6680,6 +6723,8 @@ if squad_data:
                         backgroundColor: renderedBackground,
                         skipAutoScale: true
                     }});
+
+                    restorePinnedStyles();
 
                     hidden.forEach(el => {{
                         el.style.visibility = el.dataset.captureOldVisibility || "";
@@ -6696,6 +6741,7 @@ if squad_data:
                     delete pdoc.body.dataset.lastTeamCaptureRun;
                     notice("Screenshot saved.", true);
                 }} catch (err) {{
+                    if (typeof restorePinnedStyles === "function") restorePinnedStyles();
                     hidden.forEach(el => {{
                         el.style.visibility = el.dataset.captureOldVisibility || "";
                         delete el.dataset.captureOldVisibility;
