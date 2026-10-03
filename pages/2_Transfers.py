@@ -5598,25 +5598,73 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
 
         keep_col, hold_col, sell_col = st.columns(3)
         with keep_col:
-            st.markdown(f"#### ✅ Keep ({len(keep_df)})")
-            if keep_df.empty:
-                st.caption("No players classified as Keep.")
-            else:
-                render_neo_table(keep_df, max_height=380, compact=True)
+            with st.container(key="transfer_decision_keep"):
+                st.markdown(f"#### ✅ Keep ({len(keep_df)})")
+                if keep_df.empty:
+                    st.caption("No players classified as Keep.")
+                else:
+                    render_neo_table(keep_df, max_height=380, compact=True)
         with hold_col:
-            st.markdown(f"#### 🟠 Hold / Monitor ({len(hold_df)})")
-            if hold_df.empty:
-                st.caption("No players classified as Hold / Monitor.")
-            else:
-                render_neo_table(hold_df, max_height=380, compact=True)
+            with st.container(key="transfer_decision_hold"):
+                st.markdown(f"#### 🟠 Hold / Monitor ({len(hold_df)})")
+                if hold_df.empty:
+                    st.caption("No players classified as Hold / Monitor.")
+                else:
+                    render_neo_table(hold_df, max_height=380, compact=True)
         with sell_col:
-            st.markdown(f"#### 🔴 Sell ({len(sell_df)})")
-            if sell_df.empty:
-                st.caption("No immediate Sell candidates.")
-            else:
-                render_neo_table(sell_df, max_height=380, compact=True)
+            with st.container(key="transfer_decision_sell"):
+                st.markdown(f"#### 🔴 Sell ({len(sell_df)})")
+                if sell_df.empty:
+                    st.caption("No immediate Sell candidates.")
+                else:
+                    render_neo_table(sell_df, max_height=380, compact=True)
 
         st.divider()
+
+    # Decision-board tables: keep the shared neumorphic page language and avoid
+    # the heavy boxed/grid-table appearance. Presentation only.
+    st.markdown(
+        r"""
+        <style>
+        [class*="st-key-transfer_decision_"] .neo-table-scroll {
+            background: var(--fpl-card) !important;
+            border: 1px solid color-mix(in srgb, var(--fpl-text) 10%, transparent) !important;
+            border-radius: 16px !important;
+            box-shadow: none !important;
+            overflow: auto !important;
+        }
+        [class*="st-key-transfer_decision_"] table.neo-table {
+            width: 100% !important;
+            border: 0 !important;
+            border-collapse: separate !important;
+            border-spacing: 0 !important;
+            background: transparent !important;
+            box-shadow: none !important;
+        }
+        [class*="st-key-transfer_decision_"] table.neo-table th {
+            background: color-mix(in srgb, var(--fpl-accent) 8%, var(--fpl-card)) !important;
+            color: var(--fpl-text) !important;
+            border: 0 !important;
+            border-bottom: 1px solid color-mix(in srgb, var(--fpl-text) 12%, transparent) !important;
+            box-shadow: none !important;
+        }
+        [class*="st-key-transfer_decision_"] table.neo-table td {
+            background: transparent !important;
+            color: var(--fpl-text) !important;
+            border: 0 !important;
+            border-bottom: 1px solid color-mix(in srgb, var(--fpl-text) 7%, transparent) !important;
+            box-shadow: none !important;
+        }
+        [class*="st-key-transfer_decision_"] table.neo-table tbody tr:last-child td {
+            border-bottom: 0 !important;
+        }
+        [class*="st-key-transfer_decision_"] table.neo-table tbody tr:hover td {
+            background: color-mix(in srgb, var(--fpl-accent) 5%, transparent) !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
     def save_current_transfer_route(show_progress=False):
         valid, error = validate_squad(my_squad)
@@ -5703,125 +5751,6 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
 
 
 
-
-# Player-comparison position filters: compact neumorphic segmented controls.
-st.markdown(
-    r"""
-<style>
-.st-key-transfer_compare_position_a div[role="radiogroup"],
-.st-key-transfer_compare_position_b div[role="radiogroup"] {
-    display:grid !important;
-    grid-template-columns:repeat(4,minmax(0,1fr)) !important;
-    gap:.22rem !important;
-    padding:.24rem !important;
-    width:min(100%,360px) !important;
-    border-radius:.9rem !important;
-    background:color-mix(in srgb,var(--fpl-card) 95%,var(--fpl-bg)) !important;
-    border:1px solid color-mix(in srgb,var(--fpl-border) 16%,transparent) !important;
-    box-shadow:4px 4px 10px color-mix(in srgb,var(--fpl-text) 7%,transparent),
-               -4px -4px 10px color-mix(in srgb,white 48%,transparent) !important;
-}
-.st-key-transfer_compare_position_a div[role="radiogroup"] > label,
-.st-key-transfer_compare_position_b div[role="radiogroup"] > label {
-    display:flex !important;align-items:center !important;justify-content:center !important;
-    min-height:2.1rem !important;margin:0 !important;padding:.28rem .36rem !important;
-    border-radius:.66rem !important;background:transparent !important;cursor:pointer !important;
-}
-.st-key-transfer_compare_position_a div[role="radiogroup"] > label > div:first-child,
-.st-key-transfer_compare_position_b div[role="radiogroup"] > label > div:first-child {display:none !important;}
-.st-key-transfer_compare_position_a div[role="radiogroup"] > label p,
-.st-key-transfer_compare_position_b div[role="radiogroup"] > label p {margin:0 !important;font-weight:800 !important;text-align:center !important;}
-.st-key-transfer_compare_position_a div[role="radiogroup"] > label:has(input:checked),
-.st-key-transfer_compare_position_b div[role="radiogroup"] > label:has(input:checked) {
-    background:color-mix(in srgb,var(--fpl-accent) 18%,var(--fpl-card)) !important;
-    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fpl-accent) 55%,transparent),
-               0 3px 8px color-mix(in srgb,var(--fpl-accent) 10%,transparent) !important;
-}
-@media(max-width:640px){
-    .st-key-transfer_compare_position_a div[role="radiogroup"],
-    .st-key-transfer_compare_position_b div[role="radiogroup"] {width:100% !important;}
-    .st-key-transfer_compare_position_a div[role="radiogroup"] > label,
-    .st-key-transfer_compare_position_b div[role="radiogroup"] > label {min-height:1.95rem !important;padding:.22rem .12rem !important;}
-    .st-key-transfer_compare_position_a div[role="radiogroup"] > label p,
-    .st-key-transfer_compare_position_b div[role="radiogroup"] > label p {font-size:.68rem !important;}
-}
-</style>
-""",
-    unsafe_allow_html=True,
-)
-
-# ==============================================================================
-# PLAYER COMPARISON — separate collapsed section
-# ==============================================================================
-with st.expander("⚖️ Player Comparison", expanded=False):
-    st.caption("Compare any two players using the same live prediction dataset.")
-
-    position_choices = ["GKP", "DEF", "MID", "FWD"]
-    position_to_id = {"GKP": 1, "DEF": 2, "MID": 3, "FWD": 4}
-
-    cmp_a_col, cmp_b_col = st.columns(2)
-
-    with cmp_a_col:
-        pos_a = st.radio(
-            "Player A position",
-            position_choices,
-            horizontal=True,
-            key="transfer_compare_position_a",
-        )
-        players_a = sorted(
-            [p for p in players if get_position_id(p) == position_to_id[pos_a]],
-            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
-        )
-        labels_a = {
-            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
-            for p in players_a
-        }
-        player_a_label = st.selectbox(
-            "Player A",
-            list(labels_a.keys()),
-            index=None,
-            placeholder="Select a player",
-            key="transfer_compare_player_a",
-        )
-
-    with cmp_b_col:
-        pos_b = st.radio(
-            "Player B position",
-            position_choices,
-            horizontal=True,
-            key="transfer_compare_position_b",
-        )
-        players_b = sorted(
-            [p for p in players if get_position_id(p) == position_to_id[pos_b]],
-            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
-        )
-        labels_b = {
-            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
-            for p in players_b
-        }
-        player_b_label = st.selectbox(
-            "Player B",
-            list(labels_b.keys()),
-            index=None,
-            placeholder="Select a player",
-            key="transfer_compare_player_b",
-        )
-
-    if player_a_label and player_b_label:
-        player_a = labels_a[player_a_label]
-        player_b = labels_b[player_b_label]
-        if player_key(player_a) == player_key(player_b):
-            st.info("Choose two different players to compare.")
-        else:
-            render_player_comparison(player_a, player_b, target_gws)
-    else:
-        st.caption("Select one player on each side to start the comparison.")
-
-
-# ==============================================================================
-# COLLAPSED MARKET WATCH
-# Keeps Market Watch available without adding permanent scroll length.
-# ==============================================================================
 # --------------------------------------------------------------------------
 # OPTIONAL HIT ANALYSIS
 # --------------------------------------------------------------------------
@@ -6027,6 +5956,128 @@ if route and signature == current_signature:
 
             if idx < len(route) - 1:
                 st.divider()
+
+
+
+
+# Player-comparison position filters: compact neumorphic segmented controls.
+st.markdown(
+    r"""
+<style>
+.st-key-transfer_compare_position_a div[role="radiogroup"],
+.st-key-transfer_compare_position_b div[role="radiogroup"] {
+    display:grid !important;
+    grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+    gap:.22rem !important;
+    padding:.24rem !important;
+    width:min(100%,360px) !important;
+    border-radius:.9rem !important;
+    background:color-mix(in srgb,var(--fpl-card) 95%,var(--fpl-bg)) !important;
+    border:1px solid color-mix(in srgb,var(--fpl-border) 16%,transparent) !important;
+    box-shadow:4px 4px 10px color-mix(in srgb,var(--fpl-text) 7%,transparent),
+               -4px -4px 10px color-mix(in srgb,white 48%,transparent) !important;
+}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label,
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label {
+    display:flex !important;align-items:center !important;justify-content:center !important;
+    min-height:2.1rem !important;margin:0 !important;padding:.28rem .36rem !important;
+    border-radius:.66rem !important;background:transparent !important;cursor:pointer !important;
+}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label > div:first-child,
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label > div:first-child {display:none !important;}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label p,
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label p {margin:0 !important;font-weight:800 !important;text-align:center !important;}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label:has(input:checked),
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label:has(input:checked) {
+    background:color-mix(in srgb,var(--fpl-accent) 18%,var(--fpl-card)) !important;
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fpl-accent) 55%,transparent),
+               0 3px 8px color-mix(in srgb,var(--fpl-accent) 10%,transparent) !important;
+}
+@media(max-width:640px){
+    .st-key-transfer_compare_position_a div[role="radiogroup"],
+    .st-key-transfer_compare_position_b div[role="radiogroup"] {width:100% !important;}
+    .st-key-transfer_compare_position_a div[role="radiogroup"] > label,
+    .st-key-transfer_compare_position_b div[role="radiogroup"] > label {min-height:1.95rem !important;padding:.22rem .12rem !important;}
+    .st-key-transfer_compare_position_a div[role="radiogroup"] > label p,
+    .st-key-transfer_compare_position_b div[role="radiogroup"] > label p {font-size:.68rem !important;}
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
+# ==============================================================================
+# PLAYER COMPARISON — separate collapsed section
+# ==============================================================================
+with st.expander("⚖️ Player Comparison", expanded=False):
+    st.caption("Compare any two players using the same live prediction dataset.")
+
+    position_choices = ["GKP", "DEF", "MID", "FWD"]
+    position_to_id = {"GKP": 1, "DEF": 2, "MID": 3, "FWD": 4}
+
+    cmp_a_col, cmp_b_col = st.columns(2)
+
+    with cmp_a_col:
+        pos_a = st.radio(
+            "Player A position",
+            position_choices,
+            horizontal=True,
+            key="transfer_compare_position_a",
+        )
+        players_a = sorted(
+            [p for p in players if get_position_id(p) == position_to_id[pos_a]],
+            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
+        )
+        labels_a = {
+            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
+            for p in players_a
+        }
+        player_a_label = st.selectbox(
+            "Player A",
+            list(labels_a.keys()),
+            index=None,
+            placeholder="Select a player",
+            key="transfer_compare_player_a",
+        )
+
+    with cmp_b_col:
+        pos_b = st.radio(
+            "Player B position",
+            position_choices,
+            horizontal=True,
+            key="transfer_compare_position_b",
+        )
+        players_b = sorted(
+            [p for p in players if get_position_id(p) == position_to_id[pos_b]],
+            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
+        )
+        labels_b = {
+            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
+            for p in players_b
+        }
+        player_b_label = st.selectbox(
+            "Player B",
+            list(labels_b.keys()),
+            index=None,
+            placeholder="Select a player",
+            key="transfer_compare_player_b",
+        )
+
+    if player_a_label and player_b_label:
+        player_a = labels_a[player_a_label]
+        player_b = labels_b[player_b_label]
+        if player_key(player_a) == player_key(player_b):
+            st.info("Choose two different players to compare.")
+        else:
+            render_player_comparison(player_a, player_b, target_gws)
+    else:
+        st.caption("Select one player on each side to start the comparison.")
+
+
+# ==============================================================================
+# COLLAPSED MARKET WATCH
+# Keeps Market Watch available without adding permanent scroll length.
+# ==============================================================================
 
 
 
