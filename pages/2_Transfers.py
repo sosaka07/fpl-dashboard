@@ -1199,9 +1199,17 @@ def render_player_comparison(player_a, player_b, gws):
     """Render a two-player comparison using metrics already in prediction data."""
     if not player_a or not player_b:
         return
+
     a_hist = _comparison_history_summary(player_a)
     b_hist = _comparison_history_summary(player_b)
     horizon_len = max(1, len(list(gws or [])))
+
+    a_horizon_xp = float(weighted_horizon_xp(player_a, gws) or 0.0)
+    b_horizon_xp = float(weighted_horizon_xp(player_b, gws) or 0.0)
+    a_exp_mins = float(get_expected_minutes(player_a) or 0.0)
+    b_exp_mins = float(get_expected_minutes(player_b) or 0.0)
+    a_form = float(player_a.get("form", 0) or 0.0)
+    b_form = float(player_b.get("form", 0) or 0.0)
 
     def fmt(value, decimals=1):
         try:
@@ -1209,34 +1217,79 @@ def render_player_comparison(player_a, player_b, gws):
         except Exception:
             return "—"
 
+    # label, display A, display B, numeric A, numeric B
+    # The numeric values are used only for visual highlighting; the model values
+    # themselves are not altered.
     rows = [
-        ("Apps (Starts)", f"{a_hist['apps']} ({a_hist['starts']})", f"{b_hist['apps']} ({b_hist['starts']})"),
-        ("Minutes per Game", f"{a_hist['minutes_per_game']:.0f}'", f"{b_hist['minutes_per_game']:.0f}'"),
-        ("GW Score", str(int(float(player_a.get('event_points', 0) or 0))), str(int(float(player_b.get('event_points', 0) or 0)))),
-        ("Form", fmt(player_a.get("form", 0), 1), fmt(player_b.get("form", 0), 1)),
-        ("Expected Mins", fmt(get_expected_minutes(player_a), 1), fmt(get_expected_minutes(player_b), 1)),
-        ("Horizon xP", fmt(weighted_horizon_xp(player_a, gws), 2), fmt(weighted_horizon_xp(player_b, gws), 2)),
-        ("xP / GW", fmt(weighted_horizon_xp(player_a, gws) / horizon_len, 2), fmt(weighted_horizon_xp(player_b, gws) / horizon_len, 2)),
-        ("Points", fmt(a_hist["points"], 0), fmt(b_hist["points"], 0)),
-        ("Points per 90", fmt(a_hist["points_per_90"], 2), fmt(b_hist["points_per_90"], 2)),
-        ("Goals", fmt(a_hist["goals"], 0), fmt(b_hist["goals"], 0)),
-        ("Assists", fmt(a_hist["assists"], 0), fmt(b_hist["assists"], 0)),
-        ("Goal Involvements", fmt(a_hist["gi"], 0), fmt(b_hist["gi"], 0)),
-        ("GI per 90", fmt(a_hist["gi_per_90"], 2), fmt(b_hist["gi_per_90"], 2)),
-        ("xGI per 90", fmt(a_hist["xgi_per_90"], 2), fmt(b_hist["xgi_per_90"], 2)),
-        ("DefCon", fmt(a_hist["defcon"], 0), fmt(b_hist["defcon"], 0)),
-        ("DefCon per 90", fmt(a_hist["defcon_per_90"], 2), fmt(b_hist["defcon_per_90"], 2)),
-        ("Clean Sheets", fmt(a_hist["clean_sheets"], 0), fmt(b_hist["clean_sheets"], 0)),
-        ("Selected %", fmt(get_selected_percent(player_a), 1), fmt(get_selected_percent(player_b), 1)),
+        (
+            "Apps (Starts)",
+            f"{a_hist['apps']} ({a_hist['starts']})",
+            f"{b_hist['apps']} ({b_hist['starts']})",
+            float(a_hist["apps"]) + float(a_hist["starts"]) / 100.0,
+            float(b_hist["apps"]) + float(b_hist["starts"]) / 100.0,
+        ),
+        ("Minutes per Game", f"{a_hist['minutes_per_game']:.0f}'", f"{b_hist['minutes_per_game']:.0f}'", a_hist["minutes_per_game"], b_hist["minutes_per_game"]),
+        ("GW Score", str(int(float(player_a.get('event_points', 0) or 0))), str(int(float(player_b.get('event_points', 0) or 0))), float(player_a.get('event_points', 0) or 0), float(player_b.get('event_points', 0) or 0)),
+        ("Form", fmt(a_form, 1), fmt(b_form, 1), a_form, b_form),
+        ("Expected Mins", fmt(a_exp_mins, 1), fmt(b_exp_mins, 1), a_exp_mins, b_exp_mins),
+        ("Horizon xP", fmt(a_horizon_xp, 2), fmt(b_horizon_xp, 2), a_horizon_xp, b_horizon_xp),
+        ("xP / GW", fmt(a_horizon_xp / horizon_len, 2), fmt(b_horizon_xp / horizon_len, 2), a_horizon_xp / horizon_len, b_horizon_xp / horizon_len),
+        ("Points", fmt(a_hist["points"], 0), fmt(b_hist["points"], 0), a_hist["points"], b_hist["points"]),
+        ("Points per 90", fmt(a_hist["points_per_90"], 2), fmt(b_hist["points_per_90"], 2), a_hist["points_per_90"], b_hist["points_per_90"]),
+        ("Goals", fmt(a_hist["goals"], 0), fmt(b_hist["goals"], 0), a_hist["goals"], b_hist["goals"]),
+        ("Assists", fmt(a_hist["assists"], 0), fmt(b_hist["assists"], 0), a_hist["assists"], b_hist["assists"]),
+        ("Goal Involvements", fmt(a_hist["gi"], 0), fmt(b_hist["gi"], 0), a_hist["gi"], b_hist["gi"]),
+        ("GI per 90", fmt(a_hist["gi_per_90"], 2), fmt(b_hist["gi_per_90"], 2), a_hist["gi_per_90"], b_hist["gi_per_90"]),
+        ("xGI per 90", fmt(a_hist["xgi_per_90"], 2), fmt(b_hist["xgi_per_90"], 2), a_hist["xgi_per_90"], b_hist["xgi_per_90"]),
+        ("DefCon", fmt(a_hist["defcon"], 0), fmt(b_hist["defcon"], 0), a_hist["defcon"], b_hist["defcon"]),
+        ("DefCon per 90", fmt(a_hist["defcon_per_90"], 2), fmt(b_hist["defcon_per_90"], 2), a_hist["defcon_per_90"], b_hist["defcon_per_90"]),
+        ("Clean Sheets", fmt(a_hist["clean_sheets"], 0), fmt(b_hist["clean_sheets"], 0), a_hist["clean_sheets"], b_hist["clean_sheets"]),
+        ("Selected %", fmt(get_selected_percent(player_a), 1), fmt(get_selected_percent(player_b), 1), get_selected_percent(player_a), get_selected_percent(player_b)),
     ]
+
+    def comparison_cell(value_text, own_value, other_value):
+        cls = "pc-stat-better" if float(own_value) > float(other_value) + 1e-9 else ""
+        return f'<td class="{cls}">{html.escape(str(value_text))}</td>'
+
     body = "".join(
-        f"<tr><th>{html.escape(label)}</th><td>{html.escape(a)}</td><td>{html.escape(b)}</td></tr>"
-        for label, a, b in rows
+        "<tr>"
+        f"<th>{html.escape(label)}</th>"
+        f"{comparison_cell(a_text, a_raw, b_raw)}"
+        f"{comparison_cell(b_text, b_raw, a_raw)}"
+        "</tr>"
+        for label, a_text, b_text, a_raw, b_raw in rows
     )
-    a_name = html.escape(str(player_a.get("web_name", "Player A")))
-    b_name = html.escape(str(player_b.get("web_name", "Player B")))
+
+    a_name_raw = str(player_a.get("web_name", "Player A"))
+    b_name_raw = str(player_b.get("web_name", "Player B"))
+    a_name = html.escape(a_name_raw)
+    b_name = html.escape(b_name_raw)
     a_meta = f"{POS_MAP.get(get_position_id(player_a), '')} · £{get_cost_m(player_a):.1f}M · {get_selected_percent(player_a):.1f}%"
     b_meta = f"{POS_MAP.get(get_position_id(player_b), '')} · £{get_cost_m(player_b):.1f}M · {get_selected_percent(player_b):.1f}%"
+
+    # Model verdict: selected-horizon xP is the primary cross-position signal.
+    # Expected minutes, then form, are used only if xP is effectively tied.
+    xp_gap = a_horizon_xp - b_horizon_xp
+    if abs(xp_gap) >= 0.05:
+        winner = player_a if xp_gap > 0 else player_b
+        winner_name = a_name_raw if xp_gap > 0 else b_name_raw
+        loser_name = b_name_raw if xp_gap > 0 else a_name_raw
+        winner_xp = a_horizon_xp if xp_gap > 0 else b_horizon_xp
+        loser_xp = b_horizon_xp if xp_gap > 0 else a_horizon_xp
+        verdict_reason = f"higher selected-horizon xP ({winner_xp:.2f} vs {loser_xp:.2f})"
+        close_note = " This is a close call." if abs(xp_gap) < 0.50 else ""
+    elif abs(a_exp_mins - b_exp_mins) >= 0.5:
+        winner = player_a if a_exp_mins > b_exp_mins else player_b
+        winner_name = a_name_raw if a_exp_mins > b_exp_mins else b_name_raw
+        loser_name = b_name_raw if a_exp_mins > b_exp_mins else a_name_raw
+        verdict_reason = f"xP is effectively level, but expected minutes are stronger ({max(a_exp_mins,b_exp_mins):.1f} vs {min(a_exp_mins,b_exp_mins):.1f})"
+        close_note = ""
+    else:
+        winner = player_a if a_form >= b_form else player_b
+        winner_name = a_name_raw if a_form >= b_form else b_name_raw
+        loser_name = b_name_raw if a_form >= b_form else a_name_raw
+        verdict_reason = f"xP and minutes are effectively level; current form is the tie-breaker ({max(a_form,b_form):.1f} vs {min(a_form,b_form):.1f})"
+        close_note = ""
 
     comparison_html = textwrap.dedent(
         f"""
@@ -1251,19 +1304,13 @@ def render_player_comparison(player_a, player_b, gws):
                        -5px -5px 14px color-mix(in srgb,var(--fpl-bg) 72%,white 28%);
             border:1px solid color-mix(in srgb,var(--fpl-text) 10%,transparent);
         }}
-
-        /* Player identity block uses the exact same three-column geometry as
-           the stats table below: metric label | Player A | Player B. */
         .transfer-player-compare .pc-head {{
             display:grid;
             grid-template-columns:34% 33% 33%;
-            align-items:start;
+            align-items:stretch;
             width:100%;
         }}
-        .transfer-player-compare .pc-label-spacer {{
-            grid-column:1;
-            min-width:0;
-        }}
+        .transfer-player-compare .pc-label-spacer {{grid-column:1;min-width:0;}}
         .transfer-player-compare .pc-player-a {{grid-column:2;}}
         .transfer-player-compare .pc-player-b {{grid-column:3;}}
         .transfer-player-compare .pc-player {{
@@ -1313,12 +1360,7 @@ def render_player_comparison(player_a, player_b, gws):
             color:var(--fpl-text);
             border:1px solid color-mix(in srgb,var(--fpl-text) 24%,transparent);
         }}
-
-        .transfer-player-compare table {{
-            width:100%;
-            border-collapse:collapse;
-            table-layout:fixed;
-        }}
+        .transfer-player-compare table {{width:100%;border-collapse:collapse;table-layout:fixed;}}
         .transfer-player-compare th,
         .transfer-player-compare td {{
             padding:4px 8px;
@@ -1328,50 +1370,38 @@ def render_player_comparison(player_a, player_b, gws):
             line-height:1.12;
             box-sizing:border-box;
         }}
-        .transfer-player-compare th {{
-            text-align:left;
-            color:var(--fpl-muted);
-            font-weight:800;
+        .transfer-player-compare th {{text-align:left;color:var(--fpl-muted);font-weight:800;}}
+        .transfer-player-compare td {{text-align:center;font-weight:800;}}
+        .transfer-player-compare td.pc-stat-better {{
+            background:color-mix(in srgb,#16e58a 22%,var(--fpl-card) 78%);
+            color:color-mix(in srgb,var(--fpl-text) 86%,#067a4a 14%);
+            font-weight:900;
         }}
-        .transfer-player-compare td {{
-            text-align:center;
-            font-weight:800;
+        .pc-model-verdict {{
+            width:min(100%,860px);
+            margin:10px auto 0;
+            padding:10px 14px;
+            box-sizing:border-box;
+            border-radius:12px;
+            background:color-mix(in srgb,#16e58a 10%,var(--fpl-card) 90%);
+            border:1px solid color-mix(in srgb,#16e58a 34%,var(--fpl-text) 10%);
+            color:var(--fpl-text);
+            font-size:.82rem;
+            line-height:1.35;
         }}
+        .pc-model-verdict strong {{font-weight:900;}}
 
         @media(max-width:640px) {{
             .transfer-player-compare {{width:100%;max-width:100%;}}
             .transfer-player-compare .pc-head {{grid-template-columns:36% 32% 32%;}}
             .transfer-player-compare .pc-player {{padding:8px 2px 7px;}}
-            .transfer-player-compare .pc-name {{
-                font-size:.82rem;
-                white-space:nowrap;
-                overflow:hidden;
-                text-overflow:ellipsis;
-            }}
-            .transfer-player-compare .pc-meta {{
-                font-size:.54rem;
-                margin:2px 0 5px;
-                white-space:nowrap;
-                overflow:hidden;
-                text-overflow:ellipsis;
-            }}
-            .transfer-player-compare .pc-fixtures {{
-                display:grid;
-                grid-template-columns:repeat(6,minmax(0,1fr));
-                gap:1px;
-                width:100%;
-            }}
-            .transfer-player-compare .pc-fixture-pill {{
-                width:100%;
-                min-width:0;
-                padding:2px 1px;
-                font-size:.39rem;
-                white-space:nowrap;
-                overflow:hidden;
-                text-overflow:clip;
-            }}
+            .transfer-player-compare .pc-name {{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
+            .transfer-player-compare .pc-meta {{font-size:.54rem;margin:2px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
+            .transfer-player-compare .pc-fixtures {{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;width:100%;}}
+            .transfer-player-compare .pc-fixture-pill {{width:100%;min-width:0;padding:2px 1px;font-size:.39rem;white-space:nowrap;overflow:hidden;text-overflow:clip;}}
             .transfer-player-compare th,
             .transfer-player-compare td {{padding:6px 4px;font-size:.67rem;}}
+            .pc-model-verdict {{width:100%;font-size:.72rem;padding:9px 10px;}}
         }}
         </style>
 
@@ -1390,13 +1420,12 @@ def render_player_comparison(player_a, player_b, gws):
                 </div>
             </div>
             <table>
-                <colgroup>
-                    <col style="width:34%">
-                    <col style="width:33%">
-                    <col style="width:33%">
-                </colgroup>
+                <colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup>
                 <tbody>{body}</tbody>
             </table>
+        </div>
+        <div class="pc-model-verdict">
+            <strong>Model preference: {html.escape(winner_name)}</strong> for the selected horizon — {html.escape(verdict_reason)}.{html.escape(close_note)}
         </div>
         """
     ).strip()
@@ -5575,45 +5604,66 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
 with st.expander("⚖️ Player Comparison", expanded=False):
     st.caption("Compare any two players using the same live prediction dataset.")
 
-    compare_players = sorted(
-        players,
-        key=lambda p: (
-            str(p.get("web_name", "")).lower(),
-            str(p.get("team_name", "")).lower(),
-        ),
-    )
-    compare_labels = {
-        f"{p.get('web_name', 'Player')} — {POS_MAP.get(get_position_id(p), '?')} — "
-        f"{p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
-        for p in compare_players
-    }
-    compare_options = list(compare_labels.keys())
+    position_choices = ["GKP", "DEF", "MID", "FWD"]
+    position_to_id = {"GKP": 1, "DEF": 2, "MID": 3, "FWD": 4}
 
-    if len(compare_options) >= 2:
-        cmp_a_col, cmp_b_col = st.columns(2)
-        with cmp_a_col:
-            player_a_label = st.selectbox(
-                "Player A",
-                compare_options,
-                index=0,
-                key="transfer_compare_player_a",
-            )
-        with cmp_b_col:
-            player_b_label = st.selectbox(
-                "Player B",
-                compare_options,
-                index=1,
-                key="transfer_compare_player_b",
-            )
+    cmp_a_col, cmp_b_col = st.columns(2)
 
-        player_a = compare_labels[player_a_label]
-        player_b = compare_labels[player_b_label]
+    with cmp_a_col:
+        pos_a = st.radio(
+            "Player A position",
+            position_choices,
+            horizontal=True,
+            key="transfer_compare_position_a",
+        )
+        players_a = sorted(
+            [p for p in players if get_position_id(p) == position_to_id[pos_a]],
+            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
+        )
+        labels_a = {
+            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
+            for p in players_a
+        }
+        player_a_label = st.selectbox(
+            "Player A",
+            list(labels_a.keys()),
+            index=None,
+            placeholder="Select a player",
+            key="transfer_compare_player_a",
+        )
+
+    with cmp_b_col:
+        pos_b = st.radio(
+            "Player B position",
+            position_choices,
+            horizontal=True,
+            key="transfer_compare_position_b",
+        )
+        players_b = sorted(
+            [p for p in players if get_position_id(p) == position_to_id[pos_b]],
+            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
+        )
+        labels_b = {
+            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
+            for p in players_b
+        }
+        player_b_label = st.selectbox(
+            "Player B",
+            list(labels_b.keys()),
+            index=None,
+            placeholder="Select a player",
+            key="transfer_compare_player_b",
+        )
+
+    if player_a_label and player_b_label:
+        player_a = labels_a[player_a_label]
+        player_b = labels_b[player_b_label]
         if player_key(player_a) == player_key(player_b):
             st.info("Choose two different players to compare.")
         else:
             render_player_comparison(player_a, player_b, target_gws)
     else:
-        st.info("At least two players are required for comparison.")
+        st.caption("Select one player on each side to start the comparison.")
 
 
 # ==============================================================================
