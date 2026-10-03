@@ -283,6 +283,15 @@ if TEAM_SCREENSHOT_MODE:
             z-index: 1001 !important;
         }
 
+        /* Streamlit Community Cloud adds a fixed "Manage app" control at the
+           bottom-right on desktop. Keep Save Screenshot above that host chrome
+           without changing mobile screenshot geometry. */
+        @media (min-width: 761px) {
+            .st-key-capture_team_screenshot_mode {
+                bottom: 4.75rem !important;
+            }
+        }
+
         [data-testid="stAppViewContainer"],
         [data-testid="stMain"],
         .main {
