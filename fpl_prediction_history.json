@@ -17556,15 +17556,17 @@
     },
     "latest": {
       "gw": 6,
-      "saved_at_utc": "2026-10-02T13:12:13.234018+00:00",
-      "model_version": "joint_squad_weekly_xi_primary_lexicographic_v14",
+      "saved_at_utc": "2026-10-03T07:51:21.466366+00:00",
+      "model_version": "joint_squad_xi_budget_efficiency_v5_fixed_xi_v2",
       "formation": "4-5-1",
       "squad_cost": 100.0,
-      "base_xi_xp": 53.65,
+      "base_xi_xp": 53.71,
       "captain_id": 427,
       "captain_name": "Mbeumo",
       "captain_xp": 5.79,
-      "captain_adjusted_xp": 59.44,
+      "vice_captain_id": 12,
+      "vice_captain_name": "Saka",
+      "captain_adjusted_xp": 59.5,
       "starting_xi": [
         {
           "id": 1,
@@ -17594,7 +17596,7 @@
           "element_type": 2,
           "position": "DEF",
           "now_cost": 58,
-          "predicted_xp": 5.12
+          "predicted_xp": 5.13
         },
         {
           "id": 229,
@@ -17627,6 +17629,16 @@
           "predicted_xp": 5.79
         },
         {
+          "id": 12,
+          "web_name": "Saka",
+          "team_name": "Arsenal",
+          "team_id": "Arsenal",
+          "element_type": 3,
+          "position": "MID",
+          "now_cost": 95,
+          "predicted_xp": 5.39
+        },
+        {
           "id": 426,
           "web_name": "B.Fernandes",
           "team_name": "Man Utd",
@@ -17635,16 +17647,6 @@
           "position": "MID",
           "now_cost": 119,
           "predicted_xp": 5.47
-        },
-        {
-          "id": 12,
-          "web_name": "Saka",
-          "team_name": "Arsenal",
-          "team_id": "Arsenal",
-          "element_type": 3,
-          "position": "MID",
-          "now_cost": 95,
-          "predicted_xp": 5.36
         },
         {
           "id": 94,
@@ -17674,19 +17676,19 @@
           "element_type": 4,
           "position": "FWD",
           "now_cost": 156,
-          "predicted_xp": 4.9
+          "predicted_xp": 4.92
         }
       ],
       "bench": [
         {
-          "id": 497,
-          "web_name": "Dubravka",
-          "team_name": "Spurs",
-          "team_id": "Spurs",
+          "id": 625,
+          "web_name": "Cairns",
+          "team_name": "Leeds",
+          "team_id": "Leeds",
           "element_type": 1,
           "position": "GKP",
           "now_cost": 40,
-          "predicted_xp": 0.36
+          "predicted_xp": 0.38
         },
         {
           "id": 508,
@@ -17721,34 +17723,14 @@
       ],
       "squad": [
         {
-          "id": 427,
-          "web_name": "Mbeumo",
-          "team_name": "Man Utd",
-          "team_id": "Man Utd",
-          "element_type": 3,
-          "position": "MID",
-          "now_cost": 79,
-          "predicted_xp": 5.79
-        },
-        {
-          "id": 426,
-          "web_name": "B.Fernandes",
-          "team_name": "Man Utd",
-          "team_id": "Man Utd",
-          "element_type": 3,
-          "position": "MID",
-          "now_cost": 119,
-          "predicted_xp": 5.47
-        },
-        {
-          "id": 12,
-          "web_name": "Saka",
+          "id": 1,
+          "web_name": "Raya",
           "team_name": "Arsenal",
           "team_id": "Arsenal",
-          "element_type": 3,
-          "position": "MID",
-          "now_cost": 95,
-          "predicted_xp": 5.36
+          "element_type": 1,
+          "position": "GKP",
+          "now_cost": 61,
+          "predicted_xp": 4.26
         },
         {
           "id": 305,
@@ -17768,17 +17750,7 @@
           "element_type": 2,
           "position": "DEF",
           "now_cost": 58,
-          "predicted_xp": 5.12
-        },
-        {
-          "id": 411,
-          "web_name": "Haaland",
-          "team_name": "Man City",
-          "team_id": "Man City",
-          "element_type": 4,
-          "position": "FWD",
-          "now_cost": 156,
-          "predicted_xp": 4.9
+          "predicted_xp": 5.13
         },
         {
           "id": 229,
@@ -17791,16 +17763,6 @@
           "predicted_xp": 4.62
         },
         {
-          "id": 94,
-          "web_name": "Schade",
-          "team_name": "Brentford",
-          "team_id": "Brentford",
-          "element_type": 3,
-          "position": "MID",
-          "now_cost": 62,
-          "predicted_xp": 4.52
-        },
-        {
           "id": 447,
           "web_name": "Botman",
           "team_name": "Newcastle",
@@ -17811,14 +17773,44 @@
           "predicted_xp": 4.29
         },
         {
-          "id": 1,
-          "web_name": "Raya",
+          "id": 427,
+          "web_name": "Mbeumo",
+          "team_name": "Man Utd",
+          "team_id": "Man Utd",
+          "element_type": 3,
+          "position": "MID",
+          "now_cost": 79,
+          "predicted_xp": 5.79
+        },
+        {
+          "id": 12,
+          "web_name": "Saka",
           "team_name": "Arsenal",
           "team_id": "Arsenal",
-          "element_type": 1,
-          "position": "GKP",
-          "now_cost": 61,
-          "predicted_xp": 4.26
+          "element_type": 3,
+          "position": "MID",
+          "now_cost": 95,
+          "predicted_xp": 5.39
+        },
+        {
+          "id": 426,
+          "web_name": "B.Fernandes",
+          "team_name": "Man Utd",
+          "team_id": "Man Utd",
+          "element_type": 3,
+          "position": "MID",
+          "now_cost": 119,
+          "predicted_xp": 5.47
+        },
+        {
+          "id": 94,
+          "web_name": "Schade",
+          "team_name": "Brentford",
+          "team_id": "Brentford",
+          "element_type": 3,
+          "position": "MID",
+          "now_cost": 62,
+          "predicted_xp": 4.52
         },
         {
           "id": 183,
@@ -17831,6 +17823,26 @@
           "predicted_xp": 4.18
         },
         {
+          "id": 411,
+          "web_name": "Haaland",
+          "team_name": "Man City",
+          "team_id": "Man City",
+          "element_type": 4,
+          "position": "FWD",
+          "now_cost": 156,
+          "predicted_xp": 4.92
+        },
+        {
+          "id": 625,
+          "web_name": "Cairns",
+          "team_name": "Leeds",
+          "team_id": "Leeds",
+          "element_type": 1,
+          "position": "GKP",
+          "now_cost": 40,
+          "predicted_xp": 0.38
+        },
+        {
           "id": 508,
           "web_name": "Davies",
           "team_name": "Spurs",
@@ -17839,16 +17851,6 @@
           "position": "DEF",
           "now_cost": 39,
           "predicted_xp": 0.41
-        },
-        {
-          "id": 497,
-          "web_name": "Dubravka",
-          "team_name": "Spurs",
-          "team_id": "Spurs",
-          "element_type": 1,
-          "position": "GKP",
-          "now_cost": 40,
-          "predicted_xp": 0.36
         },
         {
           "id": 321,
@@ -17870,9 +17872,10 @@
           "now_cost": 45,
           "predicted_xp": 0.07
         }
-      ]
+      ],
+      "source": "run_pipeline.py -> gen_team.py"
     },
-    "run_count": 37,
+    "run_count": 39,
     "reruns": [
       {
         "gw": 6,
@@ -25544,6 +25547,324 @@
           }
         ],
         "source": "run_pipeline.py -> gen_team.py"
+      },
+      {
+        "gw": 6,
+        "saved_at_utc": "2026-10-02T13:12:13.234018+00:00",
+        "model_version": "joint_squad_weekly_xi_primary_lexicographic_v14",
+        "formation": "4-5-1",
+        "squad_cost": 100.0,
+        "base_xi_xp": 53.65,
+        "captain_id": 427,
+        "captain_name": "Mbeumo",
+        "captain_xp": 5.79,
+        "captain_adjusted_xp": 59.44,
+        "starting_xi": [
+          {
+            "id": 1,
+            "web_name": "Raya",
+            "team_name": "Arsenal",
+            "team_id": "Arsenal",
+            "element_type": 1,
+            "position": "GKP",
+            "now_cost": 61,
+            "predicted_xp": 4.26
+          },
+          {
+            "id": 305,
+            "web_name": "Davis",
+            "team_name": "Ipswich Town",
+            "team_id": "Ipswich Town",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 40,
+            "predicted_xp": 5.14
+          },
+          {
+            "id": 8,
+            "web_name": "Calafiori",
+            "team_name": "Arsenal",
+            "team_id": "Arsenal",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 58,
+            "predicted_xp": 5.12
+          },
+          {
+            "id": 229,
+            "web_name": "Tarkowski",
+            "team_name": "Everton",
+            "team_id": "Everton",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 62,
+            "predicted_xp": 4.62
+          },
+          {
+            "id": 447,
+            "web_name": "Botman",
+            "team_name": "Newcastle",
+            "team_id": "Newcastle",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 50,
+            "predicted_xp": 4.29
+          },
+          {
+            "id": 427,
+            "web_name": "Mbeumo",
+            "team_name": "Man Utd",
+            "team_id": "Man Utd",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 79,
+            "predicted_xp": 5.79
+          },
+          {
+            "id": 426,
+            "web_name": "B.Fernandes",
+            "team_name": "Man Utd",
+            "team_id": "Man Utd",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 119,
+            "predicted_xp": 5.47
+          },
+          {
+            "id": 12,
+            "web_name": "Saka",
+            "team_name": "Arsenal",
+            "team_id": "Arsenal",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 95,
+            "predicted_xp": 5.36
+          },
+          {
+            "id": 94,
+            "web_name": "Schade",
+            "team_name": "Brentford",
+            "team_id": "Brentford",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 62,
+            "predicted_xp": 4.52
+          },
+          {
+            "id": 183,
+            "web_name": "Rudoni",
+            "team_name": "Coventry City",
+            "team_id": "Coventry City",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 49,
+            "predicted_xp": 4.18
+          },
+          {
+            "id": 411,
+            "web_name": "Haaland",
+            "team_name": "Man City",
+            "team_id": "Man City",
+            "element_type": 4,
+            "position": "FWD",
+            "now_cost": 156,
+            "predicted_xp": 4.9
+          }
+        ],
+        "bench": [
+          {
+            "id": 497,
+            "web_name": "Dubravka",
+            "team_name": "Spurs",
+            "team_id": "Spurs",
+            "element_type": 1,
+            "position": "GKP",
+            "now_cost": 40,
+            "predicted_xp": 0.36
+          },
+          {
+            "id": 508,
+            "web_name": "Davies",
+            "team_name": "Spurs",
+            "team_id": "Spurs",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 39,
+            "predicted_xp": 0.41
+          },
+          {
+            "id": 321,
+            "web_name": "Walle Egeli",
+            "team_name": "Ipswich Town",
+            "team_id": "Ipswich Town",
+            "element_type": 4,
+            "position": "FWD",
+            "now_cost": 45,
+            "predicted_xp": 0.16
+          },
+          {
+            "id": 664,
+            "web_name": "Salia",
+            "team_name": "Newcastle",
+            "team_id": "Newcastle",
+            "element_type": 4,
+            "position": "FWD",
+            "now_cost": 45,
+            "predicted_xp": 0.07
+          }
+        ],
+        "squad": [
+          {
+            "id": 427,
+            "web_name": "Mbeumo",
+            "team_name": "Man Utd",
+            "team_id": "Man Utd",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 79,
+            "predicted_xp": 5.79
+          },
+          {
+            "id": 426,
+            "web_name": "B.Fernandes",
+            "team_name": "Man Utd",
+            "team_id": "Man Utd",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 119,
+            "predicted_xp": 5.47
+          },
+          {
+            "id": 12,
+            "web_name": "Saka",
+            "team_name": "Arsenal",
+            "team_id": "Arsenal",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 95,
+            "predicted_xp": 5.36
+          },
+          {
+            "id": 305,
+            "web_name": "Davis",
+            "team_name": "Ipswich Town",
+            "team_id": "Ipswich Town",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 40,
+            "predicted_xp": 5.14
+          },
+          {
+            "id": 8,
+            "web_name": "Calafiori",
+            "team_name": "Arsenal",
+            "team_id": "Arsenal",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 58,
+            "predicted_xp": 5.12
+          },
+          {
+            "id": 411,
+            "web_name": "Haaland",
+            "team_name": "Man City",
+            "team_id": "Man City",
+            "element_type": 4,
+            "position": "FWD",
+            "now_cost": 156,
+            "predicted_xp": 4.9
+          },
+          {
+            "id": 229,
+            "web_name": "Tarkowski",
+            "team_name": "Everton",
+            "team_id": "Everton",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 62,
+            "predicted_xp": 4.62
+          },
+          {
+            "id": 94,
+            "web_name": "Schade",
+            "team_name": "Brentford",
+            "team_id": "Brentford",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 62,
+            "predicted_xp": 4.52
+          },
+          {
+            "id": 447,
+            "web_name": "Botman",
+            "team_name": "Newcastle",
+            "team_id": "Newcastle",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 50,
+            "predicted_xp": 4.29
+          },
+          {
+            "id": 1,
+            "web_name": "Raya",
+            "team_name": "Arsenal",
+            "team_id": "Arsenal",
+            "element_type": 1,
+            "position": "GKP",
+            "now_cost": 61,
+            "predicted_xp": 4.26
+          },
+          {
+            "id": 183,
+            "web_name": "Rudoni",
+            "team_name": "Coventry City",
+            "team_id": "Coventry City",
+            "element_type": 3,
+            "position": "MID",
+            "now_cost": 49,
+            "predicted_xp": 4.18
+          },
+          {
+            "id": 508,
+            "web_name": "Davies",
+            "team_name": "Spurs",
+            "team_id": "Spurs",
+            "element_type": 2,
+            "position": "DEF",
+            "now_cost": 39,
+            "predicted_xp": 0.41
+          },
+          {
+            "id": 497,
+            "web_name": "Dubravka",
+            "team_name": "Spurs",
+            "team_id": "Spurs",
+            "element_type": 1,
+            "position": "GKP",
+            "now_cost": 40,
+            "predicted_xp": 0.36
+          },
+          {
+            "id": 321,
+            "web_name": "Walle Egeli",
+            "team_name": "Ipswich Town",
+            "team_id": "Ipswich Town",
+            "element_type": 4,
+            "position": "FWD",
+            "now_cost": 45,
+            "predicted_xp": 0.16
+          },
+          {
+            "id": 664,
+            "web_name": "Salia",
+            "team_name": "Newcastle",
+            "team_id": "Newcastle",
+            "element_type": 4,
+            "position": "FWD",
+            "now_cost": 45,
+            "predicted_xp": 0.07
+          }
+        ]
       }
     ]
   },
