@@ -7336,3 +7336,33 @@ if squad_data:
 
             if idx < len(target_gws) - 1:
                 st.divider()
+
+
+# FINAL mobile-only visual override. Keep this at the end of the file so it wins
+# over every earlier Team-page stylesheet. The mobile bench cards should have
+# the same clean, flat treatment as the pitch cards: no drop shadow on the card
+# itself or on any Streamlit/Markdown wrapper around it.
+st.markdown(
+    """
+    <style>
+    @media (max-width: 640px) {
+        .st-key-oldlook_bench_surface .player-card-bench,
+        .st-key-oldlook_bench_surface .player-card-bench::before,
+        .st-key-oldlook_bench_surface .player-card-bench::after,
+        .st-key-oldlook_bench_surface [data-testid="stElementContainer"],
+        .st-key-oldlook_bench_surface [data-testid="stMarkdownContainer"],
+        .st-key-oldlook_bench_surface [data-testid="stColumn"],
+        .st-key-oldlook_bench_surface [data-testid="stColumn"] > div,
+        .st-key-oldlook_bench_surface [data-testid="stHorizontalBlock"],
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"],
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] > div {
+            box-shadow: none !important;
+            -webkit-box-shadow: none !important;
+            filter: none !important;
+            text-shadow: none !important;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
