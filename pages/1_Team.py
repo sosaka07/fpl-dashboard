@@ -6758,8 +6758,19 @@ if squad_data:
                         "background": "transparent",
                         "background-color": "transparent",
                         "box-shadow": "none",
+                        "filter": "none",
                         "border": "0"
                     }}));
+
+                    // Remove export-only surface shadows from the pitch and bench
+                    // containers themselves. These shadows are what produce the
+                    // ugly rectangular dark/light edge on mobile screenshots.
+                    target.querySelectorAll(".st-key-oldlook_pitch_surface, .st-key-oldlook_bench_surface").forEach((node) => {{
+                        pinInlineStyle(node, {{
+                            "box-shadow": "none",
+                            "filter": "none"
+                        }});
+                    }});
 
                     const captureNodes = [
                         ...target.querySelectorAll('.st-key-team_pitch_heading, .st-key-team_bench_heading'),
