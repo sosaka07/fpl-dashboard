@@ -64,6 +64,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] > div,
 [data-testid="stExpander"],
 [data-testid="stMetric"],
 div[class*="stMetric"],
+.transfer-status-card,
 div[class*="stAlert"],
 div[data-testid="stForm"] {
     background: var(--fpl-card) !important;
@@ -415,6 +416,7 @@ code {
 
 /* Metric tiles should float slightly, not emit a halo. */
 [data-testid="stMetric"],
+.transfer-status-card,
 .metric-card,
 .summary-card,
 .stat-card,

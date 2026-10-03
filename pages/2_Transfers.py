@@ -998,7 +998,7 @@ def _mobile_transfer_columns(df):
         fixture_cols = [c for c in columns if str(c).endswith(" fixture")]
         gw_xp_cols = [c for c in columns if str(c).endswith(" xP") and str(c).startswith("GW")]
         preferred = [
-            "Rank", "Player", "Team", "Cost", "Status",
+            "Rank", "Player", "Cost", "Status", "GW Score",
             *(fixture_cols[:1]), *(gw_xp_cols[:1]), "Horizon xP", "Gain vs out",
         ]
     elif "Avg decision xP" in columns:
@@ -4542,10 +4542,9 @@ if selected_out_label != "Select a player...":
                 if is_current
                 else p.get("web_name", "")
             ),
-            "Team": p.get("team_name", ""),
             "Cost": f"£{get_cost_m(p):.1f}M",
             "Status": transfer_availability_display(p),
-            "Current GW pts": int(float(p.get("event_points", 0) or 0)),
+            "GW Score": int(float(p.get("event_points", 0) or 0)),
             "Form": round(float(p.get("form", 0) or 0), 1),
             f"GW{start_gw} fixture": fixture_label(p, start_gw),
             f"GW{start_gw} xP": round(
@@ -4696,15 +4695,24 @@ if selected_out_label != "Select a player...":
                     unsafe_allow_html=True,
                 )
         elif players_above <= 3:
+            position_noun = {
+                1: "goalkeeper",
+                2: "defender",
+                3: "midfielder",
+                4: "forward",
+            }.get(get_position_id(player_out), "same-position player")
+            position_label = (
+                position_noun if players_above == 1 else f"{position_noun}s"
+            )
+            comparison_note = (
+                f"{players_above} affordable {position_label} project above "
+                f"{player_out.get('web_name', 'your player')} for the selected horizon."
+            )
             with st.container(key="direct_finder_note_desktop"):
-                st.info(
-                    f"Only {players_above} affordable same-position option"
-                    f"{'s' if players_above != 1 else ''} rank above your player."
-                )
+                st.info(comparison_note)
             with st.container(key="direct_finder_note_mobile"):
                 st.markdown(
-                    f'<div class="direct-mobile-note">ℹ️ Only <b>{players_above}</b> affordable same-position option'
-                    f'{"s" if players_above != 1 else ""} rank above your player.</div>',
+                    f'<div class="direct-mobile-note">ℹ️ {html.escape(comparison_note)}</div>',
                     unsafe_allow_html=True,
                 )
 
