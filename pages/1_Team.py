@@ -6694,9 +6694,66 @@ if squad_data:
                         }});
                         pdoc.body.appendChild(box);
                     }}
+
+                    const rootEl = pdoc.documentElement;
+                    const rootStyles = pdoc.defaultView.getComputedStyle(rootEl);
+                    const appRoot =
+                        pdoc.querySelector('[data-testid="stAppViewContainer"]') ||
+                        pdoc.querySelector('[data-testid="stMain"]') ||
+                        pdoc.body;
+                    const appStyles = pdoc.defaultView.getComputedStyle(appRoot);
+                    const bodyStyles = pdoc.defaultView.getComputedStyle(pdoc.body);
+
+                    function parseNoticeColor(value) {{
+                        const raw = String(value || "").trim();
+                        if (!raw || raw === "transparent" || raw === "rgba(0, 0, 0, 0)") return null;
+                        const rgb = raw.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+                        if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+                        const hex = raw.match(/^#([0-9a-f]{{3}}|[0-9a-f]{{6}})$/i);
+                        if (hex) {{
+                            let h = hex[1];
+                            if (h.length === 3) h = h.split("").map(ch => ch + ch).join("");
+                            return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+                        }}
+                        return null;
+                    }}
+
+                    function noticeIsDark(value) {{
+                        const rgb = parseNoticeColor(value);
+                        if (!rgb) return false;
+                        const linear = rgb.map(channel => {{
+                            const c = channel / 255;
+                            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                        }});
+                        const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+                        return luminance < 0.36;
+                    }}
+
+                    const bridgedMode = (rootEl.dataset.fplColorMode || "").toLowerCase();
+                    const noticeBg =
+                        (rootStyles.getPropertyValue("--background-color") || "").trim() ||
+                        appStyles.backgroundColor ||
+                        bodyStyles.backgroundColor;
+                    const isDarkTheme = bridgedMode === "dark"
+                        ? true
+                        : bridgedMode === "light"
+                            ? false
+                            : noticeIsDark(noticeBg);
+
                     box.textContent = message;
-                    box.style.background = ok ? "#ffffff" : "#fff1ef";
-                    box.style.color = ok ? "#222222" : "#8a1f11";
+                    if (ok) {{
+                        box.style.background = isDarkTheme ? "#151922" : "#ffffff";
+                        box.style.color = isDarkTheme ? "#f5f7fb" : "#222222";
+                        box.style.border = isDarkTheme
+                            ? "1px solid rgba(255,255,255,.12)"
+                            : "1px solid rgba(17,24,39,.08)";
+                    }} else {{
+                        box.style.background = isDarkTheme ? "#2a1714" : "#fff1ef";
+                        box.style.color = isDarkTheme ? "#ffd9d2" : "#8a1f11";
+                        box.style.border = isDarkTheme
+                            ? "1px solid rgba(255,120,120,.18)"
+                            : "1px solid rgba(138,31,17,.10)";
+                    }}
                     clearTimeout(box._timer);
                     box._timer = setTimeout(() => box.remove(), 3200);
                 }}
