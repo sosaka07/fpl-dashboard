@@ -176,9 +176,7 @@ st.markdown(
 
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
-# Match the normal Team UI and the screenshot preview to the clean exported
-# screenshot: no heavy surface drop-shadows, and bench cards should read the
-# same as the pitch cards in both light and dark themes.
+# Keep the live Team UI aligned with the clean screenshot treatment.
 st.markdown(
     """
     <style>
@@ -195,22 +193,6 @@ st.markdown(
     .st-key-oldlook_bench_surface .player-card-bench {
         box-shadow: none !important;
         filter: none !important;
-    }
-
-    /* Mobile only: Streamlit wraps each bench card in its own element/column
-       container. The remaining shadow is coming from those wrappers rather
-       than the card itself, so remove it only around bench cards. */
-    @media (max-width: 640px) {
-        .st-key-oldlook_bench_surface .player-card-bench,
-        .st-key-oldlook_bench_surface .player-card-bench::before,
-        .st-key-oldlook_bench_surface .player-card-bench::after,
-        .st-key-oldlook_bench_surface [data-testid="stElementContainer"]:has(.player-card-bench),
-        .st-key-oldlook_bench_surface [data-testid="stColumn"]:has(.player-card-bench),
-        .st-key-oldlook_bench_surface [data-testid="stColumn"] > div:has(.player-card-bench) {
-            box-shadow: none !important;
-            filter: none !important;
-            text-shadow: none !important;
-        }
     }
     </style>
     """,
@@ -7338,10 +7320,7 @@ if squad_data:
                 st.divider()
 
 
-# FINAL mobile-only visual override. Keep this at the end of the file so it wins
-# over every earlier Team-page stylesheet. The mobile bench cards should have
-# the same clean, flat treatment as the pitch cards: no drop shadow on the card
-# itself or on any Streamlit/Markdown wrapper around it.
+# Final mobile-only bench cleanup. Keep this last so it wins over shared CSS.
 st.markdown(
     """
     <style>
@@ -7360,46 +7339,9 @@ st.markdown(
             -webkit-box-shadow: none !important;
             filter: none !important;
             text-shadow: none !important;
-        }
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-
-# Final mobile-only bench shadow cleanup.
-# The remaining "shadow" is coming from the bench card's generated/pseudo layer
-# (and possibly a wrapper filter), not the card's ordinary box-shadow. Desktop
-# is intentionally untouched.
-st.markdown(
-    """
-    <style>
-    @media (max-width: 640px) {
-        .st-key-oldlook_bench_surface .player-card-bench,
-        .st-key-oldlook_bench_surface .player-card-bench::before,
-        .st-key-oldlook_bench_surface .player-card-bench::after,
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] .player-card-bench,
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] .player-card-bench::before,
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] .player-card-bench::after {
-            box-shadow: none !important;
-            filter: none !important;
-            text-shadow: none !important;
-        }
-
-        /* Do not let a wrapper create the bottom-right grey slab either. */
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] > div,
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stColumn"],
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stColumn"] > div,
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stElementContainer"],
-        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stMarkdownContainer"] {
-            box-shadow: none !important;
-            filter: none !important;
             background-image: none !important;
         }
 
-        /* Explicitly neutralise any neumorphic pseudo-element inherited
-           from shared card CSS. */
         .st-key-oldlook_bench_surface .player-card-bench::before,
         .st-key-oldlook_bench_surface .player-card-bench::after {
             content: none !important;
