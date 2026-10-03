@@ -4666,25 +4666,18 @@ if selected_out_label != "Select a player...":
                 f"#{current_rank} / {total_ranked}",
             )
 
-            status_bg = {
-                "available": "#7fd7a7",
-                "flagged": "#ffd84d",
-                "out": "#ff4b4b",
-            }.get(current_status_group, "var(--fpl-card)")
-
-            # Any coloured status fill gets high-contrast text.
-            status_fg = {
-                "available": "#111111",
-                "flagged": "#111111",
-                "out": "#111111",
-            }.get(current_status_group, "var(--fpl-text)")
+            status_class = (
+                "available" if current_status_group == "available"
+                else "flagged" if current_status_group == "flagged"
+                else "out" if current_status_group == "out"
+                else "neutral"
+            )
 
             r2.markdown(
                 f"""
                 <div class="transfer-status-card">
                     <div class="transfer-status-label">CURRENT STATUS</div>
-                    <div class="transfer-status-pill"
-                         style="background:{status_bg} !important; color:#111111 !important; -webkit-text-fill-color:#111111 !important;">
+                    <div class="transfer-status-pill transfer-status-{status_class}">
                         {current_status}
                     </div>
                 </div>
@@ -5909,5 +5902,35 @@ st.markdown(
 }
 </style>
 """,
+    unsafe_allow_html=True,
+)
+
+
+# Final Direct Finder status-card theme alignment.
+st.markdown(
+    """
+<style>
+/* AVAILABLE should read like a normal metric value, not a separate coloured pill. */
+.st-key-direct_finder_summary_desktop .transfer-status-pill.transfer-status-available {
+    background: transparent !important;
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+    box-shadow: none !important;
+    border: 0 !important;
+}
+
+/* Keep warning states intentional and legible in both colour modes. */
+.st-key-direct_finder_summary_desktop .transfer-status-pill.transfer-status-flagged {
+    background: #ffd84d !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+.st-key-direct_finder_summary_desktop .transfer-status-pill.transfer-status-out {
+    background: #ff4b4b !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+</style>
+    """,
     unsafe_allow_html=True,
 )
