@@ -1282,15 +1282,15 @@ def render_sortable_transfer_table(
     default_sort=None,
     default_desc=True,
 ):
-    """
-    Render transfer data without custom Streamlit components.
+    """Render Transfers tables with the same native header sorting as Predictions.
 
-    Desktop uses the existing neo-table visual language inside the normal
-    Streamlit DOM. Mobile uses the compact card view. Both layouts keep native
-    Streamlit sort controls, so this remains compatible with the pipeline's
-    no-components launch check.
+    Clicking any column header cycles through descending, ascending and the
+    original/default row order. No separate sort dropdown or direction button is
+    rendered. The incoming row order therefore remains the authoritative default
+    (Direct Transfer Finder passes Rank order).
     """
     global _TRANSFER_TABLE_INSTANCE
+    _TRANSFER_TABLE_INSTANCE += 1
 
     if df is None:
         st.info(empty_message)
@@ -1301,193 +1301,284 @@ def render_sortable_transfer_table(
         st.info(empty_message)
         return
 
-    _TRANSFER_TABLE_INSTANCE += 1
-    instance = _TRANSFER_TABLE_INSTANCE
     display_df = df.copy().where(pd.notna(df), "—")
 
-    # One shared sort state drives both desktop and mobile renderers. The controls
-    # are duplicated only for layout and hidden responsively by CSS.
-    sort_cols = list(display_df.columns)
-    default_sort = default_sort if default_sort in sort_cols else sort_cols[0]
-    state_col = f"transfer_sort_col_{instance}"
-    state_desc = f"transfer_sort_desc_{instance}"
-    if state_col not in st.session_state:
-        st.session_state[state_col] = default_sort
-    if state_desc not in st.session_state:
-        st.session_state[state_desc] = bool(default_desc)
+    table_html = display_df.to_html(
+        escape=True,
+        index=False,
+        classes="neo-table predictions-default-table transfer-predictions-table",
+        border=0,
+    )
 
-    # ----------------------------- DESKTOP ---------------------------------
-    with st.container(key=f"transfer_desktop_table_{instance}"):
-        st.markdown(
-            f"""
-<style>
-.st-key-transfer_desktop_table_{instance} .transfer-desktop-sort {{
-    margin-bottom: 0.45rem;
-}}
-.st-key-transfer_desktop_table_{instance} .transfer-table-scroll {{
-    width: 100%;
-    max-width: 100%;
-    max-height: {int(height - 20)}px;
-    overflow: auto;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-gutter: stable;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table {{
-    margin: 0 !important;
-    width: max-content !important;
-    min-width: 100% !important;
-    table-layout: auto !important;
-    border-collapse: separate !important;
-    border-spacing: 0 !important;
-    border: 2.5px solid var(--fpl-border) !important;
-    box-shadow: 4px 4px 0 var(--fpl-border) !important;
-    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table th {{
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    white-space: nowrap;
-    background: color-mix(in srgb, var(--fpl-table-head) 68%, var(--fpl-bg)) !important;
-    color: var(--fpl-text) !important;
-    font-weight: 900 !important;
-    text-transform: uppercase !important;
-    border-right: 1px solid var(--fpl-border-soft) !important;
-    border-bottom: 2.5px solid var(--fpl-border) !important;
-    padding: 9px 11px !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table td {{
-    white-space: nowrap;
-    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
-    color: var(--fpl-text) !important;
-    font-weight: 700 !important;
-    border-right: 1px solid var(--fpl-border-soft) !important;
-    border-bottom: 1px solid var(--fpl-border-soft) !important;
-    padding: 8px 11px !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table th:first-child,
-.st-key-transfer_desktop_table_{instance} table.neo-table td:first-child {{
-    position: sticky;
-    left: 0;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table th:first-child {{
-    z-index: 14;
-    background: color-mix(in srgb, var(--fpl-table-head) 68%, var(--fpl-bg)) !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table td:first-child {{
-    z-index: 5;
-    background: color-mix(in srgb, var(--fpl-card) 58%, var(--fpl-bg)) !important;
-    font-weight: 900 !important;
-    border-right: 2px solid var(--fpl-border) !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:hover td,
-.st-key-transfer_desktop_table_{instance} table.neo-table tbody tr:hover td:first-child {{
-    background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-accent)) !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td {{
-    background: color-mix(in srgb, var(--fpl-bg) 84%, var(--fpl-accent)) !important;
-    border-top: 2px solid var(--fpl-border) !important;
-    border-bottom: 2px solid var(--fpl-border) !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td:first-child {{
-    box-shadow: inset 5px 0 0 #ff6b00;
-}}
-/* Availability colours must come after row highlighting so they remain visible
-   in both light and dark themes, including on the selected/current-player row. */
-.st-key-transfer_desktop_table_{instance} table.neo-table td.status-flagged,
-.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td.status-flagged {{
-    background: #ffd84d !important;
-    color: #111111 !important;
-    font-weight: 900 !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table td.status-orange,
-.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td.status-orange {{
-    background: #ff9f1c !important;
-    color: #111111 !important;
-    font-weight: 900 !important;
-}}
-.st-key-transfer_desktop_table_{instance} table.neo-table td.status-out,
-.st-key-transfer_desktop_table_{instance} table.neo-table tr.current-player-row td.status-out {{
-    background: #ff4b4b !important;
-    color: #ffffff !important;
-    font-weight: 900 !important;
-}}
-</style>
-""",
-            unsafe_allow_html=True,
-        )
+    try:
+        with open("style.css", "r", encoding="utf-8") as f:
+            css_styles = f.read()
+    except FileNotFoundError:
+        css_styles = ""
 
-        d1, d2 = st.columns([5, 1], gap="small")
-        with d1:
-            desktop_sort = st.selectbox(
-                "Sort table",
-                sort_cols,
-                index=sort_cols.index(st.session_state.get(state_col, sort_cols[0]))
-                if st.session_state.get(state_col, sort_cols[0]) in sort_cols else 0,
-                key=state_col,
-                label_visibility="collapsed",
-            )
-        with d2:
-            arrow = "↓" if st.session_state[state_desc] else "↑"
-            if st.button(
-                arrow,
-                key=f"transfer_desktop_sort_button_{instance}",
-                width="stretch",
-            ):
-                st.session_state[state_desc] = not st.session_state[state_desc]
-                st.rerun()
+    table_height = max(220, int(height) - 20)
 
-        desktop_df = _sort_transfer_mobile_df(
-            display_df,
-            desktop_sort,
-            st.session_state[state_desc],
-        )
-        st.markdown(
-            _desktop_transfer_table_html(desktop_df),
-            unsafe_allow_html=True,
-        )
+    full_html = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+        <style>
+            :root {{
+                --fpl-bg: #e8e8e3;
+                --fpl-card: #f7f7f2;
+                --fpl-text: #111111;
+                --fpl-muted: #555555;
+                --fpl-border: #111111;
+                --fpl-border-soft: #dfdfd7;
+                --fpl-table-head: #e0e0d8;
+                --fpl-accent: #ff6b00;
+                --bg-color: var(--fpl-bg);
+                --card-bg: var(--fpl-card);
+                --text-main: var(--fpl-text);
+                --border-main: var(--fpl-border);
+                --accent-orange: var(--fpl-accent);
+            }}
 
-    # ------------------------------ MOBILE ---------------------------------
-    with st.container(key=f"transfer_mobile_table_{instance}"):
-        mobile_sort_key = f"transfer_mobile_sort_col_{instance}"
-        mobile_dir_key = f"transfer_mobile_sort_desc_{instance}"
+            {css_styles}
 
-        if mobile_sort_key not in st.session_state:
-            st.session_state[mobile_sort_key] = default_sort
-        if mobile_dir_key not in st.session_state:
-            st.session_state[mobile_dir_key] = bool(default_desc)
+            /* Match the Predictions-page table treatment exactly: soft outer
+               surface, lightly tinted header, and subtle separators rather than
+               hard black row/column grid lines. Sorting mechanics stay unchanged. */
+            table.neo-table.transfer-predictions-table {{
+                border: 0 !important;
+                border-radius: 12px !important;
+                box-shadow:
+                    0 4px 10px color-mix(in srgb, var(--fpl-text) 9%, transparent) !important;
+                background: var(--fpl-card) !important;
+                border-collapse: separate !important;
+                border-spacing: 0 !important;
+                overflow: hidden !important;
+            }}
 
-        c1, c2 = st.columns([5, 1], gap="small")
-        with c1:
-            selected_sort = st.selectbox(
-                "Sort",
-                sort_cols,
-                index=sort_cols.index(st.session_state.get(mobile_sort_key, default_sort))
-                if st.session_state.get(mobile_sort_key, default_sort) in sort_cols else 0,
-                key=mobile_sort_key,
-                label_visibility="collapsed",
-            )
-        with c2:
-            arrow = "↓" if st.session_state[mobile_dir_key] else "↑"
-            if st.button(
-                arrow,
-                key=f"transfer_mobile_sort_button_{instance}",
-                width="stretch",
-            ):
-                st.session_state[mobile_dir_key] = not st.session_state[mobile_dir_key]
-                st.rerun()
+            table.neo-table.transfer-predictions-table thead th {{
+                background:
+                    color-mix(in srgb, var(--fpl-card) 91%, var(--fpl-accent) 9%) !important;
+                color: var(--fpl-text) !important;
+                -webkit-text-fill-color: var(--fpl-text) !important;
+                border-top-width: 0 !important;
+                border-left-width: 0 !important;
+                border-right-width: 1px !important;
+                border-bottom-width: 1px !important;
+                border-style: solid !important;
+                border-color:
+                    color-mix(in srgb, var(--fpl-border) 18%, transparent) !important;
+            }}
 
-        mobile_df = _sort_transfer_mobile_df(
-            display_df,
-            selected_sort,
-            st.session_state[mobile_dir_key],
-        )
-        st.markdown(
-            _mobile_native_cards_html(mobile_df),
-            unsafe_allow_html=True,
-        )
+            table.neo-table.transfer-predictions-table tbody td,
+            table.neo-table.transfer-predictions-table tbody tr:nth-child(odd) td,
+            table.neo-table.transfer-predictions-table tbody tr:nth-child(even) td {{
+                background: var(--fpl-card) !important;
+                color: var(--fpl-text) !important;
+                -webkit-text-fill-color: var(--fpl-text) !important;
+                border-top-width: 0 !important;
+                border-left-width: 0 !important;
+                border-right-width: 1px !important;
+                border-bottom-width: 1px !important;
+                border-style: solid !important;
+                border-color:
+                    color-mix(in srgb, var(--fpl-border) 12%, transparent) !important;
+            }}
 
+            table.neo-table.transfer-predictions-table th:last-child,
+            table.neo-table.transfer-predictions-table td:last-child {{
+                border-right-width: 0 !important;
+            }}
 
+            table.neo-table.transfer-predictions-table tbody tr:last-child td {{
+                border-bottom-width: 0 !important;
+            }}
+
+            table.neo-table.transfer-predictions-table tbody tr:hover td {{
+                background:
+                    color-mix(in srgb, var(--fpl-card) 95%, var(--fpl-accent) 5%) !important;
+            }}
+
+            html, body {{
+                margin: 0;
+                padding: 0;
+                background: transparent !important;
+                color: var(--fpl-text);
+                font-family: "Space Grotesk", sans-serif;
+            }}
+
+            .transfer-table-scroll {{
+                width: 100%;
+                max-width: 100%;
+                max-height: {table_height}px;
+                overflow: auto;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-gutter: stable;
+            }}
+
+            table.neo-table.transfer-predictions-table {{
+                margin: 0 !important;
+                width: 100% !important;
+                min-width: 980px !important;
+                table-layout: auto !important;
+            }}
+
+            table.neo-table.transfer-predictions-table th,
+            table.neo-table.transfer-predictions-table td {{
+                white-space: nowrap !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
+                vertical-align: middle !important;
+            }}
+
+            table.neo-table.transfer-predictions-table th {{
+                cursor: pointer;
+                user-select: none;
+                position: sticky;
+                top: 0;
+                z-index: 10;
+            }}
+
+            table.neo-table.transfer-predictions-table th:hover {{
+                background: color-mix(
+                    in srgb,
+                    var(--fpl-card) 84%,
+                    var(--fpl-accent) 16%
+                ) !important;
+            }}
+
+            .sort-icon {{
+                display: inline-block;
+                margin-left: 6px;
+                font-size: 0.85em;
+            }}
+
+            @media (max-width: 640px) {{
+                table.neo-table.transfer-predictions-table {{
+                    min-width: 900px !important;
+                }}
+                table.neo-table.transfer-predictions-table th,
+                table.neo-table.transfer-predictions-table td {{
+                    font-size: 0.67rem !important;
+                    padding: 6px 7px !important;
+                }}
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="transfer-table-scroll">
+            {table_html}
+        </div>
+
+        <script>
+        document.addEventListener("DOMContentLoaded", () => {{
+            const table = document.querySelector("table.neo-table.transfer-predictions-table");
+            if (!table) return;
+
+            const tbody = table.querySelector("tbody") || table;
+            const rows = Array.from(tbody.querySelectorAll("tr")).filter(r => !r.querySelector("th"));
+            rows.forEach((row, idx) => row.setAttribute("data-orig-index", idx));
+
+            const headers = table.querySelectorAll("th");
+            headers.forEach((headerCell, columnIndex) => {{
+                headerCell.setAttribute("data-label", headerCell.innerText.trim());
+                headerCell.setAttribute("data-sort-state", "0");
+
+                headerCell.addEventListener("click", () => {{
+                    const currentState = parseInt(
+                        headerCell.getAttribute("data-sort-state") || "0",
+                        10
+                    );
+                    const nextState = (currentState + 1) % 3;
+
+                    headers.forEach(h => {{
+                        h.setAttribute("data-sort-state", "0");
+                        h.innerText = h.getAttribute("data-label");
+                    }});
+
+                    headerCell.setAttribute("data-sort-state", nextState.toString());
+                    const baseLabel = headerCell.getAttribute("data-label");
+
+                    if (nextState === 1) {{
+                        headerCell.innerHTML = `${{baseLabel}} <span class="sort-icon">▼</span>`;
+                    }} else if (nextState === 2) {{
+                        headerCell.innerHTML = `${{baseLabel}} <span class="sort-icon">▲</span>`;
+                    }} else {{
+                        headerCell.innerText = baseLabel;
+                    }}
+
+                    const currentRows = Array.from(tbody.querySelectorAll("tr"))
+                        .filter(r => !r.querySelector("th"));
+
+                    currentRows.sort((rowA, rowB) => {{
+                        if (nextState === 0) {{
+                            return (
+                                parseInt(rowA.getAttribute("data-orig-index"), 10) -
+                                parseInt(rowB.getAttribute("data-orig-index"), 10)
+                            );
+                        }}
+
+                        const cellA = rowA.children[columnIndex].innerText.trim();
+                        const cellB = rowB.children[columnIndex].innerText.trim();
+
+                        const numA = parseFloat(cellA.replace(/[^0-9.-]+/g, ""));
+                        const numB = parseFloat(cellB.replace(/[^0-9.-]+/g, ""));
+
+                        let comparison = 0;
+                        if (!isNaN(numA) && !isNaN(numB)) {{
+                            comparison = numA - numB;
+                        }} else {{
+                            comparison = cellA.localeCompare(cellB);
+                        }}
+
+                        return nextState === 1 ? -comparison : comparison;
+                    }});
+
+                    currentRows.forEach(row => tbody.appendChild(row));
+                }});
+            }});
+        }});
+        </script>
+
+        <script>
+        (() => {{
+            const root = document.documentElement;
+            const names = [
+                "--fpl-bg",
+                "--fpl-card",
+                "--fpl-text",
+                "--fpl-muted",
+                "--fpl-border",
+                "--fpl-border-soft",
+                "--fpl-table-head",
+                "--fpl-accent",
+                "--fpl-fdr3-bg"
+            ];
+
+            function syncTheme() {{
+                try {{
+                    const parentRoot = window.parent.document.documentElement;
+                    const cs = getComputedStyle(parentRoot);
+                    for (const name of names) {{
+                        const value = cs.getPropertyValue(name).trim();
+                        if (value) root.style.setProperty(name, value);
+                    }}
+                }} catch (_) {{}}
+            }}
+
+            syncTheme();
+            window.setInterval(syncTheme, 100);
+        }})();
+        </script>
+    </body>
+    </html>
+    """
+
+    with st.container(key=f"transfer_predictions_style_table_{_TRANSFER_TABLE_INSTANCE}"):
+        st.iframe(full_html, height=int(height))
 
 def load_players():
     # Single authoritative source. Never fall back to an old numbered export,
@@ -4546,7 +4637,8 @@ if selected_out_label != "Select a player...":
             "Status": transfer_availability_display(p),
             "GW Score": int(float(p.get("event_points", 0) or 0)),
             "Form": round(float(p.get("form", 0) or 0), 1),
-            f"GW{start_gw} fixture": fixture_label(p, start_gw),
+            "Team": p.get("team_name", ""),
+            f"GW{start_gw} Opp": fixture_label(p, start_gw),
             f"GW{start_gw} xP": round(
                 player_gw_xp(p, start_gw, optimizer=False),
                 2,
