@@ -63,6 +63,11 @@ st.markdown(
     """
 <style>
 @media (max-width: 640px) {
+    .st-key-player_comparison_expander,
+    .st-key-player_comparison_expander > div,
+    .st-key-player_comparison_expander [data-testid="stExpanderDetails"] {
+        padding-bottom: 5.25rem !important;
+    }
     /* Keep the page comfortably inside the phone viewport. */
     div[data-testid="stMainBlockContainer"] {
         padding-left: 0.65rem !important;
