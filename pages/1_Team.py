@@ -196,6 +196,22 @@ st.markdown(
         box-shadow: none !important;
         filter: none !important;
     }
+
+    /* Mobile only: Streamlit wraps each bench card in its own element/column
+       container. The remaining shadow is coming from those wrappers rather
+       than the card itself, so remove it only around bench cards. */
+    @media (max-width: 640px) {
+        .st-key-oldlook_bench_surface .player-card-bench,
+        .st-key-oldlook_bench_surface .player-card-bench::before,
+        .st-key-oldlook_bench_surface .player-card-bench::after,
+        .st-key-oldlook_bench_surface [data-testid="stElementContainer"]:has(.player-card-bench),
+        .st-key-oldlook_bench_surface [data-testid="stColumn"]:has(.player-card-bench),
+        .st-key-oldlook_bench_surface [data-testid="stColumn"] > div:has(.player-card-bench) {
+            box-shadow: none !important;
+            filter: none !important;
+            text-shadow: none !important;
+        }
+    }
     </style>
     """,
     unsafe_allow_html=True,
