@@ -1366,13 +1366,12 @@ def render_player_comparison(player_a, player_b, gws):
     loser_pros = b_pros if winner_is_a else a_pros
     winner_cons = a_cons if winner_is_a else b_cons
 
-    verdict_summary = (
-        f"{verdict_strength.title()}: {winner_name}. "
-        f"Why: {decision_basis}. "
-        f"{winner_name} advantages: {'; '.join(winner_pros)}. "
-        f"Trade-off: {winner_name} — {'; '.join(winner_cons)}. "
-        f"{loser_name} still offers: {'; '.join(loser_pros)}."
-    )
+    verdict_lines = [
+        f"Why: {decision_basis}.",
+        f"{winner_name} advantages: {'; '.join(winner_pros)}.",
+        f"Trade-off: {winner_name} — {'; '.join(winner_cons)}.",
+        f"{loser_name} still offers: {'; '.join(loser_pros)}.",
+    ]
 
     comparison_html = textwrap.dedent(
         f"""
@@ -1509,7 +1508,7 @@ def render_player_comparison(player_a, player_b, gws):
         </div>
         <div class="pc-model-verdict">
             <strong>Model preference: {html.escape(winner_name)}</strong><br>
-            <span>{html.escape(verdict_summary)}</span>
+            <span>{'<br>'.join(html.escape(line) for line in verdict_lines)}</span>
         </div>
         """
     ).strip()
