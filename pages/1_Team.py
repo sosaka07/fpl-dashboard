@@ -475,10 +475,11 @@ if TEAM_SCREENSHOT_MODE:
         ):
             st.session_state["team_capture_requested"] = False
             st.session_state["team_screenshot_mode"] = False
-            # Screenshot mode must never leave a stale horizon result behind.
-            # Force one clean re-evaluation of the currently selected horizon
-            # when the normal Team page resumes.
-            st.session_state.pop("active_gw_key", None)
+            # Screenshot Mode is presentation-only. Preserve the already-solved
+            # squad and active horizon so entering/exiting it does not trigger
+            # another expensive optimization. Horizon changes, squad imports,
+            # and explicit squad edits already invalidate/rebuild state through
+            # their own existing code paths.
             st.rerun()
 else:
     st.page_link("predictions.py", label="Back to Main Dashboard", icon="🏠")
