@@ -5,9 +5,11 @@ User-confirmed squads are persisted separately from the model-default squad so
 changing the planning horizon cannot silently replace the user's 15 players."""
 
 # PREDICTION_HISTORY_ARCHIVE_FIX_V19
+import base64
 import json
 import os
 import re
+from pathlib import Path
 import html
 import numpy as np
 import pandas as pd
@@ -41,6 +43,22 @@ if "team_capture_requested" not in st.session_state:
     st.session_state["team_capture_requested"] = False
 
 TEAM_SCREENSHOT_MODE = bool(st.session_state.get("team_screenshot_mode", False))
+
+TEAM_SCREENSHOT_WEBSITE = "fplplayer2-dashboard.streamlit.app"
+
+
+def _team_local_png_base64(rel_path: str) -> str:
+    try:
+        asset_path = Path(__file__).resolve().parents[1] / rel_path
+        if asset_path.exists():
+            return base64.b64encode(asset_path.read_bytes()).decode("ascii")
+    except Exception:
+        pass
+    return ""
+
+
+TEAM_LOGO_LIGHT_B64 = _team_local_png_base64("assets/fp2_logo.png")
+TEAM_LOGO_DARK_B64 = _team_local_png_base64("assets/fp2_logo_dark.png") or TEAM_LOGO_LIGHT_B64
 
 # Keep the fixed bottom dock away from the bench during normal use.
 st.markdown(
@@ -6740,6 +6758,48 @@ if squad_data:
                                 ? bodyStyles.backgroundColor
                                 : "#ecebe7";
 
+                    const lightLogoDataUrl = "data:image/png;base64,{TEAM_LOGO_LIGHT_B64}";
+                    const darkLogoDataUrl = "data:image/png;base64,{TEAM_LOGO_DARK_B64}";
+                    const captureWebsite = {TEAM_SCREENSHOT_WEBSITE!r};
+
+                    function parseColorValue(value) {{
+                        const raw = String(value || "").trim();
+                        if (!raw) return null;
+
+                        const rgbMatch = raw.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+                        if (rgbMatch) {{
+                            return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+                        }}
+
+                        const hexMatch = raw.match(/^#([0-9a-f]{{3}}|[0-9a-f]{{6}})$/i);
+                        if (hexMatch) {{
+                            let hex = hexMatch[1];
+                            if (hex.length === 3) hex = hex.split("").map(ch => ch + ch).join("");
+                            return [
+                                parseInt(hex.slice(0, 2), 16),
+                                parseInt(hex.slice(2, 4), 16),
+                                parseInt(hex.slice(4, 6), 16),
+                            ];
+                        }}
+                        return null;
+                    }}
+
+                    function isDarkCaptureBackground(value) {{
+                        const rgb = parseColorValue(value);
+                        if (!rgb) return false;
+                        const [r, g, b] = rgb.map(channel => {{
+                            const c = channel / 255;
+                            return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+                        }});
+                        const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                        return luminance < 0.36;
+                    }}
+
+                    const useDarkBrand = isDarkCaptureBackground(exportBackground);
+                    const captureLogoDataUrl = (useDarkBrand ? darkLogoDataUrl : lightLogoDataUrl) || lightLogoDataUrl;
+                    const captureTextColor = useDarkBrand ? "rgba(255,255,255,0.82)" : "rgba(17,24,39,0.74)";
+                    const captureDivider = useDarkBrand ? "rgba(255,255,255,0.10)" : "rgba(17,24,39,0.10)";
+
                     const pinned = [];
                     function pinComputedStyle(el, props) {{
                         if (!el) return;
@@ -6781,6 +6841,34 @@ if squad_data:
                     pinInlineStyle(target, {{
                         "background": exportBackground,
                         "background-color": exportBackground
+                    }});
+
+                    const compactBrand = target.getBoundingClientRect().width < 520;
+                    const watermark = pdoc.createElement("div");
+                    watermark.setAttribute("data-fpl-capture-brand", "1");
+                    watermark.setAttribute(
+                        "style",
+                        [
+                            "width:100%",
+                            "display:flex",
+                            "justify-content:flex-end",
+                            "align-items:center",
+                            `margin-top:${{compactBrand ? 10 : 14}}px`,
+                            `padding-top:${{compactBrand ? 8 : 10}}px`,
+                            `border-top:1px solid ${{captureDivider}}`,
+                            "box-sizing:border-box"
+                        ].join(";")
+                    );
+                    watermark.innerHTML = `
+                        <div style="display:flex;align-items:center;gap:${{compactBrand ? 8 : 10}}px;opacity:0.96;">
+                            <img src="${{captureLogoDataUrl}}" alt="FP2" style="display:block;width:${{compactBrand ? 54 : 68}}px;height:auto;object-fit:contain;">
+                            <span style="display:block;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:${{compactBrand ? 10.5 : 11.5}}px;font-weight:700;line-height:1.1;letter-spacing:0.01em;color:${{captureTextColor}};white-space:nowrap;">
+                                ${{captureWebsite}}
+                            </span>
+                        </div>`;
+                    target.appendChild(watermark);
+                    pinned.push(() => {{
+                        try {{ watermark.remove(); }} catch (_) {{}}
                     }});
 
                     // Streamlit mobile wrappers can export with default white block
