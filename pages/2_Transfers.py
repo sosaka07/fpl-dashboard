@@ -11,6 +11,7 @@ import json
 import math
 import html
 import re
+import textwrap
 import unicodedata
 from collections import Counter
 
@@ -972,6 +973,435 @@ def owned_hold_quality_score(player, gws):
     raw = role_credit + form_credit + fixture_credit + stability_credit
     raw *= max(0.0, 1.0 - min(1.0, urgency / 1.25))
     return min(2.0, max(0.0, raw))
+
+
+def _best_affordable_individual_upgrade(player_out, squad, pool, bank_m, gws):
+    """Cheap, display-only same-position upgrade check for the Squad Decision Board."""
+    best = None
+    out_key = player_key(player_out)
+    out_xp = weighted_horizon_xp(player_out, gws)
+    for candidate in pool:
+        if player_key(candidate) == out_key:
+            continue
+        if get_position_id(candidate) != get_position_id(player_out):
+            continue
+        if not availability_ok(candidate):
+            continue
+        if not transfer_is_legal(squad, player_out, candidate, bank_m):
+            continue
+        in_xp = weighted_horizon_xp(candidate, gws)
+        score = in_xp + 0.08 * opportunity_score(candidate, gws)
+        if best is None or score > best[0]:
+            best = (score, candidate, in_xp)
+    if best is None:
+        return None, 0.0
+    return best[1], float(best[2] - out_xp)
+
+
+def squad_decision_classification(player, squad, pool, bank_m, gws):
+    """Display-only Keep/Hold/Sell classification for one owned player."""
+    gws = list(gws or [])
+    horizon_len = max(1, len(gws))
+    horizon_xp = weighted_horizon_xp(player, gws)
+    priority = transfer_out_priority_score(player, gws)
+    hold_quality = owned_hold_quality_score(player, gws)
+    role_minutes = _conditional_expected_minutes(player)
+    chance = _availability_chance(player)
+    _, _, consecutive_blanks, _, last_two_total = recent_points_profile(player, window=4)
+    green_count = near_term_green_fixture_count(player, gws, window=min(5, horizon_len)) if gws else 0
+    near_fdr = avg_fdr(player, gws[:min(5, horizon_len)]) if gws else 3.0
+    replacement, replacement_gain = _best_affordable_individual_upgrade(
+        player, squad, pool, bank_m, gws
+    )
+    gain_per_gw = replacement_gain / horizon_len
+
+    try:
+        fpl_form = float(player.get("form", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        fpl_form = 0.0
+
+    status_label = transfer_availability_display(player)
+    sell = False
+    sell_reason = None
+    if chance <= 25.0 or status_label == "OUT":
+        sell = True
+        sell_reason = f"availability risk ({status_label})"
+    elif role_minutes < 50.0 and gain_per_gw >= 0.10:
+        sell = True
+        sell_reason = f"weak role ({role_minutes:.0f} exp mins)"
+    elif priority >= 1.45 and gain_per_gw >= 0.10:
+        sell = True
+        sell_reason = "form/role/fixture risk"
+    elif (
+        last_two_total is not None
+        and last_two_total <= 4.0
+        and consecutive_blanks >= 2
+        and near_fdr >= 3.0
+        and gain_per_gw >= 0.10
+    ):
+        sell = True
+        sell_reason = f"{consecutive_blanks} straight blanks + difficult run"
+
+    if sell:
+        repl = replacement.get("web_name", "") if replacement else ""
+        reason = f"Sell now: {sell_reason}."
+        if repl and replacement_gain > 0:
+            reason += f" {repl} projects +{replacement_gain:.1f} xP."
+        return {
+            "decision": "SELL", "player": player, "horizon_xp": horizon_xp,
+            "reason": reason, "replacement": repl or "—",
+            "replacement_gain": replacement_gain,
+        }
+
+    monitor_signals = []
+    if chance < 100.0:
+        monitor_signals.append(f"{int(round(chance))}% availability")
+    if role_minutes < 75.0:
+        monitor_signals.append(f"{role_minutes:.0f} exp mins")
+    if last_two_total is not None and last_two_total <= 4.0:
+        monitor_signals.append(f"{last_two_total:.0f} pts last 2")
+    elif consecutive_blanks >= 2:
+        monitor_signals.append(f"{consecutive_blanks} blanks")
+    if near_fdr >= 3.45 and green_count == 0:
+        monitor_signals.append("tough near fixtures")
+    if gain_per_gw >= 0.12:
+        monitor_signals.append("affordable upgrade close")
+    if priority >= 0.70:
+        monitor_signals.append("sell pressure rising")
+
+    if monitor_signals:
+        return {
+            "decision": "HOLD", "player": player, "horizon_xp": horizon_xp,
+            "reason": "Monitor: " + ", ".join(monitor_signals[:2]) + ".",
+            "replacement": replacement.get("web_name", "") if replacement else "—",
+            "replacement_gain": replacement_gain,
+        }
+
+    keep_bits = []
+    if role_minutes >= 80.0:
+        keep_bits.append("secure role")
+    if fpl_form >= 4.0:
+        keep_bits.append("good form")
+    if green_count >= 2:
+        keep_bits.append(f"{green_count} favourable fixtures")
+    if hold_quality >= 0.75:
+        keep_bits.append("strong hold profile")
+    if not keep_bits:
+        keep_bits.append("solid horizon projection")
+
+    return {
+        "decision": "KEEP", "player": player, "horizon_xp": horizon_xp,
+        "reason": "Keep: " + ", ".join(keep_bits[:2]) + ".",
+        "replacement": replacement.get("web_name", "") if replacement else "—",
+        "replacement_gain": replacement_gain,
+    }
+
+
+def _comparison_history_summary(player):
+    rows = [r for r in (player.get("current_season_history", []) or []) if isinstance(r, dict)]
+    rows = sorted(rows, key=lambda r: int(r.get("round", 0) or 0))
+    apps = starts = 0
+    minutes = points = goals = assists = xg = xa = clean_sheets = defcon = 0.0
+    for r in rows:
+        mins = float(r.get("minutes", 0.0) or 0.0)
+        started = int(r.get("starts", 0) or 0)
+        apps += 1 if mins > 0 else 0
+        starts += 1 if started > 0 else 0
+        minutes += mins
+        points += float(r.get("total_points", 0.0) or 0.0)
+        goals += float(r.get("goals_scored", 0.0) or 0.0)
+        assists += float(r.get("assists", 0.0) or 0.0)
+        xg += float(r.get("expected_goals", 0.0) or 0.0)
+        xa += float(r.get("expected_assists", 0.0) or 0.0)
+        clean_sheets += float(r.get("clean_sheets", 0.0) or 0.0)
+        defcon += float(r.get("defensive_contribution", 0.0) or 0.0)
+    per90 = (90.0 / minutes) if minutes > 0 else 0.0
+    return {
+        "apps": apps, "starts": starts,
+        "minutes_per_game": minutes / apps if apps else 0.0,
+        "points": points, "points_per_90": points * per90,
+        "goals": goals, "assists": assists, "gi": goals + assists,
+        "gi_per_90": (goals + assists) * per90,
+        "xgi_per_90": (xg + xa) * per90,
+        "defcon": defcon, "defcon_per_90": defcon * per90,
+        "clean_sheets": clean_sheets,
+    }
+
+
+_FPL_TEAM_SHORT = {
+    "Arsenal": "ARS",
+    "Aston Villa": "AVL",
+    "Bournemouth": "BOU",
+    "Brentford": "BRE",
+    "Brighton": "BHA",
+    "Chelsea": "CHE",
+    "Coventry City": "COV",
+    "Crystal Palace": "CRY",
+    "Everton": "EVE",
+    "Fulham": "FUL",
+    "Hull City": "HUL",
+    "Ipswich Town": "IPS",
+    "Leeds": "LEE",
+    "Liverpool": "LIV",
+    "Man City": "MCI",
+    "Man Utd": "MUN",
+    "Newcastle": "NEW",
+    "Nott'm Forest": "NFO",
+    "Spurs": "TOT",
+    "Sunderland": "SUN",
+}
+
+
+def _comparison_fixture_short_label(player, gw):
+    full_label = str(fixture_label(player, gw) or "—").strip()
+    match = re.match(r"^(.*?)(?:\s+\(([HA])\))$", full_label)
+    if match:
+        team_name = match.group(1).strip()
+        venue = match.group(2)
+    else:
+        team_name = full_label
+        venue = ""
+    short = _FPL_TEAM_SHORT.get(team_name)
+    if not short:
+        letters = [part[0] for part in re.findall(r"[A-Za-z]+", team_name) if part]
+        short = "".join(letters[:3]).upper() if len(letters) >= 2 else team_name[:3].upper()
+    return f"{short} ({venue})" if venue else short
+
+
+def _comparison_fixture_strip(player, gws):
+    gws = list(gws or [])
+    pills = []
+    for gw in gws[:5]:
+        fdr = fixture_fdr(player, gw)
+        full_label = html.escape(fixture_label(player, gw))
+        label = html.escape(_comparison_fixture_short_label(player, gw))
+        if fdr <= 2.5:
+            bg, fg = "#16e58a", "#082718"
+            border = "1px solid color-mix(in srgb,#16e58a 70%,#082718 30%)"
+        elif fdr >= 3.6:
+            bg, fg = "#ff2f63", "#ffffff"
+            border = "1px solid color-mix(in srgb,#ff2f63 72%,#7f1737 28%)"
+        else:
+            bg, fg = "var(--fpl-card)", "var(--fpl-text)"
+            border = "1px solid color-mix(in srgb,var(--fpl-text) 30%,transparent)"
+        pills.append(
+            f'<span class="pc-fixture-pill" title="{full_label}" style="background:{bg};color:{fg};border:{border};">{label}</span>'
+        )
+    remaining = max(0, len(gws) - 5)
+    if remaining:
+        pills.append(
+            f'<span class="pc-fixture-pill pc-fixture-more" title="{remaining} more selected gameweeks">+{remaining}</span>'
+        )
+    return "".join(pills)
+
+
+def render_player_comparison(player_a, player_b, gws):
+    """Render a two-player comparison using metrics already in prediction data."""
+    if not player_a or not player_b:
+        return
+    a_hist = _comparison_history_summary(player_a)
+    b_hist = _comparison_history_summary(player_b)
+    horizon_len = max(1, len(list(gws or [])))
+
+    def fmt(value, decimals=1):
+        try:
+            return f"{float(value):.{decimals}f}"
+        except Exception:
+            return "—"
+
+    rows = [
+        ("Apps (Starts)", f"{a_hist['apps']} ({a_hist['starts']})", f"{b_hist['apps']} ({b_hist['starts']})"),
+        ("Minutes per Game", f"{a_hist['minutes_per_game']:.0f}'", f"{b_hist['minutes_per_game']:.0f}'"),
+        ("GW Score", str(int(float(player_a.get('event_points', 0) or 0))), str(int(float(player_b.get('event_points', 0) or 0)))),
+        ("Form", fmt(player_a.get("form", 0), 1), fmt(player_b.get("form", 0), 1)),
+        ("Expected Mins", fmt(get_expected_minutes(player_a), 1), fmt(get_expected_minutes(player_b), 1)),
+        ("Horizon xP", fmt(weighted_horizon_xp(player_a, gws), 2), fmt(weighted_horizon_xp(player_b, gws), 2)),
+        ("xP / GW", fmt(weighted_horizon_xp(player_a, gws) / horizon_len, 2), fmt(weighted_horizon_xp(player_b, gws) / horizon_len, 2)),
+        ("Points", fmt(a_hist["points"], 0), fmt(b_hist["points"], 0)),
+        ("Points per 90", fmt(a_hist["points_per_90"], 2), fmt(b_hist["points_per_90"], 2)),
+        ("Goals", fmt(a_hist["goals"], 0), fmt(b_hist["goals"], 0)),
+        ("Assists", fmt(a_hist["assists"], 0), fmt(b_hist["assists"], 0)),
+        ("Goal Involvements", fmt(a_hist["gi"], 0), fmt(b_hist["gi"], 0)),
+        ("GI per 90", fmt(a_hist["gi_per_90"], 2), fmt(b_hist["gi_per_90"], 2)),
+        ("xGI per 90", fmt(a_hist["xgi_per_90"], 2), fmt(b_hist["xgi_per_90"], 2)),
+        ("DefCon", fmt(a_hist["defcon"], 0), fmt(b_hist["defcon"], 0)),
+        ("DefCon per 90", fmt(a_hist["defcon_per_90"], 2), fmt(b_hist["defcon_per_90"], 2)),
+        ("Clean Sheets", fmt(a_hist["clean_sheets"], 0), fmt(b_hist["clean_sheets"], 0)),
+        ("Selected %", fmt(get_selected_percent(player_a), 1), fmt(get_selected_percent(player_b), 1)),
+    ]
+    body = "".join(
+        f"<tr><th>{html.escape(label)}</th><td>{html.escape(a)}</td><td>{html.escape(b)}</td></tr>"
+        for label, a, b in rows
+    )
+    a_name = html.escape(str(player_a.get("web_name", "Player A")))
+    b_name = html.escape(str(player_b.get("web_name", "Player B")))
+    a_meta = f"{POS_MAP.get(get_position_id(player_a), '')} · £{get_cost_m(player_a):.1f}M · {get_selected_percent(player_a):.1f}%"
+    b_meta = f"{POS_MAP.get(get_position_id(player_b), '')} · £{get_cost_m(player_b):.1f}M · {get_selected_percent(player_b):.1f}%"
+
+    comparison_html = textwrap.dedent(
+        f"""
+        <style>
+        .transfer-player-compare {{
+            width:min(100%,860px);
+            margin:0 auto;
+            border-radius:18px;
+            overflow:hidden;
+            background:var(--fpl-card);
+            box-shadow:5px 5px 14px color-mix(in srgb,var(--fpl-text) 12%,transparent),
+                       -5px -5px 14px color-mix(in srgb,var(--fpl-bg) 72%,white 28%);
+            border:1px solid color-mix(in srgb,var(--fpl-text) 10%,transparent);
+        }}
+
+        /* Player identity block uses the exact same three-column geometry as
+           the stats table below: metric label | Player A | Player B. */
+        .transfer-player-compare .pc-head {{
+            display:grid;
+            grid-template-columns:34% 33% 33%;
+            align-items:start;
+            width:100%;
+        }}
+        .transfer-player-compare .pc-label-spacer {{
+            grid-column:1;
+            min-width:0;
+        }}
+        .transfer-player-compare .pc-player-a {{grid-column:2;}}
+        .transfer-player-compare .pc-player-b {{grid-column:3;}}
+        .transfer-player-compare .pc-player {{
+            padding:10px 8px 9px;
+            text-align:center;
+            min-width:0;
+            box-sizing:border-box;
+        }}
+        .transfer-player-compare .pc-player-b {{
+            border-left:1px solid color-mix(in srgb,var(--fpl-text) 8%,transparent);
+        }}
+        .transfer-player-compare .pc-name {{
+            font-size:.96rem;
+            font-weight:900;
+            color:var(--fpl-text);
+            line-height:1.12;
+        }}
+        .transfer-player-compare .pc-meta {{
+            font-size:.70rem;
+            color:var(--fpl-muted);
+            margin:2px 0 6px;
+            line-height:1.15;
+        }}
+        .transfer-player-compare .pc-fixtures {{
+            display:flex;
+            gap:3px;
+            justify-content:center;
+            align-items:center;
+            flex-wrap:nowrap;
+            width:100%;
+            min-width:0;
+        }}
+        .transfer-player-compare .pc-fixture-pill {{
+            display:inline-block;
+            min-width:0;
+            text-align:center;
+            padding:3px 5px;
+            border-radius:6px;
+            font-weight:800;
+            font-size:.61rem;
+            line-height:1.15;
+            box-sizing:border-box;
+            white-space:nowrap;
+        }}
+        .transfer-player-compare .pc-fixture-more {{
+            background:color-mix(in srgb,var(--fpl-card) 82%,var(--fpl-text) 18%);
+            color:var(--fpl-text);
+            border:1px solid color-mix(in srgb,var(--fpl-text) 24%,transparent);
+        }}
+
+        .transfer-player-compare table {{
+            width:100%;
+            border-collapse:collapse;
+            table-layout:fixed;
+        }}
+        .transfer-player-compare th,
+        .transfer-player-compare td {{
+            padding:4px 8px;
+            border-top:1px solid color-mix(in srgb,var(--fpl-text) 9%,transparent);
+            color:var(--fpl-text);
+            font-size:.72rem;
+            line-height:1.12;
+            box-sizing:border-box;
+        }}
+        .transfer-player-compare th {{
+            text-align:left;
+            color:var(--fpl-muted);
+            font-weight:800;
+        }}
+        .transfer-player-compare td {{
+            text-align:center;
+            font-weight:800;
+        }}
+
+        @media(max-width:640px) {{
+            .transfer-player-compare {{width:100%;max-width:100%;}}
+            .transfer-player-compare .pc-head {{grid-template-columns:36% 32% 32%;}}
+            .transfer-player-compare .pc-player {{padding:8px 2px 7px;}}
+            .transfer-player-compare .pc-name {{
+                font-size:.82rem;
+                white-space:nowrap;
+                overflow:hidden;
+                text-overflow:ellipsis;
+            }}
+            .transfer-player-compare .pc-meta {{
+                font-size:.54rem;
+                margin:2px 0 5px;
+                white-space:nowrap;
+                overflow:hidden;
+                text-overflow:ellipsis;
+            }}
+            .transfer-player-compare .pc-fixtures {{
+                display:grid;
+                grid-template-columns:repeat(6,minmax(0,1fr));
+                gap:1px;
+                width:100%;
+            }}
+            .transfer-player-compare .pc-fixture-pill {{
+                width:100%;
+                min-width:0;
+                padding:2px 1px;
+                font-size:.39rem;
+                white-space:nowrap;
+                overflow:hidden;
+                text-overflow:clip;
+            }}
+            .transfer-player-compare th,
+            .transfer-player-compare td {{padding:6px 4px;font-size:.67rem;}}
+        }}
+        </style>
+
+        <div class="transfer-player-compare">
+            <div class="pc-head">
+                <div class="pc-label-spacer" aria-hidden="true"></div>
+                <div class="pc-player pc-player-a">
+                    <div class="pc-name">{a_name}</div>
+                    <div class="pc-meta">{html.escape(a_meta)}</div>
+                    <div class="pc-fixtures">{_comparison_fixture_strip(player_a, gws)}</div>
+                </div>
+                <div class="pc-player pc-player-b">
+                    <div class="pc-name">{b_name}</div>
+                    <div class="pc-meta">{html.escape(b_meta)}</div>
+                    <div class="pc-fixtures">{_comparison_fixture_strip(player_b, gws)}</div>
+                </div>
+            </div>
+            <table>
+                <colgroup>
+                    <col style="width:34%">
+                    <col style="width:33%">
+                    <col style="width:33%">
+                </colgroup>
+                <tbody>{body}</tbody>
+            </table>
+        </div>
+        """
+    ).strip()
+    st.markdown(comparison_html, unsafe_allow_html=True)
+
 
 def available_gameweeks(players):
     gws = set()
@@ -4980,6 +5410,80 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         c2.metric("Squad value", f"£{total_cost:.1f}M")
         c3.metric("Money in bank", f"£{starting_itb:.1f}M")
 
+    # ----------------------------------------------------------------------
+    # SQUAD DECISION BOARD + PLAYER COMPARISON
+    # These are presentation/decision-support layers only. They do not alter
+    # the route optimizer, prediction model, or transfer-state calculations.
+    # ----------------------------------------------------------------------
+    if len(my_squad) == 15:
+        st.markdown("### 🧭 Squad Decision Board")
+        st.caption(
+            f"Keep / Hold / Sell assessment for GW{target_gws[0]}–GW{target_gws[-1]} "
+            "using your existing xP, form, minutes, availability and fixture evidence."
+        )
+
+        board = [
+            squad_decision_classification(
+                p, my_squad, players, starting_itb, target_gws
+            )
+            for p in my_squad
+        ]
+
+        decision_order = {"KEEP": 0, "HOLD": 1, "SELL": 2}
+        board.sort(
+            key=lambda r: (
+                decision_order.get(r.get("decision"), 9),
+                -float(r.get("horizon_xp", 0.0) or 0.0),
+            )
+        )
+
+        def _decision_df(decision):
+            rows = []
+            for item in board:
+                if item.get("decision") != decision:
+                    continue
+                p = item["player"]
+                next_gw = target_gws[0]
+                row = {
+                    "Player": p.get("web_name", "—"),
+                    "Pos": POS_MAP.get(get_position_id(p), "—"),
+                    "Horizon xP": round(float(item.get("horizon_xp", 0.0) or 0.0), 2),
+                    "Form": round(float(p.get("form", 0.0) or 0.0), 1),
+                    "Exp mins": round(float(get_expected_minutes(p) or 0.0), 1),
+                    "Next opp": fixture_label(p, next_gw),
+                    "Reason": item.get("reason", ""),
+                }
+                if decision == "SELL":
+                    row["Best replacement"] = item.get("replacement", "—")
+                rows.append(row)
+            return pd.DataFrame(rows)
+
+        keep_df = _decision_df("KEEP")
+        hold_df = _decision_df("HOLD")
+        sell_df = _decision_df("SELL")
+
+        keep_col, hold_col, sell_col = st.columns(3)
+        with keep_col:
+            st.markdown(f"#### ✅ Keep ({len(keep_df)})")
+            if keep_df.empty:
+                st.caption("No players classified as Keep.")
+            else:
+                render_neo_table(keep_df, max_height=380, compact=True)
+        with hold_col:
+            st.markdown(f"#### 🟠 Hold / Monitor ({len(hold_df)})")
+            if hold_df.empty:
+                st.caption("No players classified as Hold / Monitor.")
+            else:
+                render_neo_table(hold_df, max_height=380, compact=True)
+        with sell_col:
+            st.markdown(f"#### 🔴 Sell ({len(sell_df)})")
+            if sell_df.empty:
+                st.caption("No immediate Sell candidates.")
+            else:
+                render_neo_table(sell_df, max_height=380, compact=True)
+
+        st.divider()
+
     def save_current_transfer_route(show_progress=False):
         valid, error = validate_squad(my_squad)
         if not valid:
@@ -5063,6 +5567,53 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         else:
             st.success("Transfer route generated.")
 
+
+
+# ==============================================================================
+# PLAYER COMPARISON — separate collapsed section
+# ==============================================================================
+with st.expander("⚖️ Player Comparison", expanded=False):
+    st.caption("Compare any two players using the same live prediction dataset.")
+
+    compare_players = sorted(
+        players,
+        key=lambda p: (
+            str(p.get("web_name", "")).lower(),
+            str(p.get("team_name", "")).lower(),
+        ),
+    )
+    compare_labels = {
+        f"{p.get('web_name', 'Player')} — {POS_MAP.get(get_position_id(p), '?')} — "
+        f"{p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
+        for p in compare_players
+    }
+    compare_options = list(compare_labels.keys())
+
+    if len(compare_options) >= 2:
+        cmp_a_col, cmp_b_col = st.columns(2)
+        with cmp_a_col:
+            player_a_label = st.selectbox(
+                "Player A",
+                compare_options,
+                index=0,
+                key="transfer_compare_player_a",
+            )
+        with cmp_b_col:
+            player_b_label = st.selectbox(
+                "Player B",
+                compare_options,
+                index=1,
+                key="transfer_compare_player_b",
+            )
+
+        player_a = compare_labels[player_a_label]
+        player_b = compare_labels[player_b_label]
+        if player_key(player_a) == player_key(player_b):
+            st.info("Choose two different players to compare.")
+        else:
+            render_player_comparison(player_a, player_b, target_gws)
+    else:
+        st.info("At least two players are required for comparison.")
 
 
 # ==============================================================================
