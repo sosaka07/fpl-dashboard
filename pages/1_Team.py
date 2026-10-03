@@ -7366,3 +7366,47 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+
+# Final mobile-only bench shadow cleanup.
+# The remaining "shadow" is coming from the bench card's generated/pseudo layer
+# (and possibly a wrapper filter), not the card's ordinary box-shadow. Desktop
+# is intentionally untouched.
+st.markdown(
+    """
+    <style>
+    @media (max-width: 640px) {
+        .st-key-oldlook_bench_surface .player-card-bench,
+        .st-key-oldlook_bench_surface .player-card-bench::before,
+        .st-key-oldlook_bench_surface .player-card-bench::after,
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] .player-card-bench,
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] .player-card-bench::before,
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] .player-card-bench::after {
+            box-shadow: none !important;
+            filter: none !important;
+            text-shadow: none !important;
+        }
+
+        /* Do not let a wrapper create the bottom-right grey slab either. */
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] > div,
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stColumn"],
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stColumn"] > div,
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stElementContainer"],
+        .st-key-oldlook_bench_surface [class*="st-key-spacedrow_bench_"] [data-testid="stMarkdownContainer"] {
+            box-shadow: none !important;
+            filter: none !important;
+            background-image: none !important;
+        }
+
+        /* Explicitly neutralise any neumorphic pseudo-element inherited
+           from shared card CSS. */
+        .st-key-oldlook_bench_surface .player-card-bench::before,
+        .st-key-oldlook_bench_surface .player-card-bench::after {
+            content: none !important;
+            display: none !important;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
