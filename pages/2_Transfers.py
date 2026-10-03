@@ -1211,6 +1211,25 @@ def render_player_comparison(player_a, player_b, gws):
     a_form = float(player_a.get("form", 0) or 0.0)
     b_form = float(player_b.get("form", 0) or 0.0)
 
+    def fixture_outlook(player):
+        values = []
+        for gw in list(gws or []):
+            try:
+                values.append(float(fixture_fdr(player, gw)))
+            except Exception:
+                continue
+        if not values:
+            return {"avg": 3.0, "easy": 0, "hard": 0, "count": 0}
+        return {
+            "avg": sum(values) / len(values),
+            "easy": sum(1 for value in values if value <= 2.5),
+            "hard": sum(1 for value in values if value >= 3.6),
+            "count": len(values),
+        }
+
+    a_fx = fixture_outlook(player_a)
+    b_fx = fixture_outlook(player_b)
+
     def fmt(value, decimals=1):
         try:
             return f"{float(value):.{decimals}f}"
@@ -1267,29 +1286,93 @@ def render_player_comparison(player_a, player_b, gws):
     a_meta = f"{POS_MAP.get(get_position_id(player_a), '')} · £{get_cost_m(player_a):.1f}M · {get_selected_percent(player_a):.1f}%"
     b_meta = f"{POS_MAP.get(get_position_id(player_b), '')} · £{get_cost_m(player_b):.1f}M · {get_selected_percent(player_b):.1f}%"
 
-    # Model verdict: selected-horizon xP is the primary cross-position signal.
-    # Expected minutes, then form, are used only if xP is effectively tied.
+    # Model verdict: xP remains primary, but close calls also expose the
+    # fixture/minutes/form trade-off so the user can see WHY one player is preferred.
     xp_gap = a_horizon_xp - b_horizon_xp
-    if abs(xp_gap) >= 0.05:
-        winner = player_a if xp_gap > 0 else player_b
-        winner_name = a_name_raw if xp_gap > 0 else b_name_raw
-        loser_name = b_name_raw if xp_gap > 0 else a_name_raw
-        winner_xp = a_horizon_xp if xp_gap > 0 else b_horizon_xp
-        loser_xp = b_horizon_xp if xp_gap > 0 else a_horizon_xp
-        verdict_reason = f"higher selected-horizon xP ({winner_xp:.2f} vs {loser_xp:.2f})"
-        close_note = " This is a close call." if abs(xp_gap) < 0.50 else ""
-    elif abs(a_exp_mins - b_exp_mins) >= 0.5:
-        winner = player_a if a_exp_mins > b_exp_mins else player_b
-        winner_name = a_name_raw if a_exp_mins > b_exp_mins else b_name_raw
-        loser_name = b_name_raw if a_exp_mins > b_exp_mins else a_name_raw
-        verdict_reason = f"xP is effectively level, but expected minutes are stronger ({max(a_exp_mins,b_exp_mins):.1f} vs {min(a_exp_mins,b_exp_mins):.1f})"
-        close_note = ""
+    fx_gap = b_fx["avg"] - a_fx["avg"]  # positive => A has easier fixtures
+    mins_gap = a_exp_mins - b_exp_mins
+    form_gap = a_form - b_form
+
+    def build_pros(player_name, is_a=True):
+        pros = []
+        cons = []
+        own_xp, other_xp = (a_horizon_xp, b_horizon_xp) if is_a else (b_horizon_xp, a_horizon_xp)
+        own_fx, other_fx = (a_fx, b_fx) if is_a else (b_fx, a_fx)
+        own_mins, other_mins = (a_exp_mins, b_exp_mins) if is_a else (b_exp_mins, a_exp_mins)
+        own_form, other_form = (a_form, b_form) if is_a else (b_form, a_form)
+
+        if own_xp > other_xp + 0.05:
+            pros.append(f"higher horizon xP ({own_xp:.2f} vs {other_xp:.2f})")
+        elif own_xp + 0.05 < other_xp:
+            cons.append(f"lower horizon xP ({own_xp:.2f} vs {other_xp:.2f})")
+
+        if own_fx["avg"] + 0.12 < other_fx["avg"]:
+            pros.append(f"easier fixture run (avg FDR {own_fx['avg']:.2f}; {own_fx['easy']} easy)")
+        elif own_fx["avg"] > other_fx["avg"] + 0.12:
+            cons.append(f"tougher fixture run (avg FDR {own_fx['avg']:.2f}; {own_fx['hard']} hard)")
+
+        if own_mins > other_mins + 2.0:
+            pros.append(f"safer minutes ({own_mins:.1f} vs {other_mins:.1f})")
+        elif own_mins + 2.0 < other_mins:
+            cons.append(f"weaker minutes ({own_mins:.1f} vs {other_mins:.1f})")
+
+        if own_form > other_form + 1.0:
+            pros.append(f"better form ({own_form:.1f} vs {other_form:.1f})")
+        elif own_form + 1.0 < other_form:
+            cons.append(f"weaker form ({own_form:.1f} vs {other_form:.1f})")
+
+        if not pros:
+            pros.append("no clear secondary edge")
+        if not cons:
+            cons.append("no major drawback versus the comparison player")
+        return pros[:3], cons[:2]
+
+    a_pros, a_cons = build_pros(a_name_raw, True)
+    b_pros, b_cons = build_pros(b_name_raw, False)
+
+    # Strong xP gaps decide the comparison. For close calls, use fixtures, minutes
+    # and form only as secondary evidence rather than overriding a clear projection.
+    if abs(xp_gap) >= 0.50:
+        winner_is_a = xp_gap > 0
+        decision_basis = "clearer selected-horizon xP edge"
+        verdict_strength = "clear preference"
     else:
-        winner = player_a if a_form >= b_form else player_b
-        winner_name = a_name_raw if a_form >= b_form else b_name_raw
-        loser_name = b_name_raw if a_form >= b_form else a_name_raw
-        verdict_reason = f"xP and minutes are effectively level; current form is the tie-breaker ({max(a_form,b_form):.1f} vs {min(a_form,b_form):.1f})"
-        close_note = ""
+        a_votes = 2 if xp_gap > 0.05 else 0
+        b_votes = 2 if xp_gap < -0.05 else 0
+        if fx_gap > 0.18:
+            a_votes += 1
+        elif fx_gap < -0.18:
+            b_votes += 1
+        if mins_gap > 2.0:
+            a_votes += 1
+        elif mins_gap < -2.0:
+            b_votes += 1
+        if form_gap > 1.0:
+            a_votes += 1
+        elif form_gap < -1.0:
+            b_votes += 1
+
+        if a_votes == b_votes:
+            winner_is_a = xp_gap >= 0
+            decision_basis = "near-even comparison; horizon xP used as the final tie-breaker"
+        else:
+            winner_is_a = a_votes > b_votes
+            decision_basis = "close xP call resolved by fixture outlook, expected minutes and form"
+        verdict_strength = "slight preference"
+
+    winner_name = a_name_raw if winner_is_a else b_name_raw
+    winner_pros = a_pros if winner_is_a else b_pros
+    loser_name = b_name_raw if winner_is_a else a_name_raw
+    loser_pros = b_pros if winner_is_a else a_pros
+    winner_cons = a_cons if winner_is_a else b_cons
+
+    verdict_summary = (
+        f"{verdict_strength.title()}: {winner_name}. "
+        f"Why: {decision_basis}. "
+        f"{winner_name} advantages: {'; '.join(winner_pros)}. "
+        f"Trade-off: {winner_name} — {'; '.join(winner_cons)}. "
+        f"{loser_name} still offers: {'; '.join(loser_pros)}."
+    )
 
     comparison_html = textwrap.dedent(
         f"""
@@ -1379,7 +1462,7 @@ def render_player_comparison(player_a, player_b, gws):
         }}
         .pc-model-verdict {{
             width:min(100%,860px);
-            margin:10px auto 0;
+            margin:10px auto 18px;
             padding:10px 14px;
             box-sizing:border-box;
             border-radius:12px;
@@ -1401,7 +1484,7 @@ def render_player_comparison(player_a, player_b, gws):
             .transfer-player-compare .pc-fixture-pill {{width:100%;min-width:0;padding:2px 1px;font-size:.39rem;white-space:nowrap;overflow:hidden;text-overflow:clip;}}
             .transfer-player-compare th,
             .transfer-player-compare td {{padding:6px 4px;font-size:.67rem;}}
-            .pc-model-verdict {{width:100%;font-size:.72rem;padding:9px 10px;}}
+            .pc-model-verdict {{width:100%;font-size:.72rem;padding:10px 11px;margin:10px auto 16px;}}
         }}
         </style>
 
@@ -1425,7 +1508,8 @@ def render_player_comparison(player_a, player_b, gws):
             </table>
         </div>
         <div class="pc-model-verdict">
-            <strong>Model preference: {html.escape(winner_name)}</strong> for the selected horizon — {html.escape(verdict_reason)}.{html.escape(close_note)}
+            <strong>Model preference: {html.escape(winner_name)}</strong><br>
+            <span>{html.escape(verdict_summary)}</span>
         </div>
         """
     ).strip()
@@ -5597,6 +5681,53 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             st.success("Transfer route generated.")
 
 
+
+
+# Player-comparison position filters: compact neumorphic segmented controls.
+st.markdown(
+    r"""
+<style>
+.st-key-transfer_compare_position_a div[role="radiogroup"],
+.st-key-transfer_compare_position_b div[role="radiogroup"] {
+    display:grid !important;
+    grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+    gap:.22rem !important;
+    padding:.24rem !important;
+    width:min(100%,360px) !important;
+    border-radius:.9rem !important;
+    background:color-mix(in srgb,var(--fpl-card) 95%,var(--fpl-bg)) !important;
+    border:1px solid color-mix(in srgb,var(--fpl-border) 16%,transparent) !important;
+    box-shadow:4px 4px 10px color-mix(in srgb,var(--fpl-text) 7%,transparent),
+               -4px -4px 10px color-mix(in srgb,white 48%,transparent) !important;
+}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label,
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label {
+    display:flex !important;align-items:center !important;justify-content:center !important;
+    min-height:2.1rem !important;margin:0 !important;padding:.28rem .36rem !important;
+    border-radius:.66rem !important;background:transparent !important;cursor:pointer !important;
+}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label > div:first-child,
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label > div:first-child {display:none !important;}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label p,
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label p {margin:0 !important;font-weight:800 !important;text-align:center !important;}
+.st-key-transfer_compare_position_a div[role="radiogroup"] > label:has(input:checked),
+.st-key-transfer_compare_position_b div[role="radiogroup"] > label:has(input:checked) {
+    background:color-mix(in srgb,var(--fpl-accent) 18%,var(--fpl-card)) !important;
+    box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fpl-accent) 55%,transparent),
+               0 3px 8px color-mix(in srgb,var(--fpl-accent) 10%,transparent) !important;
+}
+@media(max-width:640px){
+    .st-key-transfer_compare_position_a div[role="radiogroup"],
+    .st-key-transfer_compare_position_b div[role="radiogroup"] {width:100% !important;}
+    .st-key-transfer_compare_position_a div[role="radiogroup"] > label,
+    .st-key-transfer_compare_position_b div[role="radiogroup"] > label {min-height:1.95rem !important;padding:.22rem .12rem !important;}
+    .st-key-transfer_compare_position_a div[role="radiogroup"] > label p,
+    .st-key-transfer_compare_position_b div[role="radiogroup"] > label p {font-size:.68rem !important;}
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
 
 # ==============================================================================
 # PLAYER COMPARISON — separate collapsed section
