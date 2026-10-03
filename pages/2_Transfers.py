@@ -1366,12 +1366,13 @@ def render_player_comparison(player_a, player_b, gws):
     loser_pros = b_pros if winner_is_a else a_pros
     winner_cons = a_cons if winner_is_a else b_cons
 
-    verdict_lines = [
-        f"Why: {decision_basis}.",
-        f"{winner_name} advantages: {'; '.join(winner_pros)}.",
-        f"Trade-off: {winner_name} — {'; '.join(winner_cons)}.",
-        f"{loser_name} still offers: {'; '.join(loser_pros)}.",
-    ]
+    verdict_summary = (
+        f"{verdict_strength.title()}: {winner_name}. "
+        f"Why: {decision_basis}. "
+        f"{winner_name} advantages: {'; '.join(winner_pros)}. "
+        f"Trade-off: {winner_name} — {'; '.join(winner_cons)}. "
+        f"{loser_name} still offers: {'; '.join(loser_pros)}."
+    )
 
     comparison_html = textwrap.dedent(
         f"""
@@ -1479,8 +1480,24 @@ def render_player_comparison(player_a, player_b, gws):
             .transfer-player-compare .pc-player {{padding:8px 2px 7px;}}
             .transfer-player-compare .pc-name {{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
             .transfer-player-compare .pc-meta {{font-size:.54rem;margin:2px 0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}}
-            .transfer-player-compare .pc-fixtures {{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;width:100%;}}
-            .transfer-player-compare .pc-fixture-pill {{width:100%;min-width:0;padding:2px 1px;font-size:.39rem;white-space:nowrap;overflow:hidden;text-overflow:clip;}}
+            .transfer-player-compare .pc-fixtures {{
+                display:grid;
+                grid-template-columns:repeat(3,minmax(0,1fr));
+                gap:3px 2px;
+                width:100%;
+                padding:0 2px;
+                box-sizing:border-box;
+            }}
+            .transfer-player-compare .pc-fixture-pill {{
+                width:100%;
+                min-width:0;
+                padding:3px 2px;
+                font-size:.43rem;
+                line-height:1.05;
+                white-space:nowrap;
+                overflow:visible;
+                text-overflow:clip;
+            }}
             .transfer-player-compare th,
             .transfer-player-compare td {{padding:6px 4px;font-size:.67rem;}}
             .pc-model-verdict {{width:100%;font-size:.72rem;padding:10px 11px;margin:10px auto 16px;}}
@@ -1508,7 +1525,7 @@ def render_player_comparison(player_a, player_b, gws):
         </div>
         <div class="pc-model-verdict">
             <strong>Model preference: {html.escape(winner_name)}</strong><br>
-            <span>{'<br>'.join(html.escape(line) for line in verdict_lines)}</span>
+            <span>{html.escape(verdict_summary)}</span>
         </div>
         """
     ).strip()
