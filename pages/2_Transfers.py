@@ -4666,24 +4666,10 @@ if selected_out_label != "Select a player...":
                 f"#{current_rank} / {total_ranked}",
             )
 
-            status_class = (
-                "available" if current_status_group == "available"
-                else "flagged" if current_status_group == "flagged"
-                else "out" if current_status_group == "out"
-                else "neutral"
-            )
-
-            r2.markdown(
-                f"""
-                <div class="transfer-status-card">
-                    <div class="transfer-status-label">CURRENT STATUS</div>
-                    <div class="transfer-status-pill transfer-status-{status_class}">
-                        {current_status}
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            # Use the exact same Streamlit metric component as the neighbouring
+            # cards so Current Status has identical background, radius and shadow
+            # in both Light and Dark mode.
+            r2.metric("Current status", current_status)
             r3.metric("Players ranked above", players_above)
             r4.metric("Current horizon xP", f"{current_horizon_xp:.2f}")
 
