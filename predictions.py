@@ -707,8 +707,19 @@ if player_df.empty and fixture_df.empty and score_df.empty:
 st.sidebar.header("🔍 Filter Players")
 
 if not player_df.empty and 'position' in player_df.columns:
-    available_positions = sorted(list(set([str(p) for p in player_df['position'] if pd.notna(p)])))
-    selected_pos = st.sidebar.selectbox("Position", ["ALL"] + available_positions)
+    available_positions = list(dict.fromkeys(
+        str(p) for p in player_df['position'] if pd.notna(p)
+    ))
+    preferred_position_order = ["GKP", "DEF", "MID", "FWD"]
+    ordered_positions = [
+        pos for pos in preferred_position_order
+        if pos in available_positions
+    ]
+    ordered_positions += [
+        pos for pos in available_positions
+        if pos not in preferred_position_order
+    ]
+    selected_pos = st.sidebar.selectbox("Position", ["ALL"] + ordered_positions)
 else:
     selected_pos = "ALL"
 
