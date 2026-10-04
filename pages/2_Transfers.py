@@ -1336,11 +1336,16 @@ def render_player_comparison(player_a, player_b, gws):
     a_pros, a_cons = build_pros(a_name_raw, True)
     b_pros, b_cons = build_pros(b_name_raw, False)
 
-    # Strong xP gaps decide the comparison. For close calls, use fixtures, minutes
-    # and form only as secondary evidence rather than overriding a clear projection.
-    if abs(xp_gap) >= 0.50:
+    # Judge xP separation on a PER-GW basis so a normal multi-GW horizon does not
+    # make a modest cumulative difference look artificially "clear".
+    # A gap below 0.50 xP/GW remains a close call and can use fixture outlook,
+    # expected minutes and form as secondary evidence.
+    comparison_gw_count = max(1, len(gws))
+    xp_gap_per_gw = xp_gap / comparison_gw_count
+
+    if abs(xp_gap_per_gw) >= 0.50:
         winner_is_a = xp_gap > 0
-        decision_basis = "clearer selected-horizon xP edge"
+        decision_basis = "clear selected-horizon xP advantage"
         verdict_strength = "clear preference"
     else:
         a_votes = 2 if xp_gap > 0.05 else 0
@@ -1372,13 +1377,12 @@ def render_player_comparison(player_a, player_b, gws):
     loser_pros = b_pros if winner_is_a else a_pros
     winner_cons = a_cons if winner_is_a else b_cons
 
-    verdict_summary = (
-        f"{verdict_strength.title()}: {winner_name}. "
-        f"Why: {decision_basis}. "
-        f"{winner_name} advantages: {'; '.join(winner_pros)}. "
-        f"Trade-off: {winner_name} — {'; '.join(winner_cons)}. "
-        f"{loser_name} still offers: {'; '.join(loser_pros)}."
-    )
+    verdict_lines = [
+        f"Why: {decision_basis}.",
+        f"{winner_name} advantages: {'; '.join(winner_pros)}.",
+        f"Trade-off: {winner_name} — {'; '.join(winner_cons)}.",
+        f"{loser_name} still offers: {'; '.join(loser_pros)}.",
+    ]
 
     comparison_html = textwrap.dedent(
         f"""
@@ -1531,7 +1535,7 @@ def render_player_comparison(player_a, player_b, gws):
         </div>
         <div class="pc-model-verdict">
             <strong>Model preference: {html.escape(winner_name)}</strong><br>
-            <span>{html.escape(verdict_summary)}</span>
+            {"<br>".join(html.escape(line) for line in verdict_lines)}
         </div>
         """
     ).strip()
