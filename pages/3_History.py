@@ -466,24 +466,6 @@ table.history-compact-table td:nth-child(2) {
 
 
 
-nav1, nav2, nav3 = st.columns(3)
-with nav1:
-    try:
-        st.page_link("predictions.py", label="Main Dashboard", icon="🏠")
-    except Exception:
-        pass
-with nav2:
-    try:
-        st.page_link("pages/1_Team.py", label="Team Optimizer", icon="⚽")
-    except Exception:
-        pass
-with nav3:
-    try:
-        st.page_link("pages/2_Transfers.py", label="Transfer Planner", icon="🔁")
-    except Exception:
-        pass
-
-
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 POS_SQUAD = {1: 2, 2: 5, 3: 5, 4: 3}
 FPL_API_BASE = "https://fantasy.premierleague.com/api"

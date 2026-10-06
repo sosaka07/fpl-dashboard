@@ -550,8 +550,6 @@ if TEAM_SCREENSHOT_MODE:
             # their own existing code paths.
             st.rerun()
 else:
-    st.page_link("predictions.py", label="Back to Main Dashboard", icon="🏠")
-
     st.title("⚽ Interactive Squad Builder & Optimizer")
     st.markdown(
         "Automated squad optimization using Mixed-Integer Linear Programming (MILP) "
