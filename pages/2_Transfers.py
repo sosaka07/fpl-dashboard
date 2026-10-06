@@ -402,14 +402,14 @@ def transfer_team_bench_insurance_weight(player):
         availability = 1.0
     availability = max(0.0, min(1.0, availability))
     pos = get_position_id(player)
-    base = 0.025 if pos == 1 else 0.06
+    base = 0.005 if pos == 1 else 0.02
     return base * availability
 
 
 def transfer_team_bench_budget_rebate(player):
     """One-GW starter rebate from Team's bench-budget-efficiency objective."""
     cheap_baseline_m = {1: 4.0, 2: 4.0, 3: 4.5, 4: 4.5}
-    bench_budget_penalty_per_m = 0.22
+    bench_budget_penalty_per_m = 0.60
     pos = get_position_id(player)
     cost_m = get_cost_m(player)
     excess_cost_m = max(0.0, cost_m - cheap_baseline_m.get(pos, 4.5))

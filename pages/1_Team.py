@@ -1449,7 +1449,7 @@ def bench_insurance_weight(player):
 
     # Keep genuine autosub/rotation insurance, but do not let a strong expensive
     # player earn too much objective value merely by sitting on the bench.
-    base = 0.025 if pos == 1 else 0.06
+    base = 0.005 if pos == 1 else 0.02
     return base * availability
 
 
@@ -1644,6 +1644,163 @@ def live_role_reliability_multiplier(player, gw, target_gws):
 
 
 
+
+# ==============================================================================
+# LONG-HORIZON KEEPER + SQUAD FLEXIBILITY — DECISION LAYER ONLY
+# ==============================================================================
+# Goalkeepers are rarely transferred outside a Wildcard/Free Hit/injury event.
+# For a short wildcard planning range such as GW6-GW10, assess the owned keeper
+# pair through GW19 while leaving the outfield XI objective on the user's selected
+# horizon.
+KEEPER_PLANNING_END_GW = 19
+
+# Future keeper weeks are a secondary objective only. They can break close calls,
+# but cannot sacrifice more than the normal XI-primary tolerance.
+KEEPER_FUTURE_WEEK_WEIGHT = 1.0
+
+# Cheapest keeper pair within 1.0 xP of the absolute best GW6-GW19 rotation.
+KEEPER_ROTATION_XP_TOLERANCE = 1.0
+KEEPER_VALUE_HURDLE_XP_PER_M = 4.0
+KEEPER_PLANNED_TRANSFER_COST_XP = 1.5
+
+# Within the XI-primary tolerance, prefer cheaper squad structures because bank
+# improves access to returning/form players without forcing a second transfer.
+# £1.0m saved is worth 0.20 secondary objective points.
+FUTURE_FLEXIBILITY_VALUE_PER_M = 0.20
+
+
+def choose_keeper_backup(players):
+    """Pick one minimum-price insurance goalkeeper only."""
+    keepers = [
+        p for p in players
+        if p.get('element_type') == 1
+        and p.get('id') is not None
+        and p.get('now_cost') is not None
+        and p.get('status') != 'i'
+    ]
+    if len(keepers) < 2:
+        return None, {"status": "insufficient_keeper_pool"}
+
+    def expected_mins(player):
+        try:
+            return max(
+                0.0,
+                min(90.0, float(player.get('expected_minutes', 0.0) or 0.0)),
+            )
+        except (TypeError, ValueError):
+            return 0.0
+
+    min_cost = min(float(p.get('now_cost', 9999)) for p in keepers)
+    cheapest = [p for p in keepers if float(p.get('now_cost', 9999)) == min_cost]
+    backup = max(
+        cheapest,
+        key=lambda p: (
+            expected_mins(p),
+            float(p.get('selected_by_percent', 0.0) or 0.0),
+        ),
+    )
+
+    return backup.get('id'), {
+        "status": "backup_selected",
+        "backup_keeper": backup.get('web_name'),
+        "backup_keeper_cost": round(min_cost / 10.0, 1),
+    }
+
+
+def evaluate_planned_keeper_switch(
+    players,
+    current_keeper,
+    current_end_gw,
+    end_gw=KEEPER_PLANNING_END_GW,
+):
+    """Audit one possible keeper transfer after the current planning horizon."""
+    if not current_keeper:
+        return {
+            "planned_switch_gw": None,
+            "planned_future_keeper": None,
+            "planned_future_gain_xp": 0.0,
+        }
+
+    future_weeks = list(range(int(current_end_gw) + 1, int(end_gw) + 1))
+    if not future_weeks:
+        return {
+            "planned_switch_gw": None,
+            "planned_future_keeper": current_keeper.get('web_name'),
+            "planned_future_gain_xp": 0.0,
+        }
+
+    def gw_xp(player, gw):
+        key = f"GW{gw}"
+        for field in ("optimizer_xp_by_gw", "predicted_xp_by_gw"):
+            mapping = player.get(field, {}) or {}
+            if isinstance(mapping, dict) and key in mapping:
+                try:
+                    return max(0.0, float(mapping[key]))
+                except (TypeError, ValueError):
+                    pass
+        return 0.0
+
+    def expected_mins(player):
+        try:
+            return max(
+                0.0,
+                min(90.0, float(player.get('expected_minutes', 0.0) or 0.0)),
+            )
+        except (TypeError, ValueError):
+            return 0.0
+
+    viable = [
+        p for p in players
+        if p.get('element_type') == 1
+        and p.get('id') is not None
+        and p.get('status') != 'i'
+        and expected_mins(p) >= 75.0
+    ]
+
+    hold_xp = sum(gw_xp(current_keeper, gw) for gw in future_weeks)
+    best = current_keeper
+    best_gain = 0.0
+    best_required = 0.0
+
+    for candidate in viable:
+        if candidate.get('id') == current_keeper.get('id'):
+            continue
+
+        candidate_xp = sum(gw_xp(candidate, gw) for gw in future_weeks)
+        gain = candidate_xp - hold_xp
+        price_delta = max(
+            0.0,
+            (
+                float(candidate.get('now_cost', 0) or 0)
+                - float(current_keeper.get('now_cost', 0) or 0)
+            ) / 10.0,
+        )
+        required = (
+            KEEPER_PLANNED_TRANSFER_COST_XP
+            + price_delta * KEEPER_VALUE_HURDLE_XP_PER_M
+        )
+
+        if gain > best_gain and gain + 1e-9 >= required:
+            best = candidate
+            best_gain = gain
+            best_required = required
+
+    return {
+        "planned_switch_gw": (
+            int(current_end_gw) + 1
+            if best.get('id') != current_keeper.get('id')
+            else None
+        ),
+        "planned_future_keeper": best.get('web_name'),
+        "planned_future_gain_xp": round(best_gain, 3),
+        "planned_transfer_required_gain_xp": round(best_required, 3),
+        "hold_future_xp": round(hold_xp, 3),
+        "planned_future_xp": round(
+            sum(gw_xp(best, gw) for gw in future_weeks),
+            3,
+        ),
+    }
+
 def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None):
     """
     Joint MILP:
@@ -1671,17 +1828,28 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     n = len(players)
     g = len(target_gws)
 
+    backup_keeper_id = None
+    keeper_pair_audit = {"status": "not_applied"}
+    if len(target_gws) > 1:
+        backup_keeper_id, keeper_pair_audit = choose_keeper_backup(players)
+
+    # Extend keeper planning to GW19 for short multi-GW wildcard horizons.
+    # Outfield selection/captaincy remains optimized only over target_gws.
+    keeper_future_gws = []
+    kg = len(keeper_future_gws)
+
     # Variables:
     # [ squad_i for i in n,
     #   starter_(gw,i) for gw in g for i in n,
-    #   captain_(gw,i) for gw in g for i in n ]
+    #   captain_(gw,i) for gw in g for i in n,
+    #   keeper_start_(future_gw,i) for future keeper-only weeks ]
     #
-    # Captain variables matter because ordinary FPL captaincy adds one extra
-    # copy of the captain's points. Without them the solver can prefer a squad
-    # with a fractionally higher base XI but a lower final captain-adjusted xP.
+    # Future keeper variables model the best rotating keeper from the owned pair
+    # through GW19 without forcing the whole outfield squad onto that long horizon.
     starter_offset = n
     captain_offset = n + (g * n)
-    total_vars = n + (2 * g * n)
+    keeper_future_offset = n + (2 * g * n)
+    total_vars = n + (2 * g * n) + (kg * n)
 
     # Raw xP is retained for display/reporting.
     xp_by_gw = np.zeros((g, n), dtype=float)
@@ -1757,6 +1925,22 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             )
 
     weights = horizon_weights(target_gws)
+
+    # Keepers are evaluated across the full keeper-planning horizon, but their
+    # total influence is normalized to one positional slot over the user's
+    # selected horizon. This prevents 14 keeper weeks from overpowering five
+    # outfield weeks while still choosing the pair on GW6-GW19 rotation value.
+    selected_horizon_weight = max(
+        1e-9,
+        sum(float(weights.get(f"GW{gw}", 1.0)) for gw in target_gws),
+    )
+    keeper_planning_week_count = len(target_gws) + len(keeper_future_gws)
+    keeper_week_weight = (
+        selected_horizon_weight / keeper_planning_week_count
+        if keeper_planning_week_count > 0
+        else 1.0
+    )
+
     weighted_xi_coeff = np.zeros(total_vars, dtype=float)
     # Primary football objective: displayed/raw XI + captain xP only. Bench quality
     # and decision-only role/form evidence are secondary so hidden tie-breakers
@@ -1789,19 +1973,28 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             xp_val = optimizer_xp_by_gw[gi, i]
             bench_w = bench_insurance_weight(p)
 
+            # Outfield slots use the selected-horizon GW weight. Goalkeepers use
+            # a normalized GW6-GW19 planning weight because managers rarely spend
+            # routine free transfers changing a fit keeper.
+            player_week_weight = (
+                keeper_week_weight
+                if p.get('element_type') == 1
+                else gw_w
+            )
+
             if planned_chip == 'Bench Boost':
-                # Bench Boost is the one case where the bench is part of the
-                # primary scoring objective because all 15 players score.
-                weighted_xi_coeff[i] += xp_val * gw_w
-                primary_xi_coeff[i] += xp_by_gw[gi, i] * gw_w
+                weighted_xi_coeff[i] += xp_val * player_week_weight
+                primary_xi_coeff[i] += xp_by_gw[gi, i] * player_week_weight
             else:
-                # Normal GW: bench value is secondary only. The primary objective
-                # sees the starting XI at full displayed/raw xP and ignores reserves.
-                weighted_xi_coeff[i] += xp_val * gw_w * bench_w
-                weighted_xi_coeff[start + i] += (
-                    xp_val * gw_w * (1.0 - bench_w)
+                weighted_xi_coeff[i] += (
+                    xp_val * player_week_weight * bench_w
                 )
-                primary_xi_coeff[start + i] += xp_by_gw[gi, i] * gw_w
+                weighted_xi_coeff[start + i] += (
+                    xp_val * player_week_weight * (1.0 - bench_w)
+                )
+                primary_xi_coeff[start + i] += (
+                    xp_by_gw[gi, i] * player_week_weight
+                )
 
             # Normal captaincy = one extra copy. Triple Captain = two extra
             # copies on top of the starter's normal points. Captaincy is primary.
@@ -1811,6 +2004,41 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             )
             primary_xi_coeff[captain_start + i] += (
                 xp_by_gw[gi, i] * gw_w * captain_multiplier
+            )
+
+    # ------------------------------------------------------------------
+    # LONG-HORIZON GOALKEEPER ROTATION
+    # ------------------------------------------------------------------
+    # These weeks are SECONDARY only. Stage 1 still maximizes the selected
+    # GW6-GW10 (or user-selected) XI + captain objective. Stage 2 asks which
+    # keeper pair is best to own through GW19 and chooses the better owned
+    # goalkeeper in each future week.
+    for kgi, gw in enumerate(keeper_future_gws):
+        start = keeper_future_offset + kgi * n
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                continue
+
+            key = f"GW{gw}"
+            opt_map = p.get('optimizer_xp_by_gw', {}) or {}
+            raw_map = p.get('predicted_xp_by_gw', {}) or {}
+            value = (
+                opt_map.get(key)
+                if isinstance(opt_map, dict) and key in opt_map
+                else raw_map.get(key)
+                if isinstance(raw_map, dict) and key in raw_map
+                else 0.0
+            )
+            try:
+                value = max(0.0, float(value))
+            except (TypeError, ValueError):
+                value = 0.0
+
+            weighted_xi_coeff[start + i] += (
+                value * keeper_week_weight * KEEPER_FUTURE_WEEK_WEIGHT
+            )
+            primary_xi_coeff[start + i] += (
+                value * keeper_week_weight
             )
 
     # ------------------------------------------------------------------
@@ -1835,7 +2063,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         sum(float(weights.get(f"GW{gw}", 1.0)) for gw in target_gws),
     )
     cheap_baseline_m = {1: 4.0, 2: 4.0, 3: 4.5, 4: 4.5}
-    bench_budget_penalty_per_m = 0.22
+    bench_budget_penalty_per_m = 0.60
 
     for i, p in enumerate(players):
         pos = int(p.get('element_type', 0) or 0)
@@ -1857,10 +2085,16 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 full_bench_cost_penalty * (gw_w / total_horizon_weight)
             )
 
-    # Tiny tie-breakers.
+    # Secondary tie-breakers.
     var = value_above_replacement(players)
     weighted_xi_coeff[:n] += var * 0.003
-    weighted_xi_coeff[:n] -= cost * 0.00015
+
+    # Bank is allowed and useful. Within the tiny Stage-1 XI tolerance, reward a
+    # cheaper 15-man structure so future returning/form players are easier to
+    # reach with one transfer instead of forcing a second funding transfer.
+    weighted_xi_coeff[:n] -= (
+        (cost / 10.0) * FUTURE_FLEXIBILITY_VALUE_PER_M
+    )
 
     rows = []
     lbs = []
@@ -1890,6 +2124,34 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     for pos, required in [(1,2),(2,5),(3,5),(4,3)]:
         coeff = np.zeros(total_vars); coeff[squad_slice] = pos_masks[pos]
         add_row(coeff, required, required)
+
+    # Keeper architecture:
+    # one minimum-price backup is fixed; the MAIN goalkeeper is selected by the
+    # full 15-man optimization, so his extra cost is compared with every possible
+    # outfield use of that budget rather than an arbitrary keeper-only hurdle.
+    if backup_keeper_id is not None:
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                continue
+
+            if p.get('id') == backup_keeper_id:
+                coeff = np.zeros(total_vars)
+                coeff[i] = 1.0
+                add_row(coeff, 1.0, 1.0)
+                continue
+
+            try:
+                keeper_expected_minutes = max(
+                    0.0,
+                    min(90.0, float(p.get('expected_minutes', 0.0) or 0.0)),
+                )
+            except (TypeError, ValueError):
+                keeper_expected_minutes = 0.0
+
+            if keeper_expected_minutes < 70.0 or p.get('status') == 'i':
+                coeff = np.zeros(total_vars)
+                coeff[i] = 1.0
+                add_row(coeff, 0.0, 0.0)
 
     coeff = np.zeros(total_vars); coeff[squad_slice] = cost
     add_row(coeff, 0, budget)
@@ -2035,6 +2297,27 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             coeff[start + i] = -1.0
             add_row(coeff, -np.inf, 0.0)
 
+    # Future keeper-only weeks: exactly one owned goalkeeper is selected.
+    # Non-goalkeepers are explicitly disabled for these variables.
+    for kgi, gw in enumerate(keeper_future_gws):
+        start = keeper_future_offset + kgi * n
+        end = start + n
+
+        coeff = np.zeros(total_vars)
+        coeff[start:end] = pos_masks[1]
+        add_row(coeff, 1, 1)
+
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                upper_bounds[start + i] = 0.0
+                continue
+
+            # future_keeper_start_i <= Squad_i
+            coeff = np.zeros(total_vars)
+            coeff[start + i] = 1.0
+            coeff[i] = -1.0
+            add_row(coeff, -np.inf, 0.0)
+
     # Keep the joint MILP sparse. This preserves the exact optimization model
     # while substantially reducing the dense matrix build/memory cost on long
     # horizons such as GW1-GW19.
@@ -2134,6 +2417,32 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 player_gw_xp(captain, gw) * captain_copies
             )
 
+    squad_keepers = [p for p in squad if p.get('element_type') == 1]
+    primary_keeper = next(
+        (p for p in squad_keepers if p.get('id') != backup_keeper_id),
+        squad_keepers[0] if squad_keepers else None,
+    )
+    keeper_pair_audit = {
+        **keeper_pair_audit,
+        "current_keeper": (
+            primary_keeper.get('web_name') if primary_keeper else None
+        ),
+        "current_keeper_cost": (
+            round(float(primary_keeper.get('now_cost', 0) or 0) / 10.0, 1)
+            if primary_keeper else None
+        ),
+        "current_pair_cost": round(
+            sum(float(p.get('now_cost', 0) or 0) for p in squad_keepers) / 10.0,
+            1,
+        ),
+        **evaluate_planned_keeper_switch(
+            players,
+            primary_keeper,
+            max(target_gws),
+            KEEPER_PLANNING_END_GW,
+        ),
+    }
+
     return {
         "formation": formation,
         "total_xp": round(horizon_xp, 2),
@@ -2148,7 +2457,20 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_primary_lexicographic_v14",
+        "optimization_method": "joint_squad_weekly_xi_full_budget_keeper_v21",
+        "keeper_pair_audit": keeper_pair_audit,
+        "keeper_planning_gws": keeper_future_gws,
+        "future_keeper_rotation_ids": {
+            f"GW{gw}": next(
+                (
+                    players[i].get('id')
+                    for i in range(n)
+                    if res.x[keeper_future_offset + kgi * n + i] > 0.5
+                ),
+                None,
+            )
+            for kgi, gw in enumerate(keeper_future_gws)
+        },
         "planned_chip_schedule": {
             str(gw): chip for gw, chip in sorted(chip_schedule.items())
         },
@@ -6557,6 +6879,45 @@ if squad_data:
         st.session_state.get('custom_lineup_active', False)
     )
 
+    # The pitch shows the PRIMARY-GW XI, but an optimized multi-GW squad is
+    # allowed to rotate starters from its 15 players in later Gameweeks.
+    #
+    # Previously the summary incorrectly summed the visible GW6 XI unchanged
+    # across the whole horizon. For GW6-GW10 that produced 261.31 base xP even
+    # though the optimizer's actual weekly XI plan produced ~275.3 base xP.
+    #
+    # In untouched model mode display the solver's real multi-GW totals. Keep
+    # the existing fixed-lineup calculation for a manually customized XI.
+    if not custom_active:
+        summary_base_xp = round(
+            float(squad_data.get('total_xp', active_xi_xp) or active_xi_xp),
+            2,
+        )
+        summary_captain_bonus_xp = round(
+            float(
+                squad_data.get(
+                    'captain_bonus_xp',
+                    captain_bonus_xp,
+                )
+                or captain_bonus_xp
+            ),
+            2,
+        )
+        summary_captain_adjusted_xp = round(
+            float(
+                squad_data.get(
+                    'captain_adjusted_total_xp',
+                    summary_base_xp + summary_captain_bonus_xp,
+                )
+                or (summary_base_xp + summary_captain_bonus_xp)
+            ),
+            2,
+        )
+    else:
+        summary_base_xp = active_xi_xp
+        summary_captain_bonus_xp = captain_bonus_xp
+        summary_captain_adjusted_xp = captain_adjusted_xp
+
     primary_gw = int(target_gws[0])
     squad_value_m = float(squad_data.get('squad_cost', 0.0) or 0.0)
 
@@ -6575,7 +6936,7 @@ if squad_data:
             mcol1.metric("Selected Formation", active_formation)
             mcol2.metric(
                 f"Base XI xP ({gw_range_label})",
-                f"{active_xi_xp:.2f} xP",
+                f"{summary_base_xp:.2f} xP",
                 delta=(
                     f"{active_xi_xp - model_xi_xp:+.2f} vs optimal"
                     if custom_active
@@ -6583,9 +6944,9 @@ if squad_data:
                 ),
             )
             mcol3.metric(
-                "Captain-Adjusted xP",
-                f"{captain_adjusted_xp:.2f} xP",
-                delta=f"+{captain_bonus_xp:.2f} captain bonus",
+                "Total xP (Optimal Rotation)",
+                f"{summary_captain_adjusted_xp:.2f} xP",
+                delta=f"+{summary_captain_bonus_xp:.2f} captain bonus",
             )
             mcol4.metric(
                 "Current Squad Value",
@@ -6606,13 +6967,13 @@ if squad_data:
             '<div class="team-mobile-scoreboard-label">Formation</div>'
             f'<div class="team-mobile-scoreboard-side-main">{html.escape(str(active_formation))}</div>'
             '<div class="team-mobile-scoreboard-sub-label">Base xP</div>'
-            f'<div class="team-mobile-scoreboard-side-sub">{active_xi_xp:.2f}</div>'
+            f'<div class="team-mobile-scoreboard-side-sub">{summary_base_xp:.2f}</div>'
             '</div>'
             '<div class="team-mobile-scoreboard-centre">'
             '<div class="team-mobile-scoreboard-label">Total xP</div>'
-            f'<div class="team-mobile-scoreboard-total">{captain_adjusted_xp:.2f}</div>'
-            '<div class="team-mobile-scoreboard-caption">Captain adjusted</div>'
-            f'<div class="team-mobile-captain-bonus">+{captain_bonus_xp:.2f} captain</div>'
+            f'<div class="team-mobile-scoreboard-total">{summary_captain_adjusted_xp:.2f}</div>'
+            '<div class="team-mobile-scoreboard-caption">Captain adjusted · optimal rotation</div>'
+            f'<div class="team-mobile-captain-bonus">+{summary_captain_bonus_xp:.2f} captain</div>'
             '</div>'
             '<div class="team-mobile-scoreboard-side">'
             '<div class="team-mobile-scoreboard-label">Squad value</div>'

@@ -183,10 +183,11 @@ def live_attacking_rate_weight(
     RETURNING PLAYER WITH A REAL PL PRIOR
     --------------------------------------
        0 mins -> 0%
-     180 mins -> 18%
-     450 mins -> 32%
-     900 mins -> 50%
-    1800 mins -> 75%
+     180 mins -> 25%
+     360 mins -> 50%
+     450 mins -> 62%
+     900 mins -> 75%
+    1800 mins -> 90%
     2700 mins -> 100%
 
     PLAYER WITHOUT A PAST PL PRIOR BUT WITH PRESEASON EVIDENCE
@@ -206,10 +207,11 @@ def live_attacking_rate_weight(
     if has_past:
         knots = [
             (0.0, 0.00),
-            (180.0, 0.18),
-            (450.0, 0.32),
-            (900.0, 0.50),
-            (1800.0, 0.75),
+            (180.0, 0.25),
+            (360.0, 0.50),
+            (450.0, 0.62),
+            (900.0, 0.75),
+            (1800.0, 0.90),
             (2700.0, 1.00),
         ]
     elif has_preseason:
@@ -3699,6 +3701,43 @@ def generate_predictions(start_gw=None, max_horizon=None):
             expected_minutes = max(
                 expected_minutes, latest_selection_minutes_floor
             )
+            min_confidence = max(
+                0.0, min(1.0, expected_minutes / 90.0)
+            )
+
+        # ------------------------------------------------------------------
+        # [KEYWORD: MULTI_GW_ROLE_STABILITY_CAP]
+        #
+        # A single recent start must not make a fringe player look nailed once
+        # we have several completed league opportunities. Repeated starts are
+        # required before expected minutes can rise into regular-starter territory.
+        #
+        # This is deliberately generic (no player names):
+        #   - after 4+ opportunities, <2 starts is still an uncertain role;
+        #   - a genuine injury/replacement opportunity can relax the cap slightly,
+        #     but cannot jump a 1-in-5 player straight to ~80-90 expected minutes;
+        #   - 2+ starts are left to the normal live-role model above.
+        # ------------------------------------------------------------------
+        if role_opportunities >= 4 and starts_26_27 < 2.0:
+            stable_start_rate = max(
+                0.0,
+                min(
+                    1.0,
+                    float(history_profile.get("start_rate", 0.0) or 0.0),
+                ),
+            )
+
+            role_stability_cap = 48.0 + (36.0 * stable_start_rate)
+
+            has_real_replacement_window = (
+                latest_regular_absences > 0
+                or positional_opportunity_pressure >= 0.50
+            )
+            if has_real_replacement_window:
+                role_stability_cap += 3.0
+
+            role_stability_cap = max(45.0, min(63.0, role_stability_cap))
+            expected_minutes = min(expected_minutes, role_stability_cap)
             min_confidence = max(
                 0.0, min(1.0, expected_minutes / 90.0)
             )

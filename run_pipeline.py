@@ -733,10 +733,14 @@ def validate_streamlit_deprecations() -> None:
         ROOT / "pages" / "2_Transfers.py",
         ROOT / "pages" / "3_History.py",
     ]
+    # Only block APIs that are actually incompatible with the current app.
+    #
+    # `streamlit.components.v1` / `components.html()` are intentionally used
+    # by FP2 for the Team screenshot bridge and the Transfers live-theme bridge.
+    # Treating those intentional components as deprecated made the pipeline
+    # reject its own valid UI before Streamlit could launch.
     deprecated_tokens = (
         "use_container_width=",
-        "streamlit.components.v1",
-        "components.html(",
     )
 
     problems = []
