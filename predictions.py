@@ -676,7 +676,7 @@ if player_df.empty and fixture_df.empty and score_df.empty:
 st.sidebar.header("📊 Prediction Views")
 prediction_view = st.sidebar.radio(
     "Prediction view",
-    ["Player Rankings", "Fixture Predictions", "Floor / Ceiling"],
+    ["Player Predictions", "Fixture Predictions", "Floor / Ceiling"],
     key="predictions_subview",
     label_visibility="collapsed",
 )
