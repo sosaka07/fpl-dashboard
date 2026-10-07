@@ -3892,16 +3892,25 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 )
                 creation_realization_signal = raw_creation_signal * creation_evidence
 
+            # Allow sustained real-world finishing/creation to earn more authority
+            # as the current-season sample becomes meaningful, while remaining
+            # bounded enough that one isolated haul cannot redefine a player.
+            # Approximate finishing cap by minutes:
+            #   180 -> 4%, 360 -> 7%, 540 -> 11%, 900 -> 15%, 1800+ -> 18%.
+            # Creation remains 60% of this cap because assists depend on teammate
+            # conversion as well as the player's own chance creation.
             if minutes_26_27 <= 180.0:
                 realization_max_effect = 0.04 * (minutes_26_27 / 180.0)
             elif minutes_26_27 <= 360.0:
-                realization_max_effect = 0.04 + (0.02 * ((minutes_26_27 - 180.0) / 180.0))
+                realization_max_effect = 0.04 + (0.03 * ((minutes_26_27 - 180.0) / 180.0))
             elif minutes_26_27 <= 540.0:
-                realization_max_effect = 0.06 + (0.02 * ((minutes_26_27 - 360.0) / 180.0))
+                realization_max_effect = 0.07 + (0.04 * ((minutes_26_27 - 360.0) / 180.0))
             elif minutes_26_27 <= 900.0:
-                realization_max_effect = 0.08 + (0.02 * ((minutes_26_27 - 540.0) / 360.0))
+                realization_max_effect = 0.11 + (0.04 * ((minutes_26_27 - 540.0) / 360.0))
+            elif minutes_26_27 <= 1800.0:
+                realization_max_effect = 0.15 + (0.03 * ((minutes_26_27 - 900.0) / 900.0))
             else:
-                realization_max_effect = 0.10
+                realization_max_effect = 0.18
 
             finishing_realization_multiplier = 1.0 + (
                 finishing_realization_signal * realization_max_effect
