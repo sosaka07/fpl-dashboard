@@ -3902,21 +3902,133 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if minutes_26_27 <= 180.0:
                 realization_max_effect = 0.04 * (minutes_26_27 / 180.0)
             elif minutes_26_27 <= 360.0:
-                realization_max_effect = 0.04 + (0.03 * ((minutes_26_27 - 180.0) / 180.0))
+                realization_max_effect = 0.04 + (0.04 * ((minutes_26_27 - 180.0) / 180.0))
             elif minutes_26_27 <= 540.0:
-                realization_max_effect = 0.07 + (0.04 * ((minutes_26_27 - 360.0) / 180.0))
+                realization_max_effect = 0.08 + (0.04 * ((minutes_26_27 - 360.0) / 180.0))
             elif minutes_26_27 <= 900.0:
-                realization_max_effect = 0.11 + (0.04 * ((minutes_26_27 - 540.0) / 360.0))
+                realization_max_effect = 0.12 + (0.03 * ((minutes_26_27 - 540.0) / 360.0))
             elif minutes_26_27 <= 1800.0:
                 realization_max_effect = 0.15 + (0.03 * ((minutes_26_27 - 900.0) / 900.0))
             else:
                 realization_max_effect = 0.18
 
+            # Multi-match consistency controls how much of the bounded
+            # realization allowance is actually trusted.  Repeated returns (for
+            # positive residuals) or repeated misses from meaningful chances (for
+            # negative residuals) are stronger evidence than the same season total
+            # concentrated in one Gameweek.  This changes confidence in the
+            # realization signal; it never replaces xG/xA with actual points.
+            _played_realization_rows = []
+            for _m in live_history if isinstance(live_history, list) else []:
+                if not isinstance(_m, dict):
+                    continue
+                try:
+                    _mins = max(0.0, float(_m.get("minutes", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _mins = 0.0
+                if _mins <= 0.0:
+                    continue
+                def _rv(_key):
+                    try:
+                        return max(0.0, float(_m.get(_key, 0.0) or 0.0))
+                    except (TypeError, ValueError):
+                        return 0.0
+                _played_realization_rows.append((
+                    _rv("expected_goals"),
+                    _rv("expected_assists"),
+                    _rv("goals_scored"),
+                    _rv("assists"),
+                ))
+
+            def _realization_consistency_factor(signal, expected_idx, actual_idx, meaningful_threshold):
+                """
+                Confidence in a season-level realization residual should depend on
+                *how* the evidence was accumulated, not only on the aggregate total.
+
+                Three generic signals are combined:
+                  1) breadth of actual returns / repeated misses across matches;
+                  2) breadth of meaningful underlying involvement across matches;
+                  3) concentration of the underlying xG/xA sample (one-match spike
+                     gets less authority than the same total spread across GWs).
+
+                At five played matches the factor is intentionally bounded:
+                  positive residuals: ~0.90x .. 1.55x
+                  negative residuals: ~0.95x .. 1.55x
+                Smaller samples are shrunk back toward 1.00.
+                """
+                if not _played_realization_rows:
+                    return 1.0
+
+                _games = len(_played_realization_rows)
+                _sample_authority = min(1.0, _games / 5.0)
+
+                _expected_values = [max(0.0, float(r[expected_idx] or 0.0)) for r in _played_realization_rows]
+                _expected_total = sum(_expected_values)
+                _meaningful_games = sum(1 for v in _expected_values if v >= meaningful_threshold)
+                _process_breadth = min(1.0, _meaningful_games / 3.0)
+
+                if _expected_total > 0.0:
+                    _max_share = max(_expected_values) / _expected_total
+                    # 30% or less in the largest match is very well distributed;
+                    # 75%+ is effectively a one-match sample. Interpolate between.
+                    _concentration_quality = max(
+                        0.0,
+                        min(1.0, (0.75 - _max_share) / 0.45),
+                    )
+                else:
+                    _concentration_quality = 0.0
+
+                if signal >= 0.0:
+                    # Repeated returns are confirmation that positive realization is
+                    # not simply one lucky haul. Three separate return matches earns
+                    # full breadth credit; process breadth and low concentration are
+                    # required for the strongest confidence.
+                    _support_games = sum(
+                        1 for r in _played_realization_rows if r[actual_idx] > 0.0
+                    )
+                    _return_breadth = min(1.0, _support_games / 3.0)
+                    _consistency_score = (
+                        (0.45 * _return_breadth)
+                        + (0.30 * _process_breadth)
+                        + (0.25 * _concentration_quality)
+                    )
+                    _full_sample_factor = 0.90 + (0.65 * _consistency_score)
+                else:
+                    # For negative residuals, only repeated failures from meaningful
+                    # chances count as evidence. This avoids punishing a player merely
+                    # for having quiet matches with near-zero xG/xA.
+                    _miss_games = sum(
+                        1
+                        for r in _played_realization_rows
+                        if r[expected_idx] >= meaningful_threshold and r[actual_idx] <= 0.0
+                    )
+                    _miss_breadth = min(1.0, _miss_games / 3.0)
+                    _consistency_score = (
+                        (0.50 * _miss_breadth)
+                        + (0.30 * _process_breadth)
+                        + (0.20 * _concentration_quality)
+                    )
+                    _full_sample_factor = 0.95 + (0.60 * _consistency_score)
+
+                return 1.0 + ((_full_sample_factor - 1.0) * _sample_authority)
+
+            finishing_consistency_factor = _realization_consistency_factor(
+                finishing_realization_signal, 0, 2, 0.15
+            )
+            creation_consistency_factor = _realization_consistency_factor(
+                creation_realization_signal, 1, 3, 0.10
+            )
+
             finishing_realization_multiplier = 1.0 + (
-                finishing_realization_signal * realization_max_effect
+                finishing_realization_signal
+                * realization_max_effect
+                * finishing_consistency_factor
             )
             creation_realization_multiplier = 1.0 + (
-                creation_realization_signal * realization_max_effect * 0.60
+                creation_realization_signal
+                * realization_max_effect
+                * 0.60
+                * creation_consistency_factor
             )
 
             base_xg_90 *= finishing_realization_multiplier

@@ -189,6 +189,52 @@ def build_official_priors(features: list[dict]) -> tuple[dict[str, float], dict[
     return priors, display_names
 
 
+def build_official_venue_strengths(features: list[dict]) -> dict[str, dict[str, float]]:
+    """Return official FPL structural strength split by the team's own venue.
+
+    For a player's own club, `opponent_fdr` is the difficulty the opponent faces,
+    i.e. the official FPL strength of the player's club for that fixture. We group
+    those values by whether the player's club is home or away. This is diagnostic
+    only; it does not alter the rating model or downstream predictions.
+    """
+    values: dict[str, dict[str, list[float]]] = {}
+
+    for row in features if isinstance(features, list) else []:
+        if not isinstance(row, dict):
+            continue
+        team_name = str(row.get("team_name", "") or "").strip()
+        key = normalize_team_name(team_name)
+        if not key:
+            continue
+        values.setdefault(key, {"home": [], "away": []})
+
+        fixture_map = row.get("upcoming_fixtures", {})
+        if not isinstance(fixture_map, dict):
+            continue
+        for fixture in fixture_map.values():
+            if not isinstance(fixture, dict):
+                continue
+            own_strength = safe_float(fixture.get("opponent_fdr"))
+            if own_strength is None:
+                continue
+
+            display = str(fixture.get("team_display", "") or "")
+            match = re.search(r"\(([HA])\)", display, flags=re.I)
+            if not match:
+                continue
+            venue = "home" if match.group(1).upper() == "H" else "away"
+            values[key][venue].append(clamp(own_strength, RATING_MIN, RATING_MAX))
+
+    out: dict[str, dict[str, float]] = {}
+    for key, venue_values in values.items():
+        out[key] = {}
+        for venue in ("home", "away"):
+            vals = venue_values.get(venue, [])
+            if vals:
+                out[key][venue] = sum(vals) / len(vals)
+    return out
+
+
 def k_factor(matches_before: int) -> float:
     n = max(0, int(matches_before))
     if n <= 0:
@@ -772,16 +818,57 @@ def main() -> None:
             )
         print("-" * 78)
 
-    for entry in sorted(teams.values(), key=lambda x: x.get("prediction_model_fdr", 3.0), reverse=True):
+    # Transparent team-strength summary: show the official venue-specific FPL
+    # strength, the evidence-driven movement, and the final dynamic team FDR.
+    # This is display-only and does not change any prediction calculation.
+    venue_strengths = build_official_venue_strengths(load_json(FEATURES_FILE, []))
+    print("TEAM FDR SUMMARY")
+    print(
+        "Official FPL H/A = venue-specific team strength from FPL; "
+        "Prior = venue-averaged structural starting point."
+    )
+    print(
+        "Dynamic team FDR = Prior + result/market learning; "
+        "Effective fixture FDR = (1-w)*official fixture FDR + w*dynamic team FDR."
+    )
+    print("-" * 132)
+    print(
+        f"{'Team':<24} {'Official FPL H/A':<20} {'Prior':>6}  {'Evidence':>10}  "
+        f"{'n':>2} {'w':>5}  {'Dynamic':>7}  {'Effective H/A':<19} {'Live':>6}"
+    )
+    print("-" * 132)
+
+    for key, entry in sorted(
+        teams.items(),
+        key=lambda item: item[1].get("prediction_model_fdr", 3.0),
+        reverse=True,
+    ):
+        official = float(entry.get("official_prior_fdr", 3.0) or 3.0)
+        model = float(entry.get("prediction_model_fdr", 3.0) or 3.0)
+        matches = int(entry.get("prediction_matches_used", 0) or 0)
+        weight = float(entry.get("prediction_dynamic_weight", 0.0) or 0.0)
+        live = float(entry.get("live_model_fdr", 3.0) or 3.0)
+        evidence_delta = model - official
+
+        venue = venue_strengths.get(key, {})
+        official_h = safe_float(venue.get("home"))
+        official_a = safe_float(venue.get("away"))
+        official_h = official if official_h is None else official_h
+        official_a = official if official_a is None else official_a
+
+        effective_h = clamp((1.0 - weight) * official_h + weight * model, RATING_MIN, RATING_MAX)
+        effective_a = clamp((1.0 - weight) * official_a + weight * model, RATING_MIN, RATING_MAX)
+
         print(
             f"{entry.get('team_name', 'Team'):<24} "
-            f"FPL prior {entry.get('official_prior_fdr', 3.0):.2f} | "
-            f"Model {entry.get('prediction_model_fdr', 3.0):.2f} "
-            f"(n={entry.get('prediction_matches_used', 0)}, "
-            f"w={entry.get('prediction_dynamic_weight', 0.0):.2f}) | "
-            f"Live {entry.get('live_model_fdr', 3.0):.2f}"
+            f"H {official_h:.2f} / A {official_a:.2f}   "
+            f"{official:>6.2f}  {evidence_delta:>+10.2f}  "
+            f"{matches:>2d} {weight:>5.2f}  {model:>7.2f}  "
+            f"H {effective_h:.2f} / A {effective_a:.2f}   {live:>6.2f}"
         )
 
+    print("-" * 132)
+    print("Evidence = Dynamic team FDR - official structural prior; positive means stronger, negative means weaker.")
     print(f"Saved: {OUTPUT_FILE}")
 
 
