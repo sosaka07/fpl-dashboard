@@ -3179,6 +3179,92 @@ def generate_predictions(start_gw=None, max_horizon=None):
             )
 
         # ----------------------------------------------------------------------
+        # [KEYWORD: OUTFIELD_ATTACKING_SINGLE_MATCH_CONCENTRATION_GUARD]
+        #
+        # Keep the faster live-season learning curve, but prevent one exceptional
+        # xG/xA match from dominating an otherwise small current-season sample.
+        # This is deliberately a concentration guard, not a blanket slowdown:
+        #   - it activates only after 3+ played matches;
+        #   - one match must own >60% of the season xG/xA signal;
+        #   - the maximum pull is 35% toward the leave-that-match-out rate;
+        #   - if the signal is spread across matches (a genuine role change),
+        #     nothing is changed.
+        #
+        # One poor/zero-xG match cannot dominate the season total in the same way,
+        # so downside noise continues to be handled by the normal multi-match
+        # season rate + historical/preseason blending rather than being forgiven.
+        # ----------------------------------------------------------------------
+        if pos in {"FWD", "MID"} and has_current_data and history_profile["matches"] >= 3:
+            _played_attack_rows = []
+            for _m in live_history if isinstance(live_history, list) else []:
+                if not isinstance(_m, dict):
+                    continue
+                try:
+                    _mins = max(0.0, float(_m.get("minutes", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _mins = 0.0
+                if _mins <= 0.0:
+                    continue
+                try:
+                    _xg = max(0.0, float(_m.get("expected_goals", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _xg = 0.0
+                try:
+                    _xa = max(0.0, float(_m.get("expected_assists", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    _xa = 0.0
+                _played_attack_rows.append((_mins, _xg, _xa))
+
+            def _robust_single_match_rate(current_rate, metric_index, min_total_signal):
+                if len(_played_attack_rows) < 3:
+                    return max(0.0, float(current_rate or 0.0))
+
+                _total_minutes = sum(r[0] for r in _played_attack_rows)
+                _total_signal = sum(r[metric_index] for r in _played_attack_rows)
+                if _total_minutes <= 0.0 or _total_signal < min_total_signal:
+                    return max(0.0, float(current_rate or 0.0))
+
+                _peak_row = max(_played_attack_rows, key=lambda r: r[metric_index])
+                _peak_signal = _peak_row[metric_index]
+                _concentration = _peak_signal / max(_total_signal, 1e-9)
+
+                # Below 60% concentration, the live evidence is sufficiently
+                # distributed across matches and should keep full authority.
+                if _concentration <= 0.60:
+                    return max(0.0, float(current_rate or 0.0))
+
+                _loo_minutes = max(0.0, _total_minutes - _peak_row[0])
+                _loo_signal = max(0.0, _total_signal - _peak_signal)
+                if _loo_minutes <= 0.0:
+                    return max(0.0, float(current_rate or 0.0))
+
+                _loo_rate = (_loo_signal / _loo_minutes) * 90.0
+                _current_rate = max(0.0, float(current_rate or 0.0))
+
+                # The guard only protects against an isolated positive spike; it
+                # never boosts a weak current rate or hides sustained poor process.
+                if _loo_rate >= _current_rate:
+                    return _current_rate
+
+                _excess = min(1.0, max(0.0, (_concentration - 0.60) / 0.40))
+                _shrink_share = 0.35 * _excess
+                return (
+                    _current_rate * (1.0 - _shrink_share)
+                    + _loo_rate * _shrink_share
+                )
+
+            current_xg_90 = _robust_single_match_rate(
+                current_xg_90,
+                1,
+                0.35,
+            )
+            current_xa_90 = _robust_single_match_rate(
+                current_xa_90,
+                2,
+                0.25,
+            )
+
+        # ----------------------------------------------------------------------
         # [KEYWORD: DEFENDER_ATTACKING_ROLE_PERSISTENCE]
         #
         # For defenders, a single huge attacking Gameweek must not define the
@@ -5402,11 +5488,21 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # Rebuild optimizer xP from the same reconciled player xP. MID/FWD pass
         # through unchanged; DEF/GKP retain their existing defensive-reliability
         # shrink toward appearance value.
+        # In transparent-component mode, `appearance` is already the FINAL
+        # current-GW appearance expectation and already includes availability.
+        # Do not multiply by `_avail` a second time when rebuilding the defensive
+        # decision floor after team-xG reconciliation.
         _appearance_floor = (
             float(_components.get("appearance", 0.0) or 0.0)
             * _ped
             * _form
-            * _avail
+            if TRANSPARENT_COMPONENT_XP
+            else (
+                float(_components.get("appearance", 0.0) or 0.0)
+                * _ped
+                * _form
+                * _avail
+            )
         )
         _reliability = float(_row.get("team_defensive_reliability", 1.0) or 1.0)
         _new_optimizer = risk_adjust_defensive_xp(
@@ -5437,6 +5533,78 @@ def generate_predictions(start_gw=None, max_horizon=None):
         df,
         player_model_calibration,
     )
+
+    # --------------------------------------------------------------------------
+    # FINAL PREDICTION CONTRACT — ONE PLAYER, ONE GW, ONE CANONICAL xP
+    # --------------------------------------------------------------------------
+    # `predicted_xp_by_gw` is the canonical football/FPL forecast. The top-level
+    # `predicted_xP` and `predicted_points` fields are current-GW aliases only.
+    # Likewise, `optimizer_xp_by_gw` is canonical for decision-only values and
+    # `optimizer_xP` is only the current-GW alias.
+    #
+    # This synchronization happens after reconciliation + calibration and before
+    # sorting/history/export, so every downstream page sees the exact same final
+    # current-GW number and cannot drift between scalar and per-GW representations.
+    current_gw_key = f"GW{start_gw}"
+
+    for _idx, _row in df.iterrows():
+        _pred_map = _row.get("predicted_xp_by_gw", {})
+        if not isinstance(_pred_map, dict):
+            _pred_map = {}
+        else:
+            _pred_map = dict(_pred_map)
+
+        # Backward-compatible repair only: if an older/partial row lacks the
+        # current-GW map entry, seed it from the existing scalar once.
+        if current_gw_key not in _pred_map:
+            try:
+                _pred_map[current_gw_key] = round(
+                    max(0.0, float(_row.get("predicted_xP", 0.0) or 0.0)),
+                    2,
+                )
+            except (TypeError, ValueError):
+                _pred_map[current_gw_key] = 0.0
+
+        try:
+            _canonical_pred_xp = round(
+                max(0.0, float(_pred_map[current_gw_key] or 0.0)),
+                2,
+            )
+        except (TypeError, ValueError):
+            _canonical_pred_xp = 0.0
+            _pred_map[current_gw_key] = 0.0
+
+        df.at[_idx, "predicted_xp_by_gw"] = _pred_map
+        df.at[_idx, "predicted_xP"] = _canonical_pred_xp
+        df.at[_idx, "predicted_points"] = _canonical_pred_xp
+
+        _opt_map = _row.get("optimizer_xp_by_gw", {})
+        if not isinstance(_opt_map, dict):
+            _opt_map = {}
+        else:
+            _opt_map = dict(_opt_map)
+
+        if current_gw_key not in _opt_map:
+            _fallback_opt = _row.get("optimizer_xP", _canonical_pred_xp)
+            try:
+                _opt_map[current_gw_key] = round(
+                    max(0.0, float(_fallback_opt or 0.0)),
+                    2,
+                )
+            except (TypeError, ValueError):
+                _opt_map[current_gw_key] = _canonical_pred_xp
+
+        try:
+            _canonical_opt_xp = round(
+                max(0.0, float(_opt_map[current_gw_key] or 0.0)),
+                2,
+            )
+        except (TypeError, ValueError):
+            _canonical_opt_xp = _canonical_pred_xp
+            _opt_map[current_gw_key] = _canonical_opt_xp
+
+        df.at[_idx, "optimizer_xp_by_gw"] = _opt_map
+        df.at[_idx, "optimizer_xP"] = _canonical_opt_xp
 
     # Internal matching objects are not written to the public predictions JSON.
     df = df.drop(
