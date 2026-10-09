@@ -181,6 +181,7 @@ def render_neo_table(
     compact=False,
     empty_message="No data available.",
     target=None,
+    extra_class=None,
 ):
     """Render the shared responsive neo-brutalist HTML table.
 
@@ -207,6 +208,8 @@ def render_neo_table(
     classes = "neo-table unified-page-table"
     if compact:
         classes += " unified-page-table-compact"
+    if extra_class:
+        classes += f" {str(extra_class).strip()}"
 
     table_html = display_df.to_html(
         index=show_index,

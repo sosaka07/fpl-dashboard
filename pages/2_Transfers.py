@@ -5679,21 +5679,21 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                 if keep_df.empty:
                     st.caption("No players classified as Keep.")
                 else:
-                    render_neo_table(keep_df, max_height=380, compact=True)
+                    render_neo_table(keep_df, max_height=380, compact=True, extra_class="transfer-decision-table")
         with hold_col:
             with st.container(key="transfer_decision_hold"):
                 st.markdown(f"#### 🟠 Hold / Monitor ({len(hold_df)})")
                 if hold_df.empty:
                     st.caption("No players classified as Hold / Monitor.")
                 else:
-                    render_neo_table(hold_df, max_height=380, compact=True)
+                    render_neo_table(hold_df, max_height=380, compact=True, extra_class="transfer-decision-table")
         with sell_col:
             with st.container(key="transfer_decision_sell"):
                 st.markdown(f"#### 🔴 Sell ({len(sell_df)})")
                 if sell_df.empty:
                     st.caption("No immediate Sell candidates.")
                 else:
-                    render_neo_table(sell_df, max_height=380, compact=True)
+                    render_neo_table(sell_df, max_height=380, compact=True, extra_class="transfer-decision-table")
 
         st.divider()
 
@@ -5742,8 +5742,20 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         [class*="st-key-transfer_decision_"] table.neo-table tbody tr:last-child td {
             border-bottom: 0 !important;
         }
-        [class*="st-key-transfer_decision_"] table.neo-table tbody tr:hover td {
-            background: color-mix(in srgb, var(--fpl-accent) 5%, transparent) !important;
+        /* Match the hover treatment used by the Recommended Transfer Route table.
+           Prefix with the decision container so this rule outranks the normal
+           decision-cell background rule above. */
+        [class*="st-key-transfer_decision_"] table.neo-table.transfer-decision-table tbody tr:hover,
+        [class*="st-key-transfer_decision_"] table.neo-table.transfer-decision-table tbody tr:hover td,
+        [class*="st-key-transfer_decision_"] table.neo-table.transfer-decision-table tbody tr:hover td:first-child {
+            background:
+                color-mix(in srgb, var(--fpl-card) 95%, var(--fpl-accent) 5%) !important;
+            color: var(--fpl-text) !important;
+            -webkit-text-fill-color: var(--fpl-text) !important;
+        }
+        [class*="st-key-transfer_decision_"] table.neo-table.transfer-decision-table tbody tr:hover td * {
+            color: var(--fpl-text) !important;
+            -webkit-text-fill-color: var(--fpl-text) !important;
         }
         </style>
         """,
@@ -5783,8 +5795,9 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                     pdoc.querySelector('[data-testid="stAppViewContainer"]') ||
                     pdoc.body;
                 const bg = pdoc.defaultView.getComputedStyle(app).backgroundColor;
-                const fg = isDark(rgbFrom(bg)) ? "#f7f8fb" : "#111111";
-                const muted = isDark(rgbFrom(bg)) ? "#d9dde6" : "#242424";
+                const dark = isDark(rgbFrom(bg));
+                const fg = dark ? "#f7f8fb" : "#111111";
+                const muted = dark ? "#d9dde6" : "#242424";
 
                 pdoc.querySelectorAll(
                     '[class*="st-key-transfer_decision_"] table.neo-table th'
