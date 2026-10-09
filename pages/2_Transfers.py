@@ -1986,6 +1986,37 @@ def render_sortable_transfer_table(
                 overflow: auto;
                 -webkit-overflow-scrolling: touch;
                 scrollbar-gutter: stable;
+                scrollbar-width: thin;
+                scrollbar-color:
+                    color-mix(in srgb, var(--fpl-text) 42%, var(--fpl-card))
+                    color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-bg));
+            }}
+
+            /* Theme-aware table scrollbars. The iframe inherits the live FP2
+               theme variables from the parent page, so dark mode stays dark
+               instead of falling back to the browser's white scrollbar. */
+            .transfer-table-scroll::-webkit-scrollbar {{
+                width: 11px;
+                height: 11px;
+            }}
+
+            .transfer-table-scroll::-webkit-scrollbar-track {{
+                background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-bg));
+                border-radius: 999px;
+            }}
+
+            .transfer-table-scroll::-webkit-scrollbar-thumb {{
+                background: color-mix(in srgb, var(--fpl-text) 42%, var(--fpl-card));
+                border: 2px solid color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-bg));
+                border-radius: 999px;
+            }}
+
+            .transfer-table-scroll::-webkit-scrollbar-thumb:hover {{
+                background: color-mix(in srgb, var(--fpl-text) 58%, var(--fpl-card));
+            }}
+
+            .transfer-table-scroll::-webkit-scrollbar-corner {{
+                background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-bg));
             }}
 
             table.neo-table.transfer-predictions-table {{
