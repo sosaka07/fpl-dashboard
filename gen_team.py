@@ -347,10 +347,10 @@ def solve_current_gw_joint(players, budget=1000):
     }
 
     objective = np.zeros(total_vars, dtype=float)
-    # Primary objective is the DISPLAYED/raw scoring XI only. Bench economics and
-    # decision-only form/role evidence are allowed to
-    # break near-ties, never to materially downgrade the XI.
+    # Three-stage objective: raw displayed XI first; then bounded performance
+    # evidence for close calls; then bench/budget economics as the final tie-break.
     primary_objective = np.zeros(total_vars, dtype=float)
+    performance_objective = np.zeros(total_vars, dtype=float)
 
     for i, p in enumerate(players):
         try:
@@ -367,6 +367,7 @@ def solve_current_gw_joint(players, budget=1000):
         # Starter: total value becomes full xP.
         objective[n + i] += xp[i] * (1.0 - bench_weight)
         primary_objective[n + i] += float(p.get('predicted_points', 0.0) or 0.0)
+        performance_objective[n + i] += xp[i]
 
         # Useful cheap defensive reserves receive a small squad-value bonus.
         # It is cancelled on the starter variable, so it only matters if the
@@ -466,7 +467,7 @@ def solve_current_gw_joint(players, budget=1000):
     bounds = Bounds(lower, upper)
     integrality = np.ones(total_vars)
 
-    # Stage 1: maximize the starting XI.
+    # Stage 1: maximize the displayed/raw starting XI.
     primary_res = milp(
         c=-primary_objective,
         integrality=integrality,
@@ -476,22 +477,41 @@ def solve_current_gw_joint(players, budget=1000):
     if not primary_res.success or primary_res.x is None:
         return None
 
-    # Stage 2: bench quality/budget efficiency may break a near-tie only.
-    # A one-GW pipeline team may sacrifice at most 0.10 decision xP from the
-    # best XI; this keeps the pipeline artifact aligned with the Team page.
+    # Stage 2: inside a 0.25 xP one-GW close-call band, use the existing
+    # decision-only form/return/role evidence.
     primary_optimum = float(np.dot(primary_objective, primary_res.x))
     stage2_A = np.vstack([base_A, primary_objective])
-    stage2_lb = np.append(base_lb, primary_optimum - 0.10)
+    stage2_lb = np.append(base_lb, primary_optimum - 0.25)
     stage2_ub = np.append(base_ub, np.inf)
+
+    performance_res = milp(
+        c=-performance_objective,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=LinearConstraint(stage2_A, stage2_lb, stage2_ub),
+    )
+    if not performance_res.success or performance_res.x is None:
+        performance_res = primary_res
+
+    # Stage 3: bench/budget economics are true tie-breakers only and may not
+    # materially undo the Stage-2 football decision.
+    performance_optimum = float(np.dot(performance_objective, performance_res.x))
+    performance_raw_score = float(np.dot(primary_objective, performance_res.x))
+    stage3_A = np.vstack([base_A, performance_objective, primary_objective])
+    stage3_lb = np.append(
+        base_lb,
+        [performance_optimum - 0.03, performance_raw_score - 0.03],
+    )
+    stage3_ub = np.append(base_ub, [np.inf, np.inf])
 
     res = milp(
         c=-objective,
         integrality=integrality,
         bounds=bounds,
-        constraints=LinearConstraint(stage2_A, stage2_lb, stage2_ub),
+        constraints=LinearConstraint(stage3_A, stage3_lb, stage3_ub),
     )
     if not res.success or res.x is None:
-        res = primary_res
+        res = performance_res if performance_res.x is not None else primary_res
 
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     xi_idx = np.where(res.x[n:] > 0.5)[0]

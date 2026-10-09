@@ -2882,6 +2882,68 @@ def generate_predictions(start_gw=None, max_horizon=None):
         history_profile = build_live_history_profile(live_history)
 
         # ------------------------------------------------------------------
+        # [KEYWORD: ISOLATED_ABSENCE_ROLE_FLOOR]
+        #
+        # A single 0-minute Gameweek after an established run of starts should
+        # not collapse the player's underlying role/minutes estimate. The zero
+        # still remains in the normal live profile (so we do NOT erase evidence),
+        # but we remember a conservative role floor from the preceding starts.
+        #
+        # This is intentionally generic and bounded:
+        #   - latest completed GW must be a 0-minute non-start;
+        #   - at least the previous three GWs must all be starts of >=65 mins;
+        #   - a second consecutive zero disables the safeguard;
+        #   - long-term unavailable/suspended players do not receive the floor;
+        #   - the floor is only 90% of the prior-start average, capped at 84 mins.
+        #
+        # Near-term availability is still applied separately, so a player who
+        # is 75% for the immediate GW remains discounted for that GW.
+        # ------------------------------------------------------------------
+        isolated_absence_minutes_floor = 0.0
+        if isinstance(live_history, list) and len(live_history) >= 4:
+            _role_rows = []
+            for _m in live_history:
+                if not isinstance(_m, dict):
+                    continue
+                try:
+                    _rnd = int(_m.get("round", 0) or 0)
+                    _mins = max(0.0, float(_m.get("minutes", 0.0) or 0.0))
+                    _starts = max(0, int(_m.get("starts", 0) or 0))
+                except (TypeError, ValueError):
+                    continue
+                if _rnd > 0:
+                    _role_rows.append((_rnd, _mins, _starts))
+
+            _role_rows.sort(key=lambda x: x[0])
+            if len(_role_rows) >= 4:
+                _last = _role_rows[-1]
+                _prior = _role_rows[-4:-1]
+                _latest_is_zero = (_last[1] <= 0.0 and _last[2] <= 0)
+                _previous_was_zero = (
+                    len(_role_rows) >= 2
+                    and _role_rows[-2][1] <= 0.0
+                    and _role_rows[-2][2] <= 0
+                )
+                _prior_strong_starts = all(
+                    (_mins >= 65.0 and _starts > 0)
+                    for _, _mins, _starts in _prior
+                )
+                _status = str(row.get("status", "a") or "a").lower()
+
+                if (
+                    _latest_is_zero
+                    and _prior_strong_starts
+                    and not _previous_was_zero
+                    and _status not in {"i", "s", "u"}
+                ):
+                    _prior_avg_minutes = sum(
+                        _mins for _, _mins, _ in _prior
+                    ) / float(len(_prior))
+                    isolated_absence_minutes_floor = min(
+                        84.0, 0.90 * _prior_avg_minutes
+                    )
+
+        # ------------------------------------------------------------------
         # [KEYWORD: ZERO_MINUTE_ROLE_OPPORTUNITY_RECOVERY]
         #
         # A zero-minute player may have NO element-summary history row at all.
@@ -3759,6 +3821,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
             )
 
             expected_minutes = max(0.0, min(90.0, expected_minutes))
+
+            # One isolated absence after an established run is partial evidence,
+            # not proof that the player suddenly lost his role. Preserve a
+            # conservative role floor while keeping the actual zero in history.
+            if isolated_absence_minutes_floor > 0.0:
+                expected_minutes = max(
+                    expected_minutes, isolated_absence_minutes_floor
+                )
 
             # The same availability confidence feeds xP/xG/xA scaling.
             min_confidence = max(

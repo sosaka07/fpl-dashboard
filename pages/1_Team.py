@@ -1665,8 +1665,8 @@ KEEPER_PLANNED_TRANSFER_COST_XP = 1.5
 
 # Within the XI-primary tolerance, prefer cheaper squad structures because bank
 # improves access to returning/form players without forcing a second transfer.
-# £1.0m saved is worth 0.20 secondary objective points.
-FUTURE_FLEXIBILITY_VALUE_PER_M = 0.20
+# £1.0m saved is worth 0.10 secondary objective points.
+FUTURE_FLEXIBILITY_VALUE_PER_M = 0.10
 
 
 def choose_keeper_backup(players):
@@ -1942,10 +1942,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     )
 
     weighted_xi_coeff = np.zeros(total_vars, dtype=float)
-    # Primary football objective: displayed/raw XI + captain xP only. Bench quality
-    # and decision-only role/form evidence are secondary so hidden tie-breakers
-    # cannot override a materially better visible XI.
+    # Stage 1 uses displayed/raw XI + captain xP. Stage 2 is allowed to use the
+    # existing decision-only role/form/consistency evidence, but only inside a
+    # bounded raw-xP close-call window. Stage 3 then handles bench/bank economics
+    # inside a much tighter window so money-saving cannot undo a football upgrade.
     primary_xi_coeff = np.zeros(total_vars, dtype=float)
+    performance_xi_coeff = np.zeros(total_vars, dtype=float)
 
     # ------------------------------------------------------------------
     # ROLE + CAPTAIN-AWARE OBJECTIVE
@@ -1985,6 +1987,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             if planned_chip == 'Bench Boost':
                 weighted_xi_coeff[i] += xp_val * player_week_weight
                 primary_xi_coeff[i] += xp_by_gw[gi, i] * player_week_weight
+                performance_xi_coeff[i] += xp_val * player_week_weight
             else:
                 weighted_xi_coeff[i] += (
                     xp_val * player_week_weight * bench_w
@@ -1995,6 +1998,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 primary_xi_coeff[start + i] += (
                     xp_by_gw[gi, i] * player_week_weight
                 )
+                performance_xi_coeff[start + i] += (
+                    xp_val * player_week_weight
+                )
 
             # Normal captaincy = one extra copy. Triple Captain = two extra
             # copies on top of the starter's normal points. Captaincy is primary.
@@ -2004,6 +2010,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             )
             primary_xi_coeff[captain_start + i] += (
                 xp_by_gw[gi, i] * gw_w * captain_multiplier
+            )
+            performance_xi_coeff[captain_start + i] += (
+                xp_val * gw_w * captain_multiplier
             )
 
     # ------------------------------------------------------------------
@@ -2038,6 +2047,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 value * keeper_week_weight * KEEPER_FUTURE_WEEK_WEIGHT
             )
             primary_xi_coeff[start + i] += (
+                value * keeper_week_weight
+            )
+            performance_xi_coeff[start + i] += (
                 value * keeper_week_weight
             )
 
@@ -2327,17 +2339,17 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     integrality = np.ones(total_vars)
 
     # ------------------------------------------------------------------
-    # LEXICOGRAPHIC XI-FIRST OPTIMIZATION
+    # THREE-STAGE LEXICOGRAPHIC OPTIMIZATION
     # ------------------------------------------------------------------
-    # Stage 1 finds the best possible DISPLAYED/raw XI + captain xP score. Stage 2 may
-    # improve bench insurance/budget efficiency, but only inside a very small
-    # primary-score tolerance. This prevents a stronger bench from replacing a
-    # materially better starter (the churn observed around small price moves).
-    #
-    # 0.10 weighted xP per selected GW is deliberately below normal forecast
-    # noise and is small enough that the visible XI remains the controlling
-    # decision. Bench Boost remains fully primary above.
-    XI_PRIMARY_TOLERANCE_PER_GW = 0.10
+    # Stage 1: maximize visible/raw XI + captain xP.
+    # Stage 2: inside a genuine close-call window (~0.25 xP/GW), use the
+    # existing decision evidence (role reliability, live form and repeated
+    # returns) to decide between similarly projected players. This is where a
+    # sustained performer can beat a near-equal raw-xP alternative.
+    # Stage 3: bench/bank economics are allowed only inside a much tighter
+    # window, so saving money cannot undo the football decision from Stage 2.
+    PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.25
+    BUDGET_TIEBREAK_TOLERANCE_PER_GW = 0.03
 
     primary_res = milp(
         c=-primary_xi_coeff,
@@ -2353,27 +2365,69 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         )
 
     primary_optimum = float(np.dot(primary_xi_coeff, primary_res.x))
-    primary_tolerance = XI_PRIMARY_TOLERANCE_PER_GW * total_horizon_weight
+    performance_close_call = (
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW * total_horizon_weight
+    )
 
-    # Keep every Stage-2 solution within the permitted XI/captain loss.
+    # Stage 2: performance evidence may only operate inside the raw-xP close-call
+    # band. It cannot rescue a clearly inferior football projection.
     primary_floor_row = csr_matrix(primary_xi_coeff.reshape(1, -1))
     A_stage2 = sparse_vstack([A, primary_floor_row], format="csr")
     constraints_stage2 = LinearConstraint(
         A_stage2,
-        np.append(np.array(lbs), primary_optimum - primary_tolerance),
+        np.append(np.array(lbs), primary_optimum - performance_close_call),
         np.append(np.array(ubs), np.inf),
+    )
+
+    performance_res = milp(
+        c=-performance_xi_coeff,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints_stage2,
+    )
+
+    if not performance_res.success or performance_res.x is None:
+        performance_res = primary_res
+
+    performance_optimum = float(
+        np.dot(performance_xi_coeff, performance_res.x)
+    )
+    performance_raw_score = float(
+        np.dot(primary_xi_coeff, performance_res.x)
+    )
+    budget_tolerance = BUDGET_TIEBREAK_TOLERANCE_PER_GW * total_horizon_weight
+
+    # Stage 3: price/bench/flexibility only break near-identical Stage-2
+    # solutions. Preserve both the performance decision and nearly all of its raw
+    # XI/captain xP.
+    performance_floor_row = csr_matrix(performance_xi_coeff.reshape(1, -1))
+    raw_stage3_floor_row = csr_matrix(primary_xi_coeff.reshape(1, -1))
+    A_stage3 = sparse_vstack(
+        [A, performance_floor_row, raw_stage3_floor_row],
+        format="csr",
+    )
+    constraints_stage3 = LinearConstraint(
+        A_stage3,
+        np.append(
+            np.array(lbs),
+            [
+                performance_optimum - budget_tolerance,
+                performance_raw_score - budget_tolerance,
+            ],
+        ),
+        np.append(np.array(ubs), [np.inf, np.inf]),
     )
 
     res = milp(
         c=-weighted_xi_coeff,
         integrality=integrality,
         bounds=bounds,
-        constraints=constraints_stage2,
+        constraints=constraints_stage3,
     )
 
-    # Defensive fallback: Stage 1 is already a valid legal optimum.
+    # Defensive fallbacks: Stage 2 and Stage 1 are already legal solutions.
     if not res.success or res.x is None:
-        res = primary_res
+        res = performance_res if performance_res.x is not None else primary_res
 
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
