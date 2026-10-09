@@ -1243,6 +1243,14 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                 "ict_index": safe_float(p.get("ict_index")),
                 "selected_by_percent": safe_float(p.get("selected_by_percent")),
 
+                # Official FPL transfer-market activity. These are used by the
+                # Transfers market board as manager-behaviour signals only;
+                # they do not alter the football prediction model.
+                "transfers_in_event": int(p.get("transfers_in_event", 0) or 0),
+                "transfers_out_event": int(p.get("transfers_out_event", 0) or 0),
+                "transfers_in": int(p.get("transfers_in", 0) or 0),
+                "transfers_out": int(p.get("transfers_out", 0) or 0),
+
                 # ----------------------------------------------------------
                 # OFFICIAL FPL AVAILABILITY / INJURY FLAGS
                 # ----------------------------------------------------------

@@ -4878,12 +4878,6 @@ div[data-testid="stMainBlockContainer"] {
     unsafe_allow_html=True,
 )
 
-st.markdown("## 🔁 Transfer Planner")
-st.caption(
-    "Find popular picks, differentials and enablers, compare direct replacements, "
-    "or enter your full squad and generate a week-by-week transfer route."
-)
-
 players, source_file = load_players()
 if not players:
     st.error(
@@ -4896,6 +4890,52 @@ gws = available_gameweeks(players)
 if not gws:
     st.error("No Gameweek prediction maps were found.")
     st.stop()
+
+# --------------------------------------------------------------------------
+# TRANSFER SUB-VIEW NAVIGATION
+# Mirrors Predictions-page internal navigation while keeping the bottom dock
+# unchanged. The existing Transfer Planner remains the default/main view.
+# --------------------------------------------------------------------------
+st.sidebar.header("🔁 Transfer Views")
+transfer_view = st.sidebar.radio(
+    "Transfer view",
+    ["Transfer Planner", "Buy, Monitor, Sell, Avoid"],
+    key="transfers_subview",
+    label_visibility="collapsed",
+)
+
+if transfer_view == "Buy, Monitor, Sell, Avoid":
+    from transfer_views.buy_monitor_sell_avoid import render_buy_monitor_sell_avoid
+
+    transfer_sidebar_view_host = st.sidebar.empty()
+    transfer_main_view_host = st.empty()
+    transfer_sidebar_view_host.empty()
+    transfer_main_view_host.empty()
+
+    with transfer_main_view_host.container():
+        render_buy_monitor_sell_avoid(
+            players=players,
+            gameweeks=gws,
+            render_table=render_sortable_transfer_table,
+            sidebar_host=transfer_sidebar_view_host,
+            planner_classifier=squad_decision_classification,
+            planner_candidates=_single_transfer_candidates,
+            planner_weighted_xp=weighted_horizon_xp,
+            planner_opportunity=opportunity_score,
+            planner_sell_priority=transfer_out_priority_score,
+            planner_hold_quality=owned_hold_quality_score,
+            planner_recent_profile=recent_points_profile,
+        )
+    # Stop here so none of the existing Transfer Planner controls/body are drawn
+    # underneath the selected internal view.
+    st.stop()
+
+# Default/main Transfers view. Keep the existing page unchanged below this point.
+st.markdown("## 🔁 Transfer Planner")
+st.caption(
+    "Find popular picks, differentials and enablers, compare direct replacements, "
+    "or enter your full squad and generate a week-by-week transfer route."
+)
 
 # --------------------------------------------------------------------------
 # TEAM PAGE IMPORT
