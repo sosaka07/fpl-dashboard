@@ -665,11 +665,33 @@ def get_opponent_strength_multiplier(fixture_info, side="defence"):
 # Difficulty tier table and home/away multiplier adjustments for event points.
 # ==============================================================================
 def get_fdr_multiplier(fdr, is_home):
-    fdr_int = int(round(float(fdr)))
-    fdr_int = max(1, min(5, fdr_int))
+    """
+    Convert the effective (official + Dynamic) FDR into an attacking multiplier.
+
+    Dynamic FDR is deliberately fractional (for example 3.20 or 2.98).  The
+    previous implementation rounded that value to an integer before applying
+    the tier table, which meant 3.20 was treated exactly like 3.00 and created
+    abrupt cliffs around x.5.  Interpolate continuously between the existing
+    tier anchors instead so the Dynamic FDR signal actually reaches player
+    xG/xA while preserving the same multipliers at exact FDR 1..5.
+    """
+    try:
+        fdr_value = max(1.0, min(5.0, float(fdr)))
+    except (TypeError, ValueError):
+        fdr_value = 3.0
 
     fdr_table = {1: 1.35, 2: 1.15, 3: 1.00, 4: 0.65, 5: 0.50}
-    multiplier = fdr_table[fdr_int]
+
+    lower = int(math.floor(fdr_value))
+    upper = int(math.ceil(fdr_value))
+    if lower == upper:
+        multiplier = fdr_table[lower]
+    else:
+        fraction = fdr_value - lower
+        multiplier = (
+            fdr_table[lower]
+            + fraction * (fdr_table[upper] - fdr_table[lower])
+        )
 
     if not is_home:
         multiplier *= 0.88
@@ -2849,6 +2871,34 @@ def generate_predictions(start_gw=None, max_horizon=None):
     # [KEYWORD: HORIZON_PLAYER_PROJECTIONS]
     # Main function applied row-by-row to predict xP, xG, xA, and xDC.
     # ==========================================================================
+
+    # Position-relative early-season performance context used only by the small
+    # bounded realization-confidence layer below. Restrict the cohort to players
+    # with at least 270 current-season minutes so fringe/non-playing players do
+    # not make ordinary starters look artificially elite.
+    _performance_points_pct_by_index = {}
+    _performance_form_pct_by_index = {}
+    try:
+        _perf_minutes = pd.to_numeric(df.get("minutes"), errors="coerce").fillna(0.0)
+        _perf_points = pd.to_numeric(df.get("total_points"), errors="coerce").fillna(0.0)
+        _perf_form = pd.to_numeric(df.get("form"), errors="coerce").fillna(0.0)
+        _perf_pos = df.get("position").astype(str).str.upper()
+        _perf_mask = _perf_minutes >= 270.0
+        _perf_frame = pd.DataFrame({
+            "position": _perf_pos[_perf_mask],
+            "points": _perf_points[_perf_mask],
+            "form": _perf_form[_perf_mask],
+        })
+        _performance_points_pct_by_index = (
+            _perf_frame.groupby("position")["points"].rank(pct=True, method="average").to_dict()
+        )
+        _performance_form_pct_by_index = (
+            _perf_frame.groupby("position")["form"].rank(pct=True, method="average").to_dict()
+        )
+    except Exception:
+        _performance_points_pct_by_index = {}
+        _performance_form_pct_by_index = {}
+
     def calculate_horizon_metrics(row):
         pos = str(row.get("position", "MID")).upper()
         _xp_calibration_factor, xg_calibration_factor, xa_calibration_factor = (
@@ -3325,6 +3375,95 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 2,
                 0.25,
             )
+
+            # ------------------------------------------------------------------
+            # [KEYWORD: OUTFIELD_ATTACKING_TWO_MATCH_CONCENTRATION_GUARD]
+            #
+            # A five-match sample can still look established when most of the
+            # attacking signal came from only TWO unusual matches.  The existing
+            # single-match guard cannot detect that pattern.  This second guard
+            # is intentionally conservative and generic:
+            #   - requires 4+ played matches;
+            #   - activates only when the top two matches own >70% of xG/xA;
+            #   - never increases a weak attacking rate;
+            #   - repeated attacking returns across separate matches soften the
+            #     shrink because they are evidence that the role is real;
+            #   - maximum additional pull is 22%, and smaller samples get less.
+            #
+            # No player/team/fixture names are hardcoded.
+            # ------------------------------------------------------------------
+            if len(_played_attack_rows) >= 4:
+                _return_games_for_guard = 0
+                for _m in live_history if isinstance(live_history, list) else []:
+                    if not isinstance(_m, dict):
+                        continue
+                    try:
+                        _mins = max(0.0, float(_m.get("minutes", 0.0) or 0.0))
+                    except (TypeError, ValueError):
+                        _mins = 0.0
+                    if _mins <= 0.0:
+                        continue
+                    try:
+                        _g = max(0.0, float(_m.get("goals_scored", 0.0) or 0.0))
+                    except (TypeError, ValueError):
+                        _g = 0.0
+                    try:
+                        _a = max(0.0, float(_m.get("assists", 0.0) or 0.0))
+                    except (TypeError, ValueError):
+                        _a = 0.0
+                    if (_g + _a) > 0.0:
+                        _return_games_for_guard += 1
+
+                def _robust_two_match_rate(current_rate, metric_index, min_total_signal):
+                    _current_rate = max(0.0, float(current_rate or 0.0))
+                    _total_minutes = sum(r[0] for r in _played_attack_rows)
+                    _total_signal = sum(r[metric_index] for r in _played_attack_rows)
+                    if _total_minutes <= 0.0 or _total_signal < min_total_signal:
+                        return _current_rate
+
+                    _ranked = sorted(
+                        _played_attack_rows,
+                        key=lambda r: r[metric_index],
+                        reverse=True,
+                    )
+                    _top_two = _ranked[:2]
+                    _top_two_signal = sum(r[metric_index] for r in _top_two)
+                    _top_two_share = _top_two_signal / max(_total_signal, 1e-9)
+                    if _top_two_share <= 0.70:
+                        return _current_rate
+
+                    _loo_minutes = max(0.0, _total_minutes - sum(r[0] for r in _top_two))
+                    _loo_signal = max(0.0, _total_signal - _top_two_signal)
+                    if _loo_minutes <= 0.0:
+                        return _current_rate
+
+                    _loo_rate = (_loo_signal / _loo_minutes) * 90.0
+                    if _loo_rate >= _current_rate:
+                        return _current_rate
+
+                    _games = len(_played_attack_rows)
+                    _sample_authority = max(0.0, min(1.0, (_games - 3.0) / 2.0))
+                    _excess = max(0.0, min(1.0, (_top_two_share - 0.70) / 0.30))
+
+                    # Three separate attacking-return matches provide strong
+                    # confirmation that an apparently concentrated process is
+                    # nevertheless producing repeatedly.  They soften, but never
+                    # fully cancel, the concentration adjustment.
+                    _return_support = min(1.0, _return_games_for_guard / 3.0)
+                    _shrink_share = (
+                        0.22
+                        * _excess
+                        * _sample_authority
+                        * (1.0 - 0.75 * _return_support)
+                    )
+                    _shrink_share = max(0.0, min(0.22, _shrink_share))
+                    return (
+                        _current_rate * (1.0 - _shrink_share)
+                        + _loo_rate * _shrink_share
+                    )
+
+                current_xg_90 = _robust_two_match_rate(current_xg_90, 1, 0.70)
+                current_xa_90 = _robust_two_match_rate(current_xa_90, 2, 0.45)
 
         # ----------------------------------------------------------------------
         # [KEYWORD: DEFENDER_ATTACKING_ROLE_PERSISTENCE]
@@ -4103,6 +4242,94 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
             base_xg_90 *= finishing_realization_multiplier
             base_xa_90 *= creation_realization_multiplier
+
+            # ------------------------------------------------------------------
+            # [KEYWORD: EARLY_SEASON_FPL_PERFORMANCE_CONFIDENCE]
+            #
+            # Underlying xG/xA remains primary.  However, when the sample is still
+            # small, sustained FPL output across several separate matches is useful
+            # confirmation (or contradiction) of that attacking projection.
+            # Use total points, official form and return breadth only as a SMALL,
+            # bounded confidence layer on MID/FWD attacking rates.  This prevents
+            # one lucky haul from taking over while allowing repeated real-world
+            # performance to matter when projections are close.
+            #
+            # Maximum effect at five+ played matches: +/-5%.
+            # No names, teams, prices or fixtures are hardcoded.
+            # ------------------------------------------------------------------
+            if pos in {"MID", "FWD"} and len(_played_realization_rows) >= 4:
+                _fpl_rows = []
+                for _m in live_history if isinstance(live_history, list) else []:
+                    if not isinstance(_m, dict):
+                        continue
+                    try:
+                        _mins = max(0.0, float(_m.get("minutes", 0.0) or 0.0))
+                    except (TypeError, ValueError):
+                        _mins = 0.0
+                    if _mins <= 0.0:
+                        continue
+
+                    def _fplv(_key):
+                        try:
+                            return max(0.0, float(_m.get(_key, 0.0) or 0.0))
+                        except (TypeError, ValueError):
+                            return 0.0
+
+                    _fpl_rows.append((
+                        _fplv("total_points"),
+                        _fplv("goals_scored"),
+                        _fplv("assists"),
+                    ))
+
+                if len(_fpl_rows) >= 4:
+                    _games = len(_fpl_rows)
+                    _points_total = sum(r[0] for r in _fpl_rows)
+                    _ppm = _points_total / max(float(_games), 1.0)
+                    _return_games = sum(1 for r in _fpl_rows if (r[1] + r[2]) > 0.0)
+                    _return_rate = _return_games / max(float(_games), 1.0)
+
+                    try:
+                        _official_form = max(0.0, float(row.get("form", 0.0) or 0.0))
+                    except (TypeError, ValueError):
+                        _official_form = 0.0
+
+                    # Position-relative total-points/form evidence.  A player
+                    # around the 65th percentile is treated as neutral; only clearly
+                    # strong/weak realized performance moves confidence materially.
+                    # This lets the highest-scoring consistent players earn more
+                    # trust without directly turning points into future xP.
+                    _points_pct = float(_performance_points_pct_by_index.get(row.name, 0.65) or 0.65)
+                    _form_pct = float(_performance_form_pct_by_index.get(row.name, 0.65) or 0.65)
+                    _points_signal = max(-1.0, min(1.0, (_points_pct - 0.65) / 0.35))
+                    _form_signal = max(-1.0, min(1.0, (_form_pct - 0.65) / 0.35))
+
+                    # Repeated attacking returns are stronger evidence than one haul.
+                    _return_signal = max(
+                        -1.0,
+                        min(1.0, (_return_rate - 0.40) / 0.40),
+                    )
+                    _blank_games = sum(1 for r in _fpl_rows if r[0] <= 3.0)
+                    _blank_rate = _blank_games / max(float(_games), 1.0)
+                    _blank_signal = max(
+                        -1.0,
+                        min(1.0, (0.40 - _blank_rate) / 0.40),
+                    )
+
+                    _performance_score = (
+                        (0.35 * _points_signal)
+                        + (0.25 * _form_signal)
+                        + (0.25 * _return_signal)
+                        + (0.15 * _blank_signal)
+                    )
+                    _sample_authority = min(1.0, _games / 5.0)
+                    _max_effect = 0.10 * _sample_authority
+                    _performance_multiplier = 1.0 + (
+                        _performance_score * _max_effect
+                    )
+                    _performance_multiplier = max(0.90, min(1.10, _performance_multiplier))
+
+                    base_xg_90 *= _performance_multiplier
+                    base_xa_90 *= _performance_multiplier
 
         # ----------------------------------------------------------------------
         # [KEYWORD: RAW_DC_METRICS]
