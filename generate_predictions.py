@@ -47,12 +47,12 @@ def get_current_gameweek(default_gw=1) -> int:
     Dynamically determines the next upcoming/current Gameweek.
 
     Priority:
-    1. `upcoming_fixtures` inside fpl_features.json.
-       fetch_fpl_data.py builds this from the official FPL future-fixtures feed.
-       Therefore, once GW1 is complete, the minimum key naturally becomes GW2.
-    2. Explicit next_gameweek/event/gameweek fields in fpl_features.json.
-    3. fpl_fixture_predictions.json only as a fallback.
-    4. default_gw.
+    1. Explicit `next_gameweek` written from the official FPL bootstrap
+       `is_next` flag. This advances as soon as the deadline passes.
+    2. `upcoming_fixtures` inside fpl_features.json as a compatibility fallback.
+    3. Explicit event/gameweek fields in fpl_features.json.
+    4. fpl_fixture_predictions.json only as a fallback.
+    5. default_gw.
 
     This prevents a season-long fixture prediction file from keeping the player
     model permanently stuck on GW1.
@@ -60,6 +60,19 @@ def get_current_gameweek(default_gw=1) -> int:
     if os.path.exists("fpl_features.json"):
         try:
             feat_df = pd.read_json("fpl_features.json")
+
+            # The official `is_next` Gameweek is the authoritative planning
+            # boundary. A deadline-passed GW can still have unfinished fixtures,
+            # so using the minimum unfinished fixture would keep predictions
+            # stuck on a closed Gameweek.
+            if "next_gameweek" in feat_df.columns and not feat_df.empty:
+                vals = pd.to_numeric(
+                    feat_df["next_gameweek"],
+                    errors="coerce",
+                ).dropna()
+                vals = vals[vals > 0]
+                if not vals.empty:
+                    return int(vals.min())
 
             future_gws = []
 
@@ -84,7 +97,7 @@ def get_current_gameweek(default_gw=1) -> int:
             if future_gws:
                 return int(min(future_gws))
 
-            for gw_col in ["next_gameweek", "event", "gameweek"]:
+            for gw_col in ["event", "gameweek"]:
                 if gw_col in feat_df.columns and not feat_df.empty:
                     vals = pd.to_numeric(
                         feat_df[gw_col],

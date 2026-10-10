@@ -5054,6 +5054,13 @@ if (
         st.session_state["persisted_horizon_start_gw"]
     )
 
+# If the FPL deadline has advanced the prediction range, an old Streamlit
+# session can still hold the now-closed GW. Force the planner onto the first
+# actionable GW instead of retaining the stale value.
+if st.session_state.get("transfer_start_gw") not in gws:
+    st.session_state["transfer_start_gw"] = int(gws[0])
+    st.session_state["persisted_horizon_start_gw"] = int(gws[0])
+
 with st.sidebar:
     st.markdown("### 📅 Transfer horizon")
     start_gw = st.selectbox(

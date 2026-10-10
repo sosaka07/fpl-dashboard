@@ -985,11 +985,24 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                 "opponent_fdr": 3
             })
 
-            # B. Extract Multi-Gameweek Schedule (for 1_team.py predictions)
+            # B. Extract Multi-Gameweek Schedule (for Team/Transfers/player model).
+            #
+            # `next_gw` comes from the official FPL bootstrap `is_next` flag. Once
+            # a Gameweek deadline has passed, FPL advances `is_next` even though
+            # that Gameweek's fixtures may still be unfinished. Do NOT keep the
+            # deadline-passed GW in the future planning map; otherwise the player
+            # model, Team and Transfers can remain stuck on the closed GW until
+            # every match is finished.
             player_upcoming_fixtures = {}
             for gw_id, team_map in all_fixtures_by_gw.items():
+                try:
+                    gw_num = int(gw_id)
+                except (TypeError, ValueError):
+                    continue
+                if gw_num < int(next_gw):
+                    continue
                 if team_id in team_map:
-                    player_upcoming_fixtures[f"GW{gw_id}"] = team_map[team_id]
+                    player_upcoming_fixtures[f"GW{gw_num}"] = team_map[team_id]
 
             # C. Past History Cache logic
             cache_key = (web_name, team_name)
@@ -1217,6 +1230,9 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                 "opponent_team": next_fix_info["opponent_display"],
                 "fdr": next_fix_info["opponent_fdr"],
                 "team_fdr": next_fix_info["team_fdr"],
+                # Official actionable Gameweek. This advances at the deadline,
+                # not only after all matches in the previous GW have finished.
+                "next_gameweek": int(next_gw),
                 # Multi-Gameweek fixture map for 1_team.py predictions engine
                 "upcoming_fixtures": player_upcoming_fixtures,
                 

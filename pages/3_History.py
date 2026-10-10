@@ -1208,15 +1208,16 @@ def gameweek_is_complete(gw, fixture_history):
 
 def choose_history_snapshot(container, completed):
     """
-    Completed GW -> canonical pre-deadline audit snapshot.
-    Live/upcoming GW -> latest snapshot, so History agrees with the current app.
+    Use the newest PRE-DEADLINE snapshot as the audit record.
+
+    `canonical` in the legacy archive means "first snapshot ever", which can be
+    weeks older than the final recommendation shown immediately before deadline.
+    `latest` is updated during the open planning window. With the deadline
+    rollover fix, the closed GW is never written again, so `latest` becomes the
+    exact final pre-deadline recommendation and is the correct History record.
     """
     if not isinstance(container, dict):
         return None, "missing"
-
-    if completed:
-        snap = container.get("canonical") or container.get("latest")
-        return snap, "canonical" if container.get("canonical") else "latest"
 
     snap = container.get("latest") or container.get("canonical")
     return snap, "latest" if container.get("latest") else "canonical"
