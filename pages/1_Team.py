@@ -1828,9 +1828,27 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     n = len(players)
     g = len(target_gws)
 
+    # A complete 15-player user-owned squad (manual or imported from an FPL
+    # Entry ID) must be evaluated EXACTLY as owned.  Do not force the model's
+    # preferred cheap backup goalkeeper into that squad: doing so can create a
+    # 16th forced player and make an otherwise legal imported FPL squad
+    # infeasible.
+    locked_identity_set = {
+        str(pid).strip()
+        for pid in (locked_player_ids or [])
+        if pid is not None and str(pid).strip()
+    }
+    complete_user_owned_squad = len(locked_identity_set) == 15
+
     backup_keeper_id = None
-    keeper_pair_audit = {"status": "not_applied"}
-    if len(target_gws) > 1:
+    keeper_pair_audit = {
+        "status": (
+            "user_owned_squad_preserved"
+            if complete_user_owned_squad
+            else "not_applied"
+        )
+    }
+    if len(target_gws) > 1 and not complete_user_owned_squad:
         backup_keeper_id, keeper_pair_audit = choose_keeper_backup(players)
 
     # Extend keeper planning to GW19 for short multi-GW wildcard horizons.
@@ -2228,7 +2246,11 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             # IMPORTANT: manual locks are explicit user requirements. If the user
             # locks two defensive assets from the same team (e.g. GK + DEF), this
             # diversification safeguard must NOT make the MILP infeasible.
-            locked_set_preview = set(locked_player_ids or [])
+            locked_set_preview = {
+                str(pid).strip()
+                for pid in (locked_player_ids or [])
+                if pid is not None and str(pid).strip()
+            }
             locked_defensive_count = sum(
                 1
                 for p in players
@@ -2236,8 +2258,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                     str(p.get('team_id')) == team
                     and p.get('element_type') in (1, 2)
                     and (
-                        p.get('id') in locked_set_preview
-                        or p.get('web_name') in locked_set_preview
+                        str(p.get('id')).strip() in locked_set_preview
+                        or str(p.get('web_name')).strip() in locked_set_preview
                     )
                 )
             )
@@ -2249,7 +2271,13 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             add_row(coeff, 0, defensive_cap)
 
     # Lock players into squad.
-    locked_set = set(locked_player_ids or [])
+    # Compare IDs as strings because FPL API element IDs and prediction JSON IDs
+    # can arrive as int/string representations of the same value.
+    locked_set = {
+        str(pid).strip()
+        for pid in (locked_player_ids or [])
+        if pid is not None and str(pid).strip()
+    }
     lower_bounds = np.zeros(total_vars, dtype=float)
     upper_bounds = np.ones(total_vars, dtype=float)
 
@@ -2257,15 +2285,24 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     single_gw_mode = len(represented_gws) == 1
 
     for i, p in enumerate(players):
+        player_is_locked = (
+            str(p.get('id')).strip() in locked_set
+            or str(p.get('web_name')).strip() in locked_set
+        )
+
+        # For a complete imported/user-owned 15-man squad, availability affects
+        # XI choice/xP but must NOT remove the player from ownership.  Otherwise
+        # loading a real squad containing one injured/suspended player silently
+        # changes the squad or makes the locked solve infeasible.
         if (
             single_gw_mode
             and float(p.get('availability_multiplier', 1.0) or 0.0) <= 0.0
+            and not (complete_user_owned_squad and player_is_locked)
         ):
             upper_bounds[i] = 0.0
 
-        if p.get('id') in locked_set or p.get('web_name') in locked_set:
-            if upper_bounds[i] > 0.0:
-                lower_bounds[i] = 1.0
+        if player_is_locked and upper_bounds[i] > 0.0:
+            lower_bounds[i] = 1.0
 
     # GW-specific XI + captain constraints.
     for gi, gw in enumerate(target_gws):
@@ -2348,8 +2385,18 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # sustained performer can beat a near-equal raw-xP alternative.
     # Stage 3: bench/bank economics are allowed only inside a much tighter
     # window, so saving money cannot undo the football decision from Stage 2.
-    PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.25
-    BUDGET_TIEBREAK_TOLERANCE_PER_GW = 0.03
+    # Horizon-sensitive close-call policy. A one-GW horizon is effectively a
+    # Free Hit / best-team-for-this-week problem, so raw fixture-specific xP
+    # must dominate and form/consistency may only break near-identical calls.
+    # Multi-GW horizons retain the wider evidence window because repeated form,
+    # role and consistency are useful when choosing assets over several weeks.
+    single_gw_free_hit_mode = len(target_gws) == 1
+    PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = (
+        0.05 if single_gw_free_hit_mode else 0.25
+    )
+    BUDGET_TIEBREAK_TOLERANCE_PER_GW = (
+        0.01 if single_gw_free_hit_mode else 0.03
+    )
 
     primary_res = milp(
         c=-primary_xi_coeff,
