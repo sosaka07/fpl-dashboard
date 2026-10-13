@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "generated_at_utc": "2026-10-12T09:51:55.532455+00:00",
+  "generated_at_utc": "2026-10-13T07:05:49.826250+00:00",
   "target_gameweek": 7,
   "anti_leakage_rule": "prediction_model_fdr uses completed fixtures with event < target_gameweek only; market inputs must come from archived snapshots saved before kickoff",
   "completed_result_source": "official_fpl_api",
-  "completed_fixture_count": 59,
+  "completed_fixture_count": 60,
   "config": {
     "effective_rating_min": 1.0,
     "effective_rating_max": 5.0,
@@ -91,12 +91,12 @@
       "team_name": "Coventry City",
       "official_prior_fdr": 2.0,
       "model_start_fdr": 2.0,
-      "prediction_model_fdr": 1.9619,
-      "live_model_fdr": 1.9619,
-      "prediction_matches_used": 5,
-      "live_matches_used": 5,
-      "prediction_dynamic_weight": 0.3,
-      "live_dynamic_weight": 0.3
+      "prediction_model_fdr": 2.0732,
+      "live_model_fdr": 2.0732,
+      "prediction_matches_used": 6,
+      "live_matches_used": 6,
+      "prediction_dynamic_weight": 0.32,
+      "live_dynamic_weight": 0.32
     },
     "crystal palace": {
       "team_name": "Crystal Palace",
@@ -201,12 +201,12 @@
       "team_name": "Newcastle",
       "official_prior_fdr": 3.0,
       "model_start_fdr": 3.0,
-      "prediction_model_fdr": 3.026,
-      "live_model_fdr": 3.026,
-      "prediction_matches_used": 5,
-      "live_matches_used": 5,
-      "prediction_dynamic_weight": 0.3,
-      "live_dynamic_weight": 0.3
+      "prediction_model_fdr": 2.9147,
+      "live_model_fdr": 2.9147,
+      "prediction_matches_used": 6,
+      "live_matches_used": 6,
+      "prediction_dynamic_weight": 0.32,
+      "live_dynamic_weight": 0.32
     },
     "nott m forest": {
       "team_name": "Nott'm Forest",
@@ -1481,6 +1481,27 @@
       "home_rating_after": 3.9038,
       "away_rating_before": 4.6339,
       "away_rating_after": 4.728
+    },
+    {
+      "gw": 6,
+      "home_team": "Coventry City",
+      "away_team": "Newcastle",
+      "score": "4-1",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_49",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.4265,
+      "actual_home_result": 1.0,
+      "result_surprise": 0.5735,
+      "market_expected_margin": -0.331,
+      "actual_margin": 3.0,
+      "margin_surprise_signal": 0.8698,
+      "k_factor": 0.168,
+      "rating_delta_home": 0.1113,
+      "home_rating_before": 1.9619,
+      "home_rating_after": 2.0732,
+      "away_rating_before": 3.026,
+      "away_rating_after": 2.9147
     }
   ],
   "live_updates": [
@@ -2722,6 +2743,27 @@
       "home_rating_after": 3.9038,
       "away_rating_before": 4.6339,
       "away_rating_after": 4.728
+    },
+    {
+      "gw": 6,
+      "home_team": "Coventry City",
+      "away_team": "Newcastle",
+      "score": "4-1",
+      "expectation_source": "archived_market_1x2",
+      "prediction_snapshot_source": "latest_pre_kickoff_market:rerun_49",
+      "actual_result_source": "official_fpl_api",
+      "expected_home_result": 0.4265,
+      "actual_home_result": 1.0,
+      "result_surprise": 0.5735,
+      "market_expected_margin": -0.331,
+      "actual_margin": 3.0,
+      "margin_surprise_signal": 0.8698,
+      "k_factor": 0.168,
+      "rating_delta_home": 0.1113,
+      "home_rating_before": 1.9619,
+      "home_rating_after": 2.0732,
+      "away_rating_before": 3.026,
+      "away_rating_after": 2.9147
     }
   ]
 }
