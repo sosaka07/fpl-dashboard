@@ -510,6 +510,11 @@ def component_points_block(rows):
             pred_val = safe_float(predicted_components.get(predicted_key), None)
             if pred_val is None:
                 continue
+            # The model archives goals_conceded_penalty as a positive penalty
+            # magnitude, while official FPL explain records goals_conceded as
+            # negative points. Compare like-for-like signs in the audit.
+            if actual_key == "goals_conceded":
+                pred_val = -abs(pred_val)
             act_val = safe_float(actual_components.get(actual_key), 0.0) or 0.0
             comparisons[actual_key].append((pred_val, act_val))
 
@@ -1672,15 +1677,24 @@ def main():
         "prediction_snapshot_used": PREDICTION_SNAPSHOT,
 
         "policy": {
-            "mode": "DIAGNOSTIC_ONLY",
-            "changes_predictions": False,
+            "mode": (
+                "BOUNDED_POPULATION_CALIBRATION"
+                if season_to_date["bounded_calibration"].get("enabled", False)
+                else "DIAGNOSTIC_ONLY"
+            ),
+            "changes_predictions": bool(
+                season_to_date["bounded_calibration"].get("enabled", False)
+            ),
             "changes_fixture_model": False,
             "player_specific_adjustments": False,
-            "automatic_adjustments_enabled": False,
+            "automatic_adjustments_enabled": bool(
+                season_to_date["bounded_calibration"].get("enabled", False)
+            ),
             "explanation": (
-                "Step 2 measures prediction error. It does not alter any model "
-                "coefficient. Future corrections must be universal, bounded and "
-                "supported by a meaningful multi-Gameweek sample."
+                "Calibration diagnostics are measured from archived predictions. "
+                "When the bounded population gate is enabled, universal position-"
+                "level xG/xA factors are consumed by generate_predictions.py within "
+                "the established caps; no player/team-specific correction is used."
             ),
         },
 

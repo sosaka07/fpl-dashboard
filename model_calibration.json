@@ -1,14 +1,14 @@
 {
-  "generated_at_utc": "2026-10-13T07:05:13.522485+00:00",
+  "generated_at_utc": "2026-10-13T09:57:42.992704+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
-    "mode": "DIAGNOSTIC_ONLY",
-    "changes_predictions": false,
+    "mode": "BOUNDED_POPULATION_CALIBRATION",
+    "changes_predictions": true,
     "changes_fixture_model": false,
     "player_specific_adjustments": false,
-    "automatic_adjustments_enabled": false,
-    "explanation": "Step 2 measures prediction error. It does not alter any model coefficient. Future corrections must be universal, bounded and supported by a meaningful multi-Gameweek sample."
+    "automatic_adjustments_enabled": true,
+    "explanation": "Calibration diagnostics are measured from archived predictions. When the bounded population gate is enabled, universal position-level xG/xA factors are consumed by generate_predictions.py within the established caps; no player/team-specific correction is used."
   },
   "per_gameweek": {
     "1": {
@@ -11943,7 +11943,7 @@
         "fixture_count": 10,
         "completed_fixture_count": 10,
         "pending_fixture_count": 0,
-        "completion_source": "actual_player_minutes_fallback",
+        "completion_source": "fixture_prediction_history",
         "eligible_player_count": 667,
         "pending_fixture_player_count": 0,
         "matched_player_count": 667,
@@ -12093,10 +12093,10 @@
           },
           "goals_conceded": {
             "sample_size": 623,
-            "mean_predicted_points": 0.0861,
+            "mean_predicted_points": -0.0861,
             "mean_actual_points": -0.1011,
-            "mae": 0.1872,
-            "bias_predicted_minus_actual": 0.1872
+            "mae": 0.1122,
+            "bias_predicted_minus_actual": 0.015
           },
           "saves": {
             "sample_size": 623,
@@ -14347,7 +14347,7 @@
       "gameweek": 7,
       "status": "awaiting_actual_data",
       "prediction_snapshot": "latest",
-      "prediction_saved_at_utc": "2026-10-12T09:52:47.100772+00:00",
+      "prediction_saved_at_utc": "2026-10-13T07:06:39.727096+00:00",
       "predicted_player_count": 667,
       "matched_player_count": 0
     }
@@ -14499,10 +14499,10 @@
         },
         "goals_conceded": {
           "sample_size": 623,
-          "mean_predicted_points": 0.0861,
+          "mean_predicted_points": -0.0861,
           "mean_actual_points": -0.1011,
-          "mae": 0.1872,
-          "bias_predicted_minus_actual": 0.1872
+          "mae": 0.1122,
+          "bias_predicted_minus_actual": 0.015
         },
         "saves": {
           "sample_size": 623,

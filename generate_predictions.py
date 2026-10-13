@@ -2963,6 +2963,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # is 75% for the immediate GW remains discounted for that GW.
         # ------------------------------------------------------------------
         isolated_absence_minutes_floor = 0.0
+        established_rotation_cameo_minutes_floor = 0.0
         if isinstance(live_history, list) and len(live_history) >= 4:
             _role_rows = []
             for _m in live_history:
@@ -3004,6 +3005,36 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     ) / float(len(_prior))
                     isolated_absence_minutes_floor = min(
                         84.0, 0.90 * _prior_avg_minutes
+                    )
+
+                # ----------------------------------------------------------
+                # [KEYWORD: ESTABLISHED_STARTER_ROTATION_CAMEO_FLOOR]
+                #
+                # One benching followed by a short cameo should not erase an
+                # established starting role. This is the cameo-equivalent of
+                # the isolated-absence safeguard above. It is deliberately
+                # conservative and generic:
+                #   - latest GW is a NON-start cameo of <=30 minutes;
+                #   - the previous three GWs were all starts of >=65 minutes;
+                #   - player remains available;
+                #   - preserve only 88% of the preceding-start average, capped
+                #     at 82 minutes.
+                # A second weak/non-starting week naturally removes the floor.
+                _latest_is_short_cameo = (
+                    _last[1] > 0.0
+                    and _last[1] <= 30.0
+                    and _last[2] <= 0
+                )
+                if (
+                    _latest_is_short_cameo
+                    and _prior_strong_starts
+                    and _status not in {"i", "s", "u"}
+                ):
+                    _prior_avg_minutes = sum(
+                        _mins for _, _mins, _ in _prior
+                    ) / float(len(_prior))
+                    established_rotation_cameo_minutes_floor = min(
+                        82.0, 0.88 * _prior_avg_minutes
                     )
 
         # ------------------------------------------------------------------
@@ -3535,6 +3566,49 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 _xg_concentration = (_max_xg / _total_xg) if _total_xg > 1e-9 else 0.0
                 _xa_concentration = (_max_xa / _total_xa) if _total_xa > 1e-9 else 0.0
 
+                # ----------------------------------------------------------
+                # [KEYWORD: DEFENDER_MICRO_CAMEO_ATTACK_SPIKE_GUARD]
+                #
+                # A huge xG/xA event in a 1-15 minute substitute cameo is real
+                # event evidence, but it is weak evidence of a persistent
+                # attacking ROLE.  Downweight only that row when estimating the
+                # live role rate; the event itself remains in the raw history.
+                # This prevents, for example, one five-minute set-piece chance
+                # from projecting as a regular defender's attacking baseline.
+                # Full/meaningful appearances are untouched.
+                def _micro_cameo_adjusted_rate(metric_index, raw_rate):
+                    _raw_rate = max(0.0, float(raw_rate or 0.0))
+                    _total_minutes = sum(r[0] for r in played_rows)
+                    if _total_minutes <= 0.0:
+                        return _raw_rate
+
+                    _raw_signal = sum(r[metric_index] for r in played_rows)
+                    if _raw_signal <= 0.0:
+                        return _raw_rate
+
+                    _adjusted_signal = 0.0
+                    _changed = False
+                    for _r in played_rows:
+                        _mins = _r[0]
+                        _sig = _r[metric_index]
+                        if _mins <= 15.0 and _sig > 0.0:
+                            # Minimum 35% evidence weight; ramps to full weight
+                            # by 15 minutes. This is intentionally conservative.
+                            _w = max(0.35, min(1.0, _mins / 15.0))
+                            _adjusted_signal += _sig * _w
+                            _changed = True
+                        else:
+                            _adjusted_signal += _sig
+
+                    if not _changed:
+                        return _raw_rate
+
+                    _adjusted_rate = (_adjusted_signal / _total_minutes) * 90.0
+                    return min(_raw_rate, _adjusted_rate)
+
+                current_xg_90 = _micro_cameo_adjusted_rate(1, current_xg_90)
+                current_xa_90 = _micro_cameo_adjusted_rate(2, current_xa_90)
+
                 # Returns in distinct matches are more useful role evidence than
                 # multiple returns piled into one isolated Gameweek.
                 _return_games = sum(1 for r in played_rows if (r[3] + r[4]) > 0.0)
@@ -3982,6 +4056,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     expected_minutes, isolated_absence_minutes_floor
                 )
 
+            if established_rotation_cameo_minutes_floor > 0.0:
+                expected_minutes = max(
+                    expected_minutes, established_rotation_cameo_minutes_floor
+                )
+
             # The same availability confidence feeds xP/xG/xA scaling.
             min_confidence = max(
                 0.0,
@@ -4016,17 +4095,22 @@ def generate_predictions(start_gw=None, max_horizon=None):
         # ------------------------------------------------------------------
         # [KEYWORD: MULTI_GW_ROLE_STABILITY_CAP]
         #
-        # A single recent start must not make a fringe player look nailed once
-        # we have several completed league opportunities. Repeated starts are
-        # required before expected minutes can rise into regular-starter territory.
+        # Early-season role confidence must grow in stages. Two recent starts
+        # are evidence of an emerging role, not proof of a nailed 85-90 minute
+        # role. Likewise three starts from six opportunities should remain a
+        # little below established-starter territory.
         #
-        # This is deliberately generic (no player names):
-        #   - after 4+ opportunities, <2 starts is still an uncertain role;
-        #   - a genuine injury/replacement opportunity can relax the cap slightly,
-        #     but cannot jump a 1-in-5 player straight to ~80-90 expected minutes;
-        #   - 2+ starts are left to the normal live-role model above.
+        # Generic progression after 4+ completed opportunities:
+        #   <2 starts  -> fringe / uncertain role, existing strong cap;
+        #    2 starts  -> emerging role, cap around 66-72 minutes;
+        #    3 starts  -> semi-established role, cap around 74-78 minutes when
+        #                 the season start rate is <=50%;
+        #   4+ starts  -> normal live-role model decides.
+        #
+        # Genuine replacement windows can relax the cap slightly, but cannot
+        # make a 2-in-6 player look fully nailed. No player names are hardcoded.
         # ------------------------------------------------------------------
-        if role_opportunities >= 4 and starts_26_27 < 2.0:
+        if role_opportunities >= 4:
             stable_start_rate = max(
                 0.0,
                 min(
@@ -4035,20 +4119,55 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 ),
             )
 
-            role_stability_cap = 48.0 + (36.0 * stable_start_rate)
-
             has_real_replacement_window = (
                 latest_regular_absences > 0
                 or positional_opportunity_pressure >= 0.50
             )
-            if has_real_replacement_window:
-                role_stability_cap += 3.0
 
-            role_stability_cap = max(45.0, min(63.0, role_stability_cap))
-            expected_minutes = min(expected_minutes, role_stability_cap)
-            min_confidence = max(
-                0.0, min(1.0, expected_minutes / 90.0)
-            )
+            role_stability_cap = None
+
+            if starts_26_27 < 2.0:
+                role_stability_cap = 48.0 + (36.0 * stable_start_rate)
+                if has_real_replacement_window:
+                    role_stability_cap += 3.0
+                role_stability_cap = max(45.0, min(63.0, role_stability_cap))
+
+            elif starts_26_27 < 3.0:
+                # Two starts: credible emerging role, but not yet nailed.
+                role_stability_cap = 64.0 + (16.0 * stable_start_rate)
+                if latest_role_started:
+                    role_stability_cap += 2.0
+                if has_real_replacement_window:
+                    role_stability_cap += 2.0
+                role_stability_cap = max(64.0, min(72.0, role_stability_cap))
+
+            elif (
+                starts_26_27 < 4.0
+                and role_opportunities >= 6
+                and stable_start_rate <= 0.50
+            ):
+                # Three starts from six+ opportunities: regular contender, but
+                # still short of established-starter confidence.
+                role_stability_cap = 72.0 + (10.0 * stable_start_rate)
+                if latest_role_started:
+                    role_stability_cap += 2.0
+                if has_real_replacement_window:
+                    role_stability_cap += 1.0
+                role_stability_cap = max(72.0, min(78.0, role_stability_cap))
+
+            # An established-starter cameo floor is stronger evidence than the
+            # generic emerging-role cap, because it requires three consecutive
+            # strong starts immediately before the one rotation cameo.
+            if role_stability_cap is not None:
+                if established_rotation_cameo_minutes_floor > 0.0:
+                    role_stability_cap = max(
+                        role_stability_cap,
+                        established_rotation_cameo_minutes_floor,
+                    )
+                expected_minutes = min(expected_minutes, role_stability_cap)
+                min_confidence = max(
+                    0.0, min(1.0, expected_minutes / 90.0)
+                )
 
         base_xg_90 = blended_xg_90 * min_confidence
         base_xa_90 = blended_xa_90 * min_confidence
@@ -4335,11 +4454,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         + (0.15 * _blank_signal)
                     )
                     _sample_authority = min(1.0, _games / 5.0)
-                    _max_effect = 0.10 * _sample_authority
+                    _max_effect = 0.05 * _sample_authority
                     _performance_multiplier = 1.0 + (
                         _performance_score * _max_effect
                     )
-                    _performance_multiplier = max(0.90, min(1.10, _performance_multiplier))
+                    _performance_multiplier = max(0.95, min(1.05, _performance_multiplier))
 
                     base_xg_90 *= _performance_multiplier
                     base_xa_90 *= _performance_multiplier
