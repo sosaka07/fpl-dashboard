@@ -2115,6 +2115,52 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 full_bench_cost_penalty * (gw_w / total_horizon_weight)
             )
 
+    # ------------------------------------------------------------------
+    # XI-FIRST BUDGET CONCENTRATION — MULTI-GW DECISION LAYER
+    # ------------------------------------------------------------------
+    # A fixed 15-man squad can gain a tiny theoretical xP edge by spreading
+    # budget across several rotating players.  In practice, that can leave a
+    # stronger weekly starter unfunded while expensive assets sit out selected
+    # weeks.  Penalise only the money ABOVE a cheap viable positional floor for
+    # every weighted bench-week.  Minimum-price/dead bench slots are therefore
+    # intentionally unpenalised.
+    #
+    # This is generic, position-aware and decision-only:
+    #   - no player/team/formation hardcoding;
+    #   - a player who starts every selected GW pays no concentration penalty;
+    #   - a £6m+ rotation asset pays more than a £4.0-4.5m bench enabler;
+    #   - Stage 1 still protects raw XI + captain xP with an explicit floor.
+    # ------------------------------------------------------------------
+    if len(target_gws) > 1:
+        core_bench_penalty_per_m_per_week = 0.35
+
+        for i, p in enumerate(players):
+            pos = int(p.get('element_type', 0) or 0)
+            cost_m = cost[i] / 10.0
+            excess_cost_m = max(
+                0.0,
+                cost_m - cheap_baseline_m.get(pos, 4.5),
+            )
+            if excess_cost_m <= 0.0:
+                continue
+
+            per_week_penalty = (
+                core_bench_penalty_per_m_per_week * excess_cost_m
+            )
+
+            # Owning the player pays the reserve/opportunity-cost charge.
+            performance_xi_coeff[i] -= (
+                per_week_penalty * total_horizon_weight
+            )
+
+            # Every week he starts earns that week's charge back in full.
+            for gi, gw in enumerate(target_gws):
+                gw_w = float(weights.get(f"GW{gw}", 1.0))
+                start = starter_offset + gi * n
+                performance_xi_coeff[start + i] += (
+                    per_week_penalty * gw_w
+                )
+
     # Secondary tie-breakers.
     var = value_above_replacement(players)
     weighted_xi_coeff[:n] += var * 0.003
@@ -2379,7 +2425,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # THREE-STAGE LEXICOGRAPHIC OPTIMIZATION
     # ------------------------------------------------------------------
     # Stage 1: maximize visible/raw XI + captain xP.
-    # Stage 2: inside a genuine close-call window (~0.25 xP/GW), use the
+    # Stage 2: inside a bounded multi-GW robustness window, use the
     # existing decision evidence (role reliability, live form and repeated
     # returns) to decide between similarly projected players. This is where a
     # sustained performer can beat a near-equal raw-xP alternative.
@@ -2388,11 +2434,13 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # Horizon-sensitive close-call policy. A one-GW horizon is effectively a
     # Free Hit / best-team-for-this-week problem, so raw fixture-specific xP
     # must dominate and form/consistency may only break near-identical calls.
-    # Multi-GW horizons retain the wider evidence window because repeated form,
-    # role and consistency are useful when choosing assets over several weeks.
+    # Multi-GW horizons can accept a small amount of theoretical rotation xP
+    # when that buys a materially stronger, more stable core XI.  The Stage-1
+    # raw-xP floor still caps the sacrifice, so this cannot override a clearly
+    # superior football projection.
     single_gw_free_hit_mode = len(target_gws) == 1
     PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = (
-        0.05 if single_gw_free_hit_mode else 0.25
+        0.05 if single_gw_free_hit_mode else 0.35
     )
     BUDGET_TIEBREAK_TOLERANCE_PER_GW = (
         0.01 if single_gw_free_hit_mode else 0.03
@@ -2558,7 +2606,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_full_budget_keeper_v21",
+        "optimization_method": "joint_squad_weekly_xi_xi_first_v22",
         "keeper_pair_audit": keeper_pair_audit,
         "keeper_planning_gws": keeper_future_gws,
         "future_keeper_rotation_ids": {

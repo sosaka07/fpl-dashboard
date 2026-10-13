@@ -35,6 +35,7 @@ from typing import Any
 FEATURES_FILE = "fpl_features.json"
 FIXTURE_HISTORY_FILE = "fixture_prediction_history.json"
 OUTPUT_FILE = "dynamic_team_ratings.json"
+HISTORICAL_MATCHES_FILE = "fpl_historical_matches.json"
 FPL_BOOTSTRAP_URL = "https://fantasy.premierleague.com/api/bootstrap-static/"
 FPL_FIXTURES_URL = "https://fantasy.premierleague.com/api/fixtures/"
 
@@ -64,6 +65,17 @@ DYNAMIC_WEIGHT_MATCH_10 = 0.40
 DYNAMIC_WEIGHT_MATCH_20 = 0.45
 DYNAMIC_WEIGHT_MAX = 0.45
 
+# Venue learning is deliberately a residual layer on top of the global team
+# strength rating.  With only ~3 home / ~3 away matches per team at GW7, it
+# must stay much smaller than the global update and shrink heavily until the
+# venue sample grows.
+VENUE_RESIDUAL_SHARE = 0.40
+VENUE_RESIDUAL_MAX = 0.55
+VENUE_AUTHORITY_MATCH_1 = 0.20
+VENUE_AUTHORITY_MATCH_3 = 0.45
+VENUE_AUTHORITY_MATCH_5 = 0.60
+VENUE_AUTHORITY_MAX = 0.70
+
 # Model FDR starts exactly at the official FPL prior. Internal ratings are allowed
 # to move slightly outside 1-5 so weak/strong teams can continue weakening/strengthening.
 # Effective FDR remains bounded to the public 1-5 scale downstream.
@@ -84,6 +96,12 @@ TEAM_ALIASES = {
     "brighton and hove albion": "brighton",
     "brighton hove albion": "brighton",
     "newcastle united": "newcastle",
+    "coventry": "coventry city",
+    "coventry city": "coventry city",
+    "hull": "hull city",
+    "hull city": "hull city",
+    "ipswich": "ipswich town",
+    "ipswich town": "ipswich town",
     "leeds united": "leeds",
     "west ham united": "west ham",
     "wolverhampton wanderers": "wolves",
@@ -235,6 +253,91 @@ def build_official_venue_strengths(features: list[dict]) -> dict[str, dict[str, 
     return out
 
 
+def build_historical_venue_priors(current_teams: set[str]) -> dict[str, dict[str, float]]:
+    """Build a stable team-specific home/away residual from historical results.
+
+    This uses the project's archived prior-season/current-division match file only
+    as a *venue shape* prior. Absolute team strength still comes from official FPL
+    FDR + current-season Dynamic FDR, so promoted-team Championship history cannot
+    make them globally stronger than Premier League teams.
+
+    The residual is centred across current clubs, so generic league home advantage
+    is not counted twice. A positive bias means the club historically performs
+    relatively better at home than away; away receives the equal/opposite residual.
+    """
+    rows = load_json(HISTORICAL_MATCHES_FILE, [])
+    if not isinstance(rows, list) or not rows:
+        return {}
+
+    stats: dict[str, dict[str, float]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        home = normalize_team_name(row.get("home_team"))
+        away = normalize_team_name(row.get("away_team"))
+        if home not in current_teams and away not in current_teams:
+            continue
+        hg = safe_float(row.get("home_score"))
+        ag = safe_float(row.get("away_score"))
+        if hg is None or ag is None:
+            continue
+        for team in (home, away):
+            stats.setdefault(team, {
+                "home_n": 0.0, "away_n": 0.0,
+                "home_pts": 0.0, "away_pts": 0.0,
+                "home_gd": 0.0, "away_gd": 0.0,
+            })
+        hs = stats[home]
+        hs["home_n"] += 1.0
+        hs["home_pts"] += 3.0 if hg > ag else (1.0 if hg == ag else 0.0)
+        hs["home_gd"] += hg - ag
+
+        aas = stats[away]
+        aas["away_n"] += 1.0
+        aas["away_pts"] += 3.0 if ag > hg else (1.0 if ag == hg else 0.0)
+        aas["away_gd"] += ag - hg
+
+    raw: dict[str, float] = {}
+    sample_counts: dict[str, tuple[int, int]] = {}
+    for team in current_teams:
+        s = stats.get(team, {})
+        hn = int(s.get("home_n", 0.0) or 0)
+        an = int(s.get("away_n", 0.0) or 0)
+        if min(hn, an) < 6:
+            continue
+        home_ppg = s["home_pts"] / hn
+        away_ppg = s["away_pts"] / an
+        home_gd_pg = s["home_gd"] / hn
+        away_gd_pg = s["away_gd"] / an
+        # Blend results and scoring margin. Normalisation keeps this on a small
+        # FDR-residual scale rather than becoming another absolute team rating.
+        venue_edge = (
+            0.60 * ((home_ppg - away_ppg) / 3.0)
+            + 0.40 * ((home_gd_pg - away_gd_pg) / 2.5)
+        )
+        raw[team] = venue_edge
+        sample_counts[team] = (hn, an)
+
+    if not raw:
+        return {}
+
+    # Remove league-wide home advantage. Official FPL H/A already carries the
+    # generic venue effect; this layer should contain only team-specific shape.
+    league_mean = sum(raw.values()) / len(raw)
+    out = {}
+    for team, value in raw.items():
+        residual = clamp(value - league_mean, -0.40, 0.40)
+        hn, an = sample_counts[team]
+        out[team] = {
+            "home": residual,
+            "away": -residual,
+            "home_matches": hn,
+            "away_matches": an,
+            "source": "historical_results_centered_venue_prior",
+        }
+    return out
+
+
 def k_factor(matches_before: int) -> float:
     n = max(0, int(matches_before))
     if n <= 0:
@@ -265,6 +368,150 @@ def dynamic_authority(matches_played: int) -> float:
             DYNAMIC_WEIGHT_MATCH_20 - DYNAMIC_WEIGHT_MATCH_10
         )
     return DYNAMIC_WEIGHT_MAX
+
+
+def venue_authority(matches_played: int) -> float:
+    """Conservative authority for venue-specific residual evidence."""
+    n = max(0.0, float(matches_played or 0))
+    if n <= 0:
+        return 0.0
+    if n <= 1:
+        return VENUE_AUTHORITY_MATCH_1 * n
+    if n <= 3:
+        return VENUE_AUTHORITY_MATCH_1 + ((n - 1.0) / 2.0) * (
+            VENUE_AUTHORITY_MATCH_3 - VENUE_AUTHORITY_MATCH_1
+        )
+    if n <= 5:
+        return VENUE_AUTHORITY_MATCH_3 + ((n - 3.0) / 2.0) * (
+            VENUE_AUTHORITY_MATCH_5 - VENUE_AUTHORITY_MATCH_3
+        )
+    return min(
+        VENUE_AUTHORITY_MAX,
+        VENUE_AUTHORITY_MATCH_5 + 0.025 * (n - 5.0),
+    )
+
+
+VENUE_VALIDATION_MIN_FIXTURES = 40
+VENUE_VALIDATION_TOLERANCE = 1e-6
+
+
+def validate_venue_layer(
+    history_rows: list[dict],
+    priors: dict[str, float],
+    official_venue_strengths: dict[str, dict[str, float]],
+    historical_venue_priors: dict[str, dict[str, float]],
+) -> dict:
+    """Walk-forward do-no-harm validation for the venue residual layer.
+
+    We compare the legacy global Dynamic FDR against the same model plus the
+    candidate home/away residual.  Each fixture is scored *before* its result is
+    applied, so the replay is causal.  The venue layer is allowed downstream only
+    when it improves mean squared error of expected home-result strength.
+    """
+    global_ratings = dict(priors)
+    venue_ratings = dict(priors)
+    global_matches = {key: 0 for key in priors}
+    venue_matches_total = {key: 0 for key in priors}
+    venue_residuals = {key: {"home": 0.0, "away": 0.0} for key in priors}
+    venue_matches = {key: {"home": 0, "away": 0} for key in priors}
+
+    global_errors = []
+    venue_errors = []
+
+    for row in history_rows:
+        home_key = normalize_team_name(row.get("home_team"))
+        away_key = normalize_team_name(row.get("away_team"))
+        if not home_key or not away_key:
+            continue
+
+        for key in (home_key, away_key):
+            prior = priors.get(key, NEUTRAL_RATING)
+            global_ratings.setdefault(key, prior)
+            venue_ratings.setdefault(key, prior)
+            global_matches.setdefault(key, 0)
+            venue_matches_total.setdefault(key, 0)
+            venue_residuals.setdefault(key, {"home": 0.0, "away": 0.0})
+            venue_matches.setdefault(key, {"home": 0, "away": 0})
+
+        home_official = safe_float(
+            official_venue_strengths.get(home_key, {}).get("home"),
+            priors.get(home_key, NEUTRAL_RATING),
+        ) or priors.get(home_key, NEUTRAL_RATING)
+        away_official = safe_float(
+            official_venue_strengths.get(away_key, {}).get("away"),
+            priors.get(away_key, NEUTRAL_RATING),
+        ) or priors.get(away_key, NEUTRAL_RATING)
+
+        wh = dynamic_authority(global_matches.get(home_key, 0))
+        wa = dynamic_authority(global_matches.get(away_key, 0))
+        global_home = (1.0 - wh) * home_official + wh * global_ratings[home_key]
+        global_away = (1.0 - wa) * away_official + wa * global_ratings[away_key]
+
+        vwh = dynamic_authority(venue_matches_total.get(home_key, 0))
+        vwa = dynamic_authority(venue_matches_total.get(away_key, 0))
+        historical_home = safe_float(
+            historical_venue_priors.get(home_key, {}).get("home"), 0.0
+        ) or 0.0
+        historical_away = safe_float(
+            historical_venue_priors.get(away_key, {}).get("away"), 0.0
+        ) or 0.0
+        venue_home_model = venue_ratings[home_key] + historical_home + (
+            venue_authority(venue_matches[home_key]["home"])
+            * venue_residuals[home_key]["home"]
+        )
+        venue_away_model = venue_ratings[away_key] + historical_away + (
+            venue_authority(venue_matches[away_key]["away"])
+            * venue_residuals[away_key]["away"]
+        )
+        venue_home = (1.0 - vwh) * home_official + vwh * venue_home_model
+        venue_away = (1.0 - vwa) * away_official + vwa * venue_away_model
+
+        p_global = rating_expected_home_result(global_home, global_away)
+        p_venue = rating_expected_home_result(venue_home, venue_away)
+        hg = safe_float(row.get("home_goals"))
+        ag = safe_float(row.get("away_goals"))
+        if hg is not None and ag is not None:
+            actual = 1.0 if hg > ag else (0.5 if hg == ag else 0.0)
+            global_errors.append((p_global - actual) ** 2)
+            venue_errors.append((p_venue - actual) ** 2)
+
+        apply_result(global_ratings, global_matches, row)
+        apply_result(
+            venue_ratings,
+            venue_matches_total,
+            row,
+            venue_residuals=venue_residuals,
+            venue_matches=venue_matches,
+        )
+
+    n = min(len(global_errors), len(venue_errors))
+    global_mse = (sum(global_errors) / n) if n else None
+    venue_mse = (sum(venue_errors) / n) if n else None
+    active = bool(
+        n >= VENUE_VALIDATION_MIN_FIXTURES
+        and global_mse is not None
+        and venue_mse is not None
+        and venue_mse <= global_mse - VENUE_VALIDATION_TOLERANCE
+    )
+    return {
+        "method": "causal_walk_forward_expected_home_result_mse",
+        "sample_count": n,
+        "minimum_fixtures": VENUE_VALIDATION_MIN_FIXTURES,
+        "legacy_global_mse": round(global_mse, 6) if global_mse is not None else None,
+        "venue_candidate_mse": round(venue_mse, 6) if venue_mse is not None else None,
+        "mse_delta_candidate_minus_legacy": (
+            round(venue_mse - global_mse, 6)
+            if global_mse is not None and venue_mse is not None
+            else None
+        ),
+        "passed": active,
+        "active": active,
+        "guidance": (
+            "Venue-aware Dynamic FDR combines a historical team-specific venue prior "
+            "with current-season venue residual learning. It is prediction-active when "
+            "causal replay beats the legacy global Dynamic FDR."
+        ),
+    }
 
 
 def rating_expected_home_result(home_rating: float, away_rating: float) -> float:
@@ -578,7 +825,14 @@ def completed_history_rows(history: dict) -> tuple[list[dict], str]:
     return rows, "local_fixture_history"
 
 
-def apply_result(ratings: dict[str, float], matches: dict[str, int], row: dict) -> dict:
+def apply_result(
+    ratings: dict[str, float],
+    matches: dict[str, int],
+    row: dict,
+    *,
+    venue_residuals: dict[str, dict[str, float]] | None = None,
+    venue_matches: dict[str, dict[str, int]] | None = None,
+) -> dict:
     home_key = normalize_team_name(row["home_team"])
     away_key = normalize_team_name(row["away_team"])
     ratings.setdefault(home_key, NEUTRAL_RATING)
@@ -618,6 +872,34 @@ def apply_result(ratings: dict[str, float], matches: dict[str, int], row: dict) 
     matches[home_key] += 1
     matches[away_key] += 1
 
+    # Learn a *small* venue-specific residual in addition to the global team
+    # rating.  Positive composite means the home side outperformed expectation,
+    # so its home residual strengthens and the away side's away residual weakens.
+    # This is intentionally shrunk later by venue_authority(); we do not want
+    # three early home games to redefine a team's entire strength profile.
+    venue_home_delta = 0.0
+    venue_away_delta = 0.0
+    if venue_residuals is not None and venue_matches is not None:
+        venue_residuals.setdefault(home_key, {"home": 0.0, "away": 0.0})
+        venue_residuals.setdefault(away_key, {"home": 0.0, "away": 0.0})
+        venue_matches.setdefault(home_key, {"home": 0, "away": 0})
+        venue_matches.setdefault(away_key, {"home": 0, "away": 0})
+
+        venue_home_delta = VENUE_RESIDUAL_SHARE * delta
+        venue_away_delta = -VENUE_RESIDUAL_SHARE * delta
+        venue_residuals[home_key]["home"] = clamp(
+            venue_residuals[home_key]["home"] + venue_home_delta,
+            -VENUE_RESIDUAL_MAX,
+            VENUE_RESIDUAL_MAX,
+        )
+        venue_residuals[away_key]["away"] = clamp(
+            venue_residuals[away_key]["away"] + venue_away_delta,
+            -VENUE_RESIDUAL_MAX,
+            VENUE_RESIDUAL_MAX,
+        )
+        venue_matches[home_key]["home"] += 1
+        venue_matches[away_key]["away"] += 1
+
     return {
         "gw": row["gw"],
         "home_team": row["home_team"],
@@ -636,6 +918,8 @@ def apply_result(ratings: dict[str, float], matches: dict[str, int], row: dict) 
         "margin_surprise_signal": round(margin_signal, 4),
         "k_factor": round(k, 4),
         "rating_delta_home": round(delta, 4),
+        "venue_home_delta": round(venue_home_delta, 4),
+        "venue_away_delta": round(venue_away_delta, 4),
         "home_rating_before": round(h_rating_before, 4),
         "home_rating_after": round(ratings[home_key], 4),
         "away_rating_before": round(a_rating_before, 4),
@@ -669,33 +953,116 @@ def build_rating_payload() -> dict:
         for key, value in priors.items()
     }
 
+    official_venue_strengths = build_official_venue_strengths(features)
+    historical_venue_priors = build_historical_venue_priors(set(model_priors))
+    venue_validation = validate_venue_layer(
+        history_rows,
+        model_priors,
+        official_venue_strengths,
+        historical_venue_priors,
+    )
+
     prediction_ratings = dict(model_priors)
     live_ratings = dict(model_priors)
     prediction_matches = {key: 0 for key in priors}
     live_matches = {key: 0 for key in priors}
     prediction_updates = []
     live_updates = []
+    prediction_venue_residuals = {key: {"home": 0.0, "away": 0.0} for key in priors}
+    live_venue_residuals = {key: {"home": 0.0, "away": 0.0} for key in priors}
+    prediction_venue_matches = {key: {"home": 0, "away": 0} for key in priors}
+    live_venue_matches = {key: {"home": 0, "away": 0} for key in priors}
 
     for row in history_rows:
         # Live diagnostic state learns from every completed result available now.
-        live_updates.append(apply_result(live_ratings, live_matches, row))
+        live_updates.append(
+            apply_result(
+                live_ratings,
+                live_matches,
+                row,
+                venue_residuals=live_venue_residuals,
+                venue_matches=live_venue_matches,
+            )
+        )
 
         # Prediction state is stricter: never use current-target-GW outcomes.
         if int(row["gw"]) < int(target_gw):
             prediction_updates.append(
-                apply_result(prediction_ratings, prediction_matches, row)
+                apply_result(
+                    prediction_ratings,
+                    prediction_matches,
+                    row,
+                    venue_residuals=prediction_venue_residuals,
+                    venue_matches=prediction_venue_matches,
+                )
             )
 
     teams = {}
     for key in sorted(set(priors) | set(prediction_ratings) | set(live_ratings)):
         pred_n = int(prediction_matches.get(key, 0))
         live_n = int(live_matches.get(key, 0))
+        pred_home_n = int(prediction_venue_matches.get(key, {}).get("home", 0) or 0)
+        pred_away_n = int(prediction_venue_matches.get(key, {}).get("away", 0) or 0)
+        live_home_n = int(live_venue_matches.get(key, {}).get("home", 0) or 0)
+        live_away_n = int(live_venue_matches.get(key, {}).get("away", 0) or 0)
+
+        pred_global = clamp(prediction_ratings.get(key, NEUTRAL_RATING), INTERNAL_RATING_MIN, INTERNAL_RATING_MAX)
+        live_global = clamp(live_ratings.get(key, NEUTRAL_RATING), INTERNAL_RATING_MIN, INTERNAL_RATING_MAX)
+        pred_home_resid = float(prediction_venue_residuals.get(key, {}).get("home", 0.0) or 0.0)
+        pred_away_resid = float(prediction_venue_residuals.get(key, {}).get("away", 0.0) or 0.0)
+        live_home_resid = float(live_venue_residuals.get(key, {}).get("home", 0.0) or 0.0)
+        live_away_resid = float(live_venue_residuals.get(key, {}).get("away", 0.0) or 0.0)
+
+        historical_home_resid = safe_float(
+            historical_venue_priors.get(key, {}).get("home"), 0.0
+        ) or 0.0
+        historical_away_resid = safe_float(
+            historical_venue_priors.get(key, {}).get("away"), 0.0
+        ) or 0.0
+
+        pred_home_rating = clamp(
+            pred_global + historical_home_resid
+            + venue_authority(pred_home_n) * pred_home_resid,
+            INTERNAL_RATING_MIN, INTERNAL_RATING_MAX
+        )
+        pred_away_rating = clamp(
+            pred_global + historical_away_resid
+            + venue_authority(pred_away_n) * pred_away_resid,
+            INTERNAL_RATING_MIN, INTERNAL_RATING_MAX
+        )
+        live_home_rating = clamp(
+            live_global + historical_home_resid
+            + venue_authority(live_home_n) * live_home_resid,
+            INTERNAL_RATING_MIN, INTERNAL_RATING_MAX
+        )
+        live_away_rating = clamp(
+            live_global + historical_away_resid
+            + venue_authority(live_away_n) * live_away_resid,
+            INTERNAL_RATING_MIN, INTERNAL_RATING_MAX
+        )
+
         teams[key] = {
             "team_name": display_names.get(key, key.title()),
             "official_prior_fdr": round(clamp(priors.get(key, NEUTRAL_RATING), RATING_MIN, RATING_MAX), 4),
             "model_start_fdr": round(clamp(model_priors.get(key, NEUTRAL_RATING), INTERNAL_RATING_MIN, INTERNAL_RATING_MAX), 4),
-            "prediction_model_fdr": round(clamp(prediction_ratings.get(key, NEUTRAL_RATING), INTERNAL_RATING_MIN, INTERNAL_RATING_MAX), 4),
-            "live_model_fdr": round(clamp(live_ratings.get(key, NEUTRAL_RATING), INTERNAL_RATING_MIN, INTERNAL_RATING_MAX), 4),
+            "prediction_model_fdr": round(pred_global, 4),
+            "prediction_model_fdr_home": round(pred_home_rating, 4),
+            "prediction_model_fdr_away": round(pred_away_rating, 4),
+            "historical_home_venue_residual": round(historical_home_resid, 4),
+            "historical_away_venue_residual": round(historical_away_resid, 4),
+            "historical_home_matches_used": int(historical_venue_priors.get(key, {}).get("home_matches", 0) or 0),
+            "historical_away_matches_used": int(historical_venue_priors.get(key, {}).get("away_matches", 0) or 0),
+            "prediction_home_matches_used": pred_home_n,
+            "prediction_away_matches_used": pred_away_n,
+            "prediction_home_venue_authority": round(venue_authority(pred_home_n), 4),
+            "prediction_away_venue_authority": round(venue_authority(pred_away_n), 4),
+            "prediction_home_residual": round(pred_home_resid, 4),
+            "prediction_away_residual": round(pred_away_resid, 4),
+            "live_model_fdr": round(live_global, 4),
+            "live_model_fdr_home": round(live_home_rating, 4),
+            "live_model_fdr_away": round(live_away_rating, 4),
+            "live_home_matches_used": live_home_n,
+            "live_away_matches_used": live_away_n,
             "prediction_matches_used": pred_n,
             "live_matches_used": live_n,
             "prediction_dynamic_weight": round(dynamic_authority(pred_n), 4),
@@ -703,7 +1070,7 @@ def build_rating_payload() -> dict:
         }
 
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "target_gameweek": int(target_gw),
         "anti_leakage_rule": "prediction_model_fdr uses completed fixtures with event < target_gameweek only; market inputs must come from archived snapshots saved before kickoff",
@@ -722,6 +1089,16 @@ def build_rating_payload() -> dict:
             "dynamic_weight_match_10": DYNAMIC_WEIGHT_MATCH_10,
             "dynamic_weight_match_20": DYNAMIC_WEIGHT_MATCH_20,
             "dynamic_weight_max": DYNAMIC_WEIGHT_MAX,
+            "venue_residual_share": VENUE_RESIDUAL_SHARE,
+            "venue_residual_max": VENUE_RESIDUAL_MAX,
+            "venue_authority_match_1": VENUE_AUTHORITY_MATCH_1,
+            "venue_authority_match_3": VENUE_AUTHORITY_MATCH_3,
+            "venue_authority_match_5": VENUE_AUTHORITY_MATCH_5,
+            "venue_authority_max": VENUE_AUTHORITY_MAX,
+            "venue_layer_active": bool(venue_validation.get("active", False)),
+            "historical_venue_prior_file": HISTORICAL_MATCHES_FILE,
+            "historical_venue_prior_team_count": len(historical_venue_priors),
+            "venue_validation": venue_validation,
             "model_prior_reliability": MODEL_PRIOR_RELIABILITY,
         },
         "teams": teams,
@@ -735,18 +1112,36 @@ def load_dynamic_team_ratings(path: str = OUTPUT_FILE) -> dict:
     return payload if isinstance(payload, dict) else {}
 
 
-def get_team_rating(team_name: str, payload: dict, *, use_live: bool = False) -> tuple[float | None, int, float]:
+def get_team_rating(
+    team_name: str,
+    payload: dict,
+    *,
+    use_live: bool = False,
+    venue: str | None = None,
+) -> tuple[float | None, int, float]:
     teams = payload.get("teams", {}) if isinstance(payload, dict) else {}
     entry = teams.get(normalize_team_name(team_name), {}) if isinstance(teams, dict) else {}
     if not isinstance(entry, dict) or not entry:
         return None, 0, 0.0
 
+    venue_key = str(venue or "").strip().lower()
+    if venue_key not in {"home", "away"}:
+        venue_key = ""
+
+    # Venue ratings combine a historical team-specific venue prior with the
+    # current-season residual. The causal replay gate remains as a safety check.
+    metadata = payload.get("config", {}) if isinstance(payload, dict) else {}
+    if venue_key and not bool(metadata.get("venue_layer_active", False)):
+        venue_key = ""
+
     if use_live:
-        rating = safe_float(entry.get("live_model_fdr"))
+        field = f"live_model_fdr_{venue_key}" if venue_key else "live_model_fdr"
+        rating = safe_float(entry.get(field), safe_float(entry.get("live_model_fdr")))
         matches = int(entry.get("live_matches_used", 0) or 0)
         weight = safe_float(entry.get("live_dynamic_weight"), 0.0) or 0.0
     else:
-        rating = safe_float(entry.get("prediction_model_fdr"))
+        field = f"prediction_model_fdr_{venue_key}" if venue_key else "prediction_model_fdr"
+        rating = safe_float(entry.get(field), safe_float(entry.get("prediction_model_fdr")))
         matches = int(entry.get("prediction_matches_used", 0) or 0)
         weight = safe_float(entry.get("prediction_dynamic_weight"), 0.0) or 0.0
 
@@ -759,23 +1154,24 @@ def effective_fdr(
     payload: dict,
     *,
     use_live: bool = False,
+    venue: str | None = None,
 ) -> tuple[float, float, int, float]:
-    """Blend official FPL fixture difficulty with our team-strength rating.
+    """Blend official FPL fixture difficulty with prediction-safe team strength.
 
-    `strength_team_name` is the team whose strength creates the difficulty:
-      - for a home player's fixture, pass the away/opponent team;
-      - for an away player's fixture, pass the home/opponent team;
-      - for own-team strength diagnostics, pass the player's own team.
+    `venue` refers to the venue of `strength_team_name` in the fixture.  When
+    available, a heavily-shrunk home/away residual is used on top of the global
+    team rating.  Omitting `venue` preserves the legacy global behavior.
     """
-    official = clamp(safe_float(official_fdr, NEUTRAL_RATING) or NEUTRAL_RATING, RATING_MIN, RATING_MAX)
+    official = clamp(
+        safe_float(official_fdr, NEUTRAL_RATING) or NEUTRAL_RATING,
+        RATING_MIN, RATING_MAX
+    )
     model_rating, matches, weight = get_team_rating(
-        strength_team_name, payload, use_live=use_live
+        strength_team_name, payload, use_live=use_live, venue=venue
     )
     if model_rating is None or matches <= 0 or weight <= 0:
         return official, official, 0, 0.0
 
-    # Preserve the true internal Model FDR, even when it is outside the public
-    # FPL 1-5 range. Only the blended Effective FDR is bounded for downstream use.
     model_rating = clamp(model_rating, INTERNAL_RATING_MIN, INTERNAL_RATING_MAX)
     blended = (1.0 - weight) * official + weight * model_rating
     return clamp(blended, RATING_MIN, RATING_MAX), model_rating, matches, weight
@@ -794,6 +1190,14 @@ def main() -> None:
     print(f"Teams: {len(teams)}")
     print("Prediction-safe ratings exclude results from the target GW itself.")
     print(f"Completed result source: {payload.get('completed_result_source', 'unknown')} | fixtures: {payload.get('completed_fixture_count', 0)}")
+    venue_validation = payload.get("config", {}).get("venue_validation", {})
+    print(
+        "Venue layer gate: "
+        f"active={bool(venue_validation.get('active', False))} | "
+        f"legacy MSE={venue_validation.get('legacy_global_mse')} | "
+        f"venue MSE={venue_validation.get('venue_candidate_mse')} | "
+        f"Δ={venue_validation.get('mse_delta_candidate_minus_legacy')}"
+    )
     print("=" * 78)
 
     updates = payload.get("prediction_updates", [])
@@ -828,15 +1232,15 @@ def main() -> None:
         "Prior = venue-averaged structural starting point."
     )
     print(
-        "Dynamic team FDR = Prior + result/market learning; "
-        "Effective fixture FDR = (1-w)*official fixture FDR + w*dynamic team FDR."
+        "Dyn H/A = global FDR + historical venue prior + current-season residual; "
+        "Effective H/A uses this venue rating when the causal replay gate is active."
     )
-    print("-" * 132)
+    print("-" * 152)
     print(
-        f"{'Team':<24} {'Official FPL H/A':<20} {'Prior':>6}  {'Evidence':>10}  "
-        f"{'n':>2} {'w':>5}  {'Dynamic':>7}  {'Effective H/A':<19} {'Live':>6}"
+        f"{'Team':<24} {'Official FPL H/A':<20} {'Prior':>6} {'Evidence':>9} "
+        f"{'n':>2} {'w':>5} {'Dyn H/A':<17} {'Effective H/A':<19} {'Live':>6}"
     )
-    print("-" * 132)
+    print("-" * 152)
 
     for key, entry in sorted(
         teams.items(),
@@ -856,18 +1260,24 @@ def main() -> None:
         official_h = official if official_h is None else official_h
         official_a = official if official_a is None else official_a
 
-        effective_h = clamp((1.0 - weight) * official_h + weight * model, RATING_MIN, RATING_MAX)
-        effective_a = clamp((1.0 - weight) * official_a + weight * model, RATING_MIN, RATING_MAX)
+        model_h = float(entry.get("prediction_model_fdr_home", model) or model)
+        model_a = float(entry.get("prediction_model_fdr_away", model) or model)
+        venue_active = bool(payload.get("config", {}).get("venue_layer_active", False))
+        applied_h = model_h if venue_active else model
+        applied_a = model_a if venue_active else model
+        effective_h = clamp((1.0 - weight) * official_h + weight * applied_h, RATING_MIN, RATING_MAX)
+        effective_a = clamp((1.0 - weight) * official_a + weight * applied_a, RATING_MIN, RATING_MAX)
 
         print(
             f"{entry.get('team_name', 'Team'):<24} "
             f"H {official_h:.2f} / A {official_a:.2f}   "
-            f"{official:>6.2f}  {evidence_delta:>+10.2f}  "
-            f"{matches:>2d} {weight:>5.2f}  {model:>7.2f}  "
+            f"{official:>6.2f} {evidence_delta:>+9.2f} "
+            f"{matches:>2d} {weight:>5.2f} "
+            f"H {model_h:.2f}/A {model_a:.2f}  "
             f"H {effective_h:.2f} / A {effective_a:.2f}   {live:>6.2f}"
         )
 
-    print("-" * 132)
+    print("-" * 152)
     print("Evidence = Dynamic team FDR - official structural prior; positive means stronger, negative means weaker.")
     print(f"Saved: {OUTPUT_FILE}")
 
