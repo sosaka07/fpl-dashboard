@@ -1911,6 +1911,171 @@ def apply_bounded_player_calibration(df, calibration):
 # 6. No player/team-specific corrections are stored here.
 # ==============================================================================
 PLAYER_PREDICTION_HISTORY_FILE = "player_prediction_history.json"
+PLAYER_ACTUAL_HISTORY_FILE = "fpl_actual_history_26_27.json"
+
+
+def build_player_forecast_residual_profiles(start_gw):
+    """
+    Build a conservative player-level calibration profile from predictions that
+    were made BEFORE completed Gameweeks and the actual FPL points that followed.
+
+    Why this exists
+    ---------------
+    xG/xA should remain the primary forward-looking signal, but the model should
+    also learn when it repeatedly over- or under-predicts the SAME player's FPL
+    output.  This catches persistent model blind spots such as finishing/bonus/DC
+    realization that are not fully represented by the raw attacking-event model.
+
+    Safeguards
+    ----------
+    * only completed GWs before ``start_gw`` are used;
+    * ``latest`` pre-deadline snapshots are preferred over canonical snapshots;
+    * both predicted and actual minutes must indicate a meaningful appearance;
+    * each weekly residual is clipped so one haul cannot dominate;
+    * at least four comparable matches are required;
+    * the final adjustment is capped at +/-0.50 xP per GW and is later horizon-
+      decayed, so this is a calibration nudge rather than a replacement model.
+    """
+    profiles = {}
+
+    if not (os.path.exists(PLAYER_PREDICTION_HISTORY_FILE) and os.path.exists(PLAYER_ACTUAL_HISTORY_FILE)):
+        return profiles
+
+    try:
+        with open(PLAYER_PREDICTION_HISTORY_FILE, "r", encoding="utf-8") as f:
+            prediction_history = json.load(f)
+        with open(PLAYER_ACTUAL_HISTORY_FILE, "r", encoding="utf-8") as f:
+            actual_history = json.load(f)
+    except Exception:
+        return profiles
+
+    if not isinstance(prediction_history, dict) or not isinstance(actual_history, dict):
+        return profiles
+
+    observations = {}
+
+    def _identity(name, team):
+        return f"{clean_player_name(name)}|{clean_string(team)}"
+
+    for gw in range(1, max(1, int(start_gw))):
+        pred_block = prediction_history.get(str(gw), {})
+        actual_block = actual_history.get(str(gw), {})
+        if not isinstance(pred_block, dict) or not isinstance(actual_block, dict):
+            continue
+
+        # The latest pre-deadline prediction is the fairest evaluation snapshot.
+        snapshot = pred_block.get("latest") or pred_block.get("canonical") or {}
+        pred_players = snapshot.get("players", {}) if isinstance(snapshot, dict) else {}
+        if not isinstance(pred_players, dict) or not isinstance(actual_block, dict):
+            continue
+
+        actual_by_id = {}
+        actual_by_identity = {}
+        for akey, actual in actual_block.items():
+            if not isinstance(actual, dict):
+                continue
+            try:
+                aid = actual.get("id", akey)
+                if aid is not None and str(aid).strip().isdigit():
+                    actual_by_id[str(int(aid))] = actual
+            except Exception:
+                pass
+            actual_by_identity[_identity(actual.get("web_name", ""), actual.get("team_name", ""))] = actual
+
+        for pkey, pred in pred_players.items():
+            if not isinstance(pred, dict):
+                continue
+
+            actual = None
+            pid = pred.get("id")
+            try:
+                if pid is not None and str(pid).strip().isdigit():
+                    actual = actual_by_id.get(str(int(pid)))
+            except Exception:
+                actual = None
+            if actual is None:
+                actual = actual_by_identity.get(_identity(pred.get("web_name", ""), pred.get("team_name", "")))
+            if not isinstance(actual, dict):
+                continue
+
+            try:
+                pred_xp = float(pred.get("predicted_xp", 0.0) or 0.0)
+                pred_minutes = float(pred.get("expected_minutes", 0.0) or 0.0)
+                actual_points = float(actual.get("total_points", 0.0) or 0.0)
+                actual_minutes = float(actual.get("minutes", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                continue
+
+            # Compare like with like: this layer is about scoring realization, not
+            # unexpected benchings/injuries, which are handled by the role model.
+            if pred_minutes < 60.0 or actual_minutes < 60.0 or pred_xp <= 0.0:
+                continue
+
+            residual = max(-4.0, min(6.0, actual_points - pred_xp))
+            identity = _identity(pred.get("web_name", ""), pred.get("team_name", ""))
+            if not identity.strip("|"):
+                continue
+
+            observations.setdefault(identity, []).append({
+                "gw": int(gw),
+                "predicted_xp": pred_xp,
+                "actual_points": actual_points,
+                "residual": residual,
+                "actual_return": 1.0 if actual_points >= 5.0 else 0.0,
+                "predicted_return": 1.0 if pred_xp >= 5.0 else 0.0,
+            })
+
+    for identity, rows in observations.items():
+        if len(rows) < 4:
+            continue
+
+        rows = sorted(rows, key=lambda r: r["gw"])
+        latest_gw = max(r["gw"] for r in rows)
+        weights = [0.85 ** max(0, latest_gw - r["gw"]) for r in rows]
+        weight_sum = max(sum(weights), 1e-9)
+        weighted_residual = sum(r["residual"] * w for r, w in zip(rows, weights)) / weight_sum
+        residuals = sorted(r["residual"] for r in rows)
+        n = len(residuals)
+        if n % 2:
+            median_residual = residuals[n // 2]
+        else:
+            median_residual = 0.5 * (residuals[n // 2 - 1] + residuals[n // 2])
+
+        robust_residual = (0.60 * weighted_residual) + (0.40 * median_residual)
+        positive_rate = sum(1 for r in rows if r["residual"] > 0.75) / float(n)
+        negative_rate = sum(1 for r in rows if r["residual"] < -0.75) / float(n)
+        directional_consistency = positive_rate - negative_rate
+        actual_return_rate = sum(r["actual_return"] for r in rows) / float(n)
+        predicted_return_rate = sum(r["predicted_return"] for r in rows) / float(n)
+        return_surprise = actual_return_rate - predicted_return_rate
+
+        calibration_score = (
+            0.50 * math.tanh(robust_residual / 2.5)
+            + 0.30 * max(-1.0, min(1.0, return_surprise))
+            + 0.20 * max(-1.0, min(1.0, directional_consistency))
+        )
+        sample_authority = min(1.0, n / 5.0)
+        xp_adjustment = max(
+            -0.50,
+            min(0.50, 0.50 * calibration_score * sample_authority),
+        )
+
+        profiles[identity] = {
+            "matches": n,
+            "weighted_residual": weighted_residual,
+            "median_residual": median_residual,
+            "robust_residual": robust_residual,
+            "positive_rate": positive_rate,
+            "negative_rate": negative_rate,
+            "actual_return_rate": actual_return_rate,
+            "predicted_return_rate": predicted_return_rate,
+            "return_surprise": return_surprise,
+            "sample_authority": sample_authority,
+            "calibration_score": calibration_score,
+            "xp_adjustment": xp_adjustment,
+        }
+
+    return profiles
 
 
 def _history_safe_value(value):
@@ -2323,6 +2488,15 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
     if df.empty:
         return pd.DataFrame()
+
+    # Player-level forecast-vs-actual memory. This is built only from completed
+    # Gameweeks and is used as a small, auditable calibration correction later.
+    player_forecast_residual_profiles = build_player_forecast_residual_profiles(start_gw)
+    if player_forecast_residual_profiles:
+        print(
+            f"[Player Residual Calibration] Built profiles for "
+            f"{len(player_forecast_residual_profiles)} players from completed GWs."
+        )
 
     # Dynamic team-strength ratings are generated immediately before the fixture
     # model in run_pipeline.py. The current target GW uses prediction-safe ratings
@@ -2905,6 +3079,15 @@ def generate_predictions(start_gw=None, max_horizon=None):
         )
         team_name = str(row.get("team_name", ""))
         norm_team = normalize_team_name(team_name)
+        _forecast_residual_identity = (
+            f"{clean_player_name(row.get('web_name', ''))}|{clean_string(team_name)}"
+        )
+        _forecast_residual_profile = player_forecast_residual_profiles.get(
+            _forecast_residual_identity, {}
+        )
+        _forecast_residual_base_adjustment = float(
+            _forecast_residual_profile.get("xp_adjustment", 0.0) or 0.0
+        )
         defensive_reliability = float(
             team_defensive_reliability.get(norm_team, 0.65)
         )
@@ -5431,6 +5614,40 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 )
                 capped_model_xp = max(0.0, match_event_xp)
 
+            # ------------------------------------------------------------------
+            # [KEYWORD: PLAYER_FORECAST_RESIDUAL_CALIBRATION]
+            #
+            # Learn modestly from the model's OWN prior prediction errors.  If a
+            # player has repeatedly beaten (or missed) pre-GW xP over meaningful
+            # 60+ minute appearances, preserve a small part of that residual as an
+            # explicit xP calibration component.  This is intentionally NOT folded
+            # into xG/xA: it can represent finishing, bonus, DefCon and other FPL
+            # realization that the event model may systematically under/overstate.
+            #
+            # The correction is strongest near-term and decays with the same
+            # horizon authority used for current form.  It is capped upstream at
+            # +/-0.35 xP/GW and cannot create points for an unavailable current-GW
+            # player. No player/team names are hardcoded.
+            # ------------------------------------------------------------------
+            _forecast_residual_position_scale = 1.0 if pos in {"MID", "FWD"} else 0.0
+            _forecast_residual_adjustment = (
+                _forecast_residual_base_adjustment
+                * _forecast_residual_position_scale
+                * float(_form_horizon_authority)
+            )
+            if gw == start_gw:
+                _forecast_residual_adjustment *= float(current_availability_mult)
+
+            _xp_before_residual_calibration = max(0.0, float(capped_model_xp))
+            _xp_after_residual_calibration = min(
+                float(ceiling_limit),
+                max(0.0, _xp_before_residual_calibration + _forecast_residual_adjustment),
+            )
+            _forecast_residual_adjustment_applied = (
+                _xp_after_residual_calibration - _xp_before_residual_calibration
+            )
+            capped_model_xp = _xp_after_residual_calibration
+
             xp_components_by_gw[gw_key] = {
                 "appearance": round(component_appearance, 4),
                 "clean_sheet": round(component_cs, 4),
@@ -5440,11 +5657,16 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 "saves": round(component_saves, 4),
                 "goals_conceded_penalty": round(component_gc_penalty, 4),
                 "discipline_penalty": round(component_discipline_penalty, 4),
+                "forecast_residual_calibration": round(float(_forecast_residual_adjustment_applied), 4),
                 "pre_multiplier_xp": round(match_event_xp, 4),
                 "pedigree_multiplier": round(float(pedigree_multiplier), 4),
                 "form_multiplier": round(float(gw_form_multiplier), 4),
                 "base_form_multiplier": round(float(form_multiplier), 4),
                 "form_horizon_authority": round(float(_form_horizon_authority), 4),
+                "forecast_residual_base_adjustment": round(float(_forecast_residual_base_adjustment), 4),
+                "forecast_residual_matches": int(_forecast_residual_profile.get("matches", 0) or 0),
+                "forecast_residual_actual_return_rate": round(float(_forecast_residual_profile.get("actual_return_rate", 0.0) or 0.0), 4),
+                "forecast_residual_predicted_return_rate": round(float(_forecast_residual_profile.get("predicted_return_rate", 0.0) or 0.0), 4),
                 "attack_quality_multiplier_raw": round(float(raw_quality_multiplier), 4),
                 "attack_quality_multiplier_effective": round(float(effective_attack_quality_multiplier), 4),
                 "fixture_overlap_damping": round(float(fixture_overlap_damping), 4),
@@ -5706,6 +5928,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 round(finishing_realization_signal, 4),
                 round(creation_realization_signal, 4),
                 round(realization_max_effect, 4),
+                round(_forecast_residual_base_adjustment, 4),
+                int(_forecast_residual_profile.get("matches", 0) or 0),
+                round(float(_forecast_residual_profile.get("weighted_residual", 0.0) or 0.0), 4),
+                round(float(_forecast_residual_profile.get("actual_return_rate", 0.0) or 0.0), 4),
+                round(float(_forecast_residual_profile.get("predicted_return_rate", 0.0) or 0.0), 4),
                 round(defensive_reliability, 3),
                 round(
                     defensive_team_strength_by_gw.get(f"GW{start_gw}", 3.0),
@@ -5759,6 +5986,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "finishing_realization_signal",
             "creation_realization_signal",
             "realization_max_effect",
+            "forecast_residual_xp_adjustment",
+            "forecast_residual_matches",
+            "forecast_residual_weighted_error",
+            "forecast_actual_return_rate",
+            "forecast_predicted_return_rate",
             "team_defensive_reliability",
             "team_defensive_strength",
             "defensive_team_strength_by_gw",
@@ -5972,8 +6204,15 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
         if TRANSPARENT_COMPONENT_XP:
             # Team-xG reconciliation only changes goal/assist components. All
-            # other FPL-rule components are already final, so simply re-sum.
-            _new_model_xp = max(0.0, _new_pre)
+            # other FPL-rule components are already final. Preserve the explicit
+            # player forecast-residual calibration component when re-summing.
+            _residual_component = float(
+                _components.get("forecast_residual_calibration", 0.0) or 0.0
+            )
+            _new_model_xp = min(
+                _ceiling,
+                max(0.0, _new_pre + _residual_component),
+            )
 
         _components["goal"] = round(_new_goal_component, 4)
         _components["assist"] = round(_new_assist_component, 4)

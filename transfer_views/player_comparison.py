@@ -20,7 +20,9 @@ from utils.shared_team_optimizer import (
     horizon_fixture_robustness_adjustment,
     horizon_weights as _shared_horizon_weights,
     live_role_reliability_multiplier,
+    player_reliability_profile,
 )
+from utils.model_target_registry import load_model_optimal_target
 
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
@@ -297,8 +299,18 @@ def _render_player_comparison(player_a, player_b, gws):
     b_form = float(player_b.get("form", 0) or 0.0)
     a_decision_score = float(_shared_decision_horizon_score(player_a, gws) or 0.0)
     b_decision_score = float(_shared_decision_horizon_score(player_b, gws) or 0.0)
-    a_return_rate, a_blank_rate = _return_blank_profile(player_a)
-    b_return_rate, b_blank_rate = _return_blank_profile(player_b)
+    a_rel = player_reliability_profile(player_a)
+    b_rel = player_reliability_profile(player_b)
+    a_return_rate, a_blank_rate = a_rel["return_5_rate"], a_rel["blank_rate"]
+    b_return_rate, b_blank_rate = b_rel["return_5_rate"], b_rel["blank_rate"]
+    a_resid_adj = float(player_a.get("forecast_residual_xp_adjustment", 0.0) or 0.0)
+    b_resid_adj = float(player_b.get("forecast_residual_xp_adjustment", 0.0) or 0.0)
+    a_resid_err = float(player_a.get("forecast_residual_weighted_error", 0.0) or 0.0)
+    b_resid_err = float(player_b.get("forecast_residual_weighted_error", 0.0) or 0.0)
+    a_pred_ret = float(player_a.get("forecast_predicted_return_rate", 0.0) or 0.0)
+    b_pred_ret = float(player_b.get("forecast_predicted_return_rate", 0.0) or 0.0)
+    a_act_ret = float(player_a.get("forecast_actual_return_rate", 0.0) or 0.0)
+    b_act_ret = float(player_b.get("forecast_actual_return_rate", 0.0) or 0.0)
 
     def fixture_outlook(player):
         vals = []
@@ -323,6 +335,11 @@ def _render_player_comparison(player_a, player_b, gws):
         ("Horizon xP", fmt(a_horizon_xp,2), fmt(b_horizon_xp,2), a_horizon_xp, b_horizon_xp),
         ("xP / GW", fmt(a_horizon_xp/horizon_len,2), fmt(b_horizon_xp/horizon_len,2), a_horizon_xp/horizon_len, b_horizon_xp/horizon_len),
         ("Robust decision score", fmt(a_decision_score,2), fmt(b_decision_score,2), a_decision_score, b_decision_score),
+        ("Reliability score", fmt(a_rel["score"],0), fmt(b_rel["score"],0), a_rel["score"], b_rel["score"]),
+        ("Useful 4+ Rate", f"{a_rel['useful_4_rate']*100:.0f}%", f"{b_rel['useful_4_rate']*100:.0f}%", a_rel['useful_4_rate'], b_rel['useful_4_rate']),
+        ("Model self-correction / GW", f"{a_resid_adj:+.2f}", f"{b_resid_adj:+.2f}", a_resid_adj, b_resid_adj),
+        ("Prior xP error / match", f"{a_resid_err:+.2f}", f"{b_resid_err:+.2f}", -abs(a_resid_err), -abs(b_resid_err)),
+        ("Actual vs predicted 5+ returns", f"{a_act_ret*100:.0f}% / {a_pred_ret*100:.0f}%", f"{b_act_ret*100:.0f}% / {b_pred_ret*100:.0f}%", a_act_ret-a_pred_ret, b_act_ret-b_pred_ret),
         ("5+ Return Rate", f"{a_return_rate*100:.0f}%", f"{b_return_rate*100:.0f}%", a_return_rate, b_return_rate),
         ("Blank Rate", f"{a_blank_rate*100:.0f}%", f"{b_blank_rate*100:.0f}%", -a_blank_rate, -b_blank_rate),
         ("Points", fmt(a_hist['points'],0), fmt(b_hist['points'],0), a_hist['points'], b_hist['points']),
@@ -385,13 +402,44 @@ def _render_player_comparison(player_a, player_b, gws):
     loser_name = b_name_raw if winner_is_a else a_name_raw
     loser_pros = b_pros if winner_is_a else a_pros
     winner_cons = a_cons if winner_is_a else b_cons
+    residual_context = (
+        f"Model memory: {a_name_raw} {a_resid_adj:+.2f} xP/GW, "
+        f"{b_name_raw} {b_resid_adj:+.2f} xP/GW from prior forecast-vs-actual error."
+    )
+
+    target_context = None
+    try:
+        target_ids = load_model_optimal_target(int(min(gws)), int(max(gws))) if gws else None
+    except Exception:
+        target_ids = None
+    if target_ids:
+        a_in = str(player_a.get("id")) in target_ids
+        b_in = str(player_b.get("id")) in target_ids
+        if a_in and not b_in:
+            target_context = (
+                f"Full-squad context: the current GW{min(gws)}–GW{max(gws)} optimal 15 selects {a_name_raw}, "
+                f"even though the pairwise robust comparison may prefer {winner_name}; portfolio, club-slot, budget, weekly-XI and captaincy interactions can change the squad-level answer."
+            )
+        elif b_in and not a_in:
+            target_context = (
+                f"Full-squad context: the current GW{min(gws)}–GW{max(gws)} optimal 15 selects {b_name_raw}, "
+                f"even though the pairwise robust comparison may prefer {winner_name}; portfolio, club-slot, budget, weekly-XI and captaincy interactions can change the squad-level answer."
+            )
+        elif a_in and b_in:
+            target_context = f"Full-squad context: both players are currently selected in the GW{min(gws)}–GW{max(gws)} optimal 15."
+        else:
+            target_context = f"Full-squad context: neither player is currently selected in the GW{min(gws)}–GW{max(gws)} optimal 15."
+
     verdict_lines = [
         f"Why: {basis}.",
+        residual_context,
         f"{winner_name} advantages: {'; '.join(winner_pros)}.",
         f"Trade-off: {winner_name} — {'; '.join(winner_cons)}.",
         f"{loser_name} still offers: {'; '.join(loser_pros)}.",
-        "Selected % is shown for context only; ownership never increases model preference.",
     ]
+    if target_context:
+        verdict_lines.append(target_context)
+    verdict_lines.append("Selected % is shown for context only; ownership never increases model preference.")
 
     css = """
     <style>
@@ -412,7 +460,7 @@ def _render_player_comparison(player_a, player_b, gws):
       <div class="pc-player pc-player-a"><div class="pc-name">{a_name}</div><div class="pc-meta">{html.escape(a_meta)}</div><div class="pc-fixtures">{_comparison_fixture_strip(player_a,gws)}</div></div>
       <div class="pc-player pc-player-b"><div class="pc-name">{b_name}</div><div class="pc-meta">{html.escape(b_meta)}</div><div class="pc-fixtures">{_comparison_fixture_strip(player_b,gws)}</div></div></div>
       <table><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><tbody>{body}</tbody></table></div>
-    <div class="pc-model-verdict"><strong>Model preference: {html.escape(winner_name)}</strong><br>{'<br>'.join(html.escape(line) for line in verdict_lines)}</div>
+    <div class="pc-model-verdict"><strong>Pairwise robust preference: {html.escape(winner_name)}</strong><br>{'<br>'.join(html.escape(line) for line in verdict_lines)}</div>
     """).strip()
     st.markdown(comparison_html, unsafe_allow_html=True)
 

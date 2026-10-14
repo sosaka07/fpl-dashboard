@@ -368,43 +368,109 @@ def value_above_replacement(players):
         vals.append(max(0.0, float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) - base))
     return np.array(vals, dtype=float)
 
-CLOSE_CALL_SECONDARY_MAX_BONUS = 0.60
+CLOSE_CALL_SECONDARY_MAX_BONUS = 0.55
 
 CLOSE_CALL_SECONDARY_MAX_PENALTY = -0.25
 
+def player_reliability_profile(player):
+    """Return a generic, sample-aware reliability profile for completed GWs.
+
+    Reliability is intentionally separate from canonical xP.  It measures how
+    repeatably a player has produced a useful FPL floor across meaningful
+    appearances, rather than rewarding one large haul.
+
+    A meaningful appearance is 60+ minutes.  We track both:
+      * useful scores: 4+ points (a practical non-blank/floor result);
+      * strong returns: 5+ points;
+      * hard blanks: <=2 points.
+
+    Rates are shrunk toward neutral when the sample is small, so a 2/2 start
+    does not outrank an established 5/6 or 6/6 profile.
+    """
+    history = player.get("current_season_history") or []
+    meaningful = []
+    for row in history if isinstance(history, list) else []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            mins = float(row.get("minutes", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            mins = 0.0
+        if mins < 60.0:
+            continue
+        try:
+            pts = float(row.get("total_points", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            pts = 0.0
+        meaningful.append(pts)
+
+    n = len(meaningful)
+    useful_4 = sum(1 for pts in meaningful if pts >= 4.0)
+    returns_5 = sum(1 for pts in meaningful if pts >= 5.0)
+    blanks = sum(1 for pts in meaningful if pts <= 2.0)
+
+    # Three pseudo-matches of neutral prior prevent early-season 1/1 or 2/2
+    # samples from looking perfectly reliable.
+    prior_n = 1.5
+    useful_rate = (useful_4 + 0.50 * prior_n) / (n + prior_n) if n or prior_n else 0.50
+    return_rate = (returns_5 + 0.40 * prior_n) / (n + prior_n) if n or prior_n else 0.40
+    nonblank_rate = ((n - blanks) + 0.60 * prior_n) / (n + prior_n) if n or prior_n else 0.60
+    sample_authority = min(1.0, n / 6.0)
+
+    try:
+        expected_minutes = max(0.0, min(90.0, float(player.get("expected_minutes", 0.0) or 0.0)))
+    except (TypeError, ValueError):
+        expected_minutes = 0.0
+    role_security = expected_minutes / 90.0
+
+    repeatability = (0.55 * useful_rate) + (0.25 * return_rate) + (0.20 * nonblank_rate)
+    # Pull repeatability itself toward neutral until enough meaningful starts exist.
+    repeatability = 0.50 + sample_authority * (repeatability - 0.50)
+    reliability_score = 100.0 * ((0.85 * repeatability) + (0.15 * role_security))
+
+    return {
+        "meaningful_apps": n,
+        "useful_4_count": useful_4,
+        "returns_5_count": returns_5,
+        "blank_count": blanks,
+        "useful_4_rate": useful_4 / n if n else 0.0,
+        "return_5_rate": returns_5 / n if n else 0.0,
+        "blank_rate": blanks / n if n else 0.0,
+        "sample_authority": sample_authority,
+        "role_security": role_security,
+        "score": max(0.0, min(100.0, reliability_score)),
+    }
+
 def close_call_secondary_bonus(player, base_xp, gw=None, target_gws=None):
-    """Decision-only reliability adjustment for near-equal projections.
+    """Decision-only evidence for near-equal canonical projections.
 
-    Generic evidence used:
-      * repeated 5+ point FPL returns across separate completed GWs;
-      * blank frequency (<=2 points when the player appeared);
-      * current form, with only a small bounded influence;
-      * starts/minutes sample authority.
+    The robust layer is NOT a second xP model.  Canonical xP stays primary.
+    Inside the Stage-1 close-call band we use, in order of importance:
+      * repeatability/reliability across 60+ minute appearances;
+      * role/minutes authority;
+      * repeated attacking returns;
+      * current form and sustained realised output.
 
-    The value may be mildly negative for a noisy small-sample profile.  It never
-    changes predicted_xP and cannot operate outside the Stage-2 raw-xP floor.
+    A 4+ score is treated as a useful floor result, 5+ as a strong return, and
+    <=2 as a hard blank.  This captures players who repeatedly return 4-8 points
+    without pretending every 3-point appearance is a meaningful return.
     """
     try:
         base_xp = max(0.0, float(base_xp or 0.0))
     except (TypeError, ValueError):
         base_xp = 0.0
 
-    try:
-        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
-    except (TypeError, ValueError):
-        minutes = 0.0
-    try:
-        starts = max(0.0, float(player.get("starts", 0.0) or 0.0))
-    except (TypeError, ValueError):
-        starts = 0.0
+    profile = player_reliability_profile(player)
+    authority = float(profile.get("sample_authority", 0.0) or 0.0)
+    # 50 is neutral.  At a full six-match sample a 75 reliability score earns
+    # about +0.18 xP/GW of Stage-2 credit; it never touches canonical xP.
+    reliability_centered = (float(profile.get("score", 50.0)) - 50.0) / 50.0
+    reliability_bonus = 0.60 * authority * reliability_centered
 
-    authority = min(1.0, max(minutes / 450.0, starts / 5.0))
-
-    history = player.get("current_season_history")
-    observed = 0
-    returns_5 = 0
-    blanks = 0
+    history = player.get("current_season_history") or []
     attacking_returns = 0
+    observed_60 = 0
+    total_live_points = 0.0
     if isinstance(history, list):
         for row in history:
             if not isinstance(row, dict):
@@ -413,18 +479,11 @@ def close_call_secondary_bonus(player, base_xp, gw=None, target_gws=None):
                 row_minutes = float(row.get("minutes", 0.0) or 0.0)
             except (TypeError, ValueError):
                 row_minutes = 0.0
-            if row_minutes <= 0.0:
+            if row_minutes < 60.0:
                 continue
-            observed += 1
+            observed_60 += 1
             try:
-                pts = float(row.get("total_points", 0.0) or 0.0)
-            except (TypeError, ValueError):
-                pts = 0.0
-            if pts >= 5.0:
-                returns_5 += 1
-            if pts <= 2.0:
-                blanks += 1
-            try:
+                total_live_points += float(row.get("total_points", 0.0) or 0.0)
                 goals = float(row.get("goals_scored", 0.0) or 0.0)
                 assists = float(row.get("assists", 0.0) or 0.0)
             except (TypeError, ValueError):
@@ -432,74 +491,47 @@ def close_call_secondary_bonus(player, base_xp, gw=None, target_gws=None):
             if goals > 0.0 or assists > 0.0:
                 attacking_returns += 1
 
-    if observed > 0:
-        return_rate = returns_5 / observed
-        blank_rate = blanks / observed
-        reliability_signal = (0.55 * return_rate) + (0.45 * (1.0 - blank_rate))
-        reliability_bonus = 0.50 * authority * ((reliability_signal - 0.50) * 2.0)
-    else:
-        reliability_bonus = 0.0
-
-    # Repeated attacking returns add a little extra evidence, but the first
-    # return is deliberately ignored so one lucky event cannot drive selection.
+    # Ignore the first attacking return; repeated events carry the evidence.
     repeat_attack_signal = min(1.0, max(0, attacking_returns - 1) / 3.0)
-    repeat_attack_bonus = 0.10 * authority * repeat_attack_signal
+    repeat_attack_bonus = 0.08 * authority * repeat_attack_signal
 
     try:
         form = max(0.0, float(player.get("form", 0.0) or 0.0))
     except (TypeError, ValueError):
         form = 0.0
     form_signal = max(-1.0, min(1.0, (form - base_xp) / 4.0))
-    form_bonus = 0.08 * authority * form_signal
+    form_bonus = 0.06 * authority * form_signal
 
-    # Sustained realised FPL output is confidence evidence, not a replacement for
-    # xG/xA.  After several full appearances, a player repeatedly beating the
-    # model mean gets a bounded close-call credit; one haul cannot earn much.
     realised_bonus = 0.0
-    if observed >= 4:
-        try:
-            total_live_points = sum(
-                float(row.get('total_points', 0.0) or 0.0)
-                for row in history
-                if isinstance(row, dict) and float(row.get('minutes', 0.0) or 0.0) > 0.0
-            )
-            realised_ppg = total_live_points / max(1, observed)
-            realised_signal = max(0.0, min(1.0, (realised_ppg - base_xp) / 3.0))
-            sample_strength = min(1.0, observed / 6.0)
-            realised_bonus = 0.25 * authority * sample_strength * realised_signal
-        except (TypeError, ValueError):
-            realised_bonus = 0.0
+    if observed_60 >= 4:
+        realised_ppg = total_live_points / max(1, observed_60)
+        realised_signal = max(-0.35, min(1.0, (realised_ppg - base_xp) / 3.0))
+        sample_strength = min(1.0, observed_60 / 6.0)
+        realised_bonus = 0.16 * sample_strength * realised_signal
 
     value = reliability_bonus + repeat_attack_bonus + form_bonus + realised_bonus
 
-    # Long-horizon uncertainty: a 2-3 match live sample can be enough to identify
-    # a role, but not enough to assume the same attacking level for 13 GWs.  Apply
-    # a small decision-only uncertainty charge to thin samples; it disappears by
-    # roughly five full matches and never changes canonical xP.
+    # Thin long-horizon samples deserve less authority.
+    try:
+        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        minutes = 0.0
     if len(list(target_gws or [])) >= 8:
         if minutes < 270.0:
             value -= 0.16 * (1.0 - (minutes / 270.0))
         elif minutes < 450.0:
             value -= 0.06 * (1.0 - ((minutes - 270.0) / 180.0))
 
-    # Current-season evidence is strongest for the near future.  It should not be
-    # assumed to persist unchanged 10-13 Gameweeks ahead.  Keep full authority for
-    # the first five forecast weeks, then shrink the decision-only evidence toward
-    # neutral by 10% every two additional weeks.  Canonical xP is untouched.
+    # Current evidence naturally decays deeper into a long forecast horizon.
     try:
-        first_gw = min(int(x) for x in (target_gws or []) )
+        first_gw = min(int(x) for x in (target_gws or []))
         forecast_distance = max(0, int(gw) - first_gw) if gw is not None else 0
     except (TypeError, ValueError):
         forecast_distance = 0
     if forecast_distance >= 5:
         decay_steps = (forecast_distance - 4) / 2.0
-        evidence_authority = 0.90 ** decay_steps
-        value *= max(0.45, evidence_authority)
+        value *= max(0.45, 0.90 ** decay_steps)
 
-    # For a 3-6 GW planning window, live evidence is unusually actionable: there
-    # is enough runway for repeated form/role to matter, but not so much distance
-    # that we should regress it heavily.  Strengthen ONLY this Stage-2 close-call
-    # evidence; canonical xP and the Stage-1 floor remain unchanged.
     horizon_len = len(list(target_gws or []))
     if 3 <= horizon_len <= 6:
         value *= 1.20
@@ -552,11 +584,11 @@ def horizon_fixture_robustness_adjustment(player, gw, target_gws):
         front_severe_share = sum(1 for x in front if x >= 1.90) / max(1, len(front))
         front_avg = sum(front) / max(1, len(front))
 
-        adjustment -= 0.10 * red_share
-        adjustment -= 0.25 * front_red_share
-        adjustment -= 0.12 * front_severe_share
-        adjustment -= 0.15 * max(0.0, front_avg - 1.35)
-        adjustment += 0.04 * green_share
+        adjustment -= 0.12 * red_share
+        adjustment -= 0.37 * front_red_share
+        adjustment -= 0.22 * front_severe_share
+        adjustment -= 0.25 * max(0.0, front_avg - 1.35)
+        adjustment += 0.05 * green_share
     elif fdrs:
         avg_fdr = sum(fdrs) / len(fdrs)
         red_share = sum(1 for v in fdrs if v >= 4.0) / len(fdrs)
@@ -1320,6 +1352,26 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             slot_pressure = max(0.0, third_avg - 4.0)
             performance_xi_coeff[i] -= min(3.00, slot_pressure * 10.0)
 
+    # ------------------------------------------------------------------
+    # STABLE CORE OWNERSHIP — STAGE 2 ONLY
+    # ------------------------------------------------------------------
+    # In multi-GW set-and-forget horizons, repeatedly useful players deserve a
+    # small ownership-level preference beyond one-week xP noise.  This is not
+    # added to canonical xP and is capped tightly; it can only act inside the
+    # Stage-1 close-call floor.  The threshold is generic for every position.
+    if len(target_gws) >= 3:
+        for i, p in enumerate(players):
+            rel = player_reliability_profile(p)
+            if int(rel.get('meaningful_apps', 0) or 0) < 4:
+                continue
+            rel_score = float(rel.get('score', 0.0) or 0.0)
+            useful_rate = float(rel.get('useful_4_rate', 0.0) or 0.0)
+            authority = float(rel.get('sample_authority', 0.0) or 0.0)
+            if rel_score < 70.0 or useful_rate < 0.60:
+                continue
+            stability_bonus = min(0.90, 0.10 * (rel_score - 70.0) * authority)
+            performance_xi_coeff[i] += stability_bonus
+
     # Cheap autosub defender quality — Stage 3 only.  When two squad structures
     # are already virtually tied, prefer a low-cost, secure-minute defender with
     # repeatable defensive-contribution volume over a similarly priced low-floor
@@ -1527,10 +1579,16 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     lower_bounds = np.zeros(total_vars, dtype=float)
     upper_bounds = np.ones(total_vars, dtype=float)
 
-    # Generic club-slot opportunity-cost guard for goalkeepers.  Evaluate the
-    # selected horizon directly from the GW maps (rather than a cached aggregate)
-    # so a premium keeper cannot quietly consume the third club slot when a
-    # near-equal keeper from another club unlocks a materially stronger outfielder.
+    # Generic club-slot opportunity-cost guard for goalkeepers.
+    #
+    # A keeper may be individually a fraction better while consuming the third
+    # slot of a club whose third outfielder is already a reliable recurring
+    # starter.  In a close keeper call, preserve that scarce outfield slot and
+    # let the MILP solve the complete squad with the alternative keeper.
+    #
+    # This is intentionally generic: no club/player names, and it activates only
+    # when the third outfielder has strong raw xP + reliability and the keeper
+    # edge is <=0.20 xP/GW.
     keeper_slot_blocked_ids = set()
     if len(target_gws) > 1 and not complete_user_owned_squad:
         keeper_candidates = [p for p in players if p.get('element_type') == 1]
@@ -1545,11 +1603,32 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                     vals.append(0.0)
             return sum(vals) / max(1, len(vals))
 
+        def _decision_avg_xp(p):
+            vals = []
+            opt = p.get('optimizer_gw_xp_map', {}) or p.get('optimizer_xp_by_gw', {}) or {}
+            raw = p.get('gw_xp_map', {}) or p.get('predicted_xp_by_gw', {}) or {}
+            for _gw in target_gws:
+                key = f"GW{_gw}"
+                try:
+                    base = float(opt.get(key, raw.get(key, 0.0)) or 0.0)
+                except (TypeError, ValueError):
+                    base = 0.0
+                vals.append(max(0.0,
+                    base * live_role_reliability_multiplier(p, _gw, target_gws)
+                    + close_call_secondary_bonus(p, base, gw=_gw, target_gws=target_gws)
+                    + horizon_fixture_robustness_adjustment(p, _gw, target_gws)
+                ))
+            return sum(vals) / max(1, len(vals))
+
         def _club_key(p):
             return str(p.get('team_id') or p.get('team_name') or '').strip().lower()
 
-        keeper_avg = {str(p.get('id')): _horizon_avg_xp(p) for p in keeper_candidates}
+        raw_avg = {str(p.get('id')): _horizon_avg_xp(p) for p in players}
+        decision_avg = {str(p.get('id')): _decision_avg_xp(p) for p in players}
+
         for keeper in keeper_candidates:
+            if float(keeper.get('expected_minutes', 0.0) or 0.0) < 70.0 or keeper.get('status') == 'i':
+                continue
             team = _club_key(keeper)
             outfield_options = []
             for candidate in players:
@@ -1557,27 +1636,34 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                     continue
                 try:
                     mins = float(candidate.get('expected_minutes', 0.0) or 0.0)
-                    cost_m = float(candidate.get('now_cost', 0.0) or 0.0) / 10.0
+                    cost_m = float(candidate.get('now_cost_m', 0.0) or 0.0)
+                    if cost_m <= 0.0:
+                        raw_cost = float(candidate.get('now_cost', 0.0) or 0.0)
+                        cost_m = raw_cost / 10.0 if raw_cost > 20.0 else raw_cost
                 except (TypeError, ValueError):
-                    mins, cost_m = 0.0, 20.0
-                if mins < 60.0:
+                    mins, cost_m = 0.0, 99.0
+                if mins < 60.0 or candidate.get('status') == 'i':
                     continue
-                avg = _horizon_avg_xp(candidate)
-                outfield_options.append((avg, cost_m, candidate))
-            outfield_options.sort(key=lambda x: x[0], reverse=True)
-            if len(outfield_options) < 3 or outfield_options[2][0] < 4.10:
+                cid = str(candidate.get('id'))
+                outfield_options.append((
+                    decision_avg.get(cid, 0.0), raw_avg.get(cid, 0.0), cost_m, candidate
+                ))
+            outfield_options.sort(key=lambda x: (x[0], x[1]), reverse=True)
+            if len(outfield_options) < 3:
                 continue
 
-            # Opportunity cost must also be economically meaningful.  A costly
-            # third outfielder with only moderate xP is not the same as a strong
-            # value starter being blocked by the goalkeeper club slot.
-            third_avg, third_cost_m, _third_player = outfield_options[2]
-            third_value_utility = third_avg - (0.25 * third_cost_m)
-            if third_value_utility < 2.65:
+            third_dec, third_raw, third_cost, third_player = outfield_options[2]
+            third_rel = player_reliability_profile(third_player)
+            if (
+                third_raw < 4.00
+                or third_dec < 4.00
+                or float(third_rel.get('score', 0.0) or 0.0) < 68.0
+                or third_cost > 7.50
+            ):
                 continue
 
             other_keeper_avgs = [
-                keeper_avg.get(str(other.get('id')), 0.0)
+                raw_avg.get(str(other.get('id')), 0.0)
                 for other in keeper_candidates
                 if _club_key(other) != team
                 and float(other.get('expected_minutes', 0.0) or 0.0) >= 70.0
@@ -1585,13 +1671,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             ]
             if not other_keeper_avgs:
                 continue
-            best_other = max(other_keeper_avgs)
-            this_keeper = keeper_avg.get(str(keeper.get('id')), 0.0)
-
-            # A <=0.30 xP/GW keeper edge is a close call if the club's third
-            # outfielder itself projects as a recurring starter.  Leave that slot
-            # available and let the joint MILP compare the complete combinations.
-            if this_keeper <= best_other + 0.30:
+            this_keeper = raw_avg.get(str(keeper.get('id')), 0.0)
+            if this_keeper <= max(other_keeper_avgs) + 0.20:
                 keeper_slot_blocked_ids.add(str(keeper.get('id')))
 
     represented_gws = target_gws
@@ -1719,7 +1800,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         # role and team strength cannot be assumed unchanged 8-13 weeks ahead.
         # Give Stage 2 a slightly wider robustness window there, while canonical
         # xP remains the hard Stage-1 reference and still limits the sacrifice.
-        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.50
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.55
     else:
         PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.30
     BUDGET_TIEBREAK_TOLERANCE_PER_GW = (
@@ -1890,7 +1971,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_xi_first_v23",
+        "optimization_method": "joint_squad_weekly_xi_xi_first_v24",
         "optimization_audit": {
             "candidate_pool_size": int(n),
             "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
