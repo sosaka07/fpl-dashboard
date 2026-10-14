@@ -1453,50 +1453,35 @@ def projected_future_opponent_xg(
     opp = max(1.0, min(5.0, float(opponent_fdr or 3.0)))
     own = max(1.0, min(5.0, float(own_team_fdr or 3.0)))
 
-    # Harder attacking opponents must meaningfully raise expected concessions,
-    # especially at the FDR extremes. A purely linear exponent was too gentle:
-    # an FDR-5 opponent could still leave an elite live defensive prior with an
-    # unrealistically high clean-sheet expectation. Keep FDR 3 neutral, retain
-    # smooth continuous Dynamic-FDR behaviour, but add bounded curvature so FDR
-    # 4/5 fixtures are progressively more punishing (and 1/2 more favourable).
-    opp_gap = opp - 3.0
-    opp_log_effect = (0.150 * opp_gap) + (0.035 * opp_gap * abs(opp_gap))
-    opp_log_effect = max(-0.50, min(0.50, opp_log_effect))
-    opponent_multiplier = math.exp(opp_log_effect)
+    # Pair 5+6 correction: future concession risk must be driven primarily by
+    # opponent ATTACK strength versus own DEFENCE strength. The previous version
+    # leaned too heavily on a strong historical goals-conceded prior, which could
+    # leave an Everton defender with an implausibly high clean-sheet probability
+    # away to an elite attack. Use the league scoring environment as the neutral
+    # anchor, then let the two continuous Dynamic-FDR components move it.
+    league_goals_per_team = 1.45
+    attack_multiplier = math.exp(0.230 * (opp - 3.0))
+    defence_multiplier = math.exp(-0.180 * (own - 3.0))
 
-    own_team_multiplier = math.exp(-0.080 * (own - 3.0))
+    # `is_home` is the defender's team venue. If the defender is away, the
+    # opponent is at home and receives the corresponding attacking edge.
+    venue_multiplier = 0.94 if is_home else 1.08
 
-    # Small generic home defensive edge. Historical venue splits already contain
-    # most of this effect, so this is intentionally tiny.
-    venue_multiplier = 0.97 if is_home else 1.03
-
-    projected = (
-        base_gc
-        * opponent_multiplier
-        * own_team_multiplier
+    dynamic_projection = (
+        league_goals_per_team
+        * attack_multiplier
+        * defence_multiplier
         * venue_multiplier
     )
 
-    # A very strong recent defensive prior must not collapse the expected goals
-    # of an elite future opponent to implausibly low levels. For genuinely hard
-    # fixtures (continuous Effective/Dynamic FDR > 3), blend a progressively
-    # stronger league-level opponent anchor into the team-specific projection.
-    # Neutral/easy fixtures are untouched, so strong live defensive evidence is
-    # still fully rewarded where it should be.
-    if opp > 3.0:
-        hard_gap = opp - 3.0
-        hard_anchor_weight = min(0.40, 0.18 * hard_gap)
-        hard_fixture_anchor = (
-            1.35
-            * math.exp(0.220 * hard_gap)
-            * venue_multiplier
-        )
-        projected = (
-            (1.0 - hard_anchor_weight) * projected
-            + hard_anchor_weight * hard_fixture_anchor
-        )
+    # Retain a small amount of the long-run team-specific defensive prior for
+    # stability, but do not allow it to dominate the actual opponent matchup.
+    # This is especially important early in the season when a few clean sheets
+    # can otherwise make red fixtures look falsely safe.
+    historical_projection = base_gc * venue_multiplier
+    projected = (0.80 * dynamic_projection) + (0.20 * historical_projection)
 
-    return max(0.35, min(3.20, projected))
+    return max(0.40, min(3.40, projected))
 
 
 def blend_future_clean_sheet_probability(
@@ -1512,8 +1497,8 @@ def blend_future_clean_sheet_probability(
     Unlike the immediate GW, future fixtures do not yet have the full calibrated
     market/model score matrix. We therefore blend three causal pre-match signals:
 
-      45% projected zero-goal probability from future opponent xG
-      35% long-run venue clean-sheet prior
+      65% projected zero-goal probability from future opponent xG
+      15% long-run venue clean-sheet prior
       20% Dynamic-FDR fixture heuristic
 
     Reliability shrinks the historical component toward the fixture evidence.
@@ -1550,12 +1535,13 @@ def blend_future_clean_sheet_probability(
         else heuristic
     )
 
-    # Historical weight only receives its full 35% when the team prior is highly
-    # reliable. Any missing authority flows to the two fixture-sensitive streams.
-    historical_weight = 0.35 * reliability
-    released_weight = 0.35 - historical_weight
-    poisson_weight = 0.45 + (released_weight * 0.65)
-    heuristic_weight = 0.20 + (released_weight * 0.35)
+    # Historical defensive form remains useful, but it must not overpower the
+    # opponent-specific attack-v-defence matchup. Any missing historical
+    # authority flows mainly to the xG-derived stream.
+    historical_weight = 0.15 * reliability
+    released_weight = 0.15 - historical_weight
+    poisson_weight = 0.65 + (released_weight * 0.75)
+    heuristic_weight = 0.20 + (released_weight * 0.25)
 
     blended = (
         poisson_weight * poisson_cs
@@ -5336,7 +5322,22 @@ def generate_predictions(start_gw=None, max_horizon=None):
             # also untouched. At the maximum 1.30 attack context, 60% of the extra
             # positive quality uplift is removed; the base attacking expectation is
             # never capped or hard-coded.
-            raw_quality_multiplier = float(pedigree_multiplier) * float(form_multiplier)
+            # Current live form is useful for the near future but should not be
+            # projected unchanged deep into a 13+ GW horizon.  Preserve full form
+            # authority for the first five forecast weeks, then shrink only the
+            # deviation from neutral by 10% every two further weeks.  Structural
+            # xG/xA, pedigree, role/minutes and fixture strength remain untouched.
+            _forecast_distance = max(0, int(gw) - int(start_gw))
+            if _forecast_distance < 5:
+                _form_horizon_authority = 1.0
+            else:
+                _form_horizon_authority = max(
+                    0.45,
+                    0.90 ** ((_forecast_distance - 4) / 2.0),
+                )
+            gw_form_multiplier = 1.0 + (float(form_multiplier) - 1.0) * _form_horizon_authority
+
+            raw_quality_multiplier = float(pedigree_multiplier) * float(gw_form_multiplier)
             fixture_overlap_damping = 0.0
             effective_attack_quality_multiplier = raw_quality_multiplier
 
@@ -5441,7 +5442,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 "discipline_penalty": round(component_discipline_penalty, 4),
                 "pre_multiplier_xp": round(match_event_xp, 4),
                 "pedigree_multiplier": round(float(pedigree_multiplier), 4),
-                "form_multiplier": round(float(form_multiplier), 4),
+                "form_multiplier": round(float(gw_form_multiplier), 4),
+                "base_form_multiplier": round(float(form_multiplier), 4),
+                "form_horizon_authority": round(float(_form_horizon_authority), 4),
                 "attack_quality_multiplier_raw": round(float(raw_quality_multiplier), 4),
                 "attack_quality_multiplier_effective": round(float(effective_attack_quality_multiplier), 4),
                 "fixture_overlap_damping": round(float(fixture_overlap_damping), 4),
@@ -5548,7 +5551,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 gw_final_xp,
                 appearance_xp
                 * pedigree_multiplier
-                * form_multiplier
+                * gw_form_multiplier
                 * (current_availability_mult if gw == start_gw else 1.0),
                 defensive_reliability,
                 pos,

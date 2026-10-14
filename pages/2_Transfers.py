@@ -22,6 +22,8 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
+from utils.model_target_registry import load_model_optimal_target, save_model_optimal_target
+from utils.shared_team_optimizer import compute_model_optimal_target
 
 
 st.set_page_config(
@@ -387,10 +389,12 @@ def transfer_team_role_reliability_multiplier(player, gw, target_gws):
 
 
 def team_aligned_decision_xp(player, gw, target_gws):
-    """Decision xP used by Team's main optimizer when upstream optimizer xP exists."""
+    """Team-equivalent Stage-2 decision xP; displayed canonical xP is unchanged."""
+    base = player_gw_xp(player, gw, optimizer=True)
     return (
-        player_gw_xp(player, gw, optimizer=True)
-        * transfer_team_role_reliability_multiplier(player, gw, target_gws)
+        base * transfer_team_role_reliability_multiplier(player, gw, target_gws)
+        + close_call_secondary_bonus(player, base, gw=gw, target_gws=target_gws)
+        + horizon_fixture_robustness_adjustment(player, gw, target_gws)
     )
 
 
@@ -580,6 +584,18 @@ def weighted_horizon_xp(player, gws):
     value = sum(player_gw_xp(player, gw) * weights.get(gw, 1.0) for gw in gws)
     _WEIGHTED_XP_CACHE[key] = value
     return value
+
+
+def team_aligned_horizon_score(player, gws):
+    """Decision-only horizon score matching Team Stage 2; not displayed as xP."""
+    gws = list(gws or [])
+    if not gws:
+        return 0.0
+    weights = horizon_weights(tuple(gws))
+    return sum(
+        team_aligned_decision_xp(player, gw, gws) * weights.get(gw, 1.0)
+        for gw in gws
+    )
 
 
 def avg_fdr(player, gws):
@@ -2302,21 +2318,28 @@ CLOSE_CALL_SECONDARY_MAX_BONUS = 0.45
 CLOSE_CALL_PRICE_VALUE_PER_0_1M = 0.04
 CLOSE_CALL_PRICE_MAX_BONUS = 0.16
 
-def close_call_secondary_bonus(player, avg_xp):
-    """Use form + repeated return evidence only to separate close xP calls."""
+def close_call_secondary_bonus(player, base_xp, gw=None, target_gws=None):
+    """Exact Team Stage-2 live-evidence logic for transfer close calls.
+
+    Canonical xP is untouched.  This score only separates near-equal options and
+    deliberately uses the same returns/blanks/minutes/form evidence as Team.
+    """
     try:
-        avg_xp = max(0.0, float(avg_xp or 0.0))
-        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
-        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+        base_xp = max(0.0, float(base_xp or 0.0))
     except (TypeError, ValueError):
-        return 0.0
-    authority = min(1.0, minutes / 450.0)
-    form_signal = min(1.0, max(0.0, form - avg_xp) / 3.0)
-    form_bonus = 0.15 * authority * form_signal
+        base_xp = 0.0
+    try:
+        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        minutes = 0.0
+    try:
+        starts = max(0.0, float(player.get("starts", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        starts = 0.0
+    authority = min(1.0, max(minutes / 450.0, starts / 5.0))
 
     history = player.get("current_season_history")
-    return_games = 0
-    observed_games = 0
+    observed = returns_5 = blanks = attacking_returns = 0
     if isinstance(history, list):
         for row in history:
             if not isinstance(row, dict):
@@ -2327,19 +2350,132 @@ def close_call_secondary_bonus(player, avg_xp):
                 row_minutes = 0.0
             if row_minutes <= 0.0:
                 continue
-            observed_games += 1
+            observed += 1
+            try:
+                pts = float(row.get("total_points", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                pts = 0.0
+            if pts >= 5.0:
+                returns_5 += 1
+            if pts <= 2.0:
+                blanks += 1
             try:
                 goals = float(row.get("goals_scored", 0.0) or 0.0)
                 assists = float(row.get("assists", 0.0) or 0.0)
             except (TypeError, ValueError):
                 goals = assists = 0.0
             if goals > 0.0 or assists > 0.0:
-                return_games += 1
+                attacking_returns += 1
 
-    repeated_return_signal = min(1.0, max(0, return_games - 1) / 2.0)
-    sample_signal = min(1.0, observed_games / 5.0)
-    return_bonus = 0.30 * authority * sample_signal * repeated_return_signal
-    return min(CLOSE_CALL_SECONDARY_MAX_BONUS, form_bonus + return_bonus)
+    if observed > 0:
+        return_rate = returns_5 / observed
+        blank_rate = blanks / observed
+        reliability_signal = (0.55 * return_rate) + (0.45 * (1.0 - blank_rate))
+        reliability_bonus = 0.50 * authority * ((reliability_signal - 0.50) * 2.0)
+    else:
+        reliability_bonus = 0.0
+
+    repeat_attack_signal = min(1.0, max(0, attacking_returns - 1) / 3.0)
+    repeat_attack_bonus = 0.10 * authority * repeat_attack_signal
+    try:
+        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        form = 0.0
+    form_signal = max(-1.0, min(1.0, (form - base_xp) / 4.0))
+    form_bonus = 0.08 * authority * form_signal
+
+    realised_bonus = 0.0
+    if observed >= 4:
+        try:
+            total_live_points = sum(
+                float(row.get('total_points', 0.0) or 0.0)
+                for row in history
+                if isinstance(row, dict) and float(row.get('minutes', 0.0) or 0.0) > 0.0
+            )
+            realised_ppg = total_live_points / max(1, observed)
+            realised_signal = max(0.0, min(1.0, (realised_ppg - base_xp) / 3.0))
+            sample_strength = min(1.0, observed / 6.0)
+            realised_bonus = 0.25 * authority * sample_strength * realised_signal
+        except (TypeError, ValueError):
+            realised_bonus = 0.0
+
+    value = reliability_bonus + repeat_attack_bonus + form_bonus + realised_bonus
+    horizon_len = len(list(target_gws or []))
+    if horizon_len >= 8:
+        if minutes < 270.0:
+            value -= 0.16 * (1.0 - (minutes / 270.0))
+        elif minutes < 450.0:
+            value -= 0.06 * (1.0 - ((minutes - 270.0) / 180.0))
+
+    try:
+        first_gw = min(int(x) for x in (target_gws or []))
+        forecast_distance = max(0, int(gw) - first_gw) if gw is not None else 0
+    except (TypeError, ValueError):
+        forecast_distance = 0
+    if forecast_distance >= 5:
+        decay_steps = (forecast_distance - 4) / 2.0
+        value *= max(0.45, 0.90 ** decay_steps)
+    if 3 <= horizon_len <= 6:
+        value *= 1.20
+
+    return max(-0.25, min(0.60, value))
+
+
+def horizon_fixture_robustness_adjustment(player, gw, target_gws):
+    """Exact Team defensive-horizon close-call adjustment."""
+    if get_position_id(player) not in (1, 2):
+        return 0.0
+    target_gws = list(target_gws or [])
+    if not target_gws:
+        return 0.0
+    xg_map = player.get('projected_opponent_xg_by_gw', {}) or {}
+    fixtures = player.get('upcoming_fixtures', {}) or {}
+    xgs, fdrs = [], []
+    for target_gw in target_gws:
+        key = f"GW{target_gw}"
+        try:
+            xg = float(xg_map.get(key))
+            if xg > 0:
+                xgs.append(xg)
+        except (TypeError, ValueError):
+            pass
+        info = fixtures.get(key, {}) if isinstance(fixtures, dict) else {}
+        try:
+            fdrs.append(max(1.0, min(5.0, float(info.get('team_fdr', 3.0) or 3.0))))
+        except (TypeError, ValueError):
+            fdrs.append(3.0)
+    adjustment = 0.0
+    if xgs:
+        red_share = sum(1 for x in xgs if x >= 1.55) / len(xgs)
+        green_share = sum(1 for x in xgs if x <= 1.05) / len(xgs)
+        front = xgs[:min(4, len(xgs))]
+        front_red_share = sum(1 for x in front if x >= 1.55) / max(1, len(front))
+        front_severe_share = sum(1 for x in front if x >= 1.90) / max(1, len(front))
+        front_avg = sum(front) / max(1, len(front))
+        adjustment -= 0.10 * red_share
+        adjustment -= 0.25 * front_red_share
+        adjustment -= 0.12 * front_severe_share
+        adjustment -= 0.15 * max(0.0, front_avg - 1.35)
+        adjustment += 0.04 * green_share
+    elif fdrs:
+        avg_fdr = sum(fdrs) / len(fdrs)
+        red_share = sum(1 for v in fdrs if v >= 4.0) / len(fdrs)
+        front = fdrs[:min(4, len(fdrs))]
+        front_red_share = sum(1 for v in front if v >= 4.0) / max(1, len(front))
+        adjustment -= 0.10 * max(0.0, avg_fdr - 3.0)
+        adjustment -= 0.12 * red_share
+        adjustment -= 0.10 * front_red_share
+    cs_map = player.get('fixture_cs_prob_by_gw', {}) or {}
+    cs_vals = []
+    for target_gw in target_gws:
+        try:
+            cs_vals.append(float(cs_map.get(f"GW{target_gw}")))
+        except (TypeError, ValueError):
+            pass
+    if cs_vals:
+        avg_cs = sum(cs_vals) / len(cs_vals)
+        adjustment += max(-0.07, min(0.07, (avg_cs - 33.0) * 0.006))
+    return max(-0.32, min(0.12, adjustment))
 
 def _close_call_group_key(candidate):
     p = candidate.get("player", {}) or {}
@@ -2410,17 +2546,105 @@ TEAM_TARGET_IN_BONUS_PER_GW = 0.14
 TEAM_TARGET_OUT_PENALTY_PER_GW = 0.10
 
 def _active_team_target_keys(gws):
-    """Team's re-optimized 15 is intentionally NOT a transfer target.
+    """Return Team's exact model-optimal 15 for this horizon and prediction snapshot.
 
-    Transfers must evaluate the actually owned squad from marginal OUT -> IN
-    improvement (xP, fixtures, form/role, blanks, bank and FT/hit cost). A small
-    market-price movement can legitimately reshuffle a global 15-man optimum;
-    allowing that moving target to steer transfers creates artificial churn.
+    Team stores a horizon-indexed registry because the user can inspect GW7, GW7-11
+    and GW7-19 in the same Streamlit session.  Transfers previously looked only at
+    the single ``persisted_model_optimal_*`` fields, so visiting another Team horizon
+    could silently replace the target and make the Transfer Planner fall back to its
+    own local logic.  That was the source of contradictions such as Team keeping
+    Gvardiol for GW7-19 while Transfers proposed Gvardiol -> Tarkowski.
 
-    Keep this compatibility hook returning no target so the older call sites and
-    diagnostic fields remain harmless without rewriting unrelated transfer logic.
+    Prefer the exact horizon registry and verify it was produced from the currently
+    loaded prediction file.  The older single-target fields remain as a compatibility
+    fallback for sessions created before the registry existed.
     """
+    gws = list(gws or [])
+    if not gws:
+        return None
+
+    # During a multi-GW route, candidate scoring uses the *remaining* weeks
+    # (GW8-GW19, GW9-GW19, ...), but destination alignment must remain anchored
+    # to the ORIGINAL user-selected horizon (e.g. GW7-GW19).  Otherwise the
+    # exact Team target disappears after GW7 and contradictory moves such as
+    # Gvardiol -> Tarkowski can reappear in later route steps.
+    root_gws = st.session_state.get("_transfer_route_root_target_gws")
+    lookup_gws = list(root_gws or gws)
+    start_gw, end_gw = int(lookup_gws[0]), int(lookup_gws[-1])
+    horizon_key = f"{start_gw}_{end_gw}"
+    registry = st.session_state.get("model_optimal_targets_by_horizon", {}) or {}
+    record = registry.get(horizon_key) if isinstance(registry, dict) else None
+
+    if isinstance(record, dict):
+        ids = [str(x) for x in (record.get("player_ids", []) or []) if x is not None]
+        record_mtime = record.get("prediction_mtime")
+        try:
+            current_mtime = os.path.getmtime("fpl_predictions_latest.json")
+        except OSError:
+            current_mtime = None
+
+        same_snapshot = (
+            record_mtime is None
+            or current_mtime is None
+            or abs(float(record_mtime) - float(current_mtime)) < 1e-6
+        )
+        if len(ids) == 15 and same_snapshot:
+            return set(ids)
+
+    # Separate browser tabs create separate Streamlit sessions.  Use Team's
+    # deterministic cross-tab registry before falling back to legacy session-only
+    # state.  The registry itself rejects stale prediction snapshots.
+    shared_target = load_model_optimal_target(start_gw, end_gw)
+    if shared_target:
+        return set(shared_target)
+
+    # True two-way independence: Transfers may be the first page opened.  When
+    # Team has not yet written this horizon to the registry, resolve the exact
+    # same deterministic target with the shared Team optimizer, persist it, and
+    # continue planning from the user's OWN loaded squad toward that destination.
+    # This computation is horizon/snapshot specific and runs only on a cache miss.
+    _compute_key = f"{start_gw}_{end_gw}"
+    _attempted = st.session_state.setdefault("_transfer_target_compute_attempted", set())
+    if _compute_key not in _attempted:
+        _attempted.add(_compute_key)
+        try:
+            computed, _compute_err = compute_model_optimal_target(start_gw, end_gw)
+        except Exception:
+            computed, _compute_err = None, "shared target computation failed"
+        if computed and not _compute_err:
+            ids = [str(x) for x in (computed.get("player_ids", []) or [])]
+            if len(ids) == 15 and len(set(ids)) == 15:
+                save_model_optimal_target(start_gw, end_gw, ids)
+                return set(ids)
+
+    # Compatibility fallback: only valid when its horizon exactly matches.
+    sig = st.session_state.get("persisted_model_optimal_horizon")
+    if tuple(sig or ()) == (start_gw, end_gw):
+        ids = [
+            str(x)
+            for x in (st.session_state.get("persisted_model_optimal_team_ids", []) or [])
+            if x is not None
+        ]
+        if len(ids) == 15:
+            return set(ids)
+
     return None
+
+
+def _active_transfer_chip_schedule(gws):
+    """Reuse Team's saved manual chip plan when it overlaps this transfer horizon."""
+    gws = set(int(x) for x in (gws or []))
+    strategy = st.session_state.get('manual_chip_strategy') or {}
+    schedule = strategy.get('chip_schedule', {}) if isinstance(strategy, dict) else {}
+    result = {}
+    for gw, chip in (schedule or {}).items():
+        try:
+            igw = int(gw)
+        except (TypeError, ValueError):
+            continue
+        if igw in gws and chip:
+            result[igw] = str(chip)
+    return result
 
 def _same_team_same_position_close_call_prefers_out(player_out, player_in, gws):
     """Return True when a proposed sideways teammate swap should be rejected.
@@ -2523,7 +2747,11 @@ def _team_optimizer_player_xp(player, gw, target_gws):
     # Team applies this bounded evidence bonus to the unadjusted optimizer base
     # after its role-reliability layer. Keep Transfers numerically aligned with
     # that decision objective without changing displayed/predicted xP.
-    value = role_adjusted + close_call_secondary_bonus(player, optimizer_base)
+    value = (
+        role_adjusted
+        + close_call_secondary_bonus(player, optimizer_base, gw=gw, target_gws=target_tuple)
+        + horizon_fixture_robustness_adjustment(player, gw, target_tuple)
+    )
     _TEAM_ALIGNED_PLAYER_XP_CACHE[cache_key] = float(value)
     return float(value)
 
@@ -2546,8 +2774,15 @@ def _fixed_squad_best_gw_objective(squad, gw, target_gws, gw_weight, total_weigh
         if pos in by_pos:
             by_pos[pos].append(p)
 
-    # Squad-variable bench-insurance contribution exists regardless of XI.
-    base = sum(xp[player_key(p)] * gw_weight * bench_w[player_key(p)] for p in players)
+    chip_schedule = _active_transfer_chip_schedule(target_gws)
+    bench_boost_week = chip_schedule.get(int(gw)) == 'Bench Boost'
+
+    # On a planned Bench Boost, all 15 score at full value just as on Team. We
+    # still choose a legal XI below so captaincy comes from a starter.
+    if bench_boost_week:
+        base = sum(xp[player_key(p)] * gw_weight for p in players)
+    else:
+        base = sum(xp[player_key(p)] * gw_weight * bench_w[player_key(p)] for p in players)
 
     best = None
     for n_def in range(3, 6):
@@ -2572,11 +2807,14 @@ def _fixed_squad_best_gw_objective(squad, gw, target_gws, gw_weight, total_weigh
                 )
                 chosen.extend(ranked[:count])
 
-            starter_add = sum(
-                xp[player_key(p)] * gw_weight * (1.0 - bench_w[player_key(p)])
-                + rebate[player_key(p)]
-                for p in chosen
-            )
+            if bench_boost_week:
+                starter_add = sum(rebate[player_key(p)] for p in chosen)
+            else:
+                starter_add = sum(
+                    xp[player_key(p)] * gw_weight * (1.0 - bench_w[player_key(p)])
+                    + rebate[player_key(p)]
+                    for p in chosen
+                )
             captain_add = max((xp[player_key(p)] * gw_weight for p in chosen), default=0.0)
             value = base + starter_add + captain_add
             if best is None or value > best:
@@ -2863,24 +3101,19 @@ def _prioritise_weak_owned_slots(candidates):
 
 
 def _protect_same_horizon_team_core(candidates, gws):
-    """Protect owned players that are still in Team's exact optimal 15.
+    """Do not sell a healthy player that Team wants for the exact same horizon.
 
-    Team and Transfers are two views of the same model. When Team has registered
-    an exact optimal squad for this same horizon/prediction snapshot, an owned
-    player already inside that 15 is a *destination asset*, not a routine source
-    of transfer budget.
+    For the same horizon, Team is the source of truth for the destination 15.  A
+    Transfer route may still sell a target player when there is a genuine new sell
+    signal (availability/role urgency), but it must not manufacture a fixture rental
+    that contradicts Team's own robust solution.  Temporary target-out rentals can
+    be reconsidered later only after Team itself drops that player or the player's
+    sell urgency becomes material.
 
-    Rules:
-      1. Prefer positive-gain moves that sell owned players OUTSIDE the optimal 15.
-      2. Never prefer a target -> target sideways swap merely to reshuffle two
-         players that Team ultimately wants together.
-      3. If no outside-target upgrade exists, rolling the FT is normally better
-         than selling a healthy target asset for a modest gain.
-      4. Allow an override only for a genuinely urgent sell signal or an
-         exceptional projected gain.
-
-    The target set is used only when it is for the exact active horizon and same
-    prediction-file mtime; `_active_team_target_keys` already enforces that.
+    This is deliberately stronger than the previous soft gain override.  The old
+    rule allowed a modest whole-squad gain to sell a target asset, which is exactly
+    how Gvardiol -> Tarkowski survived even though Gvardiol was in Team's GW7-19
+    optimal squad.
     """
     if not candidates:
         return candidates
@@ -2889,57 +3122,47 @@ def _protect_same_horizon_team_core(candidates, gws):
     if not target_keys:
         return candidates
 
-    outside_moves = [
-        c for c in candidates
-        if not bool(c.get("team_target_out", False))
-    ]
-    best_outside_gain = max(
-        (float(c.get("gain", 0.0) or 0.0) for c in outside_moves),
-        default=None,
-    )
-
     protected = []
     for c in candidates:
-        out_is_target = bool(c.get("team_target_out", False))
-        if not out_is_target:
+        if not bool(c.get("team_target_out", False)):
             protected.append(c)
             continue
 
         priority = float(c.get("transfer_out_priority", 0.0) or 0.0)
         urgency = float(c.get("sell_urgency", 0.0) or 0.0)
-        gain = float(c.get("gain", 0.0) or 0.0)
-
         urgent_override = (
             priority >= TEAM_CORE_SELL_PRIORITY_OVERRIDE
             or urgency >= TEAM_CORE_SELL_URGENCY_OVERRIDE
         )
 
-        # If another positive upgrade can improve a non-target owned slot, the
-        # target asset stays protected unless selling it is exceptionally better.
-        exceptional_gain = (
-            best_outside_gain is not None
-            and gain >= best_outside_gain + TEAM_CORE_GAIN_OVERRIDE
-        )
-
-        # With no outside-target upgrade, do not manufacture churn by swapping
-        # one desired Team asset for another desired Team asset. An FT can be
-        # rolled instead. Only genuine urgency can justify that sideways move.
-        target_to_target = bool(c.get("team_target_in", False))
-        if target_to_target and not urgent_override:
-            continue
-
-        if outside_moves and not (urgent_override or exceptional_gain):
-            continue
-
-        # If every owned player is already in Team's optimal 15, a modest
-        # target-out move is still contradictory. Require either urgency or a
-        # very large whole-squad gain before considering it.
-        if not outside_moves and not urgent_override and gain < TEAM_CORE_GAIN_OVERRIDE:
-            continue
-
-        protected.append(c)
+        # Same-horizon target assets stay owned unless new evidence makes them an
+        # urgent sell.  In particular, target -> non-target and target -> target
+        # sideways churn is not permitted merely because distant xP differs slightly.
+        if urgent_override:
+            protected.append(c)
 
     return protected
+
+
+def _prefer_team_target_progress(candidates, gws):
+    """When a legal positive move toward Team's target exists, take that direction.
+
+    The route is path-dependent and may not be able to reach the full target 15 in
+    one Gameweek.  But if at least one candidate increases the number of exact Team
+    target players owned, prefer those candidates over a non-target detour.  If no
+    target-progress move is legal/positive (usually because of price or position),
+    normal route logic remains available.
+    """
+    if not candidates or not _active_team_target_keys(gws):
+        return candidates
+
+    progress = [
+        c for c in candidates
+        if bool(c.get("team_target_in", False))
+        and not bool(c.get("team_target_out", False))
+        and float(c.get("gain", 0.0) or 0.0) > 0.0
+    ]
+    return progress if progress else candidates
 
 
 def _prefer_same_horizon_team_destinations(candidates, gws):
@@ -3016,11 +3239,13 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
     # This keeps one-GW and multi-GW transfer recommendations aligned with Team.
     candidates = _prefer_same_horizon_team_destinations(candidates, gws)
 
-    # Form/role/blank priority controls the *order of sale* when a genuinely weak
-    # squad slot has a valid upgrade. Replacement quality still decides the best
-    # incoming player inside that priority band.
-    candidates = _prioritise_weak_owned_slots(candidates)
+    # Same-horizon Team is the destination source of truth. First protect healthy
+    # assets already in that target, then prefer legal moves that increase target
+    # overlap. Weak-slot ordering still decides which non-target slot to repair first
+    # among those directionally consistent moves.
     candidates = _protect_same_horizon_team_core(candidates, gws)
+    candidates = _prefer_team_target_progress(candidates, gws)
+    candidates = _prioritise_weak_owned_slots(candidates)
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates
 
@@ -3499,6 +3724,10 @@ def build_transfer_route(
     4-point hit cost plus a small safety margin.
     """
     squad = [dict(p) for p in starting_squad]
+    # Keep one immutable destination horizon for the whole route. Remaining-GW
+    # lists still drive xP timing, but Team-target membership must never silently
+    # change from GW7-GW19 to GW8-GW19, GW9-GW19, etc.
+    st.session_state["_transfer_route_root_target_gws"] = tuple(int(gw) for gw in target_gws)
     bank_m = float(starting_bank_m)
     ft_bank = max(0, int(starting_ft))
     max_hits_per_gw = max(0, int(max_hits_per_gw))
@@ -3640,6 +3869,7 @@ def build_transfer_route(
         if progress_callback is not None:
             progress_callback(idx + 1, total_route_gws, gw, "completed")
 
+    st.session_state.pop("_transfer_route_root_target_gws", None)
     return route
 
 
@@ -4930,7 +5160,7 @@ if not gws:
 st.sidebar.header("🔁 Transfer Views")
 transfer_view = st.sidebar.radio(
     "Transfer view",
-    ["Transfer Planner", "Buy, Monitor, Sell, Avoid"],
+    ["Transfer Planner", "Buy, Monitor, Sell, Avoid", "Player Comparison"],
     key="transfers_subview",
     label_visibility="collapsed",
 )
@@ -4956,9 +5186,15 @@ if transfer_view == "Buy, Monitor, Sell, Avoid":
             planner_sell_priority=transfer_out_priority_score,
             planner_hold_quality=owned_hold_quality_score,
             planner_recent_profile=recent_points_profile,
+            planner_team_target_keys=_active_team_target_keys,
         )
     # Stop here so none of the existing Transfer Planner controls/body are drawn
     # underneath the selected internal view.
+    st.stop()
+
+if transfer_view == "Player Comparison":
+    from transfer_views.player_comparison import render_player_comparison_page
+    render_player_comparison_page(players, gws)
     st.stop()
 
 # Default/main Transfers view. Keep the existing page unchanged below this point.
@@ -5240,8 +5476,8 @@ if selected_out_label != "Select a player...":
             "gain": 0.0,
             "in_xp": current_horizon_xp,
             "rank_score": (
-                current_horizon_xp
-                + 0.08 * opportunity_score(player_out, target_gws)
+                team_aligned_horizon_score(player_out, target_gws)
+                + 0.02 * opportunity_score(player_out, target_gws)
             ),
             "is_current": True,
         }
@@ -5252,8 +5488,8 @@ if selected_out_label != "Select a player...":
         ranked_entries.append({
             **rec,
             "rank_score": (
-                float(rec["in_xp"])
-                + 0.08 * opportunity_score(p, target_gws)
+                team_aligned_horizon_score(p, target_gws)
+                + 0.02 * opportunity_score(p, target_gws)
             ),
             "is_current": False,
         })
@@ -6211,74 +6447,6 @@ st.markdown(
 """,
     unsafe_allow_html=True,
 )
-
-# ==============================================================================
-# PLAYER COMPARISON — separate collapsed section
-# ==============================================================================
-with st.expander("⚖️ Player Comparison", expanded=False):
-    st.caption("Compare any two players using the same live prediction dataset.")
-
-    position_choices = ["GKP", "DEF", "MID", "FWD"]
-    position_to_id = {"GKP": 1, "DEF": 2, "MID": 3, "FWD": 4}
-
-    cmp_a_col, cmp_b_col = st.columns(2)
-
-    with cmp_a_col:
-        pos_a = st.radio(
-            "Player A position",
-            position_choices,
-            horizontal=True,
-            key="transfer_compare_position_a",
-        )
-        players_a = sorted(
-            [p for p in players if get_position_id(p) == position_to_id[pos_a]],
-            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
-        )
-        labels_a = {
-            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
-            for p in players_a
-        }
-        player_a_label = st.selectbox(
-            "Player A",
-            list(labels_a.keys()),
-            index=None,
-            placeholder="Select a player",
-            key="transfer_compare_player_a",
-        )
-
-    with cmp_b_col:
-        pos_b = st.radio(
-            "Player B position",
-            position_choices,
-            horizontal=True,
-            key="transfer_compare_position_b",
-        )
-        players_b = sorted(
-            [p for p in players if get_position_id(p) == position_to_id[pos_b]],
-            key=lambda p: (str(p.get("web_name", "")).lower(), str(p.get("team_name", "")).lower()),
-        )
-        labels_b = {
-            f"{p.get('web_name', 'Player')} — {p.get('team_name', 'N/A')} — £{get_cost_m(p):.1f}M": p
-            for p in players_b
-        }
-        player_b_label = st.selectbox(
-            "Player B",
-            list(labels_b.keys()),
-            index=None,
-            placeholder="Select a player",
-            key="transfer_compare_player_b",
-        )
-
-    if player_a_label and player_b_label:
-        player_a = labels_a[player_a_label]
-        player_b = labels_b[player_b_label]
-        if player_key(player_a) == player_key(player_b):
-            st.info("Choose two different players to compare.")
-        else:
-            render_player_comparison(player_a, player_b, target_gws)
-    else:
-        st.caption("Select one player on each side to start the comparison.")
-
 
 # ==============================================================================
 # COLLAPSED MARKET WATCH

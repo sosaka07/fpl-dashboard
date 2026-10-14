@@ -927,6 +927,110 @@ def apply_result(
     }
 
 
+
+def build_prediction_attack_defence_components(
+    history_rows: list[dict],
+    target_gw: int,
+    team_keys: set[str],
+) -> tuple[dict[str, dict], dict]:
+    """Build prediction-safe attack/defence strength components from goals.
+
+    These are deliberately *separate* from the global result-based Dynamic FDR.
+    The global rating answers "how strong is this team overall?"; these components
+    answer "how strong is its attack?" and "how strong is its defence?".
+
+    Anti-leakage: only completed fixtures with gw < target_gw are used.
+    Early-season samples are shrunk heavily toward the league scoring environment.
+    Higher rating always means stronger (stronger attack / stronger defence).
+    """
+    eligible = [
+        r for r in history_rows
+        if int(r.get("gw", 0) or 0) < int(target_gw)
+    ]
+
+    stats = {
+        key: {
+            "gf": 0.0, "ga": 0.0, "matches": 0,
+            "home_gf": 0.0, "home_ga": 0.0, "home_matches": 0,
+            "away_gf": 0.0, "away_ga": 0.0, "away_matches": 0,
+        }
+        for key in team_keys
+    }
+    total_goals = 0.0
+    total_team_matches = 0
+
+    for row in eligible:
+        hk = normalize_team_name(row.get("home_team"))
+        ak = normalize_team_name(row.get("away_team"))
+        hg = safe_float(row.get("home_goals"), safe_float(row.get("team_h_score"), None))
+        ag = safe_float(row.get("away_goals"), safe_float(row.get("team_a_score"), None))
+        # completed_history_rows normalizes scores to home_goals/away_goals in
+        # some archives and team_h_score/team_a_score in others. Fall back to
+        # the score string when necessary.
+        if hg is None or ag is None:
+            score = str(row.get("score", "") or "")
+            m = re.match(r"\s*(\d+)\s*[-:]\s*(\d+)\s*$", score)
+            if m:
+                hg, ag = float(m.group(1)), float(m.group(2))
+        if hg is None or ag is None or not hk or not ak:
+            continue
+        stats.setdefault(hk, {"gf":0.0,"ga":0.0,"matches":0,"home_gf":0.0,"home_ga":0.0,"home_matches":0,"away_gf":0.0,"away_ga":0.0,"away_matches":0})
+        stats.setdefault(ak, {"gf":0.0,"ga":0.0,"matches":0,"home_gf":0.0,"home_ga":0.0,"home_matches":0,"away_gf":0.0,"away_ga":0.0,"away_matches":0})
+        stats[hk]["gf"] += hg; stats[hk]["ga"] += ag; stats[hk]["matches"] += 1
+        stats[hk]["home_gf"] += hg; stats[hk]["home_ga"] += ag; stats[hk]["home_matches"] += 1
+        stats[ak]["gf"] += ag; stats[ak]["ga"] += hg; stats[ak]["matches"] += 1
+        stats[ak]["away_gf"] += ag; stats[ak]["away_ga"] += hg; stats[ak]["away_matches"] += 1
+        total_goals += hg + ag
+        total_team_matches += 2
+
+    league_avg = (total_goals / total_team_matches) if total_team_matches else 1.45
+    league_avg = max(0.80, min(2.20, league_avg))
+
+    # Equivalent-match priors keep six-match samples from becoming extreme.
+    GLOBAL_PRIOR_MATCHES = 5.0
+    VENUE_PRIOR_MATCHES = 6.0
+    SCALE = 1.55
+
+    def _component(g_for, g_against, n, prior_n):
+        n = max(0.0, float(n or 0))
+        gf_rate = (float(g_for or 0.0) + league_avg * prior_n) / max(1e-9, n + prior_n)
+        ga_rate = (float(g_against or 0.0) + league_avg * prior_n) / max(1e-9, n + prior_n)
+        attack = clamp(3.0 + SCALE * math.log(max(0.35, gf_rate) / league_avg), 1.0, 5.0)
+        defence = clamp(3.0 + SCALE * math.log(league_avg / max(0.35, ga_rate)), 1.0, 5.0)
+        return attack, defence, gf_rate, ga_rate
+
+    out = {}
+    for key, st in stats.items():
+        a, d, gf_rate, ga_rate = _component(st["gf"], st["ga"], st["matches"], GLOBAL_PRIOR_MATCHES)
+        ah, dh, hgf, hga = _component(st["home_gf"], st["home_ga"], st["home_matches"], VENUE_PRIOR_MATCHES)
+        aa, da, agf, aga = _component(st["away_gf"], st["away_ga"], st["away_matches"], VENUE_PRIOR_MATCHES)
+        out[key] = {
+            "attack_component_fdr": round(a, 4),
+            "defence_component_fdr": round(d, 4),
+            "attack_component_fdr_home": round(ah, 4),
+            "defence_component_fdr_home": round(dh, 4),
+            "attack_component_fdr_away": round(aa, 4),
+            "defence_component_fdr_away": round(da, 4),
+            "component_matches_used": int(st["matches"]),
+            "component_home_matches_used": int(st["home_matches"]),
+            "component_away_matches_used": int(st["away_matches"]),
+            "shrunk_gf_per_match": round(gf_rate, 4),
+            "shrunk_ga_per_match": round(ga_rate, 4),
+            "shrunk_home_gf_per_match": round(hgf, 4),
+            "shrunk_home_ga_per_match": round(hga, 4),
+            "shrunk_away_gf_per_match": round(agf, 4),
+            "shrunk_away_ga_per_match": round(aga, 4),
+        }
+
+    meta = {
+        "league_goals_per_team_match": round(league_avg, 4),
+        "global_prior_equivalent_matches": GLOBAL_PRIOR_MATCHES,
+        "venue_prior_equivalent_matches": VENUE_PRIOR_MATCHES,
+        "component_scale": SCALE,
+        "eligible_completed_fixtures": len(eligible),
+    }
+    return out, meta
+
 def build_rating_payload() -> dict:
     features = load_json(FEATURES_FILE, [])
     history = load_json(FIXTURE_HISTORY_FILE, {})
@@ -960,6 +1064,9 @@ def build_rating_payload() -> dict:
         model_priors,
         official_venue_strengths,
         historical_venue_priors,
+    )
+    component_ratings, component_meta = build_prediction_attack_defence_components(
+        history_rows, target_gw, set(model_priors)
     )
 
     prediction_ratings = dict(model_priors)
@@ -1058,6 +1165,7 @@ def build_rating_payload() -> dict:
             "prediction_away_venue_authority": round(venue_authority(pred_away_n), 4),
             "prediction_home_residual": round(pred_home_resid, 4),
             "prediction_away_residual": round(pred_away_resid, 4),
+            **component_ratings.get(key, {}),
             "live_model_fdr": round(live_global, 4),
             "live_model_fdr_home": round(live_home_rating, 4),
             "live_model_fdr_away": round(live_away_rating, 4),
@@ -1070,7 +1178,7 @@ def build_rating_payload() -> dict:
         }
 
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "target_gameweek": int(target_gw),
         "anti_leakage_rule": "prediction_model_fdr uses completed fixtures with event < target_gameweek only; market inputs must come from archived snapshots saved before kickoff",
@@ -1100,6 +1208,8 @@ def build_rating_payload() -> dict:
             "historical_venue_prior_team_count": len(historical_venue_priors),
             "venue_validation": venue_validation,
             "model_prior_reliability": MODEL_PRIOR_RELIABILITY,
+            "attack_defence_components_active": True,
+            "attack_defence_component_meta": component_meta,
         },
         "teams": teams,
         "prediction_updates": prediction_updates,
@@ -1147,6 +1257,55 @@ def get_team_rating(
 
     return rating, matches, clamp(weight, 0.0, DYNAMIC_WEIGHT_MAX)
 
+
+
+def get_team_component_rating(
+    team_name: str,
+    payload: dict,
+    component: str,
+    *,
+    venue: str | None = None,
+) -> tuple[float | None, int]:
+    """Return prediction-safe attack or defence component rating (1-5)."""
+    comp = str(component or "").strip().lower()
+    if comp not in {"attack", "defence"}:
+        return None, 0
+    teams = payload.get("teams", {}) if isinstance(payload, dict) else {}
+    entry = teams.get(normalize_team_name(team_name), {}) if isinstance(teams, dict) else {}
+    if not isinstance(entry, dict) or not entry:
+        return None, 0
+    venue_key = str(venue or "").strip().lower()
+    if venue_key not in {"home", "away"}:
+        venue_key = ""
+    field = f"{comp}_component_fdr_{venue_key}" if venue_key else f"{comp}_component_fdr"
+    rating = safe_float(entry.get(field), safe_float(entry.get(f"{comp}_component_fdr")))
+    nfield = f"component_{venue_key}_matches_used" if venue_key else "component_matches_used"
+    matches = int(entry.get(nfield, entry.get("component_matches_used", 0)) or 0)
+    return rating, matches
+
+
+def effective_component_fdr(
+    official_fdr: float,
+    strength_team_name: str,
+    payload: dict,
+    component: str,
+    *,
+    venue: str | None = None,
+) -> tuple[float, float, int, float]:
+    """Blend overall official FDR prior with attack/defence-specific evidence.
+
+    Component evidence is intentionally bounded below the global Dynamic-FDR
+    authority early in the season. At six matches it receives roughly 35%
+    authority; it can rise gradually but never dominate the official prior.
+    """
+    official = clamp(safe_float(official_fdr, NEUTRAL_RATING) or NEUTRAL_RATING, RATING_MIN, RATING_MAX)
+    rating, matches = get_team_component_rating(strength_team_name, payload, component, venue=venue)
+    if rating is None or matches <= 0:
+        return official, official, 0, 0.0
+    # 0.70 * n/(n+6): n=6 => 0.35; n=12 => 0.467; asymptote 0.70.
+    weight = min(0.55, 0.70 * (float(matches) / (float(matches) + 6.0)))
+    blended = (1.0 - weight) * official + weight * clamp(rating, 1.0, 5.0)
+    return clamp(blended, 1.0, 5.0), clamp(rating, 1.0, 5.0), matches, weight
 
 def effective_fdr(
     official_fdr: float,

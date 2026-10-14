@@ -506,6 +506,7 @@ def _planner_aligned_buckets(
     planner_sell_priority=None,
     planner_hold_quality=None,
     planner_recent_profile=None,
+    planner_team_target_keys=None,
 ):
     """Build a *generic* market board from the main Transfer Planner's signals.
 
@@ -522,6 +523,10 @@ def _planner_aligned_buckets(
     aligned = {"BUY": [], "MONITOR": [], "SELL": [], "AVOID": []}
     squad, bank_m = _resolve_planner_squad_and_bank(players)
     row_by_id = {str(r["player"].get("id")): r for r in rows}
+    try:
+        team_target_keys = set(planner_team_target_keys(horizon) or []) if planner_team_target_keys else set()
+    except Exception:
+        team_target_keys = set()
 
     # The market board must be wired to the SAME decision helpers as the main
     # Transfer Planner.  Older copies of pages/2_Transfers.py called this view
@@ -627,6 +632,19 @@ def _planner_aligned_buckets(
         tin = int(row.get("transfers_in_event", 0) or 0)
         tout = int(row.get("transfers_out_event", 0) or 0)
 
+        # Exact same-horizon Team target is authoritative for consistency. A healthy
+        # player Team actually selects cannot simultaneously be labelled SELL/AVOID
+        # by the generic market board. Keep him BUY when the profile is strong,
+        # otherwise MONITOR.
+        if pid in team_target_keys and mins >= 60.0 and sell_p < 1.20:
+            if hp >= 0.55 and op >= 0.55:
+                row["reason"] = "Selected by Team for this exact horizon; Transfer Planner evidence supports ownership."
+                aligned["BUY"].append(row)
+            else:
+                row["reason"] = "Selected by Team for this exact horizon; monitor rather than sell on generic market signals."
+                aligned["MONITOR"].append(row)
+            continue
+
         # AVOID is a market trap, not merely a weak footballer: managers are buying
         # despite the Planner signals warning against the move.
         active_buying = tin > tout and row.get("in_pct", 0.0) >= 0.60
@@ -687,7 +705,7 @@ def render_buy_monitor_sell_avoid(*, players, gameweeks, render_table, sidebar_h
                                   planner_classifier=None, planner_candidates=None,
                                   planner_weighted_xp=None, planner_opportunity=None,
                                   planner_sell_priority=None, planner_hold_quality=None,
-                                  planner_recent_profile=None):
+                                  planner_recent_profile=None, planner_team_target_keys=None):
     """Render the general Transfers market board using canonical model outputs."""
     if not players or not gameweeks:
         st.info("No player prediction data is available for the transfer market board.")
@@ -739,6 +757,7 @@ def render_buy_monitor_sell_avoid(*, players, gameweeks, render_table, sidebar_h
         planner_sell_priority=planner_sell_priority,
         planner_hold_quality=planner_hold_quality,
         planner_recent_profile=planner_recent_profile,
+        planner_team_target_keys=planner_team_target_keys,
     )
 
     if position == "All":

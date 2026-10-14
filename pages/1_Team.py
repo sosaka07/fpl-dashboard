@@ -16,10 +16,17 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 import requests
+import time
+from concurrent.futures import ThreadPoolExecutor
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 from utils.common import normalize_position, extract_cost
+from utils.model_target_registry import save_model_optimal_target
+from utils.shared_team_optimizer import (
+    solve_joint_squad_and_xi as shared_solve_joint_squad_and_xi,
+    load_all_players as shared_load_all_players,
+)
 
 # Premier League season boundary. The actual selectable range is detected
 # dynamically from predicted_xp_by_gw in fpl_predictions_latest.json.
@@ -1489,19 +1496,23 @@ def value_above_replacement(players):
 # ==============================================================================
 # CLOSE-CALL SECONDARY EVIDENCE — DECISION LAYER ONLY
 # ==============================================================================
-# Mean xP remains the primary signal. This bounded bonus can only influence close
-# calls (maximum +0.45 decision xP per GW) using evidence the model already owns:
-# live form and repeated attacking returns across separate matches. It never alters
-# displayed/predicted xP, history, or calibration.
-CLOSE_CALL_SECONDARY_MAX_BONUS = 0.45
+# Canonical xP stays untouched.  This bounded score is only used by Stage 2
+# inside the raw-xP tolerance.  It rewards repeatable FPL returns, low blank
+# frequency and secure minutes rather than one isolated haul.
+CLOSE_CALL_SECONDARY_MAX_BONUS = 0.60
+CLOSE_CALL_SECONDARY_MAX_PENALTY = -0.25
 
-def close_call_secondary_bonus(player, base_xp):
-    """Bounded decision-only bonus for strong repeated live evidence.
+def close_call_secondary_bonus(player, base_xp, gw=None, target_gws=None):
+    """Decision-only reliability adjustment for near-equal projections.
 
-    A one-off goal/assist does not receive persistence credit. Repeated returns in
-    separate Gameweeks do. Authority grows with live minutes, so early-season
-    noise cannot dominate the football prediction. The cap means this layer can
-    break near-ties but cannot overturn a clearly superior xP projection.
+    Generic evidence used:
+      * repeated 5+ point FPL returns across separate completed GWs;
+      * blank frequency (<=2 points when the player appeared);
+      * current form, with only a small bounded influence;
+      * starts/minutes sample authority.
+
+    The value may be mildly negative for a noisy small-sample profile.  It never
+    changes predicted_xP and cannot operate outside the Stage-2 raw-xP floor.
     """
     try:
         base_xp = max(0.0, float(base_xp or 0.0))
@@ -1512,21 +1523,18 @@ def close_call_secondary_bonus(player, base_xp):
         minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
     except (TypeError, ValueError):
         minutes = 0.0
-    authority = min(1.0, minutes / 450.0)
-
     try:
-        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+        starts = max(0.0, float(player.get("starts", 0.0) or 0.0))
     except (TypeError, ValueError):
-        form = 0.0
+        starts = 0.0
 
-    # Reward only positive live evidence; poor form is already handled by the
-    # existing downside/risk layers.
-    form_signal = min(1.0, max(0.0, form - base_xp) / 3.0)
-    form_bonus = 0.15 * authority * form_signal
+    authority = min(1.0, max(minutes / 450.0, starts / 5.0))
 
     history = player.get("current_season_history")
-    return_games = 0
-    observed_games = 0
+    observed = 0
+    returns_5 = 0
+    blanks = 0
+    attacking_returns = 0
     if isinstance(history, list):
         for row in history:
             if not isinstance(row, dict):
@@ -1537,23 +1545,173 @@ def close_call_secondary_bonus(player, base_xp):
                 row_minutes = 0.0
             if row_minutes <= 0.0:
                 continue
-            observed_games += 1
+            observed += 1
+            try:
+                pts = float(row.get("total_points", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                pts = 0.0
+            if pts >= 5.0:
+                returns_5 += 1
+            if pts <= 2.0:
+                blanks += 1
             try:
                 goals = float(row.get("goals_scored", 0.0) or 0.0)
                 assists = float(row.get("assists", 0.0) or 0.0)
             except (TypeError, ValueError):
                 goals = assists = 0.0
             if goals > 0.0 or assists > 0.0:
-                return_games += 1
+                attacking_returns += 1
 
-    # The first attacking-return game can be a one-off event. Persistence starts
-    # only with a second separate return and reaches full strength at 3+ games.
-    repeated_return_signal = min(1.0, max(0, return_games - 1) / 2.0)
-    sample_signal = min(1.0, observed_games / 5.0)
-    return_bonus = 0.30 * authority * sample_signal * repeated_return_signal
+    if observed > 0:
+        return_rate = returns_5 / observed
+        blank_rate = blanks / observed
+        reliability_signal = (0.55 * return_rate) + (0.45 * (1.0 - blank_rate))
+        reliability_bonus = 0.50 * authority * ((reliability_signal - 0.50) * 2.0)
+    else:
+        reliability_bonus = 0.0
 
-    return min(CLOSE_CALL_SECONDARY_MAX_BONUS, form_bonus + return_bonus)
+    # Repeated attacking returns add a little extra evidence, but the first
+    # return is deliberately ignored so one lucky event cannot drive selection.
+    repeat_attack_signal = min(1.0, max(0, attacking_returns - 1) / 3.0)
+    repeat_attack_bonus = 0.10 * authority * repeat_attack_signal
 
+    try:
+        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        form = 0.0
+    form_signal = max(-1.0, min(1.0, (form - base_xp) / 4.0))
+    form_bonus = 0.08 * authority * form_signal
+
+    # Sustained realised FPL output is confidence evidence, not a replacement for
+    # xG/xA.  After several full appearances, a player repeatedly beating the
+    # model mean gets a bounded close-call credit; one haul cannot earn much.
+    realised_bonus = 0.0
+    if observed >= 4:
+        try:
+            total_live_points = sum(
+                float(row.get('total_points', 0.0) or 0.0)
+                for row in history
+                if isinstance(row, dict) and float(row.get('minutes', 0.0) or 0.0) > 0.0
+            )
+            realised_ppg = total_live_points / max(1, observed)
+            realised_signal = max(0.0, min(1.0, (realised_ppg - base_xp) / 3.0))
+            sample_strength = min(1.0, observed / 6.0)
+            realised_bonus = 0.25 * authority * sample_strength * realised_signal
+        except (TypeError, ValueError):
+            realised_bonus = 0.0
+
+    value = reliability_bonus + repeat_attack_bonus + form_bonus + realised_bonus
+
+    # Long-horizon uncertainty: a 2-3 match live sample can be enough to identify
+    # a role, but not enough to assume the same attacking level for 13 GWs.  Apply
+    # a small decision-only uncertainty charge to thin samples; it disappears by
+    # roughly five full matches and never changes canonical xP.
+    if len(list(target_gws or [])) >= 8:
+        if minutes < 270.0:
+            value -= 0.16 * (1.0 - (minutes / 270.0))
+        elif minutes < 450.0:
+            value -= 0.06 * (1.0 - ((minutes - 270.0) / 180.0))
+
+    # Current-season evidence is strongest for the near future.  It should not be
+    # assumed to persist unchanged 10-13 Gameweeks ahead.  Keep full authority for
+    # the first five forecast weeks, then shrink the decision-only evidence toward
+    # neutral by 10% every two additional weeks.  Canonical xP is untouched.
+    try:
+        first_gw = min(int(x) for x in (target_gws or []) )
+        forecast_distance = max(0, int(gw) - first_gw) if gw is not None else 0
+    except (TypeError, ValueError):
+        forecast_distance = 0
+    if forecast_distance >= 5:
+        decay_steps = (forecast_distance - 4) / 2.0
+        evidence_authority = 0.90 ** decay_steps
+        value *= max(0.45, evidence_authority)
+
+    # For a 3-6 GW planning window, live evidence is unusually actionable: there
+    # is enough runway for repeated form/role to matter, but not so much distance
+    # that we should regress it heavily.  Strengthen ONLY this Stage-2 close-call
+    # evidence; canonical xP and the Stage-1 floor remain unchanged.
+    horizon_len = len(list(target_gws or []))
+    if 3 <= horizon_len <= 6:
+        value *= 1.20
+
+    return max(
+        CLOSE_CALL_SECONDARY_MAX_PENALTY,
+        min(CLOSE_CALL_SECONDARY_MAX_BONUS, value),
+    )
+
+
+def horizon_fixture_robustness_adjustment(player, gw, target_gws):
+    """Decision-only defensive fixture robustness; canonical xP is unchanged.
+
+    Long-horizon totals can overrate DefCon-heavy defenders because 2 appearance
+    points + DC can keep them near 4 xP even through fixtures where clean-sheet
+    upside is genuinely poor.  Use the model's own projected opponent-xG profile
+    and give extra weight to an immediately difficult cluster.  This acts only in
+    Stage 2 and therefore cannot override a clearly superior raw projection.
+    """
+    if player.get('element_type') not in (1, 2):
+        return 0.0
+
+    target_gws = list(target_gws or [])
+    if not target_gws:
+        return 0.0
+
+    xg_map = player.get('projected_opponent_xg_by_gw', {}) or {}
+    fixtures = player.get('upcoming_fixtures', {}) or {}
+    xgs = []
+    fdrs = []
+    for target_gw in target_gws:
+        key = f"GW{target_gw}"
+        try:
+            xg = float(xg_map.get(key))
+            if xg > 0:
+                xgs.append(xg)
+        except (TypeError, ValueError):
+            pass
+        info = fixtures.get(key, {}) if isinstance(fixtures, dict) else {}
+        try:
+            fdrs.append(max(1.0, min(5.0, float(info.get('team_fdr', 3.0) or 3.0))))
+        except (TypeError, ValueError):
+            fdrs.append(3.0)
+
+    adjustment = 0.0
+    if xgs:
+        red_share = sum(1 for x in xgs if x >= 1.55) / len(xgs)
+        green_share = sum(1 for x in xgs if x <= 1.05) / len(xgs)
+        front = xgs[: min(4, len(xgs))]
+        front_red_share = sum(1 for x in front if x >= 1.55) / max(1, len(front))
+        front_severe_share = sum(1 for x in front if x >= 1.90) / max(1, len(front))
+        front_avg = sum(front) / max(1, len(front))
+
+        adjustment -= 0.10 * red_share
+        adjustment -= 0.25 * front_red_share
+        adjustment -= 0.12 * front_severe_share
+        adjustment -= 0.15 * max(0.0, front_avg - 1.35)
+        adjustment += 0.04 * green_share
+    elif fdrs:
+        avg_fdr = sum(fdrs) / len(fdrs)
+        red_share = sum(1 for v in fdrs if v >= 4.0) / len(fdrs)
+        front = fdrs[: min(4, len(fdrs))]
+        front_red_share = sum(1 for v in front if v >= 4.0) / max(1, len(front))
+        adjustment -= 0.10 * max(0.0, avg_fdr - 3.0)
+        adjustment -= 0.12 * red_share
+        adjustment -= 0.10 * front_red_share
+
+    # In close calls, reward a genuinely strong defensive environment and
+    # discount a defence whose clean-sheet ceiling stays low across the horizon.
+    # This is deliberately small because CS probability is already inside raw xP.
+    cs_map = player.get('fixture_cs_prob_by_gw', {}) or {}
+    cs_vals = []
+    for target_gw in target_gws:
+        try:
+            cs_vals.append(float(cs_map.get(f"GW{target_gw}")))
+        except (TypeError, ValueError):
+            pass
+    if cs_vals:
+        avg_cs = sum(cs_vals) / len(cs_vals)
+        adjustment += max(-0.07, min(0.07, (avg_cs - 33.0) * 0.006))
+
+    return max(-0.32, min(0.12, adjustment))
 
 # ==============================================================================
 # LIVE ROLE RELIABILITY — TEAM OPTIMIZER ONLY
@@ -1666,7 +1824,7 @@ KEEPER_PLANNED_TRANSFER_COST_XP = 1.5
 # Within the XI-primary tolerance, prefer cheaper squad structures because bank
 # improves access to returning/form players without forcing a second transfer.
 # £1.0m saved is worth 0.10 secondary objective points.
-FUTURE_FLEXIBILITY_VALUE_PER_M = 0.10
+FUTURE_FLEXIBILITY_VALUE_PER_M = 0.02
 
 
 def choose_keeper_backup(players):
@@ -1801,6 +1959,108 @@ def evaluate_planned_keeper_switch(
         ),
     }
 
+def prune_optimizer_player_pool(players, target_gws, preserve_ids=None):
+    """Reduce the MILP candidate pool without changing the football model.
+
+    The raw prediction JSON contains hundreds of deep reserves who cannot enter a
+    rational £100m 15-man optimum but still multiply binary variables for every GW.
+    Keep a broad, position-balanced frontier: high xP, high value, cheap playable
+    enablers, strong live form, club coverage, and every explicitly preserved player.
+    This is used only for multi-GW model-built squads; one-GW and fully locked squads
+    remain exhaustive.
+    """
+    target_gws = list(target_gws or [])
+    if len(target_gws) <= 1 or len(players) <= 220:
+        return players
+
+    preserve = {str(x).strip() for x in (preserve_ids or []) if str(x).strip()}
+    selected = set()
+
+    def ident(p):
+        return str(p.get('id')).strip()
+
+    for p in players:
+        if ident(p) in preserve or str(p.get('web_name')).strip() in preserve:
+            selected.add(ident(p))
+
+    quotas = {1: 16, 2: 42, 3: 42, 4: 28}
+    value_quotas = {1: 8, 2: 14, 3: 14, 4: 10}
+    cheap_quotas = {1: 8, 2: 14, 3: 12, 4: 8}
+
+    for pos in (1, 2, 3, 4):
+        group = [p for p in players if int(p.get('element_type', 0) or 0) == pos]
+        if not group:
+            continue
+
+        def horizon_xp(p):
+            try:
+                return float(p.get('predicted_points', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                return 0.0
+
+        def cost_m(p):
+            try:
+                return max(3.5, float(p.get('now_cost', 0.0) or 0.0) / 10.0)
+            except (TypeError, ValueError):
+                return 20.0
+
+        ranked = sorted(group, key=horizon_xp, reverse=True)
+        for p in ranked[:quotas[pos]]:
+            selected.add(ident(p))
+
+        value_ranked = sorted(
+            group,
+            key=lambda p: horizon_xp(p) / max(cost_m(p), 0.1),
+            reverse=True,
+        )
+        for p in value_ranked[:value_quotas[pos]]:
+            selected.add(ident(p))
+
+        playable = []
+        for p in group:
+            try:
+                mins = float(p.get('expected_minutes', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                mins = 0.0
+            if mins >= 60.0 and p.get('status') != 'i':
+                playable.append(p)
+        cheap_ranked = sorted(playable, key=lambda p: (cost_m(p), -horizon_xp(p)))
+        for p in cheap_ranked[:cheap_quotas[pos]]:
+            selected.add(ident(p))
+
+        # Also retain a small set of true minimum-price dead/enabler options.
+        # These can be strategically useful even with low expected minutes.
+        floor_ranked = sorted(group, key=lambda p: (cost_m(p), -horizon_xp(p)))
+        for p in floor_ranked[:6]:
+            selected.add(ident(p))
+
+        form_ranked = sorted(
+            playable,
+            key=lambda p: float(p.get('form', 0.0) or 0.0),
+            reverse=True,
+        )
+        for p in form_ranked[:8]:
+            selected.add(ident(p))
+
+        # Preserve club coverage so the reduced pool cannot manufacture a false
+        # max-three-per-club bottleneck.
+        clubs = {}
+        for p in playable:
+            clubs.setdefault(str(p.get('team_id')), []).append(p)
+        for club_group in clubs.values():
+            for p in sorted(club_group, key=horizon_xp, reverse=True)[:2]:
+                selected.add(ident(p))
+
+    reduced = [p for p in players if ident(p) in selected]
+
+    # Safety: only accept the reduction if all legal positional minima remain far
+    # above the 2/5/5/3 squad requirements.
+    counts = {pos: sum(1 for p in reduced if int(p.get('element_type', 0) or 0) == pos) for pos in (1,2,3,4)}
+    if counts[1] < 8 or counts[2] < 20 or counts[3] < 20 or counts[4] < 12:
+        return players
+    return reduced
+
+
 def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None):
     """
     Joint MILP:
@@ -1850,6 +2110,18 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     }
     if len(target_gws) > 1 and not complete_user_owned_squad:
         backup_keeper_id, keeper_pair_audit = choose_keeper_backup(players)
+
+    # Multi-GW MILP speed: solve over the broad Pareto frontier rather than every
+    # deep reserve in the raw API pool. Preserve locks and the chosen backup GK.
+    _preserve_optimizer_ids = list(locked_identity_set)
+    if backup_keeper_id is not None:
+        _preserve_optimizer_ids.append(str(backup_keeper_id))
+    if not complete_user_owned_squad:
+        players = prune_optimizer_player_pool(
+            players, target_gws, preserve_ids=_preserve_optimizer_ids
+        )
+    n = len(players)
+    g = len(target_gws)
 
     # Extend keeper planning to GW19 for short multi-GW wildcard horizons.
     # Outfield selection/captaincy remains optimized only over target_gws.
@@ -1939,7 +2211,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             )
             optimizer_xp_by_gw[gi, i] = (
                 _decision_base
-                + close_call_secondary_bonus(p, optimizer_base)
+                + close_call_secondary_bonus(p, optimizer_base, gw=gw, target_gws=target_gws)
+                + horizon_fixture_robustness_adjustment(p, gw, target_gws)
             )
 
     weights = horizon_weights(target_gws)
@@ -2132,7 +2405,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     #   - Stage 1 still protects raw XI + captain xP with an explicit floor.
     # ------------------------------------------------------------------
     if len(target_gws) > 1:
-        core_bench_penalty_per_m_per_week = 0.35
+        core_bench_penalty_per_m_per_week = 1.10
 
         for i, p in enumerate(players):
             pos = int(p.get('element_type', 0) or 0)
@@ -2160,6 +2433,63 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 performance_xi_coeff[start + i] += (
                     per_week_penalty * gw_w
                 )
+
+    # ------------------------------------------------------------------
+    # CLUB-SLOT OPPORTUNITY COST — GKP ONLY, STAGE 2
+    # ------------------------------------------------------------------
+    # A goalkeeper can be individually excellent yet consume the third slot of
+    # a club with three unusually strong outfield options.  Max-3-per-club is
+    # already enforced by the MILP; this small close-call charge makes the
+    # *opportunity cost* explicit when an alternative keeper is nearly equal.
+    # No club/player names are hard-coded.
+    if len(target_gws) > 1:
+        team_third_outfield_avg = {}
+        for team in teams if 'teams' in locals() else sorted(set(str(p.get('team_id')) for p in players)):
+            candidates = []
+            for p in players:
+                if str(p.get('team_id')) != str(team) or p.get('element_type') == 1:
+                    continue
+                try:
+                    mins = float(p.get('expected_minutes', 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    mins = 0.0
+                if mins < 60.0:
+                    continue
+                avg = float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) / max(1, len(target_gws))
+                candidates.append(avg)
+            candidates.sort(reverse=True)
+            team_third_outfield_avg[str(team)] = candidates[2] if len(candidates) >= 3 else 0.0
+
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                continue
+            third_avg = team_third_outfield_avg.get(str(p.get('team_id')), 0.0)
+            # Only activate when the third outfield option itself projects like a
+            # credible recurring starter.  The cap keeps this strictly close-call.
+            slot_pressure = max(0.0, third_avg - 4.0)
+            performance_xi_coeff[i] -= min(3.00, slot_pressure * 10.0)
+
+    # Cheap autosub defender quality — Stage 3 only.  When two squad structures
+    # are already virtually tied, prefer a low-cost, secure-minute defender with
+    # repeatable defensive-contribution volume over a similarly priced low-floor
+    # placeholder.  This rewards the Thomas/Egan/Mendy/O'Shea *type* generically;
+    # no player or club is hard-coded and starting-XI xP remains primary.
+    if len(target_gws) > 1:
+        for i, p in enumerate(players):
+            if p.get('element_type') != 2:
+                continue
+            try:
+                cost_m = float(p.get('now_cost', 0.0) or 0.0) / 10.0
+                mins = float(p.get('expected_minutes', 0.0) or 0.0)
+                dc90 = float(p.get('current_dc_per_90', p.get('predicted_dc_per_90', 0.0)) or 0.0)
+                dc_xp = float(p.get('predicted_dc_xP', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if cost_m > 4.5 or mins < 65.0:
+                continue
+            dc_signal = max(0.0, min(1.0, (dc90 - 6.0) / 7.0))
+            dc_xp_signal = max(0.0, min(1.0, dc_xp / 0.75))
+            weighted_xi_coeff[i] += 0.18 * (0.65 * dc_signal + 0.35 * dc_xp_signal)
 
     # Secondary tie-breakers.
     var = value_above_replacement(players)
@@ -2257,22 +2587,41 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 target_gws,
             )
 
-            # Short/medium horizons: only restrict clearly weak AND uncertain
-            # defensive environments. Long horizons: structural weakness itself
-            # is enough to avoid a defensive double-up.
-            if horizon_len >= 8:
-                low_ceiling_defence = (
-                    avg_strength <= 0.38
-                    or (
-                        avg_strength < 0.48
-                        and avg_reliability < 0.82
-                    )
-                )
-            else:
-                low_ceiling_defence = (
-                    avg_strength <= 0.32
-                    and avg_reliability < 0.85
-                )
+            # Use the actual horizon clean-sheet environment as the decisive
+            # concentration test.  This allows doubles from genuinely strong
+            # defences while preventing two slots being tied to a defence with a
+            # low CS ceiling and a cluster of red fixtures.
+            team_defs = [
+                p for p in players
+                if str(p.get('team_id')) == str(team)
+                and p.get('element_type') in (1, 2)
+            ]
+            cs_values = []
+            fdr_values = []
+            if team_defs:
+                ref = team_defs[0]
+                cs_map = ref.get('fixture_cs_prob_by_gw', {}) or {}
+                fixtures = ref.get('upcoming_fixtures', {}) or {}
+                for target_gw in target_gws:
+                    key = f"GW{target_gw}"
+                    try:
+                        cs_values.append(float(cs_map.get(key)))
+                    except (TypeError, ValueError):
+                        pass
+                    info = fixtures.get(key, {}) if isinstance(fixtures, dict) else {}
+                    try:
+                        fdr_values.append(float(info.get('team_fdr', 3.0) or 3.0))
+                    except (TypeError, ValueError):
+                        fdr_values.append(3.0)
+
+            avg_cs = (sum(cs_values) / len(cs_values)) if cs_values else 40.0
+            red_count = sum(1 for v in fdr_values if v >= 4.0)
+            red_share = red_count / max(1, len(fdr_values))
+
+            low_ceiling_defence = (
+                avg_cs < 35.0
+                and (red_count >= 2 or red_share >= 0.25)
+            )
 
             if not low_ceiling_defence:
                 continue
@@ -2327,6 +2676,73 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     lower_bounds = np.zeros(total_vars, dtype=float)
     upper_bounds = np.ones(total_vars, dtype=float)
 
+    # Generic club-slot opportunity-cost guard for goalkeepers.  Evaluate the
+    # selected horizon directly from the GW maps (rather than a cached aggregate)
+    # so a premium keeper cannot quietly consume the third club slot when a
+    # near-equal keeper from another club unlocks a materially stronger outfielder.
+    keeper_slot_blocked_ids = set()
+    if len(target_gws) > 1 and not complete_user_owned_squad:
+        keeper_candidates = [p for p in players if p.get('element_type') == 1]
+
+        def _horizon_avg_xp(p):
+            vals = []
+            raw = p.get('gw_xp_map', {}) or p.get('predicted_xp_by_gw', {}) or {}
+            for _gw in target_gws:
+                try:
+                    vals.append(float(raw.get(f"GW{_gw}", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    vals.append(0.0)
+            return sum(vals) / max(1, len(vals))
+
+        def _club_key(p):
+            return str(p.get('team_id') or p.get('team_name') or '').strip().lower()
+
+        keeper_avg = {str(p.get('id')): _horizon_avg_xp(p) for p in keeper_candidates}
+        for keeper in keeper_candidates:
+            team = _club_key(keeper)
+            outfield_options = []
+            for candidate in players:
+                if _club_key(candidate) != team or candidate.get('element_type') == 1:
+                    continue
+                try:
+                    mins = float(candidate.get('expected_minutes', 0.0) or 0.0)
+                    cost_m = float(candidate.get('now_cost', 0.0) or 0.0) / 10.0
+                except (TypeError, ValueError):
+                    mins, cost_m = 0.0, 20.0
+                if mins < 60.0:
+                    continue
+                avg = _horizon_avg_xp(candidate)
+                outfield_options.append((avg, cost_m, candidate))
+            outfield_options.sort(key=lambda x: x[0], reverse=True)
+            if len(outfield_options) < 3 or outfield_options[2][0] < 4.10:
+                continue
+
+            # Opportunity cost must also be economically meaningful.  A costly
+            # third outfielder with only moderate xP is not the same as a strong
+            # value starter being blocked by the goalkeeper club slot.
+            third_avg, third_cost_m, _third_player = outfield_options[2]
+            third_value_utility = third_avg - (0.25 * third_cost_m)
+            if third_value_utility < 2.65:
+                continue
+
+            other_keeper_avgs = [
+                keeper_avg.get(str(other.get('id')), 0.0)
+                for other in keeper_candidates
+                if _club_key(other) != team
+                and float(other.get('expected_minutes', 0.0) or 0.0) >= 70.0
+                and other.get('status') != 'i'
+            ]
+            if not other_keeper_avgs:
+                continue
+            best_other = max(other_keeper_avgs)
+            this_keeper = keeper_avg.get(str(keeper.get('id')), 0.0)
+
+            # A <=0.30 xP/GW keeper edge is a close call if the club's third
+            # outfielder itself projects as a recurring starter.  Leave that slot
+            # available and let the joint MILP compare the complete combinations.
+            if this_keeper <= best_other + 0.30:
+                keeper_slot_blocked_ids.add(str(keeper.get('id')))
+
     represented_gws = target_gws
     single_gw_mode = len(represented_gws) == 1
 
@@ -2335,6 +2751,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             str(p.get('id')).strip() in locked_set
             or str(p.get('web_name')).strip() in locked_set
         )
+
+        if (
+            str(p.get('id')).strip() in keeper_slot_blocked_ids
+            and not player_is_locked
+        ):
+            upper_bounds[i] = 0.0
 
         # For a complete imported/user-owned 15-man squad, availability affects
         # XI choice/xP but must NOT remove the player from ownership.  Otherwise
@@ -2439,18 +2861,27 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # raw-xP floor still caps the sacrifice, so this cannot override a clearly
     # superior football projection.
     single_gw_free_hit_mode = len(target_gws) == 1
-    PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = (
-        0.05 if single_gw_free_hit_mode else 0.35
-    )
+    if single_gw_free_hit_mode:
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.05
+    elif len(target_gws) >= 8:
+        # Deep-horizon raw xP is inherently less certain because today's form,
+        # role and team strength cannot be assumed unchanged 8-13 weeks ahead.
+        # Give Stage 2 a slightly wider robustness window there, while canonical
+        # xP remains the hard Stage-1 reference and still limits the sacrifice.
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.50
+    else:
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.30
     BUDGET_TIEBREAK_TOLERANCE_PER_GW = (
-        0.01 if single_gw_free_hit_mode else 0.03
+        0.01 if single_gw_free_hit_mode else 0.02
     )
 
+    _milp_options = {"presolve": True, "mip_rel_gap": 0.0005}
     primary_res = milp(
         c=-primary_xi_coeff,
         integrality=integrality,
         bounds=bounds,
         constraints=constraints,
+        options=_milp_options,
     )
 
     if not primary_res.success or primary_res.x is None:
@@ -2479,6 +2910,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         integrality=integrality,
         bounds=bounds,
         constraints=constraints_stage2,
+        options=_milp_options,
     )
 
     if not performance_res.success or performance_res.x is None:
@@ -2518,6 +2950,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         integrality=integrality,
         bounds=bounds,
         constraints=constraints_stage3,
+        options=_milp_options,
     )
 
     # Defensive fallbacks: Stage 2 and Stage 1 are already legal solutions.
@@ -2606,7 +3039,15 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_xi_first_v22",
+        "optimization_method": "joint_squad_weekly_xi_xi_first_v23",
+        "optimization_audit": {
+            "candidate_pool_size": int(n),
+            "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
+            "stage2_squad": [players[i].get('web_name') for i in np.where(performance_res.x[:n] > 0.5)[0]],
+            "stage1_raw_objective": round(primary_optimum, 4),
+            "stage2_raw_objective": round(performance_raw_score, 4),
+            "stage2_performance_objective": round(performance_optimum, 4),
+        },
         "keeper_pair_audit": keeper_pair_audit,
         "keeper_planning_gws": keeper_future_gws,
         "future_keeper_rotation_ids": {
@@ -2659,7 +3100,7 @@ def solve_optimal_squad(
     if not represented_gws:
         return None, "No Gameweeks found in player prediction maps."
 
-    return solve_joint_squad_and_xi(
+    return shared_solve_joint_squad_and_xi(
         players,
         represented_gws,
         locked_player_ids=locked_player_ids,
@@ -2943,7 +3384,7 @@ def solve_planned_chip_strategy(
         base_budget=1000,
     )
 
-    opening_result, err = solve_joint_squad_and_xi(
+    opening_result, err = shared_solve_joint_squad_and_xi(
         full_player_pool,
         opening_effective_gws,
         locked_player_ids=locked_player_ids,
@@ -2964,7 +3405,7 @@ def solve_planned_chip_strategy(
         if fh_gw not in target_gws:
             continue
 
-        fh_result, fh_err = solve_joint_squad_and_xi(
+        fh_result, fh_err = shared_solve_joint_squad_and_xi(
             full_player_pool,
             [fh_gw],
             locked_player_ids=[],
@@ -2997,7 +3438,7 @@ def solve_planned_chip_strategy(
             if gw in wc_effective_gws and chip in {'Bench Boost', 'Triple Captain'}
         }
 
-        wildcard_result, wc_err = solve_joint_squad_and_xi(
+        wildcard_result, wc_err = shared_solve_joint_squad_and_xi(
             full_player_pool,
             wc_effective_gws,
             locked_player_ids=[],
@@ -3347,7 +3788,7 @@ def compute_chip_opportunities(current_squad, full_player_pool, candidate_gws, a
 
             # Free Hit is a fresh one-Gameweek squad, so use the exact same
             # joint squad/XI/captain optimizer as the main Team page.
-            fh_result, _ = solve_joint_squad_and_xi(
+            fh_result, _ = shared_solve_joint_squad_and_xi(
                 one_week_pool,
                 [gw],
                 locked_player_ids=[],
@@ -3574,7 +4015,7 @@ def compute_stateful_chip_opportunities(
                 # Keep post-Wildcard Free Hit evaluation consistent with the main
                 # Team optimizer too. The Wildcard squad remains the permanent
                 # baseline; Free Hit is only a temporary one-week replacement.
-                fh_result, _ = solve_joint_squad_and_xi(
+                fh_result, _ = shared_solve_joint_squad_and_xi(
                     one_week_pool,
                     [gw],
                     locked_player_ids=[],
@@ -5054,6 +5495,15 @@ def render_chip_planner(
                     st.error(strategy_err)
                 else:
                     st.session_state.squad_data = strategy['opening_result']
+                    _opening_ids = [
+                        p.get('id') for p in strategy['opening_result'].get('squad', [])
+                        if p.get('id') is not None
+                    ]
+                    if len(_opening_ids) == 15:
+                        st.session_state['persisted_model_optimal_team_ids'] = list(_opening_ids)
+                        st.session_state['persisted_model_optimal_horizon'] = (
+                            int(target_gws[0]), int(target_gws[-1])
+                        )
                     st.session_state['manual_chip_strategy'] = strategy
                     st.session_state['manual_chip_strategy_signature'] = (
                         target_gws[0],
@@ -6326,11 +6776,11 @@ st.sidebar.info(
 )
 
 # Selected-range pool powers the existing optimizer.
-all_players = load_all_players(raw_data, target_gws)
+all_players = shared_load_all_players(raw_data, target_gws)
 
 # Full remaining-season pool powers chip comparisons without restricting the
 # analysis to whatever range was used to optimize the displayed squad.
-all_players_full = load_all_players(raw_data, available_gws)
+all_players_full = shared_load_all_players(raw_data, available_gws)
 
 if not all_players:
     st.error("🚫 No player data found for the selected Gameweek horizon.")
@@ -6398,11 +6848,43 @@ if horizon_changed:
     else:
         # No user-owned squad: normal model-following behaviour.
         st.session_state["team_squad_mode"] = "model"
-        _candidate_squad, squad_err = solve_optimal_squad(
-            all_players,
-            [],
-            budget=1000,
-        )
+        _team_progress = st.progress(6, text="Preparing optimizer candidate pool…")
+        _team_status = st.empty()
+        _solve_started = time.perf_counter()
+        # Empirical ETA only: the bar is intentionally capped below 95% until
+        # HiGHS actually returns, so it never falsely claims completion.
+        _eta_seconds = max(2.0, 1.8 + (0.72 * len(target_gws)))
+        with ThreadPoolExecutor(max_workers=1) as _executor:
+            _future = _executor.submit(
+                solve_optimal_squad,
+                all_players,
+                [],
+                None,
+                None,
+                1000,
+            )
+            while not _future.done():
+                _elapsed = max(0.0, time.perf_counter() - _solve_started)
+                _ratio = min(0.92, _elapsed / max(_eta_seconds, 0.1))
+                _pct = int(12 + (80 * _ratio))
+                _remaining = max(0, int(round(_eta_seconds - _elapsed)))
+                _team_progress.progress(
+                    _pct,
+                    text=(
+                        f"Optimizing recurring XI… about {_remaining}s remaining"
+                        if _remaining > 0
+                        else "Optimizing recurring XI… finishing final checks"
+                    ),
+                )
+                _team_status.caption(
+                    f"⏳ Solving {len(target_gws)}-GW squad + weekly XI model • elapsed {_elapsed:.1f}s"
+                )
+                time.sleep(0.20)
+            _candidate_squad, squad_err = _future.result()
+        _team_progress.progress(100, text="Optimization complete")
+        _team_status.empty()
+        time.sleep(0.08)
+        _team_progress.empty()
         if squad_err or not _candidate_squad:
             st.error(
                 "The optimizer could not produce a valid squad for the selected "
@@ -6418,6 +6900,16 @@ if horizon_changed:
             for p in new_horizon_squad
             if p.get("id") is not None
         ]
+        # Durable model target used by Transfers.  This is deliberately separate
+        # from the user's owned squad so Transfer Planner can converge toward the
+        # exact same-horizon Team solution without mistaking an imported squad for
+        # the model optimum.
+        st.session_state["persisted_model_optimal_team_ids"] = list(
+            st.session_state["persisted_team_squad_ids"]
+        )
+        st.session_state["persisted_model_optimal_horizon"] = (
+            int(target_gws[0]), int(target_gws[-1])
+        )
 
         archive_single_gw_model_prediction(
             st.session_state.squad_data,
@@ -6962,6 +7454,11 @@ if (
         _targets = dict(st.session_state.get("model_optimal_targets_by_horizon", {}) or {})
         _targets[_horizon_key] = {"player_ids": list(_target_ids), "prediction_mtime": _prediction_mtime}
         st.session_state["model_optimal_targets_by_horizon"] = _targets
+        # Team and Transfers can be open in separate browser tabs, which means
+        # separate Streamlit session_state objects. Persist only this deterministic
+        # model target (never the user's owned squad) so both tabs use the same
+        # destination for the same prediction snapshot + horizon.
+        save_model_optimal_target(int(target_gws[0]), int(target_gws[-1]), _target_ids)
 
 if squad_data:
     model_optimal_xi = squad_data.get("starting_xi", [])

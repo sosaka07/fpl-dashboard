@@ -1,0 +1,2037 @@
+"""Shared deterministic Team optimizer used by Team and Transfers.
+
+This module contains the football-agnostic squad/XI optimization logic so both
+pages resolve the same optimal 15 for the same prediction snapshot and horizon.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.sparse import csr_matrix, vstack as sparse_vstack
+from utils.common import normalize_position, extract_cost
+
+
+def extract_gw_xp_map(p, target_gws, optimizer=False):
+    """
+    Extract individual predicted xP for every GW.
+
+    Raw predicted_xp_by_gw is kept for UI/display.
+    optimizer_xp_by_gw is used only for squad/lineup decisions when available.
+    """
+    by_gw_dict = (
+        p.get('optimizer_xp_by_gw')
+        if optimizer
+        else p.get('predicted_xp_by_gw')
+    ) or p.get('predicted_xp_by_gw', {}) or {}
+    gw_xp_map = {}
+    
+    for gw in target_gws:
+        gw_key = f"GW{gw}"
+        val = None
+        if isinstance(by_gw_dict, dict) and gw_key in by_gw_dict:
+            val = by_gw_dict[gw_key]
+        else:
+            possible_keys = [f'gw{gw}_xp', f'gw_{gw}_xp', f'gameweek_{gw}_xp', f'gw{gw}_points']
+            for k in possible_keys:
+                if k in p and p[k] is not None:
+                    val = p[k]
+                    break
+
+        if val is None:
+            val = p.get('predicted_xP') or p.get('predicted_points') or p.get('xP') or 0.0
+
+        try:
+            gw_xp_map[gw_key] = max(0.0, float(val))
+        except (ValueError, TypeError):
+            gw_xp_map[gw_key] = 0.0
+
+    return gw_xp_map
+
+def extract_team_info(p, dynamic_team_map):
+    team_name = p.get('team_name') or p.get('club') or p.get('team_short_name')
+    if team_name and not str(team_name).isdigit():
+        return str(team_name), str(team_name)
+
+    team_id = p.get('team') or p.get('team_id') or p.get('team_code') or '1'
+    str_team_id = str(team_id).strip()
+
+    if str_team_id in dynamic_team_map:
+        return str_team_id, dynamic_team_map[str_team_id]
+
+    return str_team_id, "N/A"
+
+def load_all_players(raw_data, target_gws):
+    """Normalizes player pool from raw json for selected range of gameweeks."""
+    if not raw_data:
+        return []
+
+    dynamic_team_map = {}
+    if isinstance(raw_data, dict) and 'teams' in raw_data:
+        for t in raw_data['teams']:
+            tid = t.get('id') or t.get('code')
+            tname = t.get('name') or t.get('short_name')
+            if tid is not None and tname:
+                dynamic_team_map[str(tid)] = str(tname)
+
+    player_iterable = raw_data
+    if isinstance(raw_data, dict):
+        player_iterable = raw_data.get('elements') or raw_data.get('players') or raw_data.get('predictions') or list(raw_data.values())
+
+    players = []
+    seen_ids = set()
+
+    for p in player_iterable:
+        if not isinstance(p, dict):
+            continue
+
+        pos_id = normalize_position(p)
+        if pos_id is None:
+            continue
+            
+        p_id = p.get('id') or p.get('web_name') or p.get('name')
+        if p_id in seen_ids:
+            continue
+        seen_ids.add(p_id)
+
+        team_id, team_name = extract_team_info(p, dynamic_team_map)
+        gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=False)
+        optimizer_gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=True)
+        total_horizon_xp = sum(gw_xp_map.values())
+        optimizer_horizon_xp = sum(optimizer_gw_xp_map.values())
+        
+        p_copy = dict(p)
+        p_copy['id'] = p_id
+        p_copy['web_name'] = p.get('web_name') or p.get('name') or 'Player'
+        p_copy['element_type'] = pos_id
+        p_copy['team_id'] = team_id
+        p_copy['team_name'] = team_name
+        p_copy['gw_xp_map'] = gw_xp_map
+        p_copy['optimizer_gw_xp_map'] = optimizer_gw_xp_map
+        p_copy['predicted_points'] = round(total_horizon_xp, 2)
+        p_copy['optimizer_points'] = round(optimizer_horizon_xp, 2)
+        p_copy['team_defensive_reliability'] = float(
+            p.get('team_defensive_reliability', 1.0) or 1.0
+        )
+        p_copy['team_defensive_strength'] = float(
+            p.get('team_defensive_strength', 3.0) or 3.0
+        )
+        p_copy['defensive_team_strength_by_gw'] = (
+            p.get('defensive_team_strength_by_gw', {}) or {}
+        )
+        p_copy['team_defensive_quality_index'] = float(
+            p.get('team_defensive_quality_index', 0.35) or 0.35
+        )
+        p_copy['historical_team_cs_rate'] = float(
+            p.get('historical_team_cs_rate', 25.0) or 25.0
+        )
+        p_copy['historical_team_gc_per_match'] = float(
+            p.get('historical_team_gc_per_match', 1.45) or 1.45
+        )
+        p_copy['now_cost'] = extract_cost(p)
+        p_copy['status'] = p.get('status', 'a')
+        p_copy['availability_multiplier'] = float(p.get('availability_multiplier', 1.0) or 0.0)
+        p_copy['availability_label'] = p.get('availability_label', 'AVAILABLE')
+        p_copy['availability_chance'] = p.get('availability_chance', 100.0)
+        p_copy['news'] = p.get('news', '')
+        players.append(p_copy)
+
+    return players
+
+def horizon_weights(target_gws):
+    """
+    Opening-squad horizon weighting.
+
+    The Team page is an OPENING-SQUAD builder, not a transfer planner.
+    Therefore, when the user explicitly selects GW1-GW19, later fixtures must
+    still carry meaningful authority.
+
+    Instead of setting an aggressive per-week decay, define how much the LAST
+    selected GW should matter relative to the FIRST selected GW:
+
+      1 GW      -> 100%
+      2-3 GWs   -> ~96%
+      4-5 GWs   -> ~92%
+      6-10 GWs  -> ~84%
+      11-19 GWs -> ~75%
+      20+ GWs   -> ~70%
+
+    The per-GW decay is derived from that endpoint retention. Weights are then
+    normalized to mean 1.0 so the objective scale remains stable.
+
+    Example:
+      GW1-GW19: GW19 retains ~75% of GW1's weight, rather than collapsing to
+      roughly one-sixth of GW1 under the previous aggressive decay.
+    """
+    gws = list(target_gws or [])
+    if not gws:
+        return {}
+
+    horizon_len = len(gws)
+
+    if horizon_len <= 1:
+        return {f"GW{gws[0]}": 1.0}
+    elif horizon_len <= 3:
+        terminal_retention = 0.96
+    elif horizon_len <= 5:
+        terminal_retention = 0.92
+    elif horizon_len <= 10:
+        terminal_retention = 0.84
+    elif horizon_len <= 19:
+        terminal_retention = 0.75
+    else:
+        terminal_retention = 0.70
+
+    per_gw_decay = terminal_retention ** (1.0 / float(horizon_len - 1))
+
+    raw = [
+        (gw, per_gw_decay ** i)
+        for i, gw in enumerate(gws)
+    ]
+
+    mean_w = sum(w for _, w in raw) / len(raw)
+    if mean_w <= 0:
+        return {f"GW{gw}": 1.0 for gw in gws}
+
+    return {
+        f"GW{gw}": w / mean_w
+        for gw, w in raw
+    }
+
+def defensive_horizon_scale(target_gws):
+    """
+    How much structural defensive ceiling should influence squad selection.
+
+    One fixture should still be driven mainly by that fixture.
+    As the horizon grows, repeatable team defensive quality matters more.
+
+      1 GW   -> 0.00
+      5 GWs -> ~0.33
+      10 GWs-> ~0.75
+      13+    -> 1.00
+    """
+    horizon_len = max(1, len(list(target_gws or [])))
+    return max(0.0, min(1.0, (horizon_len - 1) / 12.0))
+
+def defensive_quality_multiplier(player, gw, target_gws):
+    """
+    Decision-only long-horizon team-quality adjustment.
+
+    For GKP/DEF:
+      historical clean sheets + goals conceded carry the strongest structural
+      importance because those positions receive 4 CS points.
+
+    For MID:
+      the same signal is applied at one-quarter strength because midfielders
+      receive 1 clean-sheet point.
+
+    FWD:
+      no defensive-quality bonus is applied because forwards receive no clean-
+      sheet points. Their team quality already reaches them through attacking xG,
+      FDR and fixture context in generate_predictions.py.
+
+    No club names are hardcoded.
+    """
+    pos = player.get('element_type')
+    if pos not in (1, 2, 3):
+        return 1.0
+
+    scale = defensive_horizon_scale(target_gws)
+
+    try:
+        quality = float(player.get('team_defensive_quality_index', 0.50) or 0.50)
+    except (TypeError, ValueError):
+        quality = 0.50
+    quality = max(0.0, min(1.0, quality))
+
+    try:
+        reliability = float(player.get('team_defensive_reliability', 0.80) or 0.80)
+    except (TypeError, ValueError):
+        reliability = 0.80
+    reliability = max(0.65, min(1.0, reliability))
+
+    # Convert quality around neutral 0.50 into a modest structural multiplier.
+    # At a full long horizon:
+    #   elite defence (~1.0) -> about +7%
+    #   average (~0.5)       -> neutral
+    #   weak (~0.1)          -> about -6%
+    adjustment = (quality - 0.50) * 0.14 * scale
+
+    # Low-evidence teams receive a small additional uncertainty discount.
+    adjustment += (reliability - 0.85) * 0.05 * scale
+
+    # MID gets only one CS point versus four for DEF/GKP.
+    if pos == 3:
+        adjustment *= 0.25
+
+    return max(0.90, min(1.08, 1.0 + adjustment))
+
+def team_defensive_profile(players, team_id, target_gws):
+    """
+    Team structural profile used by defensive-correlation control.
+    Returns historical defensive quality (0-1) and evidence reliability.
+    """
+    defenders = [
+        p for p in players
+        if str(p.get('team_id')) == str(team_id)
+        and p.get('element_type') in (1, 2)
+    ]
+
+    if not defenders:
+        return 0.50, 1.0
+
+    quality_values = []
+    reliability_values = []
+
+    for p in defenders:
+        try:
+            quality_values.append(
+                max(
+                    0.0,
+                    min(
+                        1.0,
+                        float(p.get('team_defensive_quality_index', 0.50) or 0.50),
+                    ),
+                )
+            )
+        except (TypeError, ValueError):
+            quality_values.append(0.50)
+
+        try:
+            reliability_values.append(
+                max(
+                    0.65,
+                    min(
+                        1.0,
+                        float(p.get('team_defensive_reliability', 1.0) or 1.0),
+                    ),
+                )
+            )
+        except (TypeError, ValueError):
+            reliability_values.append(1.0)
+
+    avg_quality = sum(quality_values) / len(quality_values)
+    avg_reliability = sum(reliability_values) / len(reliability_values)
+
+    return avg_quality, avg_reliability
+
+def bench_insurance_weight(player):
+    """
+    Small generic insurance value for a player while he is BENCHED.
+
+    Starting xP is worth 100%.
+    Bench xP is worth only a small fraction because bench players mainly provide
+    autosub/rotation cover rather than direct weekly points.
+
+    Backup goalkeepers receive less insurance value than outfield substitutes.
+    """
+    try:
+        availability = float(player.get('availability_multiplier', 1.0) or 0.0)
+    except (TypeError, ValueError):
+        availability = 1.0
+
+    availability = max(0.0, min(1.0, availability))
+    pos = player.get('element_type')
+
+    # Keep genuine autosub/rotation insurance, but do not let a strong expensive
+    # player earn too much objective value merely by sitting on the bench.
+    base = 0.005 if pos == 1 else 0.02
+    return base * availability
+
+def value_above_replacement(players):
+    """
+    Compute a light positional Value Above Replacement (VAR) tie-breaker.
+    The primary objective remains usable XI xP; VAR only helps allocate budget
+    more efficiently between near-equal solutions.
+    """
+    by_pos = {1: [], 2: [], 3: [], 4: []}
+    for p in players:
+        if p.get('element_type') in by_pos:
+            by_pos[p['element_type']].append(p)
+
+    replacement_by_pos = {}
+    for pos, group in by_pos.items():
+        if not group:
+            replacement_by_pos[pos] = 0.0
+            continue
+
+        # Use a lower-quartile viable baseline rather than the absolute minimum,
+        # which is often a non-playing player.
+        pts = sorted(float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) for p in group)
+        idx = max(0, min(len(pts) - 1, int(round((len(pts) - 1) * 0.30))))
+        replacement_by_pos[pos] = pts[idx]
+
+    vals = []
+    for p in players:
+        base = replacement_by_pos.get(p.get('element_type'), 0.0)
+        vals.append(max(0.0, float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) - base))
+    return np.array(vals, dtype=float)
+
+CLOSE_CALL_SECONDARY_MAX_BONUS = 0.60
+
+CLOSE_CALL_SECONDARY_MAX_PENALTY = -0.25
+
+def close_call_secondary_bonus(player, base_xp, gw=None, target_gws=None):
+    """Decision-only reliability adjustment for near-equal projections.
+
+    Generic evidence used:
+      * repeated 5+ point FPL returns across separate completed GWs;
+      * blank frequency (<=2 points when the player appeared);
+      * current form, with only a small bounded influence;
+      * starts/minutes sample authority.
+
+    The value may be mildly negative for a noisy small-sample profile.  It never
+    changes predicted_xP and cannot operate outside the Stage-2 raw-xP floor.
+    """
+    try:
+        base_xp = max(0.0, float(base_xp or 0.0))
+    except (TypeError, ValueError):
+        base_xp = 0.0
+
+    try:
+        minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        minutes = 0.0
+    try:
+        starts = max(0.0, float(player.get("starts", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        starts = 0.0
+
+    authority = min(1.0, max(minutes / 450.0, starts / 5.0))
+
+    history = player.get("current_season_history")
+    observed = 0
+    returns_5 = 0
+    blanks = 0
+    attacking_returns = 0
+    if isinstance(history, list):
+        for row in history:
+            if not isinstance(row, dict):
+                continue
+            try:
+                row_minutes = float(row.get("minutes", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                row_minutes = 0.0
+            if row_minutes <= 0.0:
+                continue
+            observed += 1
+            try:
+                pts = float(row.get("total_points", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                pts = 0.0
+            if pts >= 5.0:
+                returns_5 += 1
+            if pts <= 2.0:
+                blanks += 1
+            try:
+                goals = float(row.get("goals_scored", 0.0) or 0.0)
+                assists = float(row.get("assists", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                goals = assists = 0.0
+            if goals > 0.0 or assists > 0.0:
+                attacking_returns += 1
+
+    if observed > 0:
+        return_rate = returns_5 / observed
+        blank_rate = blanks / observed
+        reliability_signal = (0.55 * return_rate) + (0.45 * (1.0 - blank_rate))
+        reliability_bonus = 0.50 * authority * ((reliability_signal - 0.50) * 2.0)
+    else:
+        reliability_bonus = 0.0
+
+    # Repeated attacking returns add a little extra evidence, but the first
+    # return is deliberately ignored so one lucky event cannot drive selection.
+    repeat_attack_signal = min(1.0, max(0, attacking_returns - 1) / 3.0)
+    repeat_attack_bonus = 0.10 * authority * repeat_attack_signal
+
+    try:
+        form = max(0.0, float(player.get("form", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        form = 0.0
+    form_signal = max(-1.0, min(1.0, (form - base_xp) / 4.0))
+    form_bonus = 0.08 * authority * form_signal
+
+    # Sustained realised FPL output is confidence evidence, not a replacement for
+    # xG/xA.  After several full appearances, a player repeatedly beating the
+    # model mean gets a bounded close-call credit; one haul cannot earn much.
+    realised_bonus = 0.0
+    if observed >= 4:
+        try:
+            total_live_points = sum(
+                float(row.get('total_points', 0.0) or 0.0)
+                for row in history
+                if isinstance(row, dict) and float(row.get('minutes', 0.0) or 0.0) > 0.0
+            )
+            realised_ppg = total_live_points / max(1, observed)
+            realised_signal = max(0.0, min(1.0, (realised_ppg - base_xp) / 3.0))
+            sample_strength = min(1.0, observed / 6.0)
+            realised_bonus = 0.25 * authority * sample_strength * realised_signal
+        except (TypeError, ValueError):
+            realised_bonus = 0.0
+
+    value = reliability_bonus + repeat_attack_bonus + form_bonus + realised_bonus
+
+    # Long-horizon uncertainty: a 2-3 match live sample can be enough to identify
+    # a role, but not enough to assume the same attacking level for 13 GWs.  Apply
+    # a small decision-only uncertainty charge to thin samples; it disappears by
+    # roughly five full matches and never changes canonical xP.
+    if len(list(target_gws or [])) >= 8:
+        if minutes < 270.0:
+            value -= 0.16 * (1.0 - (minutes / 270.0))
+        elif minutes < 450.0:
+            value -= 0.06 * (1.0 - ((minutes - 270.0) / 180.0))
+
+    # Current-season evidence is strongest for the near future.  It should not be
+    # assumed to persist unchanged 10-13 Gameweeks ahead.  Keep full authority for
+    # the first five forecast weeks, then shrink the decision-only evidence toward
+    # neutral by 10% every two additional weeks.  Canonical xP is untouched.
+    try:
+        first_gw = min(int(x) for x in (target_gws or []) )
+        forecast_distance = max(0, int(gw) - first_gw) if gw is not None else 0
+    except (TypeError, ValueError):
+        forecast_distance = 0
+    if forecast_distance >= 5:
+        decay_steps = (forecast_distance - 4) / 2.0
+        evidence_authority = 0.90 ** decay_steps
+        value *= max(0.45, evidence_authority)
+
+    # For a 3-6 GW planning window, live evidence is unusually actionable: there
+    # is enough runway for repeated form/role to matter, but not so much distance
+    # that we should regress it heavily.  Strengthen ONLY this Stage-2 close-call
+    # evidence; canonical xP and the Stage-1 floor remain unchanged.
+    horizon_len = len(list(target_gws or []))
+    if 3 <= horizon_len <= 6:
+        value *= 1.20
+
+    return max(
+        CLOSE_CALL_SECONDARY_MAX_PENALTY,
+        min(CLOSE_CALL_SECONDARY_MAX_BONUS, value),
+    )
+
+def horizon_fixture_robustness_adjustment(player, gw, target_gws):
+    """Decision-only defensive fixture robustness; canonical xP is unchanged.
+
+    Long-horizon totals can overrate DefCon-heavy defenders because 2 appearance
+    points + DC can keep them near 4 xP even through fixtures where clean-sheet
+    upside is genuinely poor.  Use the model's own projected opponent-xG profile
+    and give extra weight to an immediately difficult cluster.  This acts only in
+    Stage 2 and therefore cannot override a clearly superior raw projection.
+    """
+    if player.get('element_type') not in (1, 2):
+        return 0.0
+
+    target_gws = list(target_gws or [])
+    if not target_gws:
+        return 0.0
+
+    xg_map = player.get('projected_opponent_xg_by_gw', {}) or {}
+    fixtures = player.get('upcoming_fixtures', {}) or {}
+    xgs = []
+    fdrs = []
+    for target_gw in target_gws:
+        key = f"GW{target_gw}"
+        try:
+            xg = float(xg_map.get(key))
+            if xg > 0:
+                xgs.append(xg)
+        except (TypeError, ValueError):
+            pass
+        info = fixtures.get(key, {}) if isinstance(fixtures, dict) else {}
+        try:
+            fdrs.append(max(1.0, min(5.0, float(info.get('team_fdr', 3.0) or 3.0))))
+        except (TypeError, ValueError):
+            fdrs.append(3.0)
+
+    adjustment = 0.0
+    if xgs:
+        red_share = sum(1 for x in xgs if x >= 1.55) / len(xgs)
+        green_share = sum(1 for x in xgs if x <= 1.05) / len(xgs)
+        front = xgs[: min(4, len(xgs))]
+        front_red_share = sum(1 for x in front if x >= 1.55) / max(1, len(front))
+        front_severe_share = sum(1 for x in front if x >= 1.90) / max(1, len(front))
+        front_avg = sum(front) / max(1, len(front))
+
+        adjustment -= 0.10 * red_share
+        adjustment -= 0.25 * front_red_share
+        adjustment -= 0.12 * front_severe_share
+        adjustment -= 0.15 * max(0.0, front_avg - 1.35)
+        adjustment += 0.04 * green_share
+    elif fdrs:
+        avg_fdr = sum(fdrs) / len(fdrs)
+        red_share = sum(1 for v in fdrs if v >= 4.0) / len(fdrs)
+        front = fdrs[: min(4, len(fdrs))]
+        front_red_share = sum(1 for v in front if v >= 4.0) / max(1, len(front))
+        adjustment -= 0.10 * max(0.0, avg_fdr - 3.0)
+        adjustment -= 0.12 * red_share
+        adjustment -= 0.10 * front_red_share
+
+    # In close calls, reward a genuinely strong defensive environment and
+    # discount a defence whose clean-sheet ceiling stays low across the horizon.
+    # This is deliberately small because CS probability is already inside raw xP.
+    cs_map = player.get('fixture_cs_prob_by_gw', {}) or {}
+    cs_vals = []
+    for target_gw in target_gws:
+        try:
+            cs_vals.append(float(cs_map.get(f"GW{target_gw}")))
+        except (TypeError, ValueError):
+            pass
+    if cs_vals:
+        avg_cs = sum(cs_vals) / len(cs_vals)
+        adjustment += max(-0.07, min(0.07, (avg_cs - 33.0) * 0.006))
+
+    return max(-0.32, min(0.12, adjustment))
+
+ROLE_RELIABLE_MINUTES_PER_COMPLETED_GW = 65.0
+
+ROLE_RELIABILITY_FLOOR = 0.68
+
+ROLE_START_SHARE = 0.65
+
+ROLE_MINUTES_SHARE = 0.35
+
+ROLE_EVIDENCE_DECAY_PER_FUTURE_GW = 0.25
+
+ROLE_EVIDENCE_MIN_FUTURE_WEIGHT = 0.10
+
+def live_role_reliability_multiplier(player, gw, target_gws):
+    """
+    Decision-only role reliability for the Team optimizer.
+
+    Why this exists:
+      Early in a season, a player can still carry an attractive model xP from
+      historical/preseason priors despite not playing in the live league data.
+      For FPL squad selection that is risky: a £5.0m player with 0 minutes in
+      GW1 should not automatically beat a similarly priced player who actually
+      started and played 65+ minutes.
+
+    Generic rule — NO player/team hardcoding:
+      - infer how many league rounds should have been completed before the first
+        optimized GW;
+      - treat 65 minutes per completed GW plus starts as strong role evidence;
+      - players meeting that evidence receive no penalty (1.00);
+      - weak/no live role evidence receives a bounded decision-only shrinkage;
+      - the evidence matters most for the immediate GW and fades over later GWs.
+
+    This never changes:
+      predicted_xP / displayed xP / prediction history / calibration.
+    It only changes who the optimizer prefers when choosing the legal squad/XI.
+    """
+    target_gws = list(target_gws or [])
+    if not target_gws:
+        return 1.0
+
+    first_gw = int(target_gws[0])
+
+    # No live-season evidence exists before GW1.
+    if first_gw <= 1:
+        return 1.0
+
+    # Approximate completed league opportunities before the optimization starts.
+    # For GW2 this is exactly one completed GW, which is the current use case.
+    completed_gws = max(1, first_gw - 1)
+
+    try:
+        live_minutes = max(0.0, float(player.get("minutes", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        live_minutes = 0.0
+
+    try:
+        live_starts = max(0.0, float(player.get("starts", 0.0) or 0.0))
+    except (TypeError, ValueError):
+        live_starts = 0.0
+
+    minute_target = ROLE_RELIABLE_MINUTES_PER_COMPLETED_GW * completed_gws
+    start_target = float(completed_gws)
+
+    minute_rate = min(1.0, live_minutes / max(minute_target, 1.0))
+    start_rate = min(1.0, live_starts / max(start_target, 1.0))
+
+    role_evidence = (
+        ROLE_START_SHARE * start_rate
+        + ROLE_MINUTES_SHARE * minute_rate
+    )
+
+    immediate_multiplier = (
+        ROLE_RELIABILITY_FLOOR
+        + (1.0 - ROLE_RELIABILITY_FLOOR) * role_evidence
+    )
+
+    # Current role evidence should strongly influence the next decision, but it
+    # should not permanently punish a player several GWs into the future.
+    future_distance = max(0, int(gw) - first_gw)
+    evidence_weight = max(
+        ROLE_EVIDENCE_MIN_FUTURE_WEIGHT,
+        1.0 - ROLE_EVIDENCE_DECAY_PER_FUTURE_GW * future_distance,
+    )
+
+    return (
+        1.0
+        - evidence_weight * (1.0 - immediate_multiplier)
+    )
+
+KEEPER_PLANNING_END_GW = 19
+
+KEEPER_FUTURE_WEEK_WEIGHT = 1.0
+
+KEEPER_VALUE_HURDLE_XP_PER_M = 4.0
+
+KEEPER_PLANNED_TRANSFER_COST_XP = 1.5
+
+FUTURE_FLEXIBILITY_VALUE_PER_M = 0.02
+
+def choose_keeper_backup(players):
+    """Pick one minimum-price insurance goalkeeper only."""
+    keepers = [
+        p for p in players
+        if p.get('element_type') == 1
+        and p.get('id') is not None
+        and p.get('now_cost') is not None
+        and p.get('status') != 'i'
+    ]
+    if len(keepers) < 2:
+        return None, {"status": "insufficient_keeper_pool"}
+
+    def expected_mins(player):
+        try:
+            return max(
+                0.0,
+                min(90.0, float(player.get('expected_minutes', 0.0) or 0.0)),
+            )
+        except (TypeError, ValueError):
+            return 0.0
+
+    min_cost = min(float(p.get('now_cost', 9999)) for p in keepers)
+    cheapest = [p for p in keepers if float(p.get('now_cost', 9999)) == min_cost]
+    backup = max(
+        cheapest,
+        key=lambda p: (
+            expected_mins(p),
+            float(p.get('selected_by_percent', 0.0) or 0.0),
+        ),
+    )
+
+    return backup.get('id'), {
+        "status": "backup_selected",
+        "backup_keeper": backup.get('web_name'),
+        "backup_keeper_cost": round(min_cost / 10.0, 1),
+    }
+
+def evaluate_planned_keeper_switch(
+    players,
+    current_keeper,
+    current_end_gw,
+    end_gw=KEEPER_PLANNING_END_GW,
+):
+    """Audit one possible keeper transfer after the current planning horizon."""
+    if not current_keeper:
+        return {
+            "planned_switch_gw": None,
+            "planned_future_keeper": None,
+            "planned_future_gain_xp": 0.0,
+        }
+
+    future_weeks = list(range(int(current_end_gw) + 1, int(end_gw) + 1))
+    if not future_weeks:
+        return {
+            "planned_switch_gw": None,
+            "planned_future_keeper": current_keeper.get('web_name'),
+            "planned_future_gain_xp": 0.0,
+        }
+
+    def gw_xp(player, gw):
+        key = f"GW{gw}"
+        for field in ("optimizer_xp_by_gw", "predicted_xp_by_gw"):
+            mapping = player.get(field, {}) or {}
+            if isinstance(mapping, dict) and key in mapping:
+                try:
+                    return max(0.0, float(mapping[key]))
+                except (TypeError, ValueError):
+                    pass
+        return 0.0
+
+    def expected_mins(player):
+        try:
+            return max(
+                0.0,
+                min(90.0, float(player.get('expected_minutes', 0.0) or 0.0)),
+            )
+        except (TypeError, ValueError):
+            return 0.0
+
+    viable = [
+        p for p in players
+        if p.get('element_type') == 1
+        and p.get('id') is not None
+        and p.get('status') != 'i'
+        and expected_mins(p) >= 75.0
+    ]
+
+    hold_xp = sum(gw_xp(current_keeper, gw) for gw in future_weeks)
+    best = current_keeper
+    best_gain = 0.0
+    best_required = 0.0
+
+    for candidate in viable:
+        if candidate.get('id') == current_keeper.get('id'):
+            continue
+
+        candidate_xp = sum(gw_xp(candidate, gw) for gw in future_weeks)
+        gain = candidate_xp - hold_xp
+        price_delta = max(
+            0.0,
+            (
+                float(candidate.get('now_cost', 0) or 0)
+                - float(current_keeper.get('now_cost', 0) or 0)
+            ) / 10.0,
+        )
+        required = (
+            KEEPER_PLANNED_TRANSFER_COST_XP
+            + price_delta * KEEPER_VALUE_HURDLE_XP_PER_M
+        )
+
+        if gain > best_gain and gain + 1e-9 >= required:
+            best = candidate
+            best_gain = gain
+            best_required = required
+
+    return {
+        "planned_switch_gw": (
+            int(current_end_gw) + 1
+            if best.get('id') != current_keeper.get('id')
+            else None
+        ),
+        "planned_future_keeper": best.get('web_name'),
+        "planned_future_gain_xp": round(best_gain, 3),
+        "planned_transfer_required_gain_xp": round(best_required, 3),
+        "hold_future_xp": round(hold_xp, 3),
+        "planned_future_xp": round(
+            sum(gw_xp(best, gw) for gw in future_weeks),
+            3,
+        ),
+    }
+
+def prune_optimizer_player_pool(players, target_gws, preserve_ids=None):
+    """Reduce the MILP candidate pool without changing the football model.
+
+    The raw prediction JSON contains hundreds of deep reserves who cannot enter a
+    rational £100m 15-man optimum but still multiply binary variables for every GW.
+    Keep a broad, position-balanced frontier: high xP, high value, cheap playable
+    enablers, strong live form, club coverage, and every explicitly preserved player.
+    This is used only for multi-GW model-built squads; one-GW and fully locked squads
+    remain exhaustive.
+    """
+    target_gws = list(target_gws or [])
+    if len(target_gws) <= 1 or len(players) <= 220:
+        return players
+
+    preserve = {str(x).strip() for x in (preserve_ids or []) if str(x).strip()}
+    selected = set()
+
+    def ident(p):
+        return str(p.get('id')).strip()
+
+    for p in players:
+        if ident(p) in preserve or str(p.get('web_name')).strip() in preserve:
+            selected.add(ident(p))
+
+    quotas = {1: 16, 2: 42, 3: 42, 4: 28}
+    value_quotas = {1: 8, 2: 14, 3: 14, 4: 10}
+    cheap_quotas = {1: 8, 2: 14, 3: 12, 4: 8}
+
+    for pos in (1, 2, 3, 4):
+        group = [p for p in players if int(p.get('element_type', 0) or 0) == pos]
+        if not group:
+            continue
+
+        def horizon_xp(p):
+            try:
+                return float(p.get('predicted_points', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                return 0.0
+
+        def cost_m(p):
+            try:
+                return max(3.5, float(p.get('now_cost', 0.0) or 0.0) / 10.0)
+            except (TypeError, ValueError):
+                return 20.0
+
+        ranked = sorted(group, key=horizon_xp, reverse=True)
+        for p in ranked[:quotas[pos]]:
+            selected.add(ident(p))
+
+        value_ranked = sorted(
+            group,
+            key=lambda p: horizon_xp(p) / max(cost_m(p), 0.1),
+            reverse=True,
+        )
+        for p in value_ranked[:value_quotas[pos]]:
+            selected.add(ident(p))
+
+        playable = []
+        for p in group:
+            try:
+                mins = float(p.get('expected_minutes', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                mins = 0.0
+            if mins >= 60.0 and p.get('status') != 'i':
+                playable.append(p)
+        cheap_ranked = sorted(playable, key=lambda p: (cost_m(p), -horizon_xp(p)))
+        for p in cheap_ranked[:cheap_quotas[pos]]:
+            selected.add(ident(p))
+
+        # Also retain a small set of true minimum-price dead/enabler options.
+        # These can be strategically useful even with low expected minutes.
+        floor_ranked = sorted(group, key=lambda p: (cost_m(p), -horizon_xp(p)))
+        for p in floor_ranked[:6]:
+            selected.add(ident(p))
+
+        form_ranked = sorted(
+            playable,
+            key=lambda p: float(p.get('form', 0.0) or 0.0),
+            reverse=True,
+        )
+        for p in form_ranked[:8]:
+            selected.add(ident(p))
+
+        # Preserve club coverage so the reduced pool cannot manufacture a false
+        # max-three-per-club bottleneck.
+        clubs = {}
+        for p in playable:
+            clubs.setdefault(str(p.get('team_id')), []).append(p)
+        for club_group in clubs.values():
+            for p in sorted(club_group, key=horizon_xp, reverse=True)[:2]:
+                selected.add(ident(p))
+
+    reduced = [p for p in players if ident(p) in selected]
+
+    # Safety: only accept the reduction if all legal positional minima remain far
+    # above the 2/5/5/3 squad requirements.
+    counts = {pos: sum(1 for p in reduced if int(p.get('element_type', 0) or 0) == pos) for pos in (1,2,3,4)}
+    if counts[1] < 8 or counts[2] < 20 or counts[3] < 20 or counts[4] < 12:
+        return players
+    return reduced
+
+def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None):
+    """
+    Joint MILP:
+      - chooses the legal 15-player squad;
+      - chooses a legal XI for every selected GW;
+      - maximizes weighted usable XI xP;
+      - optimizes one captain per selected GW as part of the MILP;
+      - gives bench players only a small insurance value;
+      - uses VAR and cost only as tiny tie-breakers.
+
+    Returns a dict compatible with the existing Team page structure.
+    """
+    if locked_player_ids is None:
+        locked_player_ids = []
+    chip_schedule = {
+        int(gw): str(chip)
+        for gw, chip in (chip_schedule or {}).items()
+        if chip
+    }
+
+    target_gws = list(target_gws or [])
+    if not players or not target_gws:
+        return None, "No players/Gameweeks available for optimization."
+
+    n = len(players)
+    g = len(target_gws)
+
+    # A complete 15-player user-owned squad (manual or imported from an FPL
+    # Entry ID) must be evaluated EXACTLY as owned.  Do not force the model's
+    # preferred cheap backup goalkeeper into that squad: doing so can create a
+    # 16th forced player and make an otherwise legal imported FPL squad
+    # infeasible.
+    locked_identity_set = {
+        str(pid).strip()
+        for pid in (locked_player_ids or [])
+        if pid is not None and str(pid).strip()
+    }
+    complete_user_owned_squad = len(locked_identity_set) == 15
+
+    backup_keeper_id = None
+    keeper_pair_audit = {
+        "status": (
+            "user_owned_squad_preserved"
+            if complete_user_owned_squad
+            else "not_applied"
+        )
+    }
+    if len(target_gws) > 1 and not complete_user_owned_squad:
+        backup_keeper_id, keeper_pair_audit = choose_keeper_backup(players)
+
+    # Multi-GW MILP speed: solve over the broad Pareto frontier rather than every
+    # deep reserve in the raw API pool. Preserve locks and the chosen backup GK.
+    _preserve_optimizer_ids = list(locked_identity_set)
+    if backup_keeper_id is not None:
+        _preserve_optimizer_ids.append(str(backup_keeper_id))
+    if not complete_user_owned_squad:
+        players = prune_optimizer_player_pool(
+            players, target_gws, preserve_ids=_preserve_optimizer_ids
+        )
+    n = len(players)
+    g = len(target_gws)
+
+    # Extend keeper planning to GW19 for short multi-GW wildcard horizons.
+    # Outfield selection/captaincy remains optimized only over target_gws.
+    keeper_future_gws = []
+    kg = len(keeper_future_gws)
+
+    # Variables:
+    # [ squad_i for i in n,
+    #   starter_(gw,i) for gw in g for i in n,
+    #   captain_(gw,i) for gw in g for i in n,
+    #   keeper_start_(future_gw,i) for future keeper-only weeks ]
+    #
+    # Future keeper variables model the best rotating keeper from the owned pair
+    # through GW19 without forcing the whole outfield squad onto that long horizon.
+    starter_offset = n
+    captain_offset = n + (g * n)
+    keeper_future_offset = n + (2 * g * n)
+    total_vars = n + (2 * g * n) + (kg * n)
+
+    # Raw xP is retained for display/reporting.
+    xp_by_gw = np.zeros((g, n), dtype=float)
+    # Decision-only xP includes defensive reliability shrinkage.
+    optimizer_xp_by_gw = np.zeros((g, n), dtype=float)
+
+    for gi, gw in enumerate(target_gws):
+        key = f"GW{gw}"
+        for i, p in enumerate(players):
+            raw_local = p.get('gw_xp_map', {}) or {}
+            raw_source = p.get('predicted_xp_by_gw', {}) or {}
+            opt_local = p.get('optimizer_gw_xp_map', {}) or {}
+            opt_source = p.get('optimizer_xp_by_gw', {}) or {}
+
+            raw_val = (
+                raw_local.get(key)
+                if isinstance(raw_local, dict) and key in raw_local
+                else raw_source.get(key)
+                if isinstance(raw_source, dict) and key in raw_source
+                else p.get('predicted_points', 0.0)
+            )
+            opt_val = (
+                opt_local.get(key)
+                if isinstance(opt_local, dict) and key in opt_local
+                else opt_source.get(key)
+                if isinstance(opt_source, dict) and key in opt_source
+                else raw_val
+            )
+
+            try:
+                xp_by_gw[gi, i] = max(0.0, float(raw_val))
+            except (TypeError, ValueError):
+                xp_by_gw[gi, i] = 0.0
+
+            try:
+                optimizer_base = max(0.0, float(opt_val))
+            except (TypeError, ValueError):
+                optimizer_base = xp_by_gw[gi, i]
+
+            # generate_predictions.py owns football/player xP. When upstream
+            # optimizer_xp_by_gw is available, its defensive fixture/team treatment
+            # has already been applied there, so Team.py must not apply a second
+            # defensive-quality multiplier.
+            #
+            # Keep the Team-only live-role reliability layer because it is a
+            # decision safeguard against stale/non-playing roles and does not alter
+            # displayed prediction xP.
+            has_upstream_optimizer = (
+                (
+                    isinstance(opt_local, dict)
+                    and key in opt_local
+                )
+                or (
+                    isinstance(opt_source, dict)
+                    and key in opt_source
+                )
+            )
+
+            defensive_fallback = (
+                1.0
+                if has_upstream_optimizer
+                else defensive_quality_multiplier(p, gw, target_gws)
+            )
+
+            _decision_base = (
+                optimizer_base
+                * defensive_fallback
+                * live_role_reliability_multiplier(p, gw, target_gws)
+            )
+            optimizer_xp_by_gw[gi, i] = (
+                _decision_base
+                + close_call_secondary_bonus(p, optimizer_base, gw=gw, target_gws=target_gws)
+                + horizon_fixture_robustness_adjustment(p, gw, target_gws)
+            )
+
+    weights = horizon_weights(target_gws)
+
+    # Keepers are evaluated across the full keeper-planning horizon, but their
+    # total influence is normalized to one positional slot over the user's
+    # selected horizon. This prevents 14 keeper weeks from overpowering five
+    # outfield weeks while still choosing the pair on GW6-GW19 rotation value.
+    selected_horizon_weight = max(
+        1e-9,
+        sum(float(weights.get(f"GW{gw}", 1.0)) for gw in target_gws),
+    )
+    keeper_planning_week_count = len(target_gws) + len(keeper_future_gws)
+    keeper_week_weight = (
+        selected_horizon_weight / keeper_planning_week_count
+        if keeper_planning_week_count > 0
+        else 1.0
+    )
+
+    weighted_xi_coeff = np.zeros(total_vars, dtype=float)
+    # Stage 1 uses displayed/raw XI + captain xP. Stage 2 is allowed to use the
+    # existing decision-only role/form/consistency evidence, but only inside a
+    # bounded raw-xP close-call window. Stage 3 then handles bench/bank economics
+    # inside a much tighter window so money-saving cannot undo a football upgrade.
+    primary_xi_coeff = np.zeros(total_vars, dtype=float)
+    performance_xi_coeff = np.zeros(total_vars, dtype=float)
+
+    # ------------------------------------------------------------------
+    # ROLE + CAPTAIN-AWARE OBJECTIVE
+    #
+    # Per player/per GW:
+    #   benched  -> only bench_weight × xP contributes
+    #   starter  -> full xP contributes
+    #   captain  -> one ADDITIONAL copy of xP contributes
+    #
+    # Linear form:
+    #   Squad_i   += bench_weight × xP
+    #   Starter_i += (1 - bench_weight) × xP
+    #   Captain_i += 1.0 × xP
+    #
+    # This makes the optimized squad maximize actual normal-captain FPL
+    # expectation rather than base XI points alone.
+    # ------------------------------------------------------------------
+    for gi, gw in enumerate(target_gws):
+        gw_w = weights.get(f"GW{gw}", 1.0)
+        start = starter_offset + gi * n
+        captain_start = captain_offset + gi * n
+        planned_chip = chip_schedule.get(gw)
+
+        for i, p in enumerate(players):
+            xp_val = optimizer_xp_by_gw[gi, i]
+            bench_w = bench_insurance_weight(p)
+
+            # Outfield slots use the selected-horizon GW weight. Goalkeepers use
+            # a normalized GW6-GW19 planning weight because managers rarely spend
+            # routine free transfers changing a fit keeper.
+            player_week_weight = (
+                keeper_week_weight
+                if p.get('element_type') == 1
+                else gw_w
+            )
+
+            if planned_chip == 'Bench Boost':
+                weighted_xi_coeff[i] += xp_val * player_week_weight
+                primary_xi_coeff[i] += xp_by_gw[gi, i] * player_week_weight
+                performance_xi_coeff[i] += xp_val * player_week_weight
+            else:
+                weighted_xi_coeff[i] += (
+                    xp_val * player_week_weight * bench_w
+                )
+                weighted_xi_coeff[start + i] += (
+                    xp_val * player_week_weight * (1.0 - bench_w)
+                )
+                primary_xi_coeff[start + i] += (
+                    xp_by_gw[gi, i] * player_week_weight
+                )
+                performance_xi_coeff[start + i] += (
+                    xp_val * player_week_weight
+                )
+
+            # Normal captaincy = one extra copy. Triple Captain = two extra
+            # copies on top of the starter's normal points. Captaincy is primary.
+            captain_multiplier = 2.0 if planned_chip == 'Triple Captain' else 1.0
+            weighted_xi_coeff[captain_start + i] += (
+                xp_val * gw_w * captain_multiplier
+            )
+            primary_xi_coeff[captain_start + i] += (
+                xp_by_gw[gi, i] * gw_w * captain_multiplier
+            )
+            performance_xi_coeff[captain_start + i] += (
+                xp_val * gw_w * captain_multiplier
+            )
+
+    # ------------------------------------------------------------------
+    # LONG-HORIZON GOALKEEPER ROTATION
+    # ------------------------------------------------------------------
+    # These weeks are SECONDARY only. Stage 1 still maximizes the selected
+    # GW6-GW10 (or user-selected) XI + captain objective. Stage 2 asks which
+    # keeper pair is best to own through GW19 and chooses the better owned
+    # goalkeeper in each future week.
+    for kgi, gw in enumerate(keeper_future_gws):
+        start = keeper_future_offset + kgi * n
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                continue
+
+            key = f"GW{gw}"
+            opt_map = p.get('optimizer_xp_by_gw', {}) or {}
+            raw_map = p.get('predicted_xp_by_gw', {}) or {}
+            value = (
+                opt_map.get(key)
+                if isinstance(opt_map, dict) and key in opt_map
+                else raw_map.get(key)
+                if isinstance(raw_map, dict) and key in raw_map
+                else 0.0
+            )
+            try:
+                value = max(0.0, float(value))
+            except (TypeError, ValueError):
+                value = 0.0
+
+            weighted_xi_coeff[start + i] += (
+                value * keeper_week_weight * KEEPER_FUTURE_WEEK_WEIGHT
+            )
+            primary_xi_coeff[start + i] += (
+                value * keeper_week_weight
+            )
+            performance_xi_coeff[start + i] += (
+                value * keeper_week_weight
+            )
+
+    # ------------------------------------------------------------------
+    # BENCH BUDGET EFFICIENCY
+    #
+    # A fixed multi-GW squad can legitimately contain a £6m defender who is on
+    # the GW4 bench if he starts often later in the horizon. What we want to
+    # discourage is *money parked on the bench for most of the horizon*.
+    #
+    # Charge a small penalty only on spend above a cheap viable positional
+    # baseline, then rebate that penalty in proportion to weighted GW starts.
+    # Therefore:
+    #   - starts essentially every selected GW -> penalty cancels;
+    #   - rotates in regularly                -> partial penalty only;
+    #   - expensive permanent bench player    -> full penalty.
+    #
+    # This is decision-only and never changes displayed player xP.
+    # ------------------------------------------------------------------
+    cost = np.array([float(p.get('now_cost', 0) or 0) for p in players], dtype=float)
+    total_horizon_weight = max(
+        1e-9,
+        sum(float(weights.get(f"GW{gw}", 1.0)) for gw in target_gws),
+    )
+    cheap_baseline_m = {1: 4.0, 2: 4.0, 3: 4.5, 4: 4.5}
+    bench_budget_penalty_per_m = 0.60
+
+    for i, p in enumerate(players):
+        pos = int(p.get('element_type', 0) or 0)
+        cost_m = cost[i] / 10.0
+        excess_cost_m = max(0.0, cost_m - cheap_baseline_m.get(pos, 4.5))
+        full_bench_cost_penalty = bench_budget_penalty_per_m * excess_cost_m
+
+        if full_bench_cost_penalty <= 0:
+            continue
+
+        # Squad selection pays the full "luxury reserve" cost first.
+        weighted_xi_coeff[i] -= full_bench_cost_penalty
+
+        # Every weighted start earns back its proportional share.
+        for gi, gw in enumerate(target_gws):
+            gw_w = float(weights.get(f"GW{gw}", 1.0))
+            start = starter_offset + gi * n
+            weighted_xi_coeff[start + i] += (
+                full_bench_cost_penalty * (gw_w / total_horizon_weight)
+            )
+
+    # ------------------------------------------------------------------
+    # XI-FIRST BUDGET CONCENTRATION — MULTI-GW DECISION LAYER
+    # ------------------------------------------------------------------
+    # A fixed 15-man squad can gain a tiny theoretical xP edge by spreading
+    # budget across several rotating players.  In practice, that can leave a
+    # stronger weekly starter unfunded while expensive assets sit out selected
+    # weeks.  Penalise only the money ABOVE a cheap viable positional floor for
+    # every weighted bench-week.  Minimum-price/dead bench slots are therefore
+    # intentionally unpenalised.
+    #
+    # This is generic, position-aware and decision-only:
+    #   - no player/team/formation hardcoding;
+    #   - a player who starts every selected GW pays no concentration penalty;
+    #   - a £6m+ rotation asset pays more than a £4.0-4.5m bench enabler;
+    #   - Stage 1 still protects raw XI + captain xP with an explicit floor.
+    # ------------------------------------------------------------------
+    if len(target_gws) > 1:
+        core_bench_penalty_per_m_per_week = 1.10
+
+        for i, p in enumerate(players):
+            pos = int(p.get('element_type', 0) or 0)
+            cost_m = cost[i] / 10.0
+            excess_cost_m = max(
+                0.0,
+                cost_m - cheap_baseline_m.get(pos, 4.5),
+            )
+            if excess_cost_m <= 0.0:
+                continue
+
+            per_week_penalty = (
+                core_bench_penalty_per_m_per_week * excess_cost_m
+            )
+
+            # Owning the player pays the reserve/opportunity-cost charge.
+            performance_xi_coeff[i] -= (
+                per_week_penalty * total_horizon_weight
+            )
+
+            # Every week he starts earns that week's charge back in full.
+            for gi, gw in enumerate(target_gws):
+                gw_w = float(weights.get(f"GW{gw}", 1.0))
+                start = starter_offset + gi * n
+                performance_xi_coeff[start + i] += (
+                    per_week_penalty * gw_w
+                )
+
+    # ------------------------------------------------------------------
+    # CLUB-SLOT OPPORTUNITY COST — GKP ONLY, STAGE 2
+    # ------------------------------------------------------------------
+    # A goalkeeper can be individually excellent yet consume the third slot of
+    # a club with three unusually strong outfield options.  Max-3-per-club is
+    # already enforced by the MILP; this small close-call charge makes the
+    # *opportunity cost* explicit when an alternative keeper is nearly equal.
+    # No club/player names are hard-coded.
+    if len(target_gws) > 1:
+        team_third_outfield_avg = {}
+        for team in teams if 'teams' in locals() else sorted(set(str(p.get('team_id')) for p in players)):
+            candidates = []
+            for p in players:
+                if str(p.get('team_id')) != str(team) or p.get('element_type') == 1:
+                    continue
+                try:
+                    mins = float(p.get('expected_minutes', 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    mins = 0.0
+                if mins < 60.0:
+                    continue
+                avg = float(p.get('optimizer_points', p.get('predicted_points', 0.0)) or 0.0) / max(1, len(target_gws))
+                candidates.append(avg)
+            candidates.sort(reverse=True)
+            team_third_outfield_avg[str(team)] = candidates[2] if len(candidates) >= 3 else 0.0
+
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                continue
+            third_avg = team_third_outfield_avg.get(str(p.get('team_id')), 0.0)
+            # Only activate when the third outfield option itself projects like a
+            # credible recurring starter.  The cap keeps this strictly close-call.
+            slot_pressure = max(0.0, third_avg - 4.0)
+            performance_xi_coeff[i] -= min(3.00, slot_pressure * 10.0)
+
+    # Cheap autosub defender quality — Stage 3 only.  When two squad structures
+    # are already virtually tied, prefer a low-cost, secure-minute defender with
+    # repeatable defensive-contribution volume over a similarly priced low-floor
+    # placeholder.  This rewards the Thomas/Egan/Mendy/O'Shea *type* generically;
+    # no player or club is hard-coded and starting-XI xP remains primary.
+    if len(target_gws) > 1:
+        for i, p in enumerate(players):
+            if p.get('element_type') != 2:
+                continue
+            try:
+                cost_m = float(p.get('now_cost', 0.0) or 0.0) / 10.0
+                mins = float(p.get('expected_minutes', 0.0) or 0.0)
+                dc90 = float(p.get('current_dc_per_90', p.get('predicted_dc_per_90', 0.0)) or 0.0)
+                dc_xp = float(p.get('predicted_dc_xP', 0.0) or 0.0)
+            except (TypeError, ValueError):
+                continue
+            if cost_m > 4.5 or mins < 65.0:
+                continue
+            dc_signal = max(0.0, min(1.0, (dc90 - 6.0) / 7.0))
+            dc_xp_signal = max(0.0, min(1.0, dc_xp / 0.75))
+            weighted_xi_coeff[i] += 0.18 * (0.65 * dc_signal + 0.35 * dc_xp_signal)
+
+    # Secondary tie-breakers.
+    var = value_above_replacement(players)
+    weighted_xi_coeff[:n] += var * 0.003
+
+    # Bank is allowed and useful. Within the tiny Stage-1 XI tolerance, reward a
+    # cheaper 15-man structure so future returning/form players are easier to
+    # reach with one transfer instead of forcing a second funding transfer.
+    weighted_xi_coeff[:n] -= (
+        (cost / 10.0) * FUTURE_FLEXIBILITY_VALUE_PER_M
+    )
+
+    rows = []
+    lbs = []
+    ubs = []
+
+    def add_row(coeff, lb, ub):
+        # The joint squad + weekly-XI model is extremely sparse: most
+        # constraints touch only a handful of the thousands of binary variables.
+        # Convert each row immediately so GW1-19 does not retain thousands of
+        # dense all-zero arrays in memory.
+        rows.append(csr_matrix(np.asarray(coeff, dtype=float).reshape(1, -1)))
+        lbs.append(lb)
+        ubs.append(ub)
+
+    # Squad constraints.
+    squad_slice = slice(0, n)
+    pos_masks = {
+        1: np.array([1.0 if p.get('element_type') == 1 else 0.0 for p in players]),
+        2: np.array([1.0 if p.get('element_type') == 2 else 0.0 for p in players]),
+        3: np.array([1.0 if p.get('element_type') == 3 else 0.0 for p in players]),
+        4: np.array([1.0 if p.get('element_type') == 4 else 0.0 for p in players]),
+    }
+
+    coeff = np.zeros(total_vars); coeff[squad_slice] = 1.0
+    add_row(coeff, 15, 15)
+
+    for pos, required in [(1,2),(2,5),(3,5),(4,3)]:
+        coeff = np.zeros(total_vars); coeff[squad_slice] = pos_masks[pos]
+        add_row(coeff, required, required)
+
+    # Keeper architecture:
+    # one minimum-price backup is fixed; the MAIN goalkeeper is selected by the
+    # full 15-man optimization, so his extra cost is compared with every possible
+    # outfield use of that budget rather than an arbitrary keeper-only hurdle.
+    if backup_keeper_id is not None:
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                continue
+
+            if p.get('id') == backup_keeper_id:
+                coeff = np.zeros(total_vars)
+                coeff[i] = 1.0
+                add_row(coeff, 1.0, 1.0)
+                continue
+
+            try:
+                keeper_expected_minutes = max(
+                    0.0,
+                    min(90.0, float(p.get('expected_minutes', 0.0) or 0.0)),
+                )
+            except (TypeError, ValueError):
+                keeper_expected_minutes = 0.0
+
+            if keeper_expected_minutes < 70.0 or p.get('status') == 'i':
+                coeff = np.zeros(total_vars)
+                coeff[i] = 1.0
+                add_row(coeff, 0.0, 0.0)
+
+    coeff = np.zeros(total_vars); coeff[squad_slice] = cost
+    add_row(coeff, 0, budget)
+
+    teams = sorted(set(str(p.get('team_id')) for p in players))
+    for team in teams:
+        mask = np.array([1.0 if str(p.get('team_id')) == team else 0.0 for p in players])
+        coeff = np.zeros(total_vars); coeff[squad_slice] = mask
+        add_row(coeff, 0, 3)
+
+    # --------------------------------------------------------------
+    # DEFENSIVE CORRELATION CONTROL
+    #
+    # One cheap defender from a weak/uncertain defence can be a rational
+    # enabler. Two defensive slots tied to the same low-ceiling defence is a
+    # different risk, especially across a multi-GW planning horizon.
+    #
+    # This is generic: no promoted team or club name is hardcoded.
+    # --------------------------------------------------------------
+    horizon_len = len(target_gws)
+
+    if horizon_len >= 4:
+        for team in teams:
+            avg_strength, avg_reliability = team_defensive_profile(
+                players,
+                team,
+                target_gws,
+            )
+
+            # Use the actual horizon clean-sheet environment as the decisive
+            # concentration test.  This allows doubles from genuinely strong
+            # defences while preventing two slots being tied to a defence with a
+            # low CS ceiling and a cluster of red fixtures.
+            team_defs = [
+                p for p in players
+                if str(p.get('team_id')) == str(team)
+                and p.get('element_type') in (1, 2)
+            ]
+            cs_values = []
+            fdr_values = []
+            if team_defs:
+                ref = team_defs[0]
+                cs_map = ref.get('fixture_cs_prob_by_gw', {}) or {}
+                fixtures = ref.get('upcoming_fixtures', {}) or {}
+                for target_gw in target_gws:
+                    key = f"GW{target_gw}"
+                    try:
+                        cs_values.append(float(cs_map.get(key)))
+                    except (TypeError, ValueError):
+                        pass
+                    info = fixtures.get(key, {}) if isinstance(fixtures, dict) else {}
+                    try:
+                        fdr_values.append(float(info.get('team_fdr', 3.0) or 3.0))
+                    except (TypeError, ValueError):
+                        fdr_values.append(3.0)
+
+            avg_cs = (sum(cs_values) / len(cs_values)) if cs_values else 40.0
+            red_count = sum(1 for v in fdr_values if v >= 4.0)
+            red_share = red_count / max(1, len(fdr_values))
+
+            low_ceiling_defence = (
+                avg_cs < 35.0
+                and (red_count >= 2 or red_share >= 0.25)
+            )
+
+            if not low_ceiling_defence:
+                continue
+
+            defensive_mask = np.array([
+                1.0
+                if (
+                    str(p.get('team_id')) == team
+                    and p.get('element_type') in (1, 2)
+                )
+                else 0.0
+                for p in players
+            ])
+
+            # At most one GKP/DEF from a low-ceiling defence by default.
+            #
+            # IMPORTANT: manual locks are explicit user requirements. If the user
+            # locks two defensive assets from the same team (e.g. GK + DEF), this
+            # diversification safeguard must NOT make the MILP infeasible.
+            locked_set_preview = {
+                str(pid).strip()
+                for pid in (locked_player_ids or [])
+                if pid is not None and str(pid).strip()
+            }
+            locked_defensive_count = sum(
+                1
+                for p in players
+                if (
+                    str(p.get('team_id')) == team
+                    and p.get('element_type') in (1, 2)
+                    and (
+                        str(p.get('id')).strip() in locked_set_preview
+                        or str(p.get('web_name')).strip() in locked_set_preview
+                    )
+                )
+            )
+
+            defensive_cap = max(1, locked_defensive_count)
+
+            coeff = np.zeros(total_vars)
+            coeff[squad_slice] = defensive_mask
+            add_row(coeff, 0, defensive_cap)
+
+    # Lock players into squad.
+    # Compare IDs as strings because FPL API element IDs and prediction JSON IDs
+    # can arrive as int/string representations of the same value.
+    locked_set = {
+        str(pid).strip()
+        for pid in (locked_player_ids or [])
+        if pid is not None and str(pid).strip()
+    }
+    lower_bounds = np.zeros(total_vars, dtype=float)
+    upper_bounds = np.ones(total_vars, dtype=float)
+
+    # Generic club-slot opportunity-cost guard for goalkeepers.  Evaluate the
+    # selected horizon directly from the GW maps (rather than a cached aggregate)
+    # so a premium keeper cannot quietly consume the third club slot when a
+    # near-equal keeper from another club unlocks a materially stronger outfielder.
+    keeper_slot_blocked_ids = set()
+    if len(target_gws) > 1 and not complete_user_owned_squad:
+        keeper_candidates = [p for p in players if p.get('element_type') == 1]
+
+        def _horizon_avg_xp(p):
+            vals = []
+            raw = p.get('gw_xp_map', {}) or p.get('predicted_xp_by_gw', {}) or {}
+            for _gw in target_gws:
+                try:
+                    vals.append(float(raw.get(f"GW{_gw}", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    vals.append(0.0)
+            return sum(vals) / max(1, len(vals))
+
+        def _club_key(p):
+            return str(p.get('team_id') or p.get('team_name') or '').strip().lower()
+
+        keeper_avg = {str(p.get('id')): _horizon_avg_xp(p) for p in keeper_candidates}
+        for keeper in keeper_candidates:
+            team = _club_key(keeper)
+            outfield_options = []
+            for candidate in players:
+                if _club_key(candidate) != team or candidate.get('element_type') == 1:
+                    continue
+                try:
+                    mins = float(candidate.get('expected_minutes', 0.0) or 0.0)
+                    cost_m = float(candidate.get('now_cost', 0.0) or 0.0) / 10.0
+                except (TypeError, ValueError):
+                    mins, cost_m = 0.0, 20.0
+                if mins < 60.0:
+                    continue
+                avg = _horizon_avg_xp(candidate)
+                outfield_options.append((avg, cost_m, candidate))
+            outfield_options.sort(key=lambda x: x[0], reverse=True)
+            if len(outfield_options) < 3 or outfield_options[2][0] < 4.10:
+                continue
+
+            # Opportunity cost must also be economically meaningful.  A costly
+            # third outfielder with only moderate xP is not the same as a strong
+            # value starter being blocked by the goalkeeper club slot.
+            third_avg, third_cost_m, _third_player = outfield_options[2]
+            third_value_utility = third_avg - (0.25 * third_cost_m)
+            if third_value_utility < 2.65:
+                continue
+
+            other_keeper_avgs = [
+                keeper_avg.get(str(other.get('id')), 0.0)
+                for other in keeper_candidates
+                if _club_key(other) != team
+                and float(other.get('expected_minutes', 0.0) or 0.0) >= 70.0
+                and other.get('status') != 'i'
+            ]
+            if not other_keeper_avgs:
+                continue
+            best_other = max(other_keeper_avgs)
+            this_keeper = keeper_avg.get(str(keeper.get('id')), 0.0)
+
+            # A <=0.30 xP/GW keeper edge is a close call if the club's third
+            # outfielder itself projects as a recurring starter.  Leave that slot
+            # available and let the joint MILP compare the complete combinations.
+            if this_keeper <= best_other + 0.30:
+                keeper_slot_blocked_ids.add(str(keeper.get('id')))
+
+    represented_gws = target_gws
+    single_gw_mode = len(represented_gws) == 1
+
+    for i, p in enumerate(players):
+        player_is_locked = (
+            str(p.get('id')).strip() in locked_set
+            or str(p.get('web_name')).strip() in locked_set
+        )
+
+        if (
+            str(p.get('id')).strip() in keeper_slot_blocked_ids
+            and not player_is_locked
+        ):
+            upper_bounds[i] = 0.0
+
+        # For a complete imported/user-owned 15-man squad, availability affects
+        # XI choice/xP but must NOT remove the player from ownership.  Otherwise
+        # loading a real squad containing one injured/suspended player silently
+        # changes the squad or makes the locked solve infeasible.
+        if (
+            single_gw_mode
+            and float(p.get('availability_multiplier', 1.0) or 0.0) <= 0.0
+            and not (complete_user_owned_squad and player_is_locked)
+        ):
+            upper_bounds[i] = 0.0
+
+        if player_is_locked and upper_bounds[i] > 0.0:
+            lower_bounds[i] = 1.0
+
+    # GW-specific XI + captain constraints.
+    for gi, gw in enumerate(target_gws):
+        start = starter_offset + gi * n
+        end = start + n
+        captain_start = captain_offset + gi * n
+        captain_end = captain_start + n
+
+        # Exactly 11 starters.
+        coeff = np.zeros(total_vars); coeff[start:end] = 1.0
+        add_row(coeff, 11, 11)
+
+        # Exactly 1 GK.
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[1]
+        add_row(coeff, 1, 1)
+
+        # Legal formation bounds.
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[2]
+        add_row(coeff, 3, 5)
+
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[3]
+        add_row(coeff, 2, 5)
+
+        coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[4]
+        add_row(coeff, 1, 3)
+
+        # Exactly one captain each GW.
+        coeff = np.zeros(total_vars); coeff[captain_start:captain_end] = 1.0
+        add_row(coeff, 1, 1)
+
+        for i in range(n):
+            # Starter_i <= Squad_i
+            coeff = np.zeros(total_vars)
+            coeff[start + i] = 1.0
+            coeff[i] = -1.0
+            add_row(coeff, -np.inf, 0.0)
+
+            # Captain_i <= Starter_i
+            coeff = np.zeros(total_vars)
+            coeff[captain_start + i] = 1.0
+            coeff[start + i] = -1.0
+            add_row(coeff, -np.inf, 0.0)
+
+    # Future keeper-only weeks: exactly one owned goalkeeper is selected.
+    # Non-goalkeepers are explicitly disabled for these variables.
+    for kgi, gw in enumerate(keeper_future_gws):
+        start = keeper_future_offset + kgi * n
+        end = start + n
+
+        coeff = np.zeros(total_vars)
+        coeff[start:end] = pos_masks[1]
+        add_row(coeff, 1, 1)
+
+        for i, p in enumerate(players):
+            if p.get('element_type') != 1:
+                upper_bounds[start + i] = 0.0
+                continue
+
+            # future_keeper_start_i <= Squad_i
+            coeff = np.zeros(total_vars)
+            coeff[start + i] = 1.0
+            coeff[i] = -1.0
+            add_row(coeff, -np.inf, 0.0)
+
+    # Keep the joint MILP sparse. This preserves the exact optimization model
+    # while substantially reducing the dense matrix build/memory cost on long
+    # horizons such as GW1-GW19.
+    A = sparse_vstack(rows, format="csr")
+    constraints = LinearConstraint(A, np.array(lbs), np.array(ubs))
+    bounds = Bounds(lower_bounds, upper_bounds)
+    integrality = np.ones(total_vars)
+
+    # ------------------------------------------------------------------
+    # THREE-STAGE LEXICOGRAPHIC OPTIMIZATION
+    # ------------------------------------------------------------------
+    # Stage 1: maximize visible/raw XI + captain xP.
+    # Stage 2: inside a bounded multi-GW robustness window, use the
+    # existing decision evidence (role reliability, live form and repeated
+    # returns) to decide between similarly projected players. This is where a
+    # sustained performer can beat a near-equal raw-xP alternative.
+    # Stage 3: bench/bank economics are allowed only inside a much tighter
+    # window, so saving money cannot undo the football decision from Stage 2.
+    # Horizon-sensitive close-call policy. A one-GW horizon is effectively a
+    # Free Hit / best-team-for-this-week problem, so raw fixture-specific xP
+    # must dominate and form/consistency may only break near-identical calls.
+    # Multi-GW horizons can accept a small amount of theoretical rotation xP
+    # when that buys a materially stronger, more stable core XI.  The Stage-1
+    # raw-xP floor still caps the sacrifice, so this cannot override a clearly
+    # superior football projection.
+    single_gw_free_hit_mode = len(target_gws) == 1
+    if single_gw_free_hit_mode:
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.05
+    elif len(target_gws) >= 8:
+        # Deep-horizon raw xP is inherently less certain because today's form,
+        # role and team strength cannot be assumed unchanged 8-13 weeks ahead.
+        # Give Stage 2 a slightly wider robustness window there, while canonical
+        # xP remains the hard Stage-1 reference and still limits the sacrifice.
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.50
+    else:
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.30
+    BUDGET_TIEBREAK_TOLERANCE_PER_GW = (
+        0.01 if single_gw_free_hit_mode else 0.02
+    )
+
+    _milp_options = {"presolve": True, "mip_rel_gap": 0.0005}
+    primary_res = milp(
+        c=-primary_xi_coeff,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints,
+        options=_milp_options,
+    )
+
+    if not primary_res.success or primary_res.x is None:
+        return None, (
+            "No legal squad could be found for the selected locks and horizon. "
+            "Check budget, position limits, max-3-per-team, and player availability."
+        )
+
+    primary_optimum = float(np.dot(primary_xi_coeff, primary_res.x))
+    performance_close_call = (
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW * total_horizon_weight
+    )
+
+    # Stage 2: performance evidence may only operate inside the raw-xP close-call
+    # band. It cannot rescue a clearly inferior football projection.
+    primary_floor_row = csr_matrix(primary_xi_coeff.reshape(1, -1))
+    A_stage2 = sparse_vstack([A, primary_floor_row], format="csr")
+    constraints_stage2 = LinearConstraint(
+        A_stage2,
+        np.append(np.array(lbs), primary_optimum - performance_close_call),
+        np.append(np.array(ubs), np.inf),
+    )
+
+    performance_res = milp(
+        c=-performance_xi_coeff,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints_stage2,
+        options=_milp_options,
+    )
+
+    if not performance_res.success or performance_res.x is None:
+        performance_res = primary_res
+
+    performance_optimum = float(
+        np.dot(performance_xi_coeff, performance_res.x)
+    )
+    performance_raw_score = float(
+        np.dot(primary_xi_coeff, performance_res.x)
+    )
+    budget_tolerance = BUDGET_TIEBREAK_TOLERANCE_PER_GW * total_horizon_weight
+
+    # Stage 3: price/bench/flexibility only break near-identical Stage-2
+    # solutions. Preserve both the performance decision and nearly all of its raw
+    # XI/captain xP.
+    performance_floor_row = csr_matrix(performance_xi_coeff.reshape(1, -1))
+    raw_stage3_floor_row = csr_matrix(primary_xi_coeff.reshape(1, -1))
+    A_stage3 = sparse_vstack(
+        [A, performance_floor_row, raw_stage3_floor_row],
+        format="csr",
+    )
+    constraints_stage3 = LinearConstraint(
+        A_stage3,
+        np.append(
+            np.array(lbs),
+            [
+                performance_optimum - budget_tolerance,
+                performance_raw_score - budget_tolerance,
+            ],
+        ),
+        np.append(np.array(ubs), [np.inf, np.inf]),
+    )
+
+    res = milp(
+        c=-weighted_xi_coeff,
+        integrality=integrality,
+        bounds=bounds,
+        constraints=constraints_stage3,
+        options=_milp_options,
+    )
+
+    # Defensive fallbacks: Stage 2 and Stage 1 are already legal solutions.
+    if not res.success or res.x is None:
+        res = performance_res if performance_res.x is not None else primary_res
+
+    squad_idx = np.where(res.x[:n] > 0.5)[0]
+    squad = [players[i] for i in squad_idx]
+
+    # ------------------------------------------------------------------
+    # FIXED-SQUAD WEEKLY XI RE-SELECTION
+    # ------------------------------------------------------------------
+    # The joint MILP is allowed to use budget/bench economics to decide which
+    # 15 players are worth owning. Once those 15 are fixed, however, price must
+    # not influence the weekly XI. Re-select every GW using decision xP only.
+    first_gw = target_gws[0]
+    first_xi, bench, formation, _ = choose_best_weekly_xi(squad, first_gw)
+
+    # Real, unweighted horizon XI + captain xP for audit/display.
+    horizon_xp = 0.0
+    horizon_captain_bonus_xp = 0.0
+    weekly_xi = {}
+    weekly_captain = {}
+
+    for gi, gw in enumerate(target_gws):
+        xi, week_bench, week_formation, week_display_xp = choose_best_weekly_xi(
+            squad, gw
+        )
+        weekly_xi[f"GW{gw}"] = [p.get('id') for p in xi]
+        horizon_xp += week_display_xp
+
+        planned_chip = chip_schedule.get(gw)
+
+        if planned_chip == 'Bench Boost':
+            horizon_xp += sum(player_gw_xp(p, gw) for p in week_bench)
+
+        captain = max(
+            xi,
+            key=lambda p: fixed_squad_decision_xp(p, gw),
+            default=None,
+        )
+        if captain is not None:
+            weekly_captain[f"GW{gw}"] = captain.get('id')
+            captain_copies = 2.0 if planned_chip == 'Triple Captain' else 1.0
+            horizon_captain_bonus_xp += (
+                player_gw_xp(captain, gw) * captain_copies
+            )
+
+    squad_keepers = [p for p in squad if p.get('element_type') == 1]
+    primary_keeper = next(
+        (p for p in squad_keepers if p.get('id') != backup_keeper_id),
+        squad_keepers[0] if squad_keepers else None,
+    )
+    keeper_pair_audit = {
+        **keeper_pair_audit,
+        "current_keeper": (
+            primary_keeper.get('web_name') if primary_keeper else None
+        ),
+        "current_keeper_cost": (
+            round(float(primary_keeper.get('now_cost', 0) or 0) / 10.0, 1)
+            if primary_keeper else None
+        ),
+        "current_pair_cost": round(
+            sum(float(p.get('now_cost', 0) or 0) for p in squad_keepers) / 10.0,
+            1,
+        ),
+        **evaluate_planned_keeper_switch(
+            players,
+            primary_keeper,
+            max(target_gws),
+            KEEPER_PLANNING_END_GW,
+        ),
+    }
+
+    return {
+        "formation": formation,
+        "total_xp": round(horizon_xp, 2),
+        "captain_bonus_xp": round(horizon_captain_bonus_xp, 2),
+        "captain_adjusted_total_xp": round(
+            horizon_xp + horizon_captain_bonus_xp,
+            2,
+        ),
+        "squad_cost": round(sum(float(p.get('now_cost', 0) or 0) for p in squad) / 10.0, 1),
+        "starting_xi": first_xi,
+        "bench": bench,
+        "squad": squad,
+        "weekly_xi_ids": weekly_xi,
+        "weekly_captain_ids": weekly_captain,
+        "optimization_method": "joint_squad_weekly_xi_xi_first_v23",
+        "optimization_audit": {
+            "candidate_pool_size": int(n),
+            "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
+            "stage2_squad": [players[i].get('web_name') for i in np.where(performance_res.x[:n] > 0.5)[0]],
+            "stage1_raw_objective": round(primary_optimum, 4),
+            "stage2_raw_objective": round(performance_raw_score, 4),
+            "stage2_performance_objective": round(performance_optimum, 4),
+        },
+        "keeper_pair_audit": keeper_pair_audit,
+        "keeper_planning_gws": keeper_future_gws,
+        "future_keeper_rotation_ids": {
+            f"GW{gw}": next(
+                (
+                    players[i].get('id')
+                    for i in range(n)
+                    if res.x[keeper_future_offset + kgi * n + i] > 0.5
+                ),
+                None,
+            )
+            for kgi, gw in enumerate(keeper_future_gws)
+        },
+        "planned_chip_schedule": {
+            str(gw): chip for gw, chip in sorted(chip_schedule.items())
+        },
+        "horizon_weights": {
+            str(gw): round(weights.get(f"GW{gw}", 1.0), 4)
+            for gw in target_gws
+        },
+    }, None
+
+def player_gw_xp(player, gw):
+    """Read one player's xP for one GW without depending on the active UI range."""
+    gw_key = f'GW{gw}'
+
+    local_map = player.get('gw_xp_map', {}) or {}
+    if isinstance(local_map, dict) and gw_key in local_map:
+        try:
+            return max(0.0, float(local_map[gw_key]))
+        except (TypeError, ValueError):
+            pass
+
+    raw_map = player.get('predicted_xp_by_gw', {}) or {}
+    if isinstance(raw_map, dict) and gw_key in raw_map:
+        try:
+            return max(0.0, float(raw_map[gw_key]))
+        except (TypeError, ValueError):
+            pass
+
+    return 0.0
+
+def fixed_squad_decision_xp(player, gw):
+    """Weekly-XI authority: use the same displayed/raw xP shown to the user.
+
+    Availability and expected minutes are already embedded upstream in predicted
+    xP. Once the legal 15-player squad is fixed, hidden price, bench, form or
+    role tie-breakers must not make a lower displayed-xP player start ahead of a
+    higher displayed-xP player.
+    """
+    return player_gw_xp(player, gw)
+
+def choose_best_weekly_xi(squad, gw):
+    """
+    Pick the best legal XI from an existing 15-player squad for one GW.
+
+    Selection uses displayed/raw xP only. Player price, bench-budget rebates and
+    squad-construction tie-breakers cannot change who starts once the squad exists.
+    """
+    if not squad:
+        return [], [], '', 0.0
+
+    gkps = [p for p in squad if p.get('element_type') == 1]
+    defs = [p for p in squad if p.get('element_type') == 2]
+    mids = [p for p in squad if p.get('element_type') == 3]
+    fwds = [p for p in squad if p.get('element_type') == 4]
+
+    if len(gkps) < 2 or len(defs) < 5 or len(mids) < 5 or len(fwds) < 3:
+        return [], [], '', 0.0
+
+    starting_gkp = max(gkps, key=lambda p: fixed_squad_decision_xp(p, gw))
+    bench_gkp = [p for p in gkps if p is not starting_gkp][0]
+
+    valid_formations = [
+        (3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1),
+        (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3),
+    ]
+
+    best_xi = []
+    best_bench = []
+    best_formation = ''
+    best_xp = -1.0
+
+    for d_count, m_count, f_count in valid_formations:
+        top_defs = sorted(defs, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:d_count]
+        top_mids = sorted(mids, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:m_count]
+        top_fwds = sorted(fwds, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:f_count]
+
+        xi = [starting_gkp] + top_defs + top_mids + top_fwds
+        decision_xp = sum(fixed_squad_decision_xp(p, gw) for p in xi)
+        xi_xp = sum(player_gw_xp(p, gw) for p in xi)
+
+        if decision_xp > best_xp:
+            best_xp = decision_xp
+            best_xi = xi
+            best_formation = f'{d_count}-{m_count}-{f_count}'
+            remaining = [p for p in squad if p not in xi and p is not bench_gkp]
+            remaining = sorted(remaining, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)
+            best_bench = [bench_gkp] + remaining[:3]
+
+    display_xp = sum(player_gw_xp(p, gw) for p in best_xi)
+    return best_xi, best_bench, best_formation, max(0.0, display_xp)
+
+
+
+def compute_model_optimal_target(start_gw, end_gw, prediction_path=None, chip_schedule=None, budget=1000):
+    """Compute the exact shared model-optimal 15 for one horizon.
+
+    This is the transfer-first fallback: when Team has not yet populated the
+    cross-tab registry, Transfers can resolve the same deterministic target
+    directly from the latest prediction snapshot.
+    """
+    start_gw, end_gw = int(start_gw), int(end_gw)
+    if end_gw < start_gw:
+        start_gw, end_gw = end_gw, start_gw
+    gws = list(range(start_gw, end_gw + 1))
+    path = Path(prediction_path or Path(__file__).resolve().parents[1] / "fpl_predictions_latest.json")
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return None, "Prediction file unavailable or invalid."
+    players = load_all_players(raw, gws)
+    result, err = solve_joint_squad_and_xi(
+        players,
+        gws,
+        locked_player_ids=[],
+        budget=int(budget),
+        chip_schedule=chip_schedule or {},
+    )
+    if err or not result:
+        return None, err or "Could not compute model-optimal target."
+    ids = [str(p.get("id")) for p in (result.get("squad", []) or []) if p.get("id") is not None]
+    if len(ids) != 15 or len(set(ids)) != 15:
+        return None, "Shared optimizer did not return a legal 15-player target."
+    return {"player_ids": ids, "result": result, "gws": gws}, None
+
