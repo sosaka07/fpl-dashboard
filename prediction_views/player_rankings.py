@@ -350,6 +350,11 @@ def render_player_rankings(
                     _components.get("attack_assist_expectation_pre_reconcile", _row.get("predicted_xa", 0.0)),
                 )
             )
+            # The visible scoring components sum to the pre-calibration xP.
+            # The canonical Pred xP can then receive a bounded final calibration
+            # (for example forecast-memory/self-correction).  Keep the overlay
+            # anchored to the exact same canonical value shown in the rankings
+            # table and expose the residual adjustment as its own auditable row.
             _component_total = (
                 safe_num(_components.get("appearance"))
                 + safe_num(_components.get("clean_sheet"))
@@ -360,6 +365,12 @@ def render_player_rankings(
                 - safe_num(_components.get("goals_conceded_penalty"))
                 - safe_num(_components.get("discipline_penalty"))
             )
+            _canonical_xp = safe_num(_row.get("predicted_xP"))
+            if not _canonical_xp and _components:
+                _canonical_xp = safe_num(
+                    _components.get("final_xp_before_player_calibration", _component_total)
+                )
+            _final_adjustment = _canonical_xp - _component_total if _components else 0.0
 
             _opp = str(_row.get("opponent_team", "N/A") or "N/A")
             _team = str(_row.get("team_name", _row.get("team_venue", "N/A")) or "N/A")
@@ -369,12 +380,8 @@ def render_player_rankings(
                 "team": _team,
                 "opponent": _opp,
                 "price": round(safe_num(_row.get("now_cost_m", safe_num(_row.get("now_cost")) / 10.0)), 1),
-                "predicted_xp": round(
-                    _component_total
-                    if _components
-                    else safe_num(_row.get("predicted_xP")),
-                    2,
-                ),
+                # Always use the same canonical xP as the main table.
+                "predicted_xp": round(_canonical_xp, 2),
                 "expected_minutes": round(safe_num(_row.get("expected_minutes")), 1),
                 "predicted_xg": round(_goal_x, 3),
                 "predicted_xa": round(_assist_x, 3),
@@ -398,7 +405,8 @@ def render_player_rankings(
                     "saves": round(safe_num(_components.get("saves")), 4),
                     "goals_conceded_penalty": round(safe_num(_components.get("goals_conceded_penalty")), 4),
                     "discipline_penalty": round(safe_num(_components.get("discipline_penalty")), 4),
-                    "calculated_total": round(_component_total, 4),
+                    "model_calibration": round(_final_adjustment, 4),
+                    "calculated_total": round(_component_total + _final_adjustment, 4),
                 },
             })
 
@@ -916,6 +924,7 @@ def render_player_rankings(
                         if (p.position === 'GKP') rowsHtml.push(breakdownRow('Saves', `${{Number(p.predicted_xsaves).toFixed(3)}} xSaves ÷ 3`, c.saves));
                         if (Number(c.goals_conceded_penalty || 0) > 0) rowsHtml.push(breakdownRow('Goals conceded', 'Expected FPL deduction', -Number(c.goals_conceded_penalty)));
                         if (Number(c.discipline_penalty || 0) > 0) rowsHtml.push(breakdownRow('Discipline', 'Expected card deduction', -Number(c.discipline_penalty)));
+                        if (Math.abs(Number(c.model_calibration || 0)) >= 0.005) rowsHtml.push(breakdownRow('Model calibration', 'Forecast-memory / final calibration', Number(c.model_calibration)));
                         document.getElementById('ppo-breakdown').innerHTML = rowsHtml.join('');
                         document.getElementById('ppo-total').textContent = `${{Number(p.predicted_xp).toFixed(2)}} xP`;
                         overlay.classList.add('open');
