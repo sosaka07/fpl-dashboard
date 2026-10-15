@@ -21,6 +21,7 @@ from utils.shared_team_optimizer import (
     horizon_weights as _shared_horizon_weights,
     live_role_reliability_multiplier,
     player_reliability_profile,
+    risk_adjusted_selection_bonus,
 )
 from utils.model_target_registry import load_model_optimal_target
 
@@ -197,6 +198,7 @@ def _shared_decision_horizon_score(player, gws):
         decision = (
             base * live_role_reliability_multiplier(player, gw, gws)
             + close_call_secondary_bonus(player, base, gw=gw, target_gws=gws)
+            + risk_adjusted_selection_bonus(player, base, gw=gw, target_gws=gws)
             + horizon_fixture_robustness_adjustment(player, gw, gws)
         )
         total += decision * float(weights.get(key, 1.0))

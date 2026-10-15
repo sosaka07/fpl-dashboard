@@ -428,6 +428,21 @@ def player_reliability_profile(player):
     repeatability = 0.50 + sample_authority * (repeatability - 0.50)
     reliability_score = 100.0 * ((0.85 * repeatability) + (0.15 * role_security))
 
+    # Active FPL availability doubt is a separate forward-looking reliability
+    # risk.  A player who was reliable while healthy should not keep the same
+    # selection confidence while currently flagged.  This does not alter
+    # canonical xP; it only informs the robust Team decision layer.
+    try:
+        availability = float(player.get("availability_multiplier", 1.0) or 0.0)
+    except (TypeError, ValueError):
+        availability = 1.0
+    availability = max(0.0, min(1.0, availability))
+    status = str(player.get("status", "a") or "a").lower()
+    if status == "a" and availability >= 0.999:
+        availability = 1.0
+    availability_penalty = 50.0 * max(0.0, 1.0 - availability)
+    adjusted_reliability_score = max(0.0, min(100.0, reliability_score - availability_penalty))
+
     return {
         "meaningful_apps": n,
         "useful_4_count": useful_4,
@@ -438,8 +453,63 @@ def player_reliability_profile(player):
         "blank_rate": blanks / n if n else 0.0,
         "sample_authority": sample_authority,
         "role_security": role_security,
-        "score": max(0.0, min(100.0, reliability_score)),
+        "availability": availability,
+        "raw_score": max(0.0, min(100.0, reliability_score)),
+        "score": adjusted_reliability_score,
     }
+
+def risk_adjusted_selection_bonus(player, base_xp, gw=None, target_gws=None):
+    """Bounded reliability/availability utility for multi-GW Team selection.
+
+    Canonical xP remains Stage 1.  Stage 2 asks how trustworthy that xP is.
+    The adjustment is intentionally measured in xP-per-GW equivalents so the
+    MILP can compare a volatile projected return with a repeatable one without
+    pretending reliability is itself expected points.
+
+    Reliability authority rises with horizon length because uncertainty compounds
+    over repeated starts.  Current injury/doubt flags add a separate downside
+    term that decays over the first few forecast weeks; the current-GW mean xP
+    may already contain an availability multiplier upstream, so this is a small
+    risk premium rather than a second availability multiplication.
+    """
+    target_gws = list(target_gws or [])
+    h = len(target_gws)
+    if h <= 1:
+        reliability_scale = 0.08
+    elif h <= 3:
+        reliability_scale = 0.24
+    elif h <= 6:
+        reliability_scale = 0.38
+    else:
+        reliability_scale = 0.46
+
+    profile = player_reliability_profile(player)
+    authority = float(profile.get("sample_authority", 0.0) or 0.0)
+    score = float(profile.get("score", 50.0) or 50.0)
+    # 60 is deliberately near-neutral: established 70-80 reliability earns
+    # meaningful credit, while repeated blanks/weak samples are discounted.
+    reliability_signal = max(-1.0, min(1.0, (score - 60.0) / 22.0))
+    bonus = reliability_scale * authority * reliability_signal
+
+    # Require evidence: tiny samples should not receive a large bonus/penalty.
+    if int(profile.get("meaningful_apps", 0) or 0) < 3:
+        bonus *= 0.45
+
+    try:
+        availability = float(profile.get("availability", 1.0) or 0.0)
+    except (TypeError, ValueError):
+        availability = 1.0
+    availability = max(0.0, min(1.0, availability))
+    if availability < 0.999:
+        try:
+            first_gw = min(int(x) for x in target_gws)
+            distance = max(0, int(gw) - first_gw) if gw is not None else 0
+        except (TypeError, ValueError):
+            distance = 0
+        persistence = (1.0, 0.72, 0.50, 0.32, 0.18)[min(distance, 4)] if distance <= 4 else 0.10
+        bonus -= 1.00 * (1.0 - availability) * persistence
+
+    return max(-0.55, min(0.55, bonus))
 
 def close_call_secondary_bonus(player, base_xp, gw=None, target_gws=None):
     """Decision-only evidence for near-equal canonical projections.
@@ -926,6 +996,23 @@ def prune_optimizer_player_pool(players, target_gws, preserve_ids=None):
         for p in form_ranked[:8]:
             selected.add(ident(p))
 
+        # Reliability/robustness frontier.  A raw-xP-only pruning pass can drop
+        # exactly the players the Stage-2 model is supposed to consider (for
+        # example a same-price player with slightly lower xP but far stronger
+        # repeated returns).  Keep a small, generic set of the most reliable
+        # established options at every position before the MILP is built.
+        reliability_ranked = sorted(
+            playable,
+            key=lambda p: (
+                float(player_reliability_profile(p).get('score', 0.0) or 0.0),
+                float(player_reliability_profile(p).get('sample_authority', 0.0) or 0.0),
+                horizon_xp(p),
+            ),
+            reverse=True,
+        )
+        for p in reliability_ranked[:14]:
+            selected.add(ident(p))
+
         # Preserve club coverage so the reduced pool cannot manufacture a false
         # max-three-per-club bottleneck.
         clubs = {}
@@ -1095,6 +1182,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             optimizer_xp_by_gw[gi, i] = (
                 _decision_base
                 + close_call_secondary_bonus(p, optimizer_base, gw=gw, target_gws=target_gws)
+                + risk_adjusted_selection_bonus(p, optimizer_base, gw=gw, target_gws=target_gws)
                 + horizon_fixture_robustness_adjustment(p, gw, target_gws)
             )
 
@@ -1369,7 +1457,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             authority = float(rel.get('sample_authority', 0.0) or 0.0)
             if rel_score < 70.0 or useful_rate < 0.60:
                 continue
-            stability_bonus = min(0.90, 0.10 * (rel_score - 70.0) * authority)
+            horizon_core_scale = 1.0 if len(target_gws) <= 6 else 1.25
+            stability_bonus = min(1.20, 0.10 * (rel_score - 70.0) * authority * horizon_core_scale)
             performance_xi_coeff[i] += stability_bonus
 
     # Cheap autosub defender quality — Stage 3 only.  When two squad structures
@@ -1800,9 +1889,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         # role and team strength cannot be assumed unchanged 8-13 weeks ahead.
         # Give Stage 2 a slightly wider robustness window there, while canonical
         # xP remains the hard Stage-1 reference and still limits the sacrifice.
-        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.55
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.90
     else:
-        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.30
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.70
     BUDGET_TIEBREAK_TOLERANCE_PER_GW = (
         0.01 if single_gw_free_hit_mode else 0.02
     )
