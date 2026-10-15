@@ -373,25 +373,36 @@ CLOSE_CALL_SECONDARY_MAX_BONUS = 0.55
 CLOSE_CALL_SECONDARY_MAX_PENALTY = -0.25
 
 def player_reliability_profile(player):
-    """Return a generic, sample-aware reliability profile for completed GWs.
+    """Return a dynamic, season-aware reliability profile for completed GWs.
 
     Reliability is intentionally separate from canonical xP.  It measures how
     repeatably a player has produced a useful FPL floor across meaningful
-    appearances, rather than rewarding one large haul.
+    appearances and how much of the *season-to-date* reliability target the
+    player has actually earned.
 
-    A meaningful appearance is 60+ minutes.  We track both:
-      * useful scores: 4+ points (a practical non-blank/floor result);
+    A meaningful appearance is 60+ minutes.  We track:
+      * useful scores: 4+ points;
       * strong returns: 5+ points;
       * hard blanks: <=2 points.
 
-    Rates are shrunk toward neutral when the sample is small, so a 2/2 start
-    does not outrank an established 5/6 or 6/6 profile.
+    The required number of useful returns rises automatically as the season
+    grows.  The target is ~74% of completed GWs, rounded to the nearest whole
+    return.  That gives the intended early-season progression (for example
+    4/6, 5/7, 6/8, 7/9, 7/10) without hard-coding individual gameweeks.
+    Players who miss meaningful appearances also lose evidence/coverage, so a
+    short hot spell cannot retain a mature reliability score indefinitely.
     """
     history = player.get("current_season_history") or []
     meaningful = []
+    completed_gws = 0
     for row in history if isinstance(history, list) else []:
         if not isinstance(row, dict):
             continue
+        try:
+            rnd = int(float(row.get("round", 0) or 0))
+        except (TypeError, ValueError):
+            rnd = 0
+        completed_gws = max(completed_gws, rnd)
         try:
             mins = float(row.get("minutes", 0.0) or 0.0)
         except (TypeError, ValueError):
@@ -404,18 +415,41 @@ def player_reliability_profile(player):
             pts = 0.0
         meaningful.append(pts)
 
+    # Fallback for incomplete history rows: infer completed rounds from the
+    # player's next GW, but never manufacture more history than we have seen.
+    if completed_gws <= 0:
+        try:
+            completed_gws = max(0, int(player.get("next_gameweek", 1) or 1) - 1)
+        except (TypeError, ValueError):
+            completed_gws = 0
+
     n = len(meaningful)
     useful_4 = sum(1 for pts in meaningful if pts >= 4.0)
     returns_5 = sum(1 for pts in meaningful if pts >= 5.0)
     blanks = sum(1 for pts in meaningful if pts <= 2.0)
 
-    # Three pseudo-matches of neutral prior prevent early-season 1/1 or 2/2
-    # samples from looking perfectly reliable.
+    # Dynamic season threshold.  74% with round-half-up reproduces the desired
+    # progression while remaining generic for every future GW.
+    if completed_gws > 0:
+        required_useful = max(1, int((0.74 * completed_gws) + 0.5))
+    else:
+        required_useful = max(1, int((0.74 * max(1, n)) + 0.5))
+
+    target_attainment = min(1.0, useful_4 / float(required_useful)) if required_useful else 0.0
+    season_coverage = min(1.0, n / float(completed_gws)) if completed_gws > 0 else 0.0
+
+    # Neutral prior prevents 1/1 or 2/2 samples from looking perfectly reliable.
     prior_n = 1.5
     useful_rate = (useful_4 + 0.50 * prior_n) / (n + prior_n) if n or prior_n else 0.50
     return_rate = (returns_5 + 0.40 * prior_n) / (n + prior_n) if n or prior_n else 0.40
     nonblank_rate = ((n - blanks) + 0.60 * prior_n) / (n + prior_n) if n or prior_n else 0.60
-    sample_authority = min(1.0, n / 6.0)
+
+    # Evidence authority now grows with the season denominator instead of
+    # becoming permanently "full" after six appearances.  A player who keeps
+    # playing 60+ minutes every week can retain full authority; missed starts,
+    # cameos and long absences reduce it automatically.
+    evidence_denominator = max(6, completed_gws) if completed_gws > 0 else 6
+    sample_authority = min(1.0, n / float(evidence_denominator))
 
     try:
         expected_minutes = max(0.0, min(90.0, float(player.get("expected_minutes", 0.0) or 0.0)))
@@ -423,15 +457,22 @@ def player_reliability_profile(player):
         expected_minutes = 0.0
     role_security = expected_minutes / 90.0
 
-    repeatability = (0.55 * useful_rate) + (0.25 * return_rate) + (0.20 * nonblank_rate)
-    # Pull repeatability itself toward neutral until enough meaningful starts exist.
+    repeatability = (
+        (0.40 * useful_rate)
+        + (0.20 * return_rate)
+        + (0.15 * nonblank_rate)
+        + (0.25 * target_attainment)
+    )
+    # Coverage matters increasingly as the season grows: reliable players need
+    # to keep producing, not merely preserve an old 4/6 record into GW15+.
+    coverage_factor = 0.75 + (0.25 * season_coverage)
+    repeatability *= coverage_factor
+    # Pull repeatability toward neutral until enough season evidence exists.
     repeatability = 0.50 + sample_authority * (repeatability - 0.50)
     reliability_score = 100.0 * ((0.85 * repeatability) + (0.15 * role_security))
 
-    # Active FPL availability doubt is a separate forward-looking reliability
-    # risk.  A player who was reliable while healthy should not keep the same
-    # selection confidence while currently flagged.  This does not alter
-    # canonical xP; it only informs the robust Team decision layer.
+    # Active FPL availability doubt is a forward-looking reliability risk.
+    # This does not alter canonical xP; it informs the robust Team decision layer.
     try:
         availability = float(player.get("availability_multiplier", 1.0) or 0.0)
     except (TypeError, ValueError):
@@ -444,7 +485,11 @@ def player_reliability_profile(player):
     adjusted_reliability_score = max(0.0, min(100.0, reliability_score - availability_penalty))
 
     return {
+        "completed_gws": completed_gws,
         "meaningful_apps": n,
+        "required_useful_returns": required_useful,
+        "target_attainment": target_attainment,
+        "season_coverage": season_coverage,
         "useful_4_count": useful_4,
         "returns_5_count": returns_5,
         "blank_count": blanks,
@@ -2060,7 +2105,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_xi_first_v24",
+        "optimization_method": "joint_squad_weekly_xi_xi_first_v25_dynamic_reliability",
         "optimization_audit": {
             "candidate_pool_size": int(n),
             "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],

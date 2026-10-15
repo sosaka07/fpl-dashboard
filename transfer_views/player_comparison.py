@@ -338,6 +338,7 @@ def _render_player_comparison(player_a, player_b, gws):
         ("xP / GW", fmt(a_horizon_xp/horizon_len,2), fmt(b_horizon_xp/horizon_len,2), a_horizon_xp/horizon_len, b_horizon_xp/horizon_len),
         ("Robust decision score", fmt(a_decision_score,2), fmt(b_decision_score,2), a_decision_score, b_decision_score),
         ("Reliability score", fmt(a_rel["score"],0), fmt(b_rel["score"],0), a_rel["score"], b_rel["score"]),
+        ("Useful returns / dynamic target", f"{a_rel['useful_4_count']}/{a_rel['required_useful_returns']}", f"{b_rel['useful_4_count']}/{b_rel['required_useful_returns']}", a_rel['target_attainment'], b_rel['target_attainment']),
         ("Useful 4+ Rate", f"{a_rel['useful_4_rate']*100:.0f}%", f"{b_rel['useful_4_rate']*100:.0f}%", a_rel['useful_4_rate'], b_rel['useful_4_rate']),
         ("Model self-correction / GW", f"{a_resid_adj:+.2f}", f"{b_resid_adj:+.2f}", a_resid_adj, b_resid_adj),
         ("Prior xP error / match", f"{a_resid_err:+.2f}", f"{b_resid_err:+.2f}", -abs(a_resid_err), -abs(b_resid_err)),
