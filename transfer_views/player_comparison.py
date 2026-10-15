@@ -455,7 +455,33 @@ def _render_player_comparison(player_a, player_b, gws):
     .pc-model-verdict{width:min(100%,860px);margin:10px auto 18px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,#16e58a 10%,var(--fpl-card) 90%);border:1px solid color-mix(in srgb,#16e58a 34%,var(--fpl-text) 10%);color:var(--fpl-text);font-size:.82rem;line-height:1.35}
     .st-key-transfer_compare_position_a div[role="radiogroup"],.st-key-transfer_compare_position_b div[role="radiogroup"]{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:.32rem!important;width:100%!important}.st-key-transfer_compare_position_a div[role="radiogroup"]>label,.st-key-transfer_compare_position_b div[role="radiogroup"]>label{justify-content:center!important;text-align:center!important;border:1px solid color-mix(in srgb,var(--text-color) 15%,transparent)!important;border-radius:10px!important;padding:.35rem .15rem!important}.st-key-transfer_compare_position_a div[role="radiogroup"]>label>div:first-child,.st-key-transfer_compare_position_b div[role="radiogroup"]>label>div:first-child{display:none!important}.st-key-transfer_compare_position_a div[role="radiogroup"]>label p,.st-key-transfer_compare_position_b div[role="radiogroup"]>label p{margin:0!important;font-weight:800!important;text-align:center!important}.st-key-transfer_compare_position_a div[role="radiogroup"]>label:has(input:checked),.st-key-transfer_compare_position_b div[role="radiogroup"]>label:has(input:checked){border-color:#ff7a00!important;background:color-mix(in srgb,#ff7a00 12%,var(--background-color) 88%)!important}
     @media(max-width:640px){.transfer-player-compare{width:100%}.transfer-player-compare .pc-head{grid-template-columns:36% 32% 32%}.pc-player{padding:8px 2px 7px!important}.pc-name{font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pc-meta{font-size:.54rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pc-fixtures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 2px;padding:0 2px}.pc-fixture-pill{width:100%;padding:3px 2px;font-size:.43rem}.transfer-player-compare th,.transfer-player-compare td{padding:6px 4px;font-size:.67rem}.pc-model-verdict{width:100%;font-size:.72rem;padding:10px 11px}}
-    </style>
+    
+/* v8: uniform button palette */
+.st-key-transfer_compare_mode_players button,
+.st-key-transfer_compare_mode_combinations button,
+.st-key-transfer_compare_add_player button,
+.st-key-transfer_compare_remove_player button {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border: 1px solid color-mix(in srgb,var(--fpl-text) 18%,transparent) !important;
+    box-shadow: 0 2px 8px color-mix(in srgb,var(--fpl-text) 7%,transparent) !important;
+}
+.st-key-transfer_compare_mode_players button:hover,
+.st-key-transfer_compare_mode_combinations button:hover,
+.st-key-transfer_compare_add_player button:hover,
+.st-key-transfer_compare_remove_player button:hover {
+    border-color: #ff7a00 !important;
+    background: color-mix(in srgb,#ff7a00 7%,var(--fpl-card) 93%) !important;
+}
+.st-key-transfer_compare_mode_players button[kind="primary"],
+.st-key-transfer_compare_mode_combinations button[kind="primary"] {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border: 2px solid #ff7a00 !important;
+    font-weight: 900 !important;
+}
+
+</style>
     """
     comparison_html = textwrap.dedent(f"""
     {css}
@@ -466,6 +492,508 @@ def _render_player_comparison(player_a, player_b, gws):
     <div class="pc-model-verdict"><strong>Pairwise robust preference: {html.escape(winner_name)}</strong><br>{'<br>'.join(html.escape(line) for line in verdict_lines)}</div>
     """).strip()
     st.markdown(comparison_html, unsafe_allow_html=True)
+
+
+
+
+def _render_multi_player_comparison(selected_players, gws):
+    """Render a single responsive 2-5 player comparison table.
+
+    The visual structure is intentionally identical for every player count so the
+    page does not jump between a special pairwise layout and a different multi-player
+    layout.  The table progressively tightens spacing for 4-5 players and only falls
+    back to horizontal scrolling on genuinely narrow screens.
+    """
+    selected_players = list(selected_players or [])
+    if len(selected_players) < 2:
+        return
+    gws = list(gws or [])
+    horizon_len = max(1, len(gws))
+
+    records = []
+    for p in selected_players:
+        hist = _comparison_history_summary(p)
+        rel = player_reliability_profile(p)
+        xp = float(_weighted_horizon_xp(p, gws) or 0.0)
+        decision = float(_shared_decision_horizon_score(p, gws) or 0.0)
+        exp_mins = _get_expected_minutes(p)
+        form = float(p.get("form", 0.0) or 0.0)
+        resid_adj = float(p.get("forecast_residual_xp_adjustment", 0.0) or 0.0)
+        resid_err = float(p.get("forecast_residual_weighted_error", 0.0) or 0.0)
+        pred_ret = float(p.get("forecast_predicted_return_rate", 0.0) or 0.0)
+        act_ret = float(p.get("forecast_actual_return_rate", 0.0) or 0.0)
+        return_rate = float(rel.get("return_5_rate", 0.0) or 0.0)
+        blank_rate = float(rel.get("blank_rate", 0.0) or 0.0)
+        fx_vals = []
+        for gw in gws:
+            try:
+                fx_vals.append(float(_fixture_fdr(p, gw)))
+            except Exception:
+                pass
+        records.append({
+            "player": p,
+            "name": str(p.get("web_name", "Player")),
+            "meta": f"{POS_MAP.get(_get_position_id(p),'')} · £{_get_cost_m(p):.1f}M · {_get_selected_percent(p):.1f}%",
+            "hist": hist,
+            "xp": xp,
+            "xpgw": xp / horizon_len,
+            "decision": decision,
+            "rel": rel,
+            "exp_mins": exp_mins,
+            "form": form,
+            "resid_adj": resid_adj,
+            "resid_err": resid_err,
+            "pred_ret": pred_ret,
+            "act_ret": act_ret,
+            "return_rate": return_rate,
+            "blank_rate": blank_rate,
+            "avg_fdr": sum(fx_vals)/len(fx_vals) if fx_vals else 3.0,
+        })
+
+    def fmt(v, d=1):
+        try:
+            return f"{float(v):.{d}f}"
+        except Exception:
+            return "—"
+
+    row_specs = [
+        ("Apps (Starts)", lambda r: f"{r['hist']['apps']} ({r['hist']['starts']})", lambda r: r['hist']['apps'] + r['hist']['starts']/100),
+        ("Minutes per Game", lambda r: f"{r['hist']['minutes_per_game']:.0f}'", lambda r: r['hist']['minutes_per_game']),
+        ("GW Score", lambda r: str(int(float(r['player'].get('event_points',0) or 0))), lambda r: float(r['player'].get('event_points',0) or 0)),
+        ("Form", lambda r: fmt(r['form']), lambda r: r['form']),
+        ("Expected Mins", lambda r: fmt(r['exp_mins']), lambda r: r['exp_mins']),
+        ("Horizon xP", lambda r: fmt(r['xp'],2), lambda r: r['xp']),
+        ("xP / GW", lambda r: fmt(r['xpgw'],2), lambda r: r['xpgw']),
+        ("Robust decision score", lambda r: fmt(r['decision'],2), lambda r: r['decision']),
+        ("Reliability score", lambda r: fmt(r['rel'].get('score',0),0), lambda r: float(r['rel'].get('score',0) or 0)),
+        ("Useful returns / dynamic target", lambda r: f"{int(r['rel'].get('useful_4_count',0) or 0)}/{int(r['rel'].get('required_useful_returns',0) or 0)}", lambda r: float(r['rel'].get('target_attainment',0) or 0)),
+        ("Useful 4+ Rate", lambda r: f"{float(r['rel'].get('useful_4_rate',0) or 0)*100:.0f}%", lambda r: float(r['rel'].get('useful_4_rate',0) or 0)),
+        ("Model self-correction / GW", lambda r: f"{r['resid_adj']:+.2f}", lambda r: r['resid_adj']),
+        ("Prior xP error / match", lambda r: f"{r['resid_err']:+.2f}", lambda r: -abs(r['resid_err'])),
+        ("Actual vs predicted 5+ returns", lambda r: f"{r['act_ret']*100:.0f}% / {r['pred_ret']*100:.0f}%", lambda r: r['act_ret']-r['pred_ret']),
+        ("5+ Return Rate", lambda r: f"{r['return_rate']*100:.0f}%", lambda r: r['return_rate']),
+        ("Blank Rate", lambda r: f"{r['blank_rate']*100:.0f}%", lambda r: -r['blank_rate']),
+        ("Points", lambda r: fmt(r['hist']['points'],0), lambda r: r['hist']['points']),
+        ("Points per 90", lambda r: fmt(r['hist']['points_per_90'],2), lambda r: r['hist']['points_per_90']),
+        ("Goals", lambda r: fmt(r['hist']['goals'],0), lambda r: r['hist']['goals']),
+        ("Assists", lambda r: fmt(r['hist']['assists'],0), lambda r: r['hist']['assists']),
+        ("Goal Involvements", lambda r: fmt(r['hist']['gi'],0), lambda r: r['hist']['gi']),
+        ("GI per 90", lambda r: fmt(r['hist']['gi_per_90'],2), lambda r: r['hist']['gi_per_90']),
+        ("xGI per 90", lambda r: fmt(r['hist']['xgi_per_90'],2), lambda r: r['hist']['xgi_per_90']),
+        ("DefCon", lambda r: fmt(r['hist']['defcon'],0), lambda r: r['hist']['defcon']),
+        ("DefCon per 90", lambda r: fmt(r['hist']['defcon_per_90'],2), lambda r: r['hist']['defcon_per_90']),
+        ("Clean Sheets", lambda r: fmt(r['hist']['clean_sheets'],0), lambda r: r['hist']['clean_sheets']),
+        ("Selected %", lambda r: fmt(_get_selected_percent(r['player'])), lambda r: _get_selected_percent(r['player'])),
+    ]
+
+    # Mobile keeps only the decision-critical rows to avoid a very long page.
+    # Desktop/tablet still show the complete analytical table.
+    mobile_core_rows = {
+        "Form", "Expected Mins", "Horizon xP", "xP / GW",
+        "Robust decision score", "Reliability score",
+        "Useful returns / dynamic target", "Useful 4+ Rate",
+        "5+ Return Rate", "Blank Rate", "Points", "xGI per 90",
+    }
+
+    body_rows = []
+    for label, text_fn, rank_fn in row_specs:
+        vals = [float(rank_fn(r)) for r in records]
+        best = max(vals) if vals else 0.0
+        cells = []
+        for r, v in zip(records, vals):
+            cls = "pc-stat-better" if v >= best - 1e-9 else ""
+            cells.append(f'<td class="{cls}">{html.escape(str(text_fn(r)))}</td>')
+        row_cls = "pc-mobile-core" if label in mobile_core_rows else "pc-mobile-secondary"
+        body_rows.append(f'<tr class="{row_cls}"><th>{html.escape(label)}</th>{"".join(cells)}</tr>')
+    body = "".join(body_rows)
+
+    best_raw = max(records, key=lambda r: r["xpgw"])
+    eligible = [r for r in records if best_raw["xpgw"] - r["xpgw"] < 0.30]
+    winner = max(eligible, key=lambda r: r["decision"])
+    if len(eligible) == 1:
+        basis = "clear canonical selected-horizon xP advantage"
+    elif winner is best_raw:
+        basis = "highest canonical xP remains best after reliability/risk-adjusted evidence"
+    else:
+        basis = "close canonical-xP field resolved by reliability/risk-adjusted evidence"
+
+    # Keep the displayed ranking consistent with the actual selection rule.
+    # Players inside the canonical-xP close-call band are ranked by robust decision
+    # evidence; players outside that band remain behind them and are ordered by
+    # canonical xP. This prevents a lower-xP player outside the eligible close-call
+    # band from appearing above a player it could not beat head-to-head.
+    contenders = sorted(eligible, key=lambda r: r["decision"], reverse=True)
+    outside = sorted(
+        [r for r in records if r not in eligible],
+        key=lambda r: (r["xpgw"], r["decision"]),
+        reverse=True,
+    )
+    ranked = contenders + outside
+    ranking_text = " > ".join(
+        f"{r['name']} ({r['decision']:.2f})" if r in eligible else f"{r['name']} ({r['xpgw']:.2f} xP/GW)"
+        for r in ranked
+    )
+
+    try:
+        target_ids = load_model_optimal_target(int(min(gws)), int(max(gws))) if gws else None
+    except Exception:
+        target_ids = None
+    target_text = None
+    if target_ids:
+        in_names = [r["name"] for r in records if str(r["player"].get("id")) in target_ids]
+        if in_names:
+            target_text = "Current optimal 15 contains: " + ", ".join(in_names) + "."
+
+    n = len(records)
+    # One visual system for 2-5 players.  As more players are added, the metric
+    # column shrinks slightly while each player gets an equal share of the rest.
+    label_width = {2: 34, 3: 29, 4: 25, 5: 22}.get(n, 22)
+    player_width = (100 - label_width) / n
+    colgroup = f'<col style="width:{label_width}%">' + ''.join(f'<col style="width:{player_width:.3f}%">' for _ in records)
+    head_cols = f"{label_width}% " + " ".join(f"{player_width:.3f}%" for _ in records)
+    heads = ''.join(
+        f'<div class="pc-player"><div class="pc-name">{html.escape(r["name"])}</div>'
+        f'<div class="pc-meta">{html.escape(r["meta"])}</div>'
+        f'<div class="pc-fixtures">{_comparison_fixture_strip(r["player"],gws)}</div></div>'
+        for r in records
+    )
+
+    css = f"""
+    <style>
+    .pc-unified-wrap{{
+      width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;
+      padding:2px 0 4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+      overscroll-behavior-inline:contain;direction:ltr;
+    }}
+    .pc-unified{{
+      width:100%;max-width:1320px;margin:0 auto;border-radius:16px;overflow:hidden;
+      background:var(--fpl-card);
+      box-shadow:4px 4px 12px color-mix(in srgb,var(--fpl-text) 10%,transparent),
+                 -4px -4px 12px color-mix(in srgb,var(--fpl-bg) 74%,white 26%);
+      border:1px solid color-mix(in srgb,var(--fpl-text) 10%,transparent)
+    }}
+    .pc-unified .pc-head{{
+      display:grid;grid-template-columns:{head_cols};align-items:stretch;width:100%;
+      background:color-mix(in srgb,var(--fpl-card) 94%,var(--fpl-text) 6%)
+    }}
+    .pc-unified .pc-label-spacer{{min-width:0}}
+    .pc-unified .pc-player{{
+      padding:{'10px 8px 9px' if n <= 3 else '9px 5px 8px' if n == 4 else '8px 3px 7px'};
+      text-align:center;min-width:0;border-left:1px solid color-mix(in srgb,var(--fpl-text) 9%,transparent)
+    }}
+    .pc-unified .pc-name{{
+      font-size:{'.96rem' if n == 2 else '.90rem' if n == 3 else '.82rem' if n == 4 else '.76rem'};
+      font-weight:900;color:var(--fpl-text);line-height:1.08;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+    }}
+    .pc-unified .pc-meta{{
+      font-size:{'.68rem' if n <= 2 else '.62rem' if n == 3 else '.56rem' if n == 4 else '.51rem'};
+      color:var(--fpl-muted);margin:2px 0 5px;line-height:1.10;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+    }}
+    .pc-unified .pc-fixtures{{display:flex;gap:2px;justify-content:center;align-items:center;flex-wrap:nowrap;min-width:0;overflow:hidden}}
+    .pc-unified .pc-fixture-pill{{
+      display:inline-block;padding:{'3px 5px' if n == 2 else '2px 4px' if n <= 3 else '2px 3px'};
+      border-radius:5px;font-weight:800;
+      font-size:{'.58rem' if n == 2 else '.52rem' if n == 3 else '.47rem' if n == 4 else '.43rem'};
+      line-height:1.08;white-space:nowrap
+    }}
+    .pc-unified table{{width:100%;border-collapse:collapse;table-layout:fixed}}
+    .pc-unified th,.pc-unified td{{
+      padding:{'4px 8px' if n == 2 else '4px 6px' if n == 3 else '4px 4px' if n == 4 else '4px 3px'};
+      border-top:1px solid color-mix(in srgb,var(--fpl-text) 9%,transparent);color:var(--fpl-text);
+      font-size:{'.72rem' if n == 2 else '.69rem' if n == 3 else '.65rem' if n == 4 else '.61rem'};line-height:1.12
+    }}
+    .pc-unified th{{
+      text-align:left;color:var(--fpl-muted);font-weight:800;
+      background:color-mix(in srgb,var(--fpl-card) 97%,var(--fpl-text) 3%)
+    }}
+    .pc-unified td{{text-align:center;font-weight:800}}
+    .pc-unified td.pc-stat-better{{background:color-mix(in srgb,#16e58a 20%,var(--fpl-card) 80%);font-weight:900}}
+    .pc-unified-verdict{{
+      width:100%;max-width:1320px;margin:10px auto 18px;padding:10px 14px;border-radius:12px;
+      background:color-mix(in srgb,#16e58a 10%,var(--fpl-card) 90%);
+      border:1px solid color-mix(in srgb,#16e58a 34%,var(--fpl-text) 10%);
+      color:var(--fpl-text);font-size:.80rem;line-height:1.35
+    }}
+
+    @media(max-width:900px){{
+      .pc-unified{{min-width:{'620px' if n <= 3 else '760px' if n == 4 else '880px'};}}
+    }}
+
+    @media(max-width:640px){{
+      .pc-unified-wrap{{
+        width:100%!important;max-width:100%!important;overflow-x:auto!important;
+        margin:0!important;padding-bottom:6px!important;
+      }}
+
+      /* 2-player comparison fits the phone width; 3+ gets a deliberate compact
+         horizontal table with the metric column kept readable. */
+      .pc-unified{{
+        width:{'100%' if n == 2 else '680px' if n == 3 else '820px' if n == 4 else '940px'}!important;
+        min-width:{'100%' if n == 2 else '680px' if n == 3 else '820px' if n == 4 else '940px'}!important;
+        max-width:none!important;border-radius:10px!important;
+      }}
+      .pc-unified .pc-head{{
+        grid-template-columns:{'42% 29% 29%' if n == 2 else head_cols}!important;
+      }}
+      .pc-unified .pc-player{{padding:5px 2px 4px!important}}
+      .pc-unified .pc-name{{font-size:.66rem!important}}
+      .pc-unified .pc-meta{{font-size:.46rem!important;margin:1px 0 3px!important}}
+      .pc-unified .pc-fixtures{{gap:1px!important}}
+      .pc-unified .pc-fixture-pill{{padding:2px!important;font-size:.38rem!important;border-radius:4px!important}}
+      .pc-unified th,.pc-unified td{{
+        padding:3px 3px!important;font-size:.56rem!important;line-height:1.05!important;
+      }}
+      .pc-unified th{{
+        position:sticky;left:0;z-index:3;
+        background:var(--fpl-card)!important;
+        width:{'42%' if n == 2 else '128px'}!important;
+      }}
+      .pc-unified td{{white-space:nowrap}}
+      .pc-unified .pc-mobile-secondary{{display:none!important}}
+      .pc-unified-verdict{{
+        width:100%!important;margin:7px 0 10px!important;padding:7px 8px!important;
+        font-size:.62rem!important;line-height:1.22!important;border-radius:8px!important;
+      }}
+    }}
+    </style>
+    """
+    verdict_lines = [
+        f"Why: {basis}.",
+        f"Preference ranking: {ranking_text}.",
+        "Selected % is context only; ownership never increases model preference.",
+    ]
+    if target_text:
+        verdict_lines.insert(2, target_text)
+
+    label = "Pairwise robust preference" if n == 2 else "Multi-player robust preference"
+    comparison_html = textwrap.dedent(f"""
+    {css}
+    <div class="pc-unified-wrap"><div class="pc-unified"><div class="pc-head"><div class="pc-label-spacer"></div>{heads}</div>
+      <table><colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table></div></div>
+    <div class="pc-unified-verdict"><strong>{label}: {html.escape(winner['name'])}</strong><br>{'<br>'.join(html.escape(line) for line in verdict_lines)}</div>
+    """).strip()
+    st.markdown(comparison_html, unsafe_allow_html=True)
+
+def _availability_risk(player):
+    """Small read-only availability summary for comparison displays."""
+    status = str(player.get("status", "a") or "a").lower()
+    chance = player.get("chance_of_playing_this_round")
+    try:
+        chance = float(chance) if chance is not None else None
+    except Exception:
+        chance = None
+    flagged = status not in ("a", "") or (chance is not None and chance < 100.0)
+    if chance is not None:
+        return flagged, f"{chance:.0f}%"
+    return flagged, (status.upper() if flagged else "OK")
+
+
+def _combination_summary(group, gws):
+    """Aggregate the same player-level evidence used by the pairwise view.
+
+    This is intentionally read-only.  It does not create a new optimisation model;
+    it simply sums/aggregates the canonical xP and robust evidence already used by
+    the existing comparison page so users can compare portfolio constructions.
+    """
+    gws = list(gws or [])
+    horizon_len = max(1, len(gws))
+    summaries = []
+    for p in group:
+        hist = _comparison_history_summary(p)
+        rel = player_reliability_profile(p)
+        xp = float(_weighted_horizon_xp(p, gws) or 0.0)
+        robust = float(_shared_decision_horizon_score(p, gws) or 0.0)
+        fx_vals = []
+        for gw in gws:
+            try:
+                fx_vals.append(float(_fixture_fdr(p, gw)))
+            except Exception:
+                pass
+        flagged, avail_text = _availability_risk(p)
+        summaries.append({
+            "player": p,
+            "name": str(p.get("web_name", "Player")),
+            "pos": POS_MAP.get(_get_position_id(p), ""),
+            "cost": _get_cost_m(p),
+            "xp": xp,
+            "robust": robust,
+            "reliability": float(rel.get("score", 0.0) or 0.0),
+            "useful_count": int(rel.get("useful_4_count", 0) or 0),
+            "required_useful": int(rel.get("required_useful_returns", 0) or 0),
+            "meaningful_apps": int(rel.get("meaningful_apps", 0) or 0),
+            "useful_rate": float(rel.get("useful_4_rate", 0.0) or 0.0),
+            "return5_rate": float(rel.get("return_5_rate", 0.0) or 0.0),
+            "blank_rate": float(rel.get("blank_rate", 0.0) or 0.0),
+            "expected_minutes": _get_expected_minutes(p),
+            "form": float(p.get("form", 0.0) or 0.0),
+            "points": float(hist.get("points", 0.0) or 0.0),
+            "avg_fdr": (sum(fx_vals) / len(fx_vals)) if fx_vals else 3.0,
+            "flagged": flagged,
+            "availability": avail_text,
+        })
+
+    n = len(summaries)
+    meaningful_total = sum(r["meaningful_apps"] for r in summaries)
+    useful_total = sum(r["useful_count"] for r in summaries)
+    strong_total = sum(
+        int((player_reliability_profile(r["player"]) or {}).get("returns_5_count", 0) or 0)
+        for r in summaries
+    )
+    blank_total = sum(
+        int((player_reliability_profile(r["player"]) or {}).get("blank_count", 0) or 0)
+        for r in summaries
+    )
+    return {
+        "players": summaries,
+        "count": n,
+        "cost": sum(r["cost"] for r in summaries),
+        "xp": sum(r["xp"] for r in summaries),
+        "xp_per_gw": sum(r["xp"] for r in summaries) / horizon_len,
+        "robust": sum(r["robust"] for r in summaries),
+        "reliability_avg": (sum(r["reliability"] for r in summaries) / n) if n else 0.0,
+        "reliability_floor": min((r["reliability"] for r in summaries), default=0.0),
+        "useful_rate": useful_total / meaningful_total if meaningful_total else 0.0,
+        "return5_rate": strong_total / meaningful_total if meaningful_total else 0.0,
+        "blank_rate": blank_total / meaningful_total if meaningful_total else 0.0,
+        "expected_minutes_avg": (sum(r["expected_minutes"] for r in summaries) / n) if n else 0.0,
+        "form_avg": (sum(r["form"] for r in summaries) / n) if n else 0.0,
+        "points": sum(r["points"] for r in summaries),
+        "avg_fdr": (sum(r["avg_fdr"] for r in summaries) / n) if n else 3.0,
+        "flagged": sum(1 for r in summaries if r["flagged"]),
+        "meaningful_total": meaningful_total,
+        "useful_total": useful_total,
+    }
+
+
+def _render_combination_comparison(group_a, group_b, gws):
+    if not group_a or not group_b:
+        return
+    a = _combination_summary(group_a, gws)
+    b = _combination_summary(group_b, gws)
+    horizon_len = max(1, len(list(gws or [])))
+
+    def fmt(v, d=1):
+        try:
+            return f"{float(v):.{d}f}"
+        except Exception:
+            return "—"
+
+    rows = [
+        ("Players", str(a["count"]), str(b["count"]), a["count"], b["count"]),
+        ("Total Cost", f"£{a['cost']:.1f}M", f"£{b['cost']:.1f}M", -a["cost"], -b["cost"]),
+        ("Horizon xP", fmt(a["xp"], 2), fmt(b["xp"], 2), a["xp"], b["xp"]),
+        ("xP / GW", fmt(a["xp_per_gw"], 2), fmt(b["xp_per_gw"], 2), a["xp_per_gw"], b["xp_per_gw"]),
+        ("Robust decision score", fmt(a["robust"], 2), fmt(b["robust"], 2), a["robust"], b["robust"]),
+        ("Avg Reliability", fmt(a["reliability_avg"], 0), fmt(b["reliability_avg"], 0), a["reliability_avg"], b["reliability_avg"]),
+        ("Reliability floor", fmt(a["reliability_floor"], 0), fmt(b["reliability_floor"], 0), a["reliability_floor"], b["reliability_floor"]),
+        ("Useful 4+ Rate", f"{a['useful_rate']*100:.0f}%", f"{b['useful_rate']*100:.0f}%", a["useful_rate"], b["useful_rate"]),
+        ("5+ Return Rate", f"{a['return5_rate']*100:.0f}%", f"{b['return5_rate']*100:.0f}%", a["return5_rate"], b["return5_rate"]),
+        ("Blank Rate", f"{a['blank_rate']*100:.0f}%", f"{b['blank_rate']*100:.0f}%", -a["blank_rate"], -b["blank_rate"]),
+        ("Avg Expected Mins", fmt(a["expected_minutes_avg"], 1), fmt(b["expected_minutes_avg"], 1), a["expected_minutes_avg"], b["expected_minutes_avg"]),
+        ("Avg Form", fmt(a["form_avg"], 1), fmt(b["form_avg"], 1), a["form_avg"], b["form_avg"]),
+        ("Current Points", fmt(a["points"], 0), fmt(b["points"], 0), a["points"], b["points"]),
+        ("Avg Fixture FDR", fmt(a["avg_fdr"], 2), fmt(b["avg_fdr"], 2), -a["avg_fdr"], -b["avg_fdr"]),
+        ("Flagged players", str(a["flagged"]), str(b["flagged"]), -a["flagged"], -b["flagged"]),
+    ]
+
+    def ccell(text, own, other):
+        cls = "pc-stat-better" if float(own) > float(other) + 1e-9 else ""
+        return f'<td class="{cls}">{html.escape(str(text))}</td>'
+
+    body = "".join(
+        f"<tr><th>{html.escape(label)}</th>{ccell(at, ar, br)}{ccell(bt, br, ar)}</tr>"
+        for label, at, bt, ar, br in rows
+    )
+
+    def head_html(summary, side_class, title):
+        player_lines = []
+        for r in summary["players"]:
+            flag = f" · {r['availability']}" if r["flagged"] else ""
+            player_lines.append(
+                f'<div class="pc-combo-player"><strong>{html.escape(r["name"])}</strong> '
+                f'<span>{html.escape(r["pos"])} · £{r["cost"]:.1f}M{html.escape(flag)}</span></div>'
+            )
+        return (
+            f'<div class="pc-player {side_class}"><div class="pc-name">{html.escape(title)}</div>'
+            f'<div class="pc-meta">£{summary["cost"]:.1f}M · {summary["xp"]:.2f} xP · '
+            f'R {summary["reliability_avg"]:.0f}</div>{"".join(player_lines)}</div>'
+        )
+
+    keys_a = {_player_key(p) for p in group_a}
+    keys_b = {_player_key(p) for p in group_b}
+    common = keys_a & keys_b
+    a_only = [p for p in group_a if _player_key(p) not in common]
+    b_only = [p for p in group_b if _player_key(p) not in common]
+
+    comparable_slots = max(1, min(a["count"], b["count"]))
+    xp_gap = a["xp"] - b["xp"]
+    xp_gap_per_slot_gw = xp_gap / horizon_len / comparable_slots
+    robust_gap = a["robust"] - b["robust"]
+    if abs(xp_gap_per_slot_gw) >= 0.30:
+        winner_a = xp_gap > 0
+        basis = "clear canonical xP advantage per compared slot; robust evidence does not override it"
+    elif abs(robust_gap) > 0.05:
+        winner_a = robust_gap > 0
+        basis = "close canonical-xP construction resolved by the same reliability/risk-adjusted evidence used in player decisions"
+    else:
+        winner_a = xp_gap >= 0
+        basis = "near-even risk-adjusted construction; canonical horizon xP used as the final tie-breaker"
+
+    winner = "Combination A" if winner_a else "Combination B"
+    loser = b if winner_a else a
+    win = a if winner_a else b
+    verdict = [f"Why: {basis}."]
+    if common:
+        verdict.append(
+            f"{len(common)} shared player{'s' if len(common) != 1 else ''} cancel out conceptually; "
+            f"the practical differential is {len(a_only)} A-only vs {len(b_only)} B-only player{'s' if max(len(a_only),len(b_only)) != 1 else ''}."
+        )
+    if a["count"] != b["count"]:
+        verdict.append("The combinations contain different player counts, so total xP/cost are not a like-for-like slot comparison.")
+    if abs(a["cost"] - b["cost"]) >= 0.1:
+        cheaper = "A" if a["cost"] < b["cost"] else "B"
+        verdict.append(f"Combination {cheaper} costs £{abs(a['cost']-b['cost']):.1f}M less; that saving can be reinvested elsewhere in the squad.")
+    if win["reliability_avg"] > loser["reliability_avg"] + 3:
+        verdict.append(f"{winner} also has the stronger average reliability ({win['reliability_avg']:.0f} vs {loser['reliability_avg']:.0f}).")
+    if win["flagged"] < loser["flagged"]:
+        verdict.append(f"{winner} carries less current availability risk ({win['flagged']} vs {loser['flagged']} flagged).")
+    verdict.append("Combination comparison is read-only and does not alter canonical xP, Team optimisation or transfer recommendations.")
+
+    css = """
+    <style>
+    .transfer-player-compare{width:min(100%,980px);margin:0 auto;border-radius:18px;overflow:hidden;background:var(--fpl-card);box-shadow:5px 5px 14px color-mix(in srgb,var(--fpl-text) 12%,transparent),-5px -5px 14px color-mix(in srgb,var(--fpl-bg) 72%,white 28%);border:1px solid color-mix(in srgb,var(--fpl-text) 10%,transparent)}
+    .transfer-player-compare .pc-head{display:grid;grid-template-columns:34% 33% 33%;align-items:stretch;width:100%}.pc-label-spacer{grid-column:1}.pc-player-a{grid-column:2}.pc-player-b{grid-column:3}
+    .transfer-player-compare .pc-player{padding:10px 8px 9px;text-align:center;min-width:0}.pc-player-b{border-left:1px solid color-mix(in srgb,var(--fpl-text) 8%,transparent)}
+    .pc-name{font-size:.96rem;font-weight:900;color:var(--fpl-text);line-height:1.12}.pc-meta{font-size:.70rem;color:var(--fpl-muted);margin:2px 0 6px;line-height:1.15}
+    .pc-combo-player{font-size:.66rem;line-height:1.22;color:var(--fpl-text);padding:2px 0}.pc-combo-player span{font-weight:600;color:var(--fpl-muted)}
+    .transfer-player-compare table{width:100%;border-collapse:collapse;table-layout:fixed}.transfer-player-compare th,.transfer-player-compare td{padding:5px 8px;border-top:1px solid color-mix(in srgb,var(--fpl-text) 9%,transparent);color:var(--fpl-text);font-size:.72rem;line-height:1.12}.transfer-player-compare th{text-align:left;color:var(--fpl-muted);font-weight:800}.transfer-player-compare td{text-align:center;font-weight:800}.transfer-player-compare td.pc-stat-better{background:color-mix(in srgb,#16e58a 22%,var(--fpl-card) 78%);font-weight:900}
+    .pc-model-verdict{width:min(100%,980px);margin:10px auto 18px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,#16e58a 10%,var(--fpl-card) 90%);border:1px solid color-mix(in srgb,#16e58a 34%,var(--fpl-text) 10%);color:var(--fpl-text);font-size:.82rem;line-height:1.35}
+    @media(max-width:640px){.transfer-player-compare{width:100%}.transfer-player-compare .pc-head{grid-template-columns:36% 32% 32%}.pc-player{padding:8px 2px 7px!important}.pc-name{font-size:.82rem}.pc-meta{font-size:.54rem}.pc-combo-player{font-size:.52rem}.transfer-player-compare th,.transfer-player-compare td{padding:6px 4px;font-size:.64rem}.pc-model-verdict{width:100%;font-size:.72rem;padding:10px 11px}}
+    </style>
+    """
+    comparison_html = textwrap.dedent(f"""
+    {css}
+    <div class="transfer-player-compare"><div class="pc-head"><div class="pc-label-spacer"></div>
+      {head_html(a, 'pc-player-a', 'Combination A')}
+      {head_html(b, 'pc-player-b', 'Combination B')}</div>
+      <table><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><tbody>{body}</tbody></table></div>
+    <div class="pc-model-verdict"><strong>Combination preference: {html.escape(winner)}</strong><br>{'<br>'.join(html.escape(line) for line in verdict)}</div>
+    """).strip()
+    st.markdown(comparison_html, unsafe_allow_html=True)
+
+    st.markdown("#### Player breakdown")
+    breakdown_rows = []
+    max_rows = max(len(a["players"]), len(b["players"]))
+    for i in range(max_rows):
+        ar = a["players"][i] if i < len(a["players"]) else None
+        br = b["players"][i] if i < len(b["players"]) else None
+        def player_line(r):
+            if not r:
+                return "—"
+            status = f" · {r['availability']}" if r["flagged"] else ""
+            return f"{r['name']} ({r['pos']}) · £{r['cost']:.1f}M · {r['xp']:.2f} xP · R {r['reliability']:.0f}{status}"
+        breakdown_rows.append({"Combination A": player_line(ar), "Combination B": player_line(br)})
+    st.dataframe(breakdown_rows, use_container_width=True, hide_index=True)
 
 
 def render_player_comparison_page(players, gws):
@@ -490,26 +1018,340 @@ def render_player_comparison_page(players, gws):
         st.session_state["persisted_horizon_end_gw"] = int(end_gw)
         st.info(f"**ACTIVE COMPARISON HORIZON:** GW{comparison_gws[0]} - GW{comparison_gws[-1]}")
 
-    st.markdown("## ⚖️ Player Comparison")
-    st.caption("Compare any two players over the selected horizon using the same prediction dataset and horizon weighting as Transfers.")
-    choices = ["GKP", "DEF", "MID", "FWD"]
-    pos_to_id = {"GKP":1,"DEF":2,"MID":3,"FWD":4}
-    col_a, col_b = st.columns(2)
-    with col_a:
-        pos_a = st.radio("Player A position", choices, horizontal=True, key="transfer_compare_position_a")
-        pa = sorted([p for p in players if _get_position_id(p)==pos_to_id[pos_a]], key=lambda p:(str(p.get('web_name','')).lower(),str(p.get('team_name','')).lower()))
-        labels_a = {f"{p.get('web_name','Player')} — {p.get('team_name','N/A')} — £{_get_cost_m(p):.1f}M":p for p in pa}
-        la = st.selectbox("Player A", list(labels_a), index=None, placeholder="Select a player", key="transfer_compare_player_a")
-    with col_b:
-        pos_b = st.radio("Player B position", choices, horizontal=True, key="transfer_compare_position_b")
-        pb = sorted([p for p in players if _get_position_id(p)==pos_to_id[pos_b]], key=lambda p:(str(p.get('web_name','')).lower(),str(p.get('team_name','')).lower()))
-        labels_b = {f"{p.get('web_name','Player')} — {p.get('team_name','N/A')} — £{_get_cost_m(p):.1f}M":p for p in pb}
-        lb = st.selectbox("Player B", list(labels_b), index=None, placeholder="Select a player", key="transfer_compare_player_b")
-    if la and lb:
-        a,b = labels_a[la], labels_b[lb]
-        if _player_key(a)==_player_key(b):
-            st.info("Choose two different players to compare.")
+    # Page-specific responsive shell.
+    # Desktop keeps the current spacious layout; phone widths switch to a compact
+    # app-style layout: two-column mode/actions, two-column player cards, shorter
+    # controls, reduced heading chrome and no redundant helper text.
+    st.markdown("""
+    <style>
+    .pc-page-title{
+      font-size:1.85rem;font-weight:900;line-height:1.05;color:var(--fpl-text);
+      margin:0 0 .45rem 0;
+    }
+    .pc-page-subtitle{
+      color:var(--fpl-muted);font-size:.86rem;line-height:1.35;margin:0 0 .8rem 0;
+    }
+    .pc-mode-note,.pc-count-note{
+      color:var(--fpl-muted);font-size:.74rem;line-height:1.2;
+    }
+
+    @media(max-width:640px){
+      /* Mobile page chrome */
+      .pc-page-title{
+        font-size:1.22rem!important;
+        margin:0 0 .22rem 0!important;
+        line-height:1!important;
+      }
+      .pc-page-subtitle{display:none!important;}
+      .pc-mode-note{display:none!important;}
+      .pc-count-note{display:none!important;}
+
+      /* Streamlit normally stacks columns on phones. For these compact controls
+         we deliberately restore a mobile-app two-column grid. */
+      .st-key-pc_mode_row [data-testid="stHorizontalBlock"],
+      .st-key-pc_action_row [data-testid="stHorizontalBlock"]{
+        display:grid!important;
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+        gap:.38rem!important;
+        width:100%!important;
+      }
+      .st-key-pc_mode_row [data-testid="stColumn"],
+      .st-key-pc_action_row [data-testid="stColumn"]{
+        width:auto!important;min-width:0!important;max-width:none!important;
+        flex:none!important;
+      }
+      .st-key-pc_action_row [data-testid="stColumn"]:nth-child(3){
+        display:none!important;
+      }
+
+      /* Player slots become compact cards in a 2-column grid.  Two players occupy
+         one row; 3-5 players wrap naturally. */
+      .st-key-pc_player_slots [data-testid="stHorizontalBlock"]{
+        display:grid!important;
+        grid-template-columns:1fr!important;
+        gap:.42rem!important;
+        width:100%!important;
+        align-items:start!important;
+      }
+      .st-key-pc_player_slots [data-testid="stColumn"]{
+        width:100%!important;min-width:0!important;max-width:none!important;
+        flex:none!important;
+        padding:.36rem!important;
+        border:1px solid color-mix(in srgb,var(--fpl-text) 10%,transparent)!important;
+        border-radius:10px!important;
+        background:color-mix(in srgb,var(--fpl-card) 94%,var(--fpl-bg) 6%)!important;
+      }
+
+      /* Combination A/B also remain side-by-side like two comparison cards. */
+      .st-key-pc_combo_slots [data-testid="stHorizontalBlock"]{
+        display:grid!important;
+        grid-template-columns:repeat(2,minmax(0,1fr))!important;
+        gap:.5rem!important;
+        width:100%!important;
+      }
+      .st-key-pc_combo_slots [data-testid="stColumn"]{
+        width:auto!important;min-width:0!important;max-width:none!important;
+        flex:none!important;
+      }
+
+      /* Compact controls and labels. */
+      .st-key-pc_mode_row button,
+      .st-key-pc_action_row button{
+        min-height:2rem!important;height:2rem!important;
+        padding:.15rem .35rem!important;
+        font-size:.74rem!important;
+        border-radius:9px!important;
+      }
+      .st-key-pc_player_slots label,
+      .st-key-pc_combo_slots label{
+        font-size:.64rem!important;
+        margin:0 0 .02rem 0!important;
+        line-height:1.05!important;
+      }
+      .st-key-pc_player_slots [data-baseweb="select"]>div,
+      .st-key-pc_combo_slots [data-baseweb="select"]>div{
+        min-height:2rem!important;height:2rem!important;
+        font-size:.68rem!important;
+        padding-top:0!important;padding-bottom:0!important;
+      }
+      .st-key-pc_player_slots [data-baseweb="select"] span,
+      .st-key-pc_combo_slots [data-baseweb="select"] span{
+        font-size:.68rem!important;
+        letter-spacing:-.01em!important;
+        max-width:none!important;
+      }
+      .st-key-pc_player_slots [data-baseweb="select"] [data-testid="stMarkdownContainer"],
+      .st-key-pc_combo_slots [data-baseweb="select"] [data-testid="stMarkdownContainer"]{
+        overflow:visible!important;
+      }
+
+      /* BaseWeb renders select menus in a portal. Give the open menu enough
+         width for complete player names while keeping the closed controls compact. */
+      div[data-baseweb="popover"]{
+        width:min(92vw,380px)!important;
+        min-width:min(92vw,380px)!important;
+        max-width:min(92vw,380px)!important;
+      }
+      div[data-baseweb="popover"] [role="option"]{
+        font-size:.76rem!important;
+        line-height:1.2!important;
+        white-space:nowrap!important;
+        overflow:visible!important;
+        text-overflow:clip!important;
+        padding-top:.48rem!important;
+        padding-bottom:.48rem!important;
+      }
+
+      /* Tighten vertical gaps generated by Streamlit around widgets. */
+      .st-key-pc_mode_row [data-testid="stVerticalBlock"],
+      .st-key-pc_action_row [data-testid="stVerticalBlock"],
+      .st-key-pc_player_slots [data-testid="stVerticalBlock"],
+      .st-key-pc_combo_slots [data-testid="stVerticalBlock"]{
+        gap:.28rem!important;
+      }
+
+      /* Section label spacing */
+      .st-key-pc_action_row{margin-top:.12rem!important;}
+      .st-key-pc_player_slots{margin-top:.28rem!important;}
+
+      /* Keep enough clearance for the fixed bottom nav. */
+      .st-key-pc_player_slots,
+      .st-key-pc_combo_slots{padding-bottom:.25rem!important;}
+    }
+
+    @media(max-width:360px){
+      /* Very narrow phones: keep the same structure but shave typography. */
+      .st-key-pc_player_slots [data-testid="stColumn"]{padding:.30rem!important;}
+      .st-key-pc_player_slots label{font-size:.60rem!important;}
+      .st-key-pc_player_slots [data-baseweb="select"]>div{font-size:.65rem!important;}
+    }
+    </style>
+    <div class="pc-page-title">⚖️ PLAYER COMPARISON</div>
+    <div class="pc-page-subtitle">Compare 2–5 players side by side, or compare complete player combinations using the same xP, reliability and robust-decision evidence.</div>
+    """, unsafe_allow_html=True)
+
+    # Clean button-based mode switch. This avoids native radio markers entirely
+    # and keeps the control visually consistent in both light and dark mode.
+    if "transfer_compare_mode_v7" not in st.session_state:
+        st.session_state["transfer_compare_mode_v7"] = "Players"
+
+    with st.container(key="pc_mode_row"):
+        mode_cols = st.columns([0.14, 0.18, 0.68], gap="small")
+        with mode_cols[0]:
+            if st.button(
+                "👤 Players",
+                key="transfer_compare_mode_players_v7",
+                type="secondary",
+                use_container_width=True,
+            ):
+                st.session_state["transfer_compare_mode_v7"] = "Players"
+        with mode_cols[1]:
+            if st.button(
+                "🧩 Combinations",
+                key="transfer_compare_mode_combos_v7",
+                type="secondary",
+                use_container_width=True,
+            ):
+                st.session_state["transfer_compare_mode_v7"] = "Combinations"
+
+    mode = st.session_state["transfer_compare_mode_v7"]
+    st.markdown(f'<div class="pc-mode-note">Mode: {html.escape(mode)}</div>', unsafe_allow_html=True)
+
+    if mode == "Players":
+        choices = ["Select position", "GKP", "DEF", "MID", "FWD"]
+        pos_to_id = {"GKP":1,"DEF":2,"MID":3,"FWD":4}
+        if "transfer_compare_dynamic_count_v7" not in st.session_state:
+            st.session_state["transfer_compare_dynamic_count_v7"] = 2
+        player_count = int(st.session_state["transfer_compare_dynamic_count_v7"])
+
+        st.markdown('<div style="font-weight:800;margin:.35rem 0 .22rem">Players to compare</div>', unsafe_allow_html=True)
+        with st.container(key="pc_action_row"):
+            count_cols = st.columns([0.15, 0.13, 0.72], gap="small")
+            with count_cols[0]:
+                if st.button(
+                    "＋ Add player",
+                    key="transfer_compare_add_player_v7",
+                    disabled=player_count >= 5,
+                    use_container_width=True,
+                ):
+                    st.session_state["transfer_compare_dynamic_count_v7"] = min(5, player_count + 1)
+                    player_count = int(st.session_state["transfer_compare_dynamic_count_v7"])
+            with count_cols[1]:
+                if st.button(
+                    "− Remove",
+                    key="transfer_compare_remove_player_v7",
+                    disabled=player_count <= 2,
+                    use_container_width=True,
+                ):
+                    st.session_state["transfer_compare_dynamic_count_v7"] = max(2, player_count - 1)
+                    player_count = int(st.session_state["transfer_compare_dynamic_count_v7"])
+            with count_cols[2]:
+                st.markdown(f'<div class="pc-count-note">Comparing {player_count} players · maximum 5</div>', unsafe_allow_html=True)
+
+        # Unified 2-5 player comparison. Every slot has the same compact control
+        # structure so the page behaves and looks consistently at every count.
+        with st.container(key="pc_player_slots"):
+            cols = st.columns(player_count)
+            selected = []
+            selected_keys = set()
+            for i, col in enumerate(cols, start=1):
+                with col:
+                    pos = st.selectbox(
+                        f"Player {i} position",
+                        choices,
+                        index=0,
+                        key=f"transfer_compare_multi_position_v7_{i}",
+                    )
+
+                    # Do not assume a position. Each slot starts neutral and the player
+                    # dropdown remains disabled until the user explicitly chooses one.
+                    if pos == "Select position":
+                        st.selectbox(
+                            f"Player {i}",
+                            [],
+                            index=None,
+                            placeholder="Select position first",
+                            disabled=True,
+                            key=f"transfer_compare_multi_player_v7_disabled_{i}",
+                        )
+                        continue
+
+                    # Rank by selected-horizon xP, highest first, and hide players
+                    # already chosen in earlier comparison slots.
+                    pool = [
+                        p for p in players
+                        if _get_position_id(p) == pos_to_id[pos]
+                        and _player_key(p) not in selected_keys
+                    ]
+                    pool = sorted(
+                        pool,
+                        key=lambda p: (
+                            -float(_weighted_horizon_xp(p, comparison_gws) or 0.0),
+                            str(p.get("web_name", "")).lower(),
+                            str(p.get("team_name", "")).lower(),
+                        ),
+                    )
+                    labels = {
+                        f"{p.get('web_name','Player')} — {_FPL_TEAM_SHORT.get(str(p.get('team_name','N/A')), str(p.get('team_name','N/A'))[:3].upper())} — £{_get_cost_m(p):.1f}M": p
+                        for p in pool
+                    }
+
+                    # Position + prior-selection scoped key prevents stale or duplicate
+                    # values from surviving a Streamlit rerun.
+                    prior_sig = "_".join(sorted(selected_keys)) or "none"
+                    player_widget_key = f"transfer_compare_multi_player_v7_{i}_{pos}_{prior_sig}"
+                    chosen = st.selectbox(
+                        f"Player {i}",
+                        list(labels),
+                        index=None,
+                        placeholder="Select player",
+                        key=player_widget_key,
+                    )
+                    if chosen:
+                        picked = labels[chosen]
+                        selected.append(picked)
+                        selected_keys.add(_player_key(picked))
+
+        if len(selected) == player_count:
+            keys = [_player_key(p) for p in selected]
+            if len(set(keys)) != len(keys):
+                st.info("Choose different players in every comparison slot.")
+            else:
+                _render_multi_player_comparison(selected, comparison_gws)
         else:
-            _render_player_comparison(a,b,comparison_gws)
+            st.caption(f"Select all {player_count} players to start the comparison.")
+        return
+
+    # Combination mode: mixed positions are intentional because this is designed
+    # for structure-vs-structure questions such as Raya+Gvardiol vs
+    # Verbruggen+Konsa, or Rogers+two enablers vs three mid-priced players.
+    ordered_players = sorted(
+        players,
+        key=lambda p: (
+            -float(_weighted_horizon_xp(p, comparison_gws) or 0.0),
+            _get_position_id(p),
+            str(p.get("web_name", "")).lower(),
+            str(p.get("team_name", "")).lower(),
+        ),
+    )
+    label_to_player = {}
+    for p in ordered_players:
+        team_short = _FPL_TEAM_SHORT.get(
+            str(p.get("team_name", "N/A")),
+            str(p.get("team_name", "N/A"))[:3].upper(),
+        )
+        label = (
+            f"{p.get('web_name','Player')} — {POS_MAP.get(_get_position_id(p),'')} — "
+            f"{team_short} — £{_get_cost_m(p):.1f}M"
+        )
+        # IDs avoid collisions if two players ever share the same display name.
+        unique_label = label if label not in label_to_player else f"{label} · #{_player_key(p)}"
+        label_to_player[unique_label] = p
+
+    with st.container(key="pc_combo_slots"):
+        col_a, col_b = st.columns(2)
+        with col_a:
+            st.markdown("**Combination A**")
+            selected_a = st.multiselect(
+                "Players in Combination A",
+                list(label_to_player),
+                max_selections=5,
+                placeholder="Select up to 5 players",
+                key="transfer_compare_combo_a",
+            )
+        with col_b:
+            st.markdown("**Combination B**")
+            selected_b = st.multiselect(
+                "Players in Combination B",
+                list(label_to_player),
+                max_selections=5,
+                placeholder="Select up to 5 players",
+                key="transfer_compare_combo_b",
+            )
+
+    group_a = [label_to_player[x] for x in selected_a]
+    group_b = [label_to_player[x] for x in selected_b]
+    if group_a and group_b:
+        _render_combination_comparison(group_a, group_b, comparison_gws)
     else:
-        st.caption("Select one player on each side to start the comparison.")
+        st.caption("Select at least one player on each side to compare combinations.")
