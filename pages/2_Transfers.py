@@ -4276,18 +4276,21 @@ def route_projected_total(route):
 
 
 def best_gameweek_lineup(squad, gw, target_gws=None):
-    """Return the Team-aligned legal XI for a fixed transfer-route squad.
+    """Return the best legal XI for a fixed transfer-route squad.
 
-    Once the 15-player squad is fixed, weekly starters are chosen strictly by
-    decision xP (upstream optimizer xP + live-role reliability). Player price,
-    bench-insurance weighting and budget-efficiency rebates are squad-building
-    considerations only and cannot reverse the weekly XI.
+    Weekly XI authority is the same canonical/displayed xP used by the Team page.
+    Availability and expected minutes are already embedded upstream in xP, so
+    hidden form, role-reliability or robustness bonuses must not make a lower-xP
+    player start ahead of a higher-xP player once the 15-man squad is fixed.
 
-    Displayed xP remains raw predicted xP, matching the Team page.
+    Transfer candidate selection can still use horizon/reliability close-call
+    layers; this function is only the weekly XI/captain authority.
     """
-    target_gws = list(target_gws or [gw])
     players = [dict(p) for p in (squad or [])]
     by_pos = {1: [], 2: [], 3: [], 4: []}
+
+    def weekly_xp(player):
+        return float(player_gw_xp(player, gw, optimizer=False) or 0.0)
 
     for p in players:
         pos_id = get_position_id(p)
@@ -4295,10 +4298,7 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
             by_pos[pos_id].append(p)
 
     for group in by_pos.values():
-        group.sort(
-            key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
-            reverse=True,
-        )
+        group.sort(key=weekly_xp, reverse=True)
 
     best = None
     for n_def in range(3, 6):
@@ -4320,39 +4320,23 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
                 + by_pos[3][:n_mid]
                 + by_pos[4][:n_fwd]
             )
-            captain = max(
-                xi,
-                key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
-                default=None,
-            )
-            decision_objective = sum(
-                team_aligned_decision_xp(p, gw, target_gws) for p in xi
-            )
+            captain = max(xi, key=weekly_xp, default=None)
+            objective = sum(weekly_xp(p) for p in xi)
             if captain is not None:
-                decision_objective += team_aligned_decision_xp(
-                    captain, gw, target_gws
-                )
+                objective += weekly_xp(captain)
 
-            if best is None or decision_objective > best[0]:
+            if best is None or objective > best[0]:
                 best = (
-                    decision_objective,
+                    objective,
                     xi,
                     f"{n_def}-{n_mid}-{n_fwd}",
                     captain,
                 )
 
     if best is None:
-        xi = sorted(
-            players,
-            key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
-            reverse=True,
-        )[:11]
+        xi = sorted(players, key=weekly_xp, reverse=True)[:11]
         formation = "—"
-        captain = max(
-            xi,
-            key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
-            default=None,
-        )
+        captain = max(xi, key=weekly_xp, default=None)
     else:
         _, xi, formation, captain = best
 
@@ -4361,17 +4345,10 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
         p for p in players
         if int(p.get("id", p.get("element", -1)) or -1) not in xi_ids
     ]
-    bench.sort(
-        key=lambda p: team_aligned_decision_xp(p, gw, target_gws),
-        reverse=True,
-    )
+    bench.sort(key=weekly_xp, reverse=True)
 
-    base_xp = sum(player_gw_xp(p, gw, optimizer=False) for p in xi)
-    captain_xp = (
-        player_gw_xp(captain, gw, optimizer=False)
-        if captain
-        else 0.0
-    )
+    base_xp = sum(weekly_xp(p) for p in xi)
+    captain_xp = weekly_xp(captain) if captain else 0.0
 
     return {
         "xi": xi,
