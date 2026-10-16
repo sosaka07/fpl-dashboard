@@ -3355,6 +3355,13 @@ EXECUTION_WINDOW_GWS = 5
 # must beat the best no-hit near-term option by a meaningful amount after -4.
 HIT_ROUTE_ADVANTAGE_MIN = 1.00
 
+# Long-horizon FT discipline.
+# These do NOT change player xP or the GW7-11 selection hierarchy.
+# They only stop marginal late-route transfers from being made just because
+# the model can find a tiny positive number.
+CAP_MICRO_MOVE_MIN_HORIZON_GAIN = 0.75
+CAP_MICRO_MOVE_MIN_CURRENT_GW_GAIN = 0.15
+
 WEAK_SLOT_PRIORITY_THRESHOLD = 0.90
 WEAK_SLOT_PRIORITY_BAND = 0.45
 WEAK_SLOT_GAIN_OVERRIDE = 8.00
@@ -4550,6 +4557,41 @@ def _build_transfer_route_core(
                 remaining,
             )
 
+            # --------------------------------------------------------------
+            # Long-horizon transfer discipline
+            # --------------------------------------------------------------
+            # If we are NOT at the saved-FT cap, a marginal transfer should be
+            # banked rather than spent.  That option value is already represented
+            # by free_transfer_required_gain(), so no extra restriction is needed.
+            #
+            # At the cap, however, the ordinary hurdle intentionally falls close
+            # to zero because another roll would waste an FT.  That can create
+            # cosmetic +0.1/+0.2 xP churn.  Permit a cap-spend only when the move
+            # either:
+            #   (a) materially improves the upcoming GW XI, OR
+            #   (b) has a worthwhile remaining-horizon gain.
+            #
+            # Genuine weak-slot/availability repairs remain allowed because they
+            # carry a high decision tier / urgency in the normal selection engine.
+            at_ft_cap_before_move = (
+                int(free_ft_remaining_before_move) >= int(saved_ft_cap)
+            )
+            if at_ft_cap_before_move:
+                decision_tier = int(rec.get("decision_tier", 0) or 0)
+                urgency = float(rec.get("sell_urgency", 0.0) or 0.0)
+                genuine_repair = decision_tier >= 2 or urgency >= 0.80
+
+                if (
+                    not genuine_repair
+                    and live_xi_gain < CAP_MICRO_MOVE_MIN_CURRENT_GW_GAIN
+                    and strategic_gain < CAP_MICRO_MOVE_MIN_HORIZON_GAIN
+                ):
+                    # Undo the trial transfer and keep the squad.  We accept that
+                    # the FT may expire rather than manufacture low-value churn.
+                    squad = squad_before_move
+                    bank_m = bank_before_move
+                    break
+
             # Rolling-window selection may occasionally prefer a near-term move that
             # is slightly weaker on a very long forecast. Allow tiny disagreement,
             # but reject a material strategic sacrifice.
@@ -4701,11 +4743,16 @@ def build_transfer_route(
     There is ONE transfer-selection engine.
 
     * Hits disabled: run it with the manager's real FT count.
-    * One hit allowed: run the same engine with one additional virtual FT.
-      If that extra FT is actually used in the first GW, mark that move -4.
+    * Hits allowed: run the SAME engine with `real FTs + allowed hits`.
+      Any first-GW transfers beyond the real FT allowance are then marked -4.
 
-    Therefore 1 FT + 1 hit produces the same first-GW player choices as 2 FTs.
-    No second hit optimiser, no route-level override, and no different weighting.
+    Therefore:
+      1 FT + 1 hit  == the same first-GW player choices as 2 FTs
+      1 FT + 2 hits == the same first-GW player choices as 3 FTs
+      2 FT + 1 hit  == the same first-GW player choices as 3 FTs
+
+    There is no second hit optimiser, no route-level override, and no different
+    player-selection weighting between free and paid transfers.
     """
     common = dict(
         starting_squad=starting_squad,
