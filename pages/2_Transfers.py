@@ -1189,6 +1189,19 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
     status_label = transfer_availability_display(player)
     sell = False
     sell_reason = None
+
+    # Healthy CORE/ROTATION assets with a strong role and at least one favourable
+    # near-term fixture should not be pushed into SELL by a generic composite
+    # priority score alone. They can still be sold when the replacement edge is
+    # materially large. This protects useful owned players without hard-coding names.
+    healthy_role_fixture_shield = (
+        chance >= 100.0
+        and role_minutes >= 80.0
+        and squad_role in {"CORE XI", "ROTATION"}
+        and (green_count >= 1 or near_fdr <= 3.0)
+    )
+    material_upgrade = gain_per_gw >= 0.30
+
     # Availability policy is intentionally dynamic:
     # 75%/doubtful => MONITOR/HOLD unless other sell evidence is overwhelming.
     # Official OUT / very low chance => SELL.
@@ -1198,7 +1211,11 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
     elif role_minutes < 50.0 and gain_per_gw >= 0.10:
         sell = True
         sell_reason = f"weak role ({role_minutes:.0f} exp mins)"
-    elif priority >= 1.45 and gain_per_gw >= 0.10:
+    elif (
+        priority >= 1.45
+        and gain_per_gw >= 0.10
+        and (not healthy_role_fixture_shield or material_upgrade)
+    ):
         sell = True
         sell_reason = "form/role/fixture risk"
     elif (
@@ -1403,17 +1420,21 @@ def planner_owned_decision_tier(player, squad, pool, bank_m, gws):
         effective = base
 
     # A yellow/doubtful player can remain HOLD/MONITOR on the board, but should
-    # outrank a healthy HOLD/MONITOR when we are already making transfers.
+    # outrank a healthy marginal sell candidate when we are choosing an outgoing
+    # slot. This is transfer-order priority only; it does not rewrite player xP.
     try:
         chance = float(_availability_chance(player) or 100.0)
     except Exception:
         chance = 100.0
+
     if (
         label in {"HOLD", "MONITOR"}
         and chance < 100.0
         and role != "DEADSPOT"
     ):
-        effective = max(effective, 2)
+        # 75% remains a monitor display state, but is a genuine repair candidate.
+        # Stronger official flags naturally rise further through urgency/xP.
+        effective = max(effective, 3 if chance <= 75.0 else 2)
 
     return int(effective), label
 
@@ -3362,6 +3383,13 @@ HIT_ROUTE_ADVANTAGE_MIN = 1.00
 CAP_MICRO_MOVE_MIN_HORIZON_GAIN = 0.75
 CAP_MICRO_MOVE_MIN_CURRENT_GW_GAIN = 0.15
 
+# FT-cap package mode: active only on horizons longer than five GWs.
+# The cap is an opportunity to optimise, not permission to rebuild the squad.
+FT_CAP_PACKAGE_MAX_MOVES = 3
+FT_CAP_MIN_LIVE_XI_GAIN = 0.10
+FT_CAP_MIN_SHORT_GAIN = 0.60
+FT_CAP_MAX_NEXT2_DAMAGE = 0.35
+
 WEAK_SLOT_PRIORITY_THRESHOLD = 0.90
 WEAK_SLOT_PRIORITY_BAND = 0.45
 WEAK_SLOT_GAIN_OVERRIDE = 8.00
@@ -3964,25 +3992,32 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
         horizon_len_for_hurdle = max(1, len(gws))
         at_ft_cap = int(ft_bank) >= int(saved_ft_cap)
         if at_ft_cap:
-            min_total_gain = CAP_OPTIONAL_UPGRADE_MIN_TOTAL
-            min_gain_per_gw = CAP_OPTIONAL_UPGRADE_MIN_PER_GW
+            # IMPORTANT: when the FT bank is full, do not apply the normal
+            # healthy-upgrade acceptance hurdle here. The outer route engine's
+            # FT-cap package safety layer evaluates:
+            #   - upcoming-GW XI gain,
+            #   - next-3-GW gain,
+            #   - damage to the following 2 GWs.
+            # Pre-filtering here was preventing cap mode from ever seeing
+            # otherwise sensible expiring-FT upgrades.
+            pass
         else:
             min_total_gain, min_gain_per_gw = healthy_upgrade_required_gain(gws)
 
-        filtered = []
-        for c in first_candidates:
-            if not _is_optional_healthy_upgrade(c):
-                filtered.append(c)
-                continue
+            filtered = []
+            for c in first_candidates:
+                if not _is_optional_healthy_upgrade(c):
+                    filtered.append(c)
+                    continue
 
-            gain = float(c.get("gain", 0.0) or 0.0)
-            gain_per_gw = gain / horizon_len_for_hurdle
-            if gain >= min_total_gain and gain_per_gw >= min_gain_per_gw:
-                filtered.append(c)
+                gain = float(c.get("gain", 0.0) or 0.0)
+                gain_per_gw = gain / horizon_len_for_hurdle
+                if gain >= min_total_gain and gain_per_gw >= min_gain_per_gw:
+                    filtered.append(c)
 
-        first_candidates = filtered
-        if not first_candidates:
-            return None
+            first_candidates = filtered
+            if not first_candidates:
+                return None
 
     # Long-horizon timing gate for healthy assets.  A move that is attractive only
     # because a modest edge accumulates through GW15/GW19 should be deferred. For a
@@ -3991,7 +4026,15 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
     # exempt, so this cannot delay corrective moves such as a player who has lost his
     # role.  The move can be reconsidered automatically as the rolling horizon moves
     # forward and those distant fixtures become near-term fixtures.
-    if len(gws) >= LONG_HORIZON_EARLY_CHECK_MIN_GWS:
+    at_ft_cap_for_timing = (
+        not paid_transfer
+        and int(ft_bank) >= int(saved_ft_cap)
+    )
+
+    if (
+        len(gws) >= LONG_HORIZON_EARLY_CHECK_MIN_GWS
+        and not at_ft_cap_for_timing
+    ):
         early_total_min, early_per_gw_min = healthy_upgrade_required_gain(early_window_gws)
         early_len = max(1, len(early_window_gws))
         early_window_before = None
@@ -4418,6 +4461,19 @@ def _full_horizon_gain_for_move(squad_before, squad_after, remaining_gws):
     return after - before
 
 
+
+def _lineup_window_score(squad, gws):
+    """Best-XI + captain total across the supplied GWs."""
+    total = 0.0
+    for _gw in list(gws or []):
+        try:
+            total += float(best_gameweek_lineup(squad, int(_gw), [int(_gw)])["total_xp"])
+        except Exception:
+            pass
+    return float(total)
+
+
+
 def _build_transfer_route_core(
     starting_squad,
     pool,
@@ -4442,6 +4498,12 @@ def _build_transfer_route_core(
     Transfer execution uses a rolling 5-GW window (GW7-GW11, then GW8-GW12,
     etc.). The full selected horizon remains a strategic destination / sanity
     check rather than controlling exact transfer timing.
+
+    On horizons longer than five GWs, reaching the saved-FT cap activates a
+    compact package mode (maximum three free transfers in that GW). The package
+    is allowed only when it improves the upcoming XI or the next three-GW window
+    and does not materially weaken the following two GWs. This uses the current
+    squad as the base; it does not rebuild toward the entire weekly optimal 15.
 
     """
     squad = [dict(p) for p in starting_squad]
@@ -4485,11 +4547,27 @@ def _build_transfer_route_core(
 
         free_slots_at_start = ft_bank
 
+        # Long-horizon FT-cap mode.
+        # Once the bank is full, we may use a SMALL PACKAGE of transfers to improve
+        # the upcoming XI rather than wasting transfer capacity week after week.
+        # This is deliberately disabled for 5-GW-or-shorter horizons so GW7-11
+        # behaviour remains exactly as already validated.
+        cap_package_mode = (
+            len(target_gws) > 5
+            and int(ft_bank) >= int(saved_ft_cap)
+        )
+        max_moves_this_gw = int(free_slots_at_start)
+        if cap_package_mode:
+            max_moves_this_gw = min(
+                int(free_slots_at_start),
+                int(FT_CAP_PACKAGE_MAX_MOVES),
+            )
+
         # Normal free-transfer planning only. Hits are represented by virtual
         # extra FTs in build_transfer_route(), so there is one selection engine.
         package_used = False
 
-        for move_idx in range(free_slots_at_start):
+        for move_idx in range(max_moves_this_gw):
             free_ft_remaining_before_move = max(1, free_slots_at_start - move_idx)
             min_gain = free_transfer_required_gain(
                 decision_gws,
@@ -4497,6 +4575,11 @@ def _build_transfer_route_core(
                 saved_ft_cap=saved_ft_cap,
                 base_min_gain=free_transfer_min_gain,
             )
+            if cap_package_mode:
+                # At the FT cap, transfer opportunity cost is much lower.
+                # Let the normal ranking engine surface the best reachable move;
+                # package-safety checks below decide whether it is worth executing.
+                min_gain = min(float(min_gain), 0.05)
 
             cooldown_pool = [
                 p for p in pool
@@ -4546,6 +4629,41 @@ def _build_transfer_route_core(
             in_p = rec["in"]
 
             squad_before_move = [dict(p) for p in squad]
+
+            # --------------------------------------------------------------
+            # FT-cap package safety
+            # --------------------------------------------------------------
+            # We are NOT trying to transform the full 15 into the weekly optimal
+            # squad. We only take a compact package when it improves the reachable
+            # XI while preserving the next couple of GWs.
+            if cap_package_mode:
+                preview_squad = apply_transfer(squad_before_move, out_p, in_p)
+
+                short_gws = list(remaining[:3])
+                next2_gws = list(remaining[1:3])
+
+                short_before = _lineup_window_score(squad_before_move, short_gws)
+                short_after = _lineup_window_score(preview_squad, short_gws)
+                short_gain = float(short_after - short_before)
+
+                next2_before = _lineup_window_score(squad_before_move, next2_gws)
+                next2_after = _lineup_window_score(preview_squad, next2_gws)
+                next2_delta = float(next2_after - next2_before)
+
+                decision_tier = int(rec.get("decision_tier", 0) or 0)
+                urgency = float(rec.get("sell_urgency", 0.0) or 0.0)
+                genuine_repair = decision_tier >= 2 or urgency >= 0.80
+
+                useful_now = live_xi_gain >= FT_CAP_MIN_LIVE_XI_GAIN
+                useful_short = short_gain >= FT_CAP_MIN_SHORT_GAIN
+                future_safe = next2_delta >= -FT_CAP_MAX_NEXT2_DAMAGE
+
+                if not future_safe:
+                    break
+
+                if not genuine_repair and not (useful_now or useful_short):
+                    break
+
             bank_before_move = float(bank_m)
             bank_m = rec["new_bank"]
             squad = apply_transfer(squad, out_p, in_p)
@@ -4576,7 +4694,7 @@ def _build_transfer_route_core(
             at_ft_cap_before_move = (
                 int(free_ft_remaining_before_move) >= int(saved_ft_cap)
             )
-            if at_ft_cap_before_move:
+            if at_ft_cap_before_move and not cap_package_mode:
                 decision_tier = int(rec.get("decision_tier", 0) or 0)
                 urgency = float(rec.get("sell_urgency", 0.0) or 0.0)
                 genuine_repair = decision_tier >= 2 or urgency >= 0.80
