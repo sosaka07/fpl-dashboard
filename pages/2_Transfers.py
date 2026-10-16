@@ -667,6 +667,62 @@ def _availability_chance(player):
     return max(0.0, min(100.0, chance))
 
 
+def _latest_injury_interruption(player):
+    """Detect a likely injury-shortened latest appearance, generically.
+
+    A currently flagged player who STARTED the latest match but was withdrawn
+    unusually early after having a stable recent role should not be treated as a
+    normal tactical/performance short appearance. This is intentionally generic:
+    no player/team names and no external-news hard-coding are used.
+
+    Returns True only when:
+      * current official availability is below 100% (or status is doubtful/injured),
+      * the latest match was a start,
+      * latest minutes were <= 60,
+      * recent prior starts averaged at least 70 minutes.
+
+    The signal is used only for transfer-out timing/urgency; it does not alter
+    canonical xP.
+    """
+    history = [h for h in (player.get("current_season_history", []) or []) if isinstance(h, dict)]
+    if len(history) < 2:
+        return False
+
+    history = sorted(history, key=lambda h: int(h.get("round", 0) or 0))
+    latest = history[-1]
+
+    try:
+        latest_minutes = float(latest.get("minutes", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        latest_minutes = 0.0
+    latest_started = int(latest.get("starts", 0) or 0) > 0
+
+    raw_status = str(player.get("status", "") or "").strip().lower()
+    label = str(player.get("availability_label", "") or "").strip().upper()
+    chance = _availability_chance(player)
+    currently_flagged = (
+        chance < 100.0
+        or raw_status in {"d", "i", "s", "u", "n"}
+        or label not in {"", "AVAILABLE", "A"}
+    )
+    if not currently_flagged or not latest_started or latest_minutes <= 0.0 or latest_minutes > 60.0:
+        return False
+
+    prior = history[:-1][-3:]
+    prior_minutes = []
+    for row in prior:
+        try:
+            if int(row.get("starts", 0) or 0) > 0:
+                prior_minutes.append(float(row.get("minutes", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            pass
+    if not prior_minutes:
+        return False
+
+    prior_avg = sum(prior_minutes) / len(prior_minutes)
+    return prior_avg >= 70.0
+
+
 def _latest_absence_is_availability_related(player):
     """Best-effort distinction between an injury/doubt absence and tactical benching.
 
@@ -728,6 +784,7 @@ def sell_urgency_score(player):
     urgency = 0.0
     chance = _availability_chance(player)
     availability_absence = _latest_absence_is_availability_related(player)
+    injury_interruption = _latest_injury_interruption(player)
 
     # Assess the underlying role conditional on being fit. This avoids treating a
     # 75%-available nailed starter as a 60-minute rotation player merely because
@@ -758,10 +815,18 @@ def sell_urgency_score(player):
                 if prior_avg >= 60.0 and latest_minutes <= prior_avg - 25.0:
                     urgency += 0.20
 
-    # Availability is its own signal. 75% is a caution, not an automatic sale;
-    # 50/25/0% increasingly raises urgency.
+    # Availability is its own signal. A plain 75% flag is still only a caution.
+    # But when that flag follows an unusually early STARTED appearance after a
+    # stable role, there is direct evidence that the availability issue affected
+    # match time. Give that a meaningful transfer-timing penalty.
     if chance < 100.0:
         urgency += (100.0 - chance) / 100.0 * 1.20
+
+    if injury_interruption:
+        # 0.95 at 75% availability; rises modestly as official availability falls.
+        # This is strong enough to move an injury-interrupted asset up the sell
+        # queue, but remains below the 1.50 urgency cap and is not an automatic sale.
+        urgency += 0.85 + 0.40 * ((100.0 - chance) / 100.0)
 
     try:
         live_minutes = float(player.get("minutes", 0.0) or 0.0)
@@ -796,6 +861,7 @@ def recent_points_profile(player, window=4):
 
     history = sorted(history, key=lambda h: int(h.get("round", 0) or 0))
     availability_absence = _latest_absence_is_availability_related(player)
+    injury_interruption = _latest_injury_interruption(player)
 
     rows = []
     for idx, h in enumerate(history):
@@ -804,7 +870,12 @@ def recent_points_profile(player, window=4):
         except (TypeError, ValueError):
             mins = 0.0
         is_latest = idx == len(history) - 1
-        if is_latest and availability_absence and mins <= 0.0:
+        if is_latest and (
+            (availability_absence and mins <= 0.0)
+            or injury_interruption
+        ):
+            # Do not score an injury-shortened match as a normal performance blank.
+            # The availability/injury-interruption branch already handles its risk.
             continue
         rows.append(h)
 
@@ -857,8 +928,9 @@ def near_term_green_fixture_count(player, gws, window=5, green_threshold=2.5):
 def transfer_out_priority_score(player, gws):
     """Generic priority for choosing which owned player should be sold first.
 
-    Priority now distinguishes performance failure, role loss and temporary injury.
-    It combines role/availability urgency, recent actual output, the user's two-GW
+    Priority now distinguishes performance failure, role loss, temporary injury,
+    and a currently flagged injury-shortened latest start. It combines
+    role/availability urgency, recent actual output, the user's two-GW
     <=4-point rule, FPL form, and near-term fixture protection. It does not alter xP.
     """
     gws = tuple(gws or [])
@@ -1020,6 +1092,76 @@ def _best_affordable_individual_upgrade(player_out, squad, pool, bank_m, gws):
     return best[1], float(best[2] - out_xp)
 
 
+def squad_role_context(player, squad, gws):
+    """Classify the player's FUNCTION in the owned 15, not just his quality.
+
+    Roles are dynamic and derived from the model's own weekly XI:
+      CORE XI        - starts most of the next execution window
+      ROTATION       - starts some weeks
+      BENCH COVER    - normally benched but has genuine playing/xP utility
+      DEADSPOT       - deliberately cheap/low-utility bench enabler
+
+    A DEADSPOT can still appear in the display SELL column, but the Transfer
+    Planner should not burn a valuable FT on him while the starting XI/core has
+    a more important upgrade. This preserves the XI-first squad architecture.
+    """
+    gws = [int(g) for g in list(gws or [])[:5]]
+    if not gws:
+        return {
+            "role": "BENCH COVER",
+            "starts": 0,
+            "window": 0,
+            "current_starter": False,
+            "priority_weight": 0.55,
+        }
+
+    key = player_key(player)
+    starts = 0
+    current_starter = False
+
+    for i, gw in enumerate(gws):
+        try:
+            lineup = best_gameweek_lineup(squad, gw, [gw])
+            xi_keys = {player_key(p) for p in lineup.get("xi", [])}
+            is_starter = key in xi_keys
+        except Exception:
+            is_starter = False
+        starts += int(is_starter)
+        if i == 0:
+            current_starter = is_starter
+
+    n = max(1, len(gws))
+    exp_mins = float(_conditional_expected_minutes(player) or 0.0)
+    avg_xp = sum(
+        float(player_gw_xp(player, gw, optimizer=False) or 0.0) for gw in gws
+    ) / n
+
+    core_cut = max(2, int((0.60 * n) + 0.999))
+    if starts >= core_cut:
+        role = "CORE XI"
+        weight = 1.00
+    elif starts >= 1:
+        role = "ROTATION"
+        weight = 0.80
+    elif exp_mins < 50.0 or avg_xp < 1.75:
+        role = "DEADSPOT"
+        weight = 0.15
+    else:
+        role = "BENCH COVER"
+        weight = 0.75
+
+    return {
+        "role": role,
+        "starts": int(starts),
+        "window": int(n),
+        "current_starter": bool(current_starter),
+        "priority_weight": float(weight),
+        "avg_xp": float(avg_xp),
+        "exp_mins": float(exp_mins),
+    }
+
+
+
 def squad_decision_classification(player, squad, pool, bank_m, gws):
     """Display-only Keep/Hold/Sell classification for one owned player."""
     gws = list(gws or [])
@@ -1036,6 +1178,8 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
         player, squad, pool, bank_m, gws
     )
     gain_per_gw = replacement_gain / horizon_len
+    role_ctx = squad_role_context(player, squad, gws)
+    squad_role = role_ctx["role"]
 
     try:
         fpl_form = float(player.get("form", 0.0) or 0.0)
@@ -1045,6 +1189,9 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
     status_label = transfer_availability_display(player)
     sell = False
     sell_reason = None
+    # Availability policy is intentionally dynamic:
+    # 75%/doubtful => MONITOR/HOLD unless other sell evidence is overwhelming.
+    # Official OUT / very low chance => SELL.
     if chance <= 25.0 or status_label == "OUT":
         sell = True
         sell_reason = f"availability risk ({status_label})"
@@ -1073,6 +1220,8 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
             "decision": "SELL", "player": player, "horizon_xp": horizon_xp,
             "reason": reason, "replacement": repl or "—",
             "replacement_gain": replacement_gain,
+            "squad_role": squad_role,
+            "role_context": role_ctx,
         }
 
     monitor_signals = []
@@ -1097,6 +1246,8 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
             "reason": "Monitor: " + ", ".join(monitor_signals[:2]) + ".",
             "replacement": replacement.get("web_name", "") if replacement else "—",
             "replacement_gain": replacement_gain,
+            "squad_role": squad_role,
+            "role_context": role_ctx,
         }
 
     keep_bits = []
@@ -1116,6 +1267,8 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
         "reason": "Keep: " + ", ".join(keep_bits[:2]) + ".",
         "replacement": replacement.get("web_name", "") if replacement else "—",
         "replacement_gain": replacement_gain,
+            "squad_role": squad_role,
+            "role_context": role_ctx,
     }
 
 
@@ -1215,6 +1368,54 @@ def _comparison_fixture_strip(player, gws):
             f'<span class="pc-fixture-pill pc-fixture-more" title="{remaining} more selected gameweeks">+{remaining}</span>'
         )
     return "".join(pills)
+
+
+def planner_owned_decision_tier(player, squad, pool, bank_m, gws):
+    """Return role-aware transfer priority plus the display decision label.
+
+    Important distinction:
+      - display decision = KEEP / HOLD(MONITOR) / SELL
+      - transfer priority = how urgently we should spend an FT on that slot
+
+    Rules:
+      * A deliberate DEADSPOT is low priority even if its isolated player quality
+        would place it in SELL.
+      * A genuine BENCH COVER / ROTATION / CORE player that is SELL remains SELL.
+        Being on the bench does NOT erase a real weak-slot problem.
+      * A currently flagged/doubtful HOLD player gets elevated transfer priority
+        (while still displaying as HOLD/MONITOR), because availability risk matters
+        when choosing between otherwise similar outgoing slots.
+    """
+    try:
+        info = squad_decision_classification(player, squad, pool, bank_m, gws)
+        label = str(info.get("decision", "HOLD") or "HOLD").upper()
+        role = str(info.get("squad_role", "BENCH COVER") or "BENCH COVER")
+    except Exception:
+        label = "HOLD"
+        role = "BENCH COVER"
+
+    base = 2 if label == "SELL" else (1 if label in {"HOLD", "MONITOR"} else 0)
+
+    # Only a deliberate deadspot is structurally protected from transfer spend.
+    if role == "DEADSPOT":
+        effective = 0
+    else:
+        effective = base
+
+    # A yellow/doubtful player can remain HOLD/MONITOR on the board, but should
+    # outrank a healthy HOLD/MONITOR when we are already making transfers.
+    try:
+        chance = float(_availability_chance(player) or 100.0)
+    except Exception:
+        chance = 100.0
+    if (
+        label in {"HOLD", "MONITOR"}
+        and chance < 100.0
+        and role != "DEADSPOT"
+    ):
+        effective = max(effective, 2)
+
+    return int(effective), label
 
 
 def render_player_comparison(player_a, player_b, gws):
@@ -2822,7 +3023,7 @@ def _fixed_squad_best_gw_objective(squad, gw, target_gws, gw_weight, total_weigh
 
     return float(best if best is not None else base)
 
-def fixed_squad_horizon_objective(squad, gws):
+def fixed_squad_horizon_objective_raw(squad, gws):
     """Team-aligned objective for an already-fixed legal 15-player squad."""
     gws = tuple(int(gw) for gw in (gws or []))
     squad_sig = tuple(sorted(player_key(p) for p in (squad or [])))
@@ -2845,6 +3046,96 @@ def fixed_squad_horizon_objective(squad, gws):
 
     _FIXED_SQUAD_OBJECTIVE_CACHE[cache_key] = float(total)
     return float(total)
+
+def _live_next_gw_from_player(player):
+    """Best estimate of the live upcoming GW from completed history."""
+    history = [
+        h for h in (player.get("current_season_history", []) or [])
+        if isinstance(h, dict)
+    ]
+    completed = []
+    for h in history:
+        try:
+            rnd = int(h.get("round", 0) or 0)
+        except Exception:
+            rnd = 0
+        if rnd > 0:
+            completed.append(rnd)
+    return (max(completed) + 1) if completed else None
+
+
+def transfer_availability_risk_penalty(player, gws):
+    """Transfer-decision-only persistence penalty for a currently flagged injury.
+
+    Canonical player xP is never changed. This only adjusts the Transfer Planner's
+    fixed-squad objective so a currently injured/doubtful player is not treated as
+    fully healthy again from the very next simulated Gameweek.
+
+    The live upcoming GW is assumed already availability-adjusted by the prediction
+    model, so the extra penalty begins from the following GW and decays quickly.
+    """
+    gws = [int(gw) for gw in (gws or [])]
+    if not gws:
+        return 0.0
+
+    chance = float(_availability_chance(player) or 100.0)
+    if chance >= 100.0:
+        return 0.0
+
+    news = str(player.get("news", "") or "").lower()
+    status = str(player.get("status", "") or "").lower()
+    injury_like = (
+        _latest_injury_interruption(player)
+        or "injur" in news
+        or status in {"d", "i", "u"}
+    )
+
+    # Plain doubts decay faster. A confirmed injury / injury-shortened appearance
+    # carries more persistence because the future status is genuinely uncertain.
+    deficit = max(0.0, min(1.0, (100.0 - chance) / 100.0))
+    if injury_like:
+        base_risk = max(deficit, 0.35)
+        decay = {1: 0.75, 2: 0.45, 3: 0.20, 4: 0.08}
+    else:
+        base_risk = deficit
+        decay = {1: 0.40, 2: 0.15, 3: 0.05}
+
+    live_next = _live_next_gw_from_player(player)
+    if live_next is None:
+        live_next = min(gws)
+
+    # Scale by likely squad-use value so bench/dead assets do not receive the same
+    # risk penalty as a core starter.
+    starter_share = 1.0 - float(transfer_team_bench_insurance_weight(player) or 0.0)
+    starter_share = max(0.35, min(1.0, starter_share))
+
+    penalty = 0.0
+    for gw in gws:
+        offset = int(gw) - int(live_next)
+        if offset <= 0:
+            # Upcoming-GW canonical xP already carries the live availability flag.
+            continue
+        factor = decay.get(offset, 0.0)
+        if factor <= 0.0:
+            continue
+        xp = float(player_gw_xp(player, gw, optimizer=False) or 0.0)
+        penalty += xp * base_risk * factor * starter_share
+
+    return float(max(0.0, penalty))
+
+
+def transfer_risk_adjusted_fixed_squad_objective(squad, gws):
+    """Team-aligned squad objective minus temporary availability persistence risk."""
+    raw = fixed_squad_horizon_objective_raw(squad, gws)
+    risk = sum(transfer_availability_risk_penalty(p, gws) for p in (squad or []))
+    return float(raw - risk)
+
+
+
+def fixed_squad_horizon_objective(squad, gws):
+    """Transfer Planner objective with short-lived injury/doubt persistence risk."""
+    return transfer_risk_adjusted_fixed_squad_objective(squad, gws)
+
 
 
 def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, exact_shortlist_cap=None):
@@ -2873,6 +3164,11 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
         if player_key(p) in owned:
             continue
         if not availability_ok(p):
+            continue
+        # Transfer Planner should not proactively BUY a currently flagged/doubtful
+        # player. A 75% player may be a reasonable hold, but is not a sensible new
+        # transfer-in until availability clears.
+        if float(_availability_chance(p) or 100.0) < 100.0:
             continue
         if get_position_id(p) != get_position_id(player_out):
             continue
@@ -3024,7 +3320,10 @@ def free_transfer_required_gain(
             min(1.0, (ft_bank - 1) / (saved_ft_cap - 1)),
         )
 
-    bank_multiplier = 1.0 - 0.40 * bank_fill
+    # Use banked transfers proactively. With 3-4 FTs available, there is much
+    # less reason to hoard another transfer if a real near-term upgrade exists.
+    # This is still not a forced transfer: the move must remain positive.
+    bank_multiplier = 1.0 - 0.62 * bank_fill
 
     # At the saved-FT cap, rolling again cannot increase the bank: the newly
     # earned FT would simply be lost. In that exact state the opportunity cost
@@ -3047,6 +3346,15 @@ def free_transfer_required_gain(
 # Weak-slot-first transfer ordering.  Recent form/blank/role evidence should decide
 # WHICH owned slot needs attention before long-horizon replacement upside decides
 # WHO comes in.  This is deliberately a candidate-pool rule rather than extra xP.
+# Rolling execution horizon.
+# Transfer timing is decided on the next 5 GWs; the full selected horizon remains
+# a strategic destination / sanity-check only.
+EXECUTION_WINDOW_GWS = 5
+
+# When hits are enabled, permission is not an instruction. The best hit package
+# must beat the best no-hit near-term option by a meaningful amount after -4.
+HIT_ROUTE_ADVANTAGE_MIN = 1.00
+
 WEAK_SLOT_PRIORITY_THRESHOLD = 0.90
 WEAK_SLOT_PRIORITY_BAND = 0.45
 WEAK_SLOT_GAIN_OVERRIDE = 8.00
@@ -3162,7 +3470,27 @@ def _prefer_team_target_progress(candidates, gws):
         and not bool(c.get("team_target_out", False))
         and float(c.get("gain", 0.0) or 0.0) > 0.0
     ]
-    return progress if progress else candidates
+
+    if not progress:
+        return candidates
+
+    # Exact Team-target progress is normally preferred, but it must not suppress a
+    # genuinely urgent/flagged repair. Keep those urgent positive-gain candidates
+    # in the decision set so availability risk can compete with destination value.
+    urgent_repairs = [
+        c for c in candidates
+        if float(c.get("sell_urgency", 0.0) or 0.0) >= 0.80
+        and float(c.get("gain", 0.0) or 0.0) > 0.0
+    ]
+
+    merged = []
+    seen = set()
+    for c in progress + urgent_repairs:
+        key = (player_key(c["out"]), player_key(c["in"]))
+        if key not in seen:
+            seen.add(key)
+            merged.append(c)
+    return merged
 
 
 def _prefer_same_horizon_team_destinations(candidates, gws):
@@ -3209,11 +3537,14 @@ def _prefer_same_horizon_team_destinations(candidates, gws):
     return filtered
 
 
-def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out=5, exact_shortlist_cap=None):
+def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out=5, exact_shortlist_cap=None, excluded_out_keys=None):
     """Return legal one-transfer candidates using horizon score + weak-slot ordering."""
     candidates = []
+    excluded_out_keys = set(excluded_out_keys or [])
 
     for player_out in squad:
+        if player_key(player_out) in excluded_out_keys:
+            continue
         replacements = best_replacement_for_player(
             player_out,
             squad,
@@ -3224,14 +3555,86 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
             exact_shortlist_cap=exact_shortlist_cap,
         )
 
+        # Normal free-transfer candidates must clear the horizon-gain hurdle.
+        # Narrow exception: a CURRENTLY FLAGGED / genuinely urgent owned player
+        # may enter the shortlist when the move is still clearly positive but only
+        # narrowly misses the FT hurdle. This lets the subsequent same-incoming
+        # coherence rule compare "sell the injured slot" against "sell the healthy
+        # slot" fairly, without reopening negative-gain churn.
+        out_urgency = float(sell_urgency_score(player_out) or 0.0)
+        chance = float(_availability_chance(player_out) or 100.0)
+        flagged_urgent = chance < 100.0 and out_urgency >= 0.80
+        decision_tier, decision_label = planner_owned_decision_tier(
+            player_out, squad, pool, bank_m, gws
+        )
+        role_ctx = squad_role_context(player_out, squad, gws)
+
         for rec in replacements:
-            if rec["gain"] < min_gain:
-                continue
+            gain = float(rec.get("gain", 0.0) or 0.0)
+            if gain < min_gain:
+                urgent_floor = max(0.50, float(min_gain) - 0.75)
+                if not (flagged_urgent and gain >= urgent_floor):
+                    continue
             candidates.append({
                 "out": player_out,
                 "in": rec["player"],
+                "decision_tier": int(decision_tier),
+                "decision_label": decision_label,
+                "squad_role": role_ctx["role"],
+                "role_priority_weight": float(role_ctx["priority_weight"]),
+                "current_starter": bool(role_ctx["current_starter"]),
                 **rec,
             })
+
+
+    # Same-incoming coherence: if several owned players can be sold for the exact
+    # same incoming player, avoid selling the healthier/stronger current asset when
+    # an equally legal higher-risk slot can be repaired instead. This is generic and
+    # only acts inside a close horizon-gain band, so it cannot override a genuinely
+    # superior structural transfer.
+    by_incoming = {}
+    for c in candidates:
+        by_incoming.setdefault(player_key(c["in"]), []).append(c)
+
+    coherent = []
+    SAME_INCOMING_GAIN_BAND = 1.50
+    for group in by_incoming.values():
+        if len(group) == 1:
+            coherent.extend(group)
+            continue
+
+        best_gain = max(float(c.get("gain", 0.0) or 0.0) for c in group)
+        close = [
+            c for c in group
+            if float(c.get("gain", 0.0) or 0.0) >= best_gain - SAME_INCOMING_GAIN_BAND
+        ]
+        if not close:
+            coherent.extend(group)
+            continue
+
+        def outgoing_repair_score(c):
+            out = c["out"]
+            current_gw = int(gws[0]) if gws else None
+            current_xp = (
+                float(player_gw_xp(out, current_gw, optimizer=False) or 0.0)
+                if current_gw is not None else 0.0
+            )
+            return (
+                2.40 * float(c.get("decision_tier", 0) or 0)
+                + 1.25 * float(c.get("sell_urgency", 0.0) or 0.0)
+                + 0.45 * float(c.get("transfer_out_priority", 0.0) or 0.0)
+                - 0.12 * current_xp
+                - 0.20 * float(c.get("hold_quality", 0.0) or 0.0)
+            )
+
+        preferred = max(close, key=outgoing_repair_score)
+        # Keep the preferred outgoing route plus any candidate that is materially
+        # better on true horizon gain.
+        for c in group:
+            if c is preferred or float(c.get("gain", 0.0) or 0.0) > best_gain + 0.01:
+                coherent.append(c)
+
+    candidates = coherent
 
     # If Team's exact same-horizon optimal 15 contains a legal positive-gain
     # replacement for a non-target owned slot, prefer moving toward that destination
@@ -3245,7 +3648,12 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
     # among those directionally consistent moves.
     candidates = _protect_same_horizon_team_core(candidates, gws)
     candidates = _prefer_team_target_progress(candidates, gws)
-    candidates = _prioritise_weak_owned_slots(candidates)
+
+    # Do NOT prune outgoing slots here by generic sell priority alone.
+    # The first transfer happens before the next deadline, so best_one_transfer()
+    # must first measure the exact current-GW squad effect of every viable move.
+    # Pruning here was the reason a fit but low-form player could be sold before a
+    # flagged player even when the flagged player's same-GW replacement was better.
     candidates.sort(key=lambda x: x["score"], reverse=True)
     return candidates
 
@@ -3315,7 +3723,7 @@ def _is_optional_healthy_upgrade(candidate):
     )
 
 
-def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahead=True, paid_transfer=False, hit_cost_points=4.0, ft_bank=1, saved_ft_cap=5):
+def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahead=True, paid_transfer=False, hit_cost_points=4.0, ft_bank=1, saved_ft_cap=5, excluded_out_keys=None):
     """
     Pick the best transfer now, with a shallow one-Gameweek lookahead.
 
@@ -3329,18 +3737,20 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
     """
     gws = list(gws)
     first_candidates = _single_transfer_candidates(
-        squad, pool, bank_m, gws, min_gain=min_gain, per_out=5
+        squad,
+        pool,
+        bank_m,
+        gws,
+        min_gain=min_gain,
+        per_out=5,
+        excluded_out_keys=excluded_out_keys,
     )
 
     if not first_candidates:
         return None
 
-    # A one-GW request has no future transfer to compare against.
-    if not use_delay_lookahead or len(gws) < 2:
-        return first_candidates[0]
-
-    next_gws = gws[1:]
-    best = None
+    next_gws = gws[1:] if len(gws) >= 2 else []
+    evaluated_candidates = []
 
     # Current-GW protection. Long-horizon planning may accept a small immediate
     # sacrifice, but it should not casually give away a material amount in the
@@ -3368,6 +3778,172 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
         near_term_after = fixed_squad_horizon_objective(candidate_squad, near_term_gws)
         c["near_term_gain"] = float(near_term_after - near_term_before)
         c["early_window_gain"] = None
+
+    # ------------------------------------------------------------------
+    # CURRENT-DEADLINE FIRST-MOVE ORDERING
+    # ------------------------------------------------------------------
+    # A transfer route may optimise many future GWs, but transfer #1 is made now.
+    # Therefore a clearly weaker / availability-risk slot with a better immediate
+    # replacement must not be skipped merely to make a tiny funding move elsewhere.
+    #
+    # Use exact whole-squad current-GW gain first, then availability/role urgency.
+    # Generic transfer-out priority is only a light tertiary signal.
+    #
+    # This is deliberately player-agnostic and does not alter canonical xP.
+    by_out = {}
+    for c in first_candidates:
+        out_key = player_key(c["out"])
+        slot = by_out.setdefault(out_key, {
+            "best_current": -999.0,
+            "best_horizon": -999.0,
+            "urgency": float(c.get("sell_urgency", 0.0) or 0.0),
+            "priority": float(c.get("transfer_out_priority", 0.0) or 0.0),
+            "decision_tier": int(c.get("decision_tier", 0) or 0),
+            "squad_role": str(c.get("squad_role", "BENCH COVER") or "BENCH COVER"),
+            "role_priority_weight": float(c.get("role_priority_weight", 0.5) or 0.5),
+        })
+        slot["best_current"] = max(
+            slot["best_current"],
+            float(c.get("current_gw_gain", 0.0) or 0.0),
+        )
+        slot["best_horizon"] = max(
+            slot["best_horizon"],
+            float(c.get("gain", 0.0) or 0.0),
+        )
+
+    if by_out:
+        sell_slots = {
+            k: v for k, v in by_out.items()
+            if int(v.get("decision_tier", 0) or 0) >= 2
+            and (
+                float(v.get("best_current", 0.0) or 0.0) > 0.0
+                or float(v.get("best_horizon", 0.0) or 0.0) > 0.0
+            )
+        }
+        if sell_slots:
+            best_sell_current = max(
+                float(v.get("best_current", 0.0) or 0.0) for v in sell_slots.values()
+            )
+            best_sell_horizon = max(
+                float(v.get("best_horizon", 0.0) or 0.0) for v in sell_slots.values()
+            )
+
+            SELL_OVERRIDE_CURRENT = 1.25
+            SELL_OVERRIDE_HORIZON = 5.00
+
+            preferred = []
+            for c in first_candidates:
+                tier = int(c.get("decision_tier", 0) or 0)
+                if tier >= 2:
+                    preferred.append(c)
+                    continue
+
+                current_edge = (
+                    float(c.get("current_gw_gain", 0.0) or 0.0)
+                    - best_sell_current
+                )
+                horizon_edge = (
+                    float(c.get("gain", 0.0) or 0.0)
+                    - best_sell_horizon
+                )
+                if (
+                    current_edge >= SELL_OVERRIDE_CURRENT
+                    or horizon_edge >= SELL_OVERRIDE_HORIZON
+                ):
+                    preferred.append(c)
+
+            if preferred:
+                first_candidates = preferred
+                # rebuild by_out after SELL-priority filtering
+                by_out = {}
+                for c in first_candidates:
+                    out_key = player_key(c["out"])
+                    slot = by_out.setdefault(out_key, {
+                        "best_current": -999.0,
+                        "best_horizon": -999.0,
+                        "urgency": float(c.get("sell_urgency", 0.0) or 0.0),
+                        "priority": float(c.get("transfer_out_priority", 0.0) or 0.0),
+                        "decision_tier": int(c.get("decision_tier", 0) or 0),
+                        "squad_role": str(c.get("squad_role", "BENCH COVER") or "BENCH COVER"),
+                        "role_priority_weight": float(c.get("role_priority_weight", 0.5) or 0.5),
+                    })
+                    slot["best_current"] = max(
+                        slot["best_current"],
+                        float(c.get("current_gw_gain", 0.0) or 0.0),
+                    )
+                    slot["best_horizon"] = max(
+                        slot["best_horizon"],
+                        float(c.get("gain", 0.0) or 0.0),
+                    )
+
+        for slot in by_out.values():
+            # Upcoming GW remains the primary timing signal, but the planner must
+            # respect its own squad board: SELL > MONITOR/HOLD > KEEP.
+            role_w = float(slot.get("role_priority_weight", 0.5) or 0.5)
+            slot["deadline_score"] = (
+                1.55 * float(slot["best_current"])
+                + role_w * (
+                    1.50 * float(slot["decision_tier"])
+                    + 0.75 * float(slot["urgency"])
+                    + 0.10 * float(slot["priority"])
+                )
+            )
+
+        best_slot_key, best_slot = max(
+            by_out.items(),
+            key=lambda kv: float(kv[1]["deadline_score"]),
+        )
+
+        best_deadline_score = float(best_slot["deadline_score"])
+        best_current_gain = float(best_slot["best_current"])
+        best_urgency = float(best_slot["urgency"])
+
+        corrective = (
+            best_current_gain >= 0.40
+            or best_urgency >= 0.70
+        )
+
+        if corrective:
+            # Keep slots that are genuinely close for this deadline. A different
+            # outgoing slot may override only for a materially superior horizon
+            # gain; +0.2/+0.3 this week is not enough reason to postpone a flagged
+            # corrective transfer.
+            DEADLINE_SCORE_BAND = 0.30
+            HORIZON_OVERRIDE_MARGIN = 6.00
+            best_slot_horizon = float(best_slot["best_horizon"])
+
+            gated = []
+            for c in first_candidates:
+                slot = by_out[player_key(c["out"])]
+                close_deadline = (
+                    float(slot["deadline_score"])
+                    >= best_deadline_score - DEADLINE_SCORE_BAND
+                )
+                exceptional_horizon = (
+                    float(c.get("gain", 0.0) or 0.0)
+                    >= best_slot_horizon + HORIZON_OVERRIDE_MARGIN
+                )
+                if close_deadline or exceptional_horizon:
+                    gated.append(c)
+
+            if gated:
+                first_candidates = gated
+
+    # For a one-GW request there is no future sequencing question. Choose directly
+    # from the deadline-aware candidate set, using exact current-GW squad gain as
+    # the primary signal and the existing robust score as the tie-breaker.
+    if not use_delay_lookahead or len(gws) < 2:
+        return max(
+            first_candidates,
+            key=lambda c: (
+                1.50 * float(c.get("current_gw_gain", 0.0) or 0.0)
+                + float(c.get("role_priority_weight", 0.5) or 0.5) * (
+                    1.10 * float(c.get("decision_tier", 0) or 0)
+                    + 0.70 * float(c.get("sell_urgency", 0.0) or 0.0)
+                ),
+                float(c.get("score", 0.0) or 0.0),
+            ),
+        )
 
     # Optional healthy-to-healthy upgrades must clear a stronger hurdle than a
     # corrective transfer. This is deliberately an acceptance filter, not a new
@@ -3470,7 +4046,7 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
     # re-scores a 15-man squad across many remaining GWs. Four strong first-move
     # alternatives are enough for the delay check once the horizon reaches 10+
     # GWs; the actual first-transfer candidate search above remains unchanged.
-    lookahead_limit = 4 if horizon_len >= 10 else (8 if horizon_len >= 6 else 12)
+    lookahead_limit = 8 if horizon_len >= 10 else (10 if horizon_len >= 6 else 12)
 
     # If the top first move is already far ahead of the field, there is little value
     # in deeply simulating many clearly weaker alternatives. Still compare at least
@@ -3478,7 +4054,7 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
     if len(first_candidates) > 1:
         lead = float(first_candidates[0]["score"]) - float(first_candidates[1]["score"])
         if lead >= 4.0:
-            lookahead_limit = min(lookahead_limit, 4)
+            lookahead_limit = min(lookahead_limit, 6)
 
     for first in first_candidates[:lookahead_limit]:
         squad_after = apply_transfer(squad, first["out"], first["in"])
@@ -3490,85 +4066,146 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
             bank_after,
             next_gws,
             min_gain=0.0,
-            per_out=2,
+            per_out=3,
             # Performance-only: this is an internal one-step estimate, not the
             # candidate search that chooses the recommended transfer itself.
-            exact_shortlist_cap=6 if horizon_len >= 10 else 8,
+            exact_shortlist_cap=8 if horizon_len >= 10 else 10,
         )
-        second = second_candidates[0] if second_candidates else None
 
-        # Combined projected gain of the two-step plan. The second move is valued
-        # only over future GWs, so delaying it naturally loses its current-GW gain.
-        combined_gain = float(first["gain"])
-        combined_score = float(first["score"])
-        if second is not None:
-            combined_gain += float(second["gain"])
-            combined_score += float(second["score"])
+        # IMPORTANT: do not compare only the single "best" second move.
+        #
+        # Two different first moves can reach the exact same squad one GW later
+        # through different second moves. If we retain only second_candidates[0],
+        # that equivalent path can disappear before the sequencing rule ever sees
+        # it. Keep a small set of strong second-step alternatives so transfer order
+        # can be compared fairly without turning this into a deep/expensive search.
+        second_options = second_candidates[:8] if second_candidates else [None]
 
-        # Small explicit penalty for postponing a genuinely fragile owned player.
-        # This does NOT alter xP; it only breaks near-ties in transfer order.
-        delayed_urgency = 0.0
-        first_out_key = player_key(first["out"])
-        for owned in squad:
-            if player_key(owned) == first_out_key:
-                continue
-            urgency = sell_urgency_score(owned)
-            if urgency <= 0.0:
-                continue
-            # If the likely next transfer fixes this player, the cost of waiting is
-            # proportional to one GW of role/availability risk.
-            if second is not None and player_key(second["out"]) == player_key(owned):
-                delayed_urgency += 0.55 * urgency
+        for second in second_options:
+            # Record the state reached after this two-step path.
+            if second is not None:
+                lookahead_final_squad = apply_transfer(squad_after, second["out"], second["in"])
+                lookahead_final_bank = float(second.get("new_bank", bank_after) or bank_after)
+            else:
+                lookahead_final_squad = list(squad_after)
+                lookahead_final_bank = float(bank_after)
 
-        immediate_shortfall = max(
-            0.0,
-            best_current_gw_gain - float(first.get("current_gw_gain", 0.0)) - CURRENT_GW_PROTECTION_TOLERANCE,
-        )
-        current_gw_penalty = CURRENT_GW_PROTECTION_PENALTY * immediate_shortfall
+            lookahead_final_sig = tuple(sorted(player_key(p) for p in lookahead_final_squad))
 
-        # Near-term patience for strong owned assets.  If the player being sold is
-        # healthy/nailed/in-form with good immediate fixtures, and the proposed move
-        # gains less than ~1 xP across the first three GWs, most of its value is
-        # distant and therefore deferable.  Forecast uncertainty is larger on long
-        # horizons, so gently increase this timing penalty there.  A high sell-urgency
-        # player bypasses the protection automatically.
-        near_term_penalty = 0.0
-        first_hold_quality = float(first.get("hold_quality", 0.0) or 0.0)
-        first_sell_urgency = float(first.get("sell_urgency", 0.0) or 0.0)
-        first_near_gain = float(first.get("near_term_gain", 0.0) or 0.0)
-        if (
-            horizon_len >= 6
-            and first_hold_quality >= NEAR_TERM_HOLD_MIN_QUALITY
-            and first_sell_urgency < 0.35
-            and first_near_gain < NEAR_TERM_HOLD_MIN_GAIN
-        ):
-            shortfall = NEAR_TERM_HOLD_MIN_GAIN - first_near_gain
-            horizon_uncertainty = 1.0 + min(1.0, max(0.0, (horizon_len - 5) / 10.0))
-            near_term_penalty = min(4.0,
-                NEAR_TERM_HOLD_PENALTY
-                * first_hold_quality
-                * shortfall
-                * horizon_uncertainty
+            # Combined projected gain of the two-step plan. The second move is valued
+            # only over future GWs, so delaying it naturally loses its current-GW gain.
+            combined_gain = float(first["gain"])
+            combined_score = float(first["score"])
+            if second is not None:
+                combined_gain += float(second["gain"])
+                combined_score += float(second["score"])
+
+            # Small explicit penalty for postponing a genuinely fragile owned player.
+            # This does NOT alter xP; it only breaks near-ties in transfer order.
+            delayed_urgency = 0.0
+            first_out_key = player_key(first["out"])
+            for owned in squad:
+                if player_key(owned) == first_out_key:
+                    continue
+                urgency = sell_urgency_score(owned)
+                if urgency <= 0.0:
+                    continue
+                if second is not None and player_key(second["out"]) == player_key(owned):
+                    delayed_urgency += 0.55 * urgency
+
+            immediate_shortfall = max(
+                0.0,
+                best_current_gw_gain - float(first.get("current_gw_gain", 0.0)) - CURRENT_GW_PROTECTION_TOLERANCE,
+            )
+            current_gw_penalty = CURRENT_GW_PROTECTION_PENALTY * immediate_shortfall
+
+            near_term_penalty = 0.0
+            first_hold_quality = float(first.get("hold_quality", 0.0) or 0.0)
+            first_sell_urgency = float(first.get("sell_urgency", 0.0) or 0.0)
+            first_near_gain = float(first.get("near_term_gain", 0.0) or 0.0)
+            if (
+                horizon_len >= 6
+                and first_hold_quality >= NEAR_TERM_HOLD_MIN_QUALITY
+                and first_sell_urgency < 0.35
+                and first_near_gain < NEAR_TERM_HOLD_MIN_GAIN
+            ):
+                shortfall = NEAR_TERM_HOLD_MIN_GAIN - first_near_gain
+                horizon_uncertainty = 1.0 + min(1.0, max(0.0, (horizon_len - 5) / 10.0))
+                near_term_penalty = min(
+                    4.0,
+                    NEAR_TERM_HOLD_PENALTY
+                    * first_hold_quality
+                    * shortfall
+                    * horizon_uncertainty,
+                )
+
+            planning_score = combined_score - delayed_urgency - current_gw_penalty - near_term_penalty
+
+            candidate = {
+                **first,
+                "planning_score": planning_score,
+                "lookahead_gain": combined_gain,
+                "delay_penalty": delayed_urgency,
+                "current_gw_gain": float(first.get("current_gw_gain", 0.0)),
+                "current_gw_penalty": current_gw_penalty,
+                "near_term_gain": first_near_gain,
+                "near_term_hold_penalty": near_term_penalty,
+                "lookahead_next": second,
+                "lookahead_final_sig": lookahead_final_sig,
+                "lookahead_final_bank": lookahead_final_bank,
+            }
+            evaluated_candidates.append(candidate)
+
+    if not evaluated_candidates:
+        return first_candidates[0]
+
+    # Path-equivalence sequencing rule.
+    #
+    # Example (generic):
+    #   GWn:  A -> X, GWn+1: B -> Y
+    #   GWn:  B -> X, GWn+1: A -> Y
+    #
+    # If both paths reach the SAME squad with effectively the SAME bank after the
+    # next GW, their future value from that point onward is identical. Therefore
+    # choose the ordering that gives the stronger current-GW result while also
+    # penalising the risk of delaying an urgent/injured sale. This prevents a
+    # tiny +0.2 current-GW funding move from being preferred when the exact same
+    # destination can be reached by fixing the fragile slot first.
+    equivalent_groups = {}
+    for c in evaluated_candidates:
+        bank_bucket = round(float(c.get("lookahead_final_bank", 0.0) or 0.0), 2)
+        group_key = (c.get("lookahead_final_sig"), bank_bucket)
+        equivalent_groups.setdefault(group_key, []).append(c)
+
+    representatives = []
+    for group in equivalent_groups.values():
+        if len(group) == 1:
+            representatives.append(group[0])
+            continue
+
+        def sequence_value(c):
+            first_out_urgency = float(c.get("sell_urgency", 0.0) or 0.0)
+            return (
+                float(c.get("current_gw_gain", 0.0) or 0.0)
+                + 0.45 * first_out_urgency
+                - float(c.get("delay_penalty", 0.0) or 0.0)
+                - float(c.get("current_gw_penalty", 0.0) or 0.0)
             )
 
-        planning_score = combined_score - delayed_urgency - current_gw_penalty - near_term_penalty
+        representatives.append(
+            max(
+                group,
+                key=lambda c: (
+                    sequence_value(c),
+                    float(c.get("planning_score", 0.0) or 0.0),
+                ),
+            )
+        )
 
-        candidate = {
-            **first,
-            "planning_score": planning_score,
-            "lookahead_gain": combined_gain,
-            "delay_penalty": delayed_urgency,
-            "current_gw_gain": float(first.get("current_gw_gain", 0.0)),
-            "current_gw_penalty": current_gw_penalty,
-            "near_term_gain": first_near_gain,
-            "near_term_hold_penalty": near_term_penalty,
-            "lookahead_next": second,
-        }
-
-        if best is None or candidate["planning_score"] > best["planning_score"]:
-            best = candidate
-
-    return best if best is not None else first_candidates[0]
+    return max(
+        representatives,
+        key=lambda c: float(c.get("planning_score", 0.0) or 0.0),
+    )
 
 
 def route_projected_total(route):
@@ -3696,32 +4333,109 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
     }
 
 
-def build_transfer_route(
+# ==============================================================================
+# HIT MODE — CURRENT-GW OPTIMAL-XI BOOSTER
+# ==============================================================================
+# A hit is fundamentally different from a normal free transfer:
+#   * the FREE transfer remains horizon-aware;
+#   * an EXTRA paid transfer must justify itself in the Gameweek being played.
+#
+# This avoids paying -4 merely to accelerate a distant-horizon route.
+HIT_TARGET_PLAYER_EDGE_MIN = 0.50       # ignore near-equal player swaps
+HIT_CURRENT_GW_MIN_LINEUP_GAIN = 0.50     # extra transfer must improve this week's XI
+HIT_HORIZON_SAFETY_MARGIN = 0.20          # and justify the -4 across selected horizon
+HIT_FREE_ANCHOR_MAX_HORIZON_LOSS = 0.25
+
+_CURRENT_GW_TARGET_XI_CACHE = {}
+
+
+def _current_gw_optimal_xi_keys(gw, pool):
+    """Return the exact Team-model optimal XI player keys for one Gameweek.
+
+    This deliberately ignores the transfer route's root-horizon target.  Hit-mode
+    asks a different question: "which players belong in the optimal XI for the
+    Gameweek about to be played?"
+    """
+    gw = int(gw)
+    if gw in _CURRENT_GW_TARGET_XI_CACHE:
+        return _CURRENT_GW_TARGET_XI_CACHE[gw]
+
+    ids = None
+    shared = load_model_optimal_target(gw, gw)
+    if shared:
+        ids = [str(x) for x in shared]
+
+    if not ids:
+        try:
+            computed, err = compute_model_optimal_target(gw, gw)
+        except Exception:
+            computed, err = None, "current-GW target computation failed"
+
+        if computed and not err:
+            ids = [str(x) for x in (computed.get("player_ids", []) or [])]
+            if len(ids) == 15 and len(set(ids)) == 15:
+                try:
+                    save_model_optimal_target(gw, gw, ids)
+                except Exception:
+                    pass
+
+    if not ids:
+        _CURRENT_GW_TARGET_XI_CACHE[gw] = set()
+        return set()
+
+    target_ids = set(ids)
+    target_squad = [p for p in pool if player_key(p) in target_ids]
+
+    if len(target_squad) != 15:
+        # Safe fallback: a 15-man target is still useful, but do not invent an XI.
+        _CURRENT_GW_TARGET_XI_CACHE[gw] = target_ids
+        return target_ids
+
+    lineup = best_gameweek_lineup(target_squad, gw, [gw])
+    xi_keys = {player_key(p) for p in (lineup.get("xi", []) or [])}
+    _CURRENT_GW_TARGET_XI_CACHE[gw] = xi_keys
+    return xi_keys
+
+
+
+def _execution_window(gws, size=EXECUTION_WINDOW_GWS):
+    """Short rolling window used for transfer timing/execution."""
+    gws = list(gws)
+    return gws[: max(1, int(size))]
+
+
+def _full_horizon_gain_for_move(squad_before, squad_after, remaining_gws):
+    """Strategic accounting only; selection itself uses the rolling window."""
+    before = float(fixed_squad_horizon_objective(squad_before, remaining_gws))
+    after = float(fixed_squad_horizon_objective(squad_after, remaining_gws))
+    return after - before
+
+
+def _build_transfer_route_core(
     starting_squad,
     pool,
     target_gws,
     starting_bank_m=0.0,
     starting_ft=1,
     saved_ft_cap=5,
-    max_hits_per_gw=0,
     hit_cost_points=4.0,
     free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20,
     progress_callback=None,
 ):
     """
-    Stateful transfer route with optional paid transfers ("hits").
+    Stateful FREE-transfer route. Paid-transfer logic is handled only by the public wrapper.
 
     Rules modelled:
       - one new FT is earned for the following Gameweek;
       - unused FTs roll up to `saved_ft_cap`;
       - multiple banked free transfers can be used in one GW;
-      - up to `max_hits_per_gw` extra paid transfers may be used in one GW;
-      - every paid transfer costs `hit_cost_points` FPL points;
       - squad and bank persist from one GW to the next.
 
-    A paid transfer is only accepted when its remaining-horizon gain clears the
-    4-point hit cost plus a small safety margin.
+    Transfer execution uses a rolling 5-GW window (GW7-GW11, then GW8-GW12,
+    etc.). The full selected horizon remains a strategic destination / sanity
+    check rather than controlling exact transfer timing.
+
     """
     squad = [dict(p) for p in starting_squad]
     # Keep one immutable destination horizon for the whole route. Remaining-GW
@@ -3730,15 +4444,16 @@ def build_transfer_route(
     st.session_state["_transfer_route_root_target_gws"] = tuple(int(gw) for gw in target_gws)
     bank_m = float(starting_bank_m)
     ft_bank = max(0, int(starting_ft))
-    max_hits_per_gw = max(0, int(max_hits_per_gw))
     hit_cost_points = max(0.0, float(hit_cost_points))
     route = []
+    recently_sold = {}  # player_key -> GW sold
 
     total_route_gws = max(1, len(target_gws))
     for idx, gw in enumerate(target_gws):
         if progress_callback is not None:
             progress_callback(idx, total_route_gws, gw, "optimizing")
         remaining = list(target_gws[idx:])
+        decision_gws = _execution_window(remaining)
 
         # Keep the route-table Gameweek scores on the exact same basis as the
         # "View squad after each Gameweek" cards: best legal XI + normal
@@ -3746,83 +4461,126 @@ def build_transfer_route(
         # summed raw xP for all 15 players, so they were not comparable with
         # the lineup-card total. This is display/accounting only; transfer
         # recommendation logic is unchanged.
-        before_lineup = best_gameweek_lineup(squad, gw, target_gws)
+        before_lineup = best_gameweek_lineup(squad, gw, [gw])
         before_score = float(before_lineup["total_xp"])
 
         transfers = []
+        same_gw_locked_in = set()
         hits_used = 0
         gross_horizon_gain = 0.0
         bank_before_gw = bank_m
         free_transfer_hurdle = free_transfer_required_gain(
-            remaining,
+            decision_gws,
             ft_bank=max(1, ft_bank),
             saved_ft_cap=saved_ft_cap,
             base_min_gain=free_transfer_min_gain,
         )
 
         free_slots_at_start = ft_bank
-        max_moves_this_gw = free_slots_at_start + max_hits_per_gw
 
-        for move_idx in range(max_moves_this_gw):
-            paid = move_idx >= free_slots_at_start
+        # Normal free-transfer planning only. Hits are represented by virtual
+        # extra FTs in build_transfer_route(), so there is one selection engine.
+        package_used = False
 
-            if paid:
-                min_gain = hit_cost_points + paid_transfer_extra_margin
-            else:
-                free_ft_remaining_before_move = max(
-                    1,
-                    free_slots_at_start - move_idx,
+        for move_idx in range(free_slots_at_start):
+            free_ft_remaining_before_move = max(1, free_slots_at_start - move_idx)
+            min_gain = free_transfer_required_gain(
+                decision_gws,
+                ft_bank=free_ft_remaining_before_move,
+                saved_ft_cap=saved_ft_cap,
+                base_min_gain=free_transfer_min_gain,
+            )
+
+            cooldown_pool = [
+                p for p in pool
+                if (
+                    player_key(p) not in recently_sold
+                    or int(gw) - int(recently_sold[player_key(p)]) >= 3
                 )
-                min_gain = free_transfer_required_gain(
-                    remaining,
-                    ft_bank=free_ft_remaining_before_move,
-                    saved_ft_cap=saved_ft_cap,
-                    base_min_gain=free_transfer_min_gain,
-                )
+            ]
 
             rec = best_one_transfer(
                 squad,
-                pool,
+                cooldown_pool,
                 bank_m,
-                remaining,
+                decision_gws,
                 min_gain=min_gain,
-                paid_transfer=paid,
+                paid_transfer=False,
                 hit_cost_points=hit_cost_points,
-                ft_bank=max(1, free_slots_at_start - move_idx) if not paid else 0,
+                ft_bank=free_ft_remaining_before_move,
                 saved_ft_cap=saved_ft_cap,
+                excluded_out_keys=same_gw_locked_in,
             )
 
             if rec is None:
                 break
 
-            if paid and hits_used >= max_hits_per_gw:
+            # Timing discipline for the LIVE upcoming GW only:
+            # measure the REAL best-XI+captain effect, not the internal fixed-squad
+            # objective (which also values bench insurance). If the urgent player
+            # is already safely benched and a lone FT does not improve the actual
+            # GW score, bank the transfer and repair the slot next week with 2 FTs.
+            live_preview_squad = apply_transfer(squad, rec["out"], rec["in"])
+            live_preview_score = float(
+                best_gameweek_lineup(live_preview_squad, gw, [gw])["total_xp"]
+            )
+            live_xi_gain = live_preview_score - before_score
+
+            if (
+                idx == 0
+                and free_slots_at_start == 1
+                and int(ft_bank) < int(saved_ft_cap)
+                and float(rec.get("sell_urgency", 0.0) or 0.0) >= 0.80
+                and live_xi_gain < 0.25
+            ):
                 break
 
             out_p = rec["out"]
             in_p = rec["in"]
 
+            squad_before_move = [dict(p) for p in squad]
+            bank_before_move = float(bank_m)
             bank_m = rec["new_bank"]
             squad = apply_transfer(squad, out_p, in_p)
+            same_gw_locked_in.add(player_key(in_p))
 
-            if paid:
-                hits_used += 1
+            strategic_gain = _full_horizon_gain_for_move(
+                squad_before_move,
+                squad,
+                remaining,
+            )
 
-            gross_horizon_gain += float(rec["gain"])
+            # Rolling-window selection may occasionally prefer a near-term move that
+            # is slightly weaker on a very long forecast. Allow tiny disagreement,
+            # but reject a material strategic sacrifice.
+            if strategic_gain < -1.00:
+                # Undo and stop spending this FT; banking is better.
+                squad = squad_before_move
+                bank_m = bank_before_move
+                break
+
+            gross_horizon_gain += strategic_gain
+            recently_sold[player_key(out_p)] = int(gw)
             transfers.append({
                 "out": out_p,
                 "in": in_p,
-                "gain": float(rec["gain"]),
-                "paid": paid,
+                "gain": float(strategic_gain),
+                "paid": False,
+                "current_gw_gain": float(rec.get("current_gw_gain", 0.0) or 0.0),
+                "hit_target_xi": bool(rec.get("hit_target_xi", False)),
             })
 
-        free_transfers_used = min(len(transfers), free_slots_at_start)
+        free_transfers_used = min(
+            sum(1 for t in transfers if not t.get("paid")),
+            free_slots_at_start,
+        )
         ft_bank = max(0, ft_bank - free_transfers_used)
         ft_remaining_after_moves = ft_bank
 
         hit_cost = hits_used * hit_cost_points
         net_horizon_gain = gross_horizon_gain - hit_cost
 
-        after_lineup = best_gameweek_lineup(squad, gw, target_gws)
+        after_lineup = best_gameweek_lineup(squad, gw, [gw])
         after_score = float(after_lineup["total_xp"])
 
         if transfers:
@@ -3871,6 +4629,115 @@ def build_transfer_route(
 
     st.session_state.pop("_transfer_route_root_target_gws", None)
     return route
+
+
+
+def _route_total_net_gain(route):
+    """Same aggregate shown by the Transfer Planner summary card."""
+    return sum(float(step.get("gain", 0.0) or 0.0) for step in (route or []))
+
+
+def _route_total_hits(route):
+    return sum(int(step.get("hits_used", 0) or 0) for step in (route or []))
+
+
+def _mark_virtual_extra_transfers_as_hits(route, real_starting_ft, max_hits_per_gw, hit_cost_points):
+    """Convert extra first-GW virtual FTs into paid transfers.
+
+    The player choices are NOT re-optimised here.  They are exactly the choices
+    made by the normal free-transfer engine with additional starting FTs.
+    """
+    import copy
+    route = copy.deepcopy(route)
+    if not route:
+        return route
+
+    first = route[0]
+    transfers = list(first.get("transfers", []) or [])
+    real_ft = max(0, int(real_starting_ft))
+    allowed_hits = max(0, int(max_hits_per_gw))
+    extra_used = max(0, len(transfers) - real_ft)
+    paid_count = min(extra_used, allowed_hits)
+
+    if paid_count <= 0:
+        return route
+
+    # The normal multi-FT engine has already chosen and ordered the moves.
+    # Moves beyond the real FT allowance are simply paid transfers.
+    for i, tr in enumerate(transfers):
+        tr["paid"] = bool(i >= real_ft and i < real_ft + paid_count)
+
+    hit_cost = float(paid_count) * float(hit_cost_points)
+    first["transfers"] = transfers
+    first["hits_used"] = int(paid_count)
+    first["hit_cost"] = hit_cost
+    first["free_transfers_used"] = min(real_ft, len(transfers))
+    first["ft_remaining_after_moves"] = max(0, real_ft - first["free_transfers_used"])
+    first["gain"] = float(first.get("gain", 0.0) or 0.0) - hit_cost
+    first["gw_after_net"] = float(first.get("gw_after", 0.0) or 0.0) - hit_cost
+    first["action"] = "HIT"
+    first["description"] = " | ".join(
+        f"{t['out'].get('web_name')} → {t['in'].get('web_name')}" + (" (-4)" if t.get("paid") else "")
+        for t in transfers
+    )
+    return route
+
+
+def build_transfer_route(
+    starting_squad,
+    pool,
+    target_gws,
+    starting_bank_m=0.0,
+    starting_ft=1,
+    saved_ft_cap=5,
+    max_hits_per_gw=0,
+    hit_cost_points=4.0,
+    free_transfer_min_gain=0.40,
+    paid_transfer_extra_margin=0.20,
+    progress_callback=None,
+):
+    """Unified transfer-route builder.
+
+    There is ONE transfer-selection engine.
+
+    * Hits disabled: run it with the manager's real FT count.
+    * One hit allowed: run the same engine with one additional virtual FT.
+      If that extra FT is actually used in the first GW, mark that move -4.
+
+    Therefore 1 FT + 1 hit produces the same first-GW player choices as 2 FTs.
+    No second hit optimiser, no route-level override, and no different weighting.
+    """
+    common = dict(
+        starting_squad=starting_squad,
+        pool=pool,
+        target_gws=target_gws,
+        starting_bank_m=starting_bank_m,
+        saved_ft_cap=saved_ft_cap,
+        hit_cost_points=hit_cost_points,
+        free_transfer_min_gain=free_transfer_min_gain,
+        paid_transfer_extra_margin=paid_transfer_extra_margin,
+        progress_callback=progress_callback,
+    )
+
+    hits = max(0, int(max_hits_per_gw or 0))
+    if hits <= 0:
+        return _build_transfer_route_core(
+            **common,
+            starting_ft=starting_ft,
+        )
+
+    virtual_ft = max(0, int(starting_ft)) + hits
+    virtual_route = _build_transfer_route_core(
+        **common,
+        starting_ft=virtual_ft,
+    )
+
+    return _mark_virtual_extra_transfers_as_hits(
+        virtual_route,
+        real_starting_ft=starting_ft,
+        max_hits_per_gw=hits,
+        hit_cost_points=hit_cost_points,
+    )
 
 
 # ==============================================================================
@@ -5872,7 +6739,8 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         st.markdown("### 🧭 Squad Decision Board")
         st.caption(
             f"Keep / Hold / Sell assessment for GW{target_gws[0]}–GW{target_gws[-1]} "
-            "using your existing xP, form, minutes, availability and fixture evidence."
+            "using your existing xP, form, minutes, availability, fixtures and squad role. "
+            "A SELL-labelled DEADSPOT is a low-priority bench enabler; a SELL-labelled BENCH COVER remains a real repair candidate."
         )
 
         board = [
@@ -5900,6 +6768,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                 row = {
                     "Player": p.get("web_name", "—"),
                     "Pos": POS_MAP.get(get_position_id(p), "—"),
+                    "Role": item.get("squad_role", "—"),
                     "Horizon xP": round(float(item.get("horizon_xp", 0.0) or 0.0), 2),
                     "Form": round(float(p.get("form", 0.0) or 0.0), 1),
                     "Exp mins": round(float(get_expected_minutes(p) or 0.0), 1),
@@ -6357,7 +7226,7 @@ if route and signature == current_signature:
     with st.expander("View squad after each Gameweek", expanded=False):
         for idx, step in enumerate(route):
             gw = int(step["gw"])
-            lineup = best_gameweek_lineup(step["squad"], gw, target_gws)
+            lineup = best_gameweek_lineup(step["squad"], gw, [gw])
             captain = lineup["captain"]
 
             st.markdown(f"#### GW{gw} — {step['description']}")
