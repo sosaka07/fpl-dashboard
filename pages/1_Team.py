@@ -3230,10 +3230,16 @@ def archive_single_gw_model_prediction(
         except Exception:
             history = {}
 
-    # Preserve the first canonical snapshot for permanent audit, but ALWAYS
-    # update `latest` while this GW remains the live prediction target. This is
-    # the same canonical/latest contract used by player_prediction_history.json.
     gw_store = history.setdefault(str(gw), {})
+    # A frozen GW is a permanent audit: do not change it after the rollover.
+    if gw_store.get("frozen"):
+        return False
+
+    method = str(snapshot.get("model_version", "") or "")
+    is_official = "xi_first" in method.lower()
+
+    # Keep all modes available for audit, but never let an alternative
+    # budget-efficiency run silently replace the official XI-first model.
     if "canonical" not in gw_store:
         gw_store["canonical"] = snapshot
 
@@ -3252,7 +3258,14 @@ def archive_single_gw_model_prediction(
         if old_signature != new_signature:
             gw_store.setdefault("reruns", []).append(previous_latest)
 
-    gw_store["latest"] = snapshot
+    gw_store["latest"] = snapshot  # Last run, whatever the method.
+    if is_official:
+        # Last pre-deadline XI-first result is the authoritative prediction.
+        gw_store["official"] = snapshot
+        gw_store["official_method"] = method
+    else:
+        # Alternative modes remain visible without replacing `official`.
+        gw_store["alternative_latest"] = snapshot
     gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
 
     try:

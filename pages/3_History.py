@@ -1219,8 +1219,13 @@ def choose_history_snapshot(container, completed):
     if not isinstance(container, dict):
         return None, "missing"
 
+    # Team archive: the designated XI-first recommendation wins over a later
+    # alternative optimizer run. Historical archives without an official record
+    # retain legacy behaviour; player archives also continue using latest.
+    if isinstance(container.get("official"), dict):
+        return container["official"], "official XI-first"
     snap = container.get("latest") or container.get("canonical")
-    return snap, "latest" if container.get("latest") else "canonical"
+    return snap, "latest (legacy)" if container.get("latest") else "canonical (legacy)"
 
 
 def player_snapshot_rows(snapshot):
