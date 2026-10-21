@@ -1281,6 +1281,14 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         for i, p in enumerate(players):
             xp_val = optimizer_xp_by_gw[gi, i]
             bench_w = bench_insurance_weight(p)
+            if len(target_gws) == 1 and planned_chip != 'Bench Boost':
+                # One-GW squad: preserve the XI + captain raw-xP optimum while
+                # valuing usable automatic substitutes more than banked cash.
+                # These weights act ONLY in the Stage-3 tie-break objective;
+                # Stage 1 and Stage 2 still protect starting-XI quality.
+                bench_w = (0.05 if p.get('element_type') == 1 else 0.14) * max(
+                    0.0, min(1.0, float(p.get('availability_multiplier', 1.0) or 0.0))
+                )
 
             # Outfield slots use the selected-horizon GW weight. Goalkeepers use
             # a normalized GW6-GW19 planning weight because managers rarely spend
@@ -1535,9 +1543,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # Bank is allowed and useful. Within the tiny Stage-1 XI tolerance, reward a
     # cheaper 15-man structure so future returning/form players are easier to
     # reach with one transfer instead of forcing a second funding transfer.
-    weighted_xi_coeff[:n] -= (
-        (cost / 10.0) * FUTURE_FLEXIBILITY_VALUE_PER_M
-    )
+    if len(target_gws) > 1:
+        weighted_xi_coeff[:n] -= (
+            (cost / 10.0) * FUTURE_FLEXIBILITY_VALUE_PER_M
+        )
 
     rows = []
     lbs = []
