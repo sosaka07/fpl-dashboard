@@ -2022,7 +2022,8 @@ def build_player_forecast_residual_profiles(start_gw):
                 "actual_points": actual_points,
                 "residual": residual,
                 "actual_return": 1.0 if actual_points >= 5.0 else 0.0,
-                "predicted_return": 1.0 if pred_xp >= 5.0 else 0.0,
+                # Expected points are a mean, not a probability of a 5+ return.
+                # Do not manufacture a binary predicted-return label.
             })
 
     for identity, rows in observations.items():
@@ -2046,13 +2047,16 @@ def build_player_forecast_residual_profiles(start_gw):
         negative_rate = sum(1 for r in rows if r["residual"] < -0.75) / float(n)
         directional_consistency = positive_rate - negative_rate
         actual_return_rate = sum(r["actual_return"] for r in rows) / float(n)
-        predicted_return_rate = sum(r["predicted_return"] for r in rows) / float(n)
-        return_surprise = actual_return_rate - predicted_return_rate
+        # No probability distribution is archived for past pre-deadline forecasts.
+        # Therefore we must not infer P(5+) from a threshold on expected xP.
+        # Base the residual correction on actual-minus-predicted points and
+        # consistent positive/negative residuals instead.
+        predicted_return_rate = None
+        return_surprise = None
 
         calibration_score = (
-            0.50 * math.tanh(robust_residual / 2.5)
-            + 0.30 * max(-1.0, min(1.0, return_surprise))
-            + 0.20 * max(-1.0, min(1.0, directional_consistency))
+            0.70 * math.tanh(robust_residual / 2.5)
+            + 0.30 * max(-1.0, min(1.0, directional_consistency))
         )
         sample_authority = min(1.0, n / 5.0)
         xp_adjustment = max(
@@ -4341,6 +4345,36 @@ def generate_predictions(start_gw=None, max_horizon=None):
         base_xg_90 = blended_xg_90 * min_confidence
         base_xa_90 = blended_xa_90 * min_confidence
 
+        # [KEYWORD: DEFENDER_XG_CONCENTRATION_ROBUSTNESS]
+        # A defender's apparent attacking rate can be dominated by one isolated
+        # high-xG game.  A concentrated seven-match total is less persuasive as
+        # repeatable attacking opportunity than the same xG spread over matches.
+        # This is a small, sample-shrunk adjustment to GOAL RATE only.  The
+        # existing finishing-realization calibration, CS and DefCon stay intact.
+        # No team, player name or fixture is special-cased.
+        defender_xg_concentration_factor = 1.0
+        defender_xg_largest_share = 0.0
+        if pos == "DEF":
+            _def_xg_rows = [
+                max(0.0, float(h.get("expected_goals", 0.0) or 0.0))
+                for h in (live_history or [])
+                if isinstance(h, dict) and float(h.get("minutes", 0.0) or 0.0) >= 45.0
+            ]
+            _def_xg_sum = sum(_def_xg_rows)
+            if len(_def_xg_rows) >= 5 and _def_xg_sum >= 0.50:
+                defender_xg_largest_share = max(_def_xg_rows) / _def_xg_sum
+                # At <=55% concentration there is no correction.  At >=85%,
+                # downweight goal expectation by at most 15%.  Minimum five
+                # real appearances protects small-sample and cameo players.
+                _concentration = max(0.0, min(1.0,
+                    (defender_xg_largest_share - 0.55) / 0.30
+                ))
+                _sample_weight = min(1.0, len(_def_xg_rows) / 7.0)
+                defender_xg_concentration_factor = (
+                    1.0 - 0.15 * _concentration * _sample_weight
+                )
+                base_xg_90 *= defender_xg_concentration_factor
+
         # ----------------------------------------------------------------------
         # [KEYWORD: CURRENT_SEASON_REALIZATION_LAYER]
         #
@@ -5629,14 +5663,82 @@ def generate_predictions(start_gw=None, max_horizon=None):
             # +/-0.35 xP/GW and cannot create points for an unavailable current-GW
             # player. No player/team names are hardcoded.
             # ------------------------------------------------------------------
-            _forecast_residual_position_scale = 1.0 if pos in {"MID", "FWD"} else 0.0
+            # Outfield defenders can also show repeatable prediction residuals.
+            # Previously DEF residuals were silently discarded even when the
+            # historical-calibration pipeline computed them.  Apply a smaller
+            # fraction than for attackers: DEF outcomes are noisier because of
+            # clean sheets / goals-conceded swings, already modelled upstream.
+            # Keep GKP residual disabled pending a separate save/CS calibration.
+            _forecast_residual_position_scale = (
+                1.0 if pos in {"MID", "FWD"}
+                else 0.65 if pos == "DEF"
+                else 0.0
+            )
             _forecast_residual_adjustment = (
                 _forecast_residual_base_adjustment
                 * _forecast_residual_position_scale
                 * float(_form_horizon_authority)
             )
+            # Calibrate systematic DEF overprediction against the more volatile
+            # contributions (clean-sheet, goal, assist), NOT the repeatable
+            # appearance/DefCon points.  Negative residuals are shrunk using
+            # observed matches, and the adjustment is always bounded by the
+            # original residual-calibration ceiling.  No club/player rules.
+            # This strengthens the negative correction only when projected
+            # volatile xP is material AND repeated prior returns are weak.
+            if pos == "DEF" and _forecast_residual_adjustment < 0.0:
+                _volatile_def_xp = max(
+                    0.0, float(component_cs) + float(component_goal)
+                    + float(component_assist)
+                )
+                _def_profile_n = int(_forecast_residual_profile.get("matches", 0) or 0)
+                _def_actual_return = float(
+                    _forecast_residual_profile.get("actual_return_rate", 0.0) or 0.0
+                )
+                _def_pred_return = float(
+                    _forecast_residual_profile.get("predicted_return_rate", 0.0) or 0.0
+                )
+                # Do not infer poor conversion from a single blank, and do not
+                # override evidence that actual returns are meeting forecasts.
+                if _def_profile_n >= 4 and _def_actual_return <= _def_pred_return:
+                    _volatile_exposure = min(1.0, _volatile_def_xp / 2.5)
+                    _negative_multiplier = 1.0 + 0.65 * _volatile_exposure
+                    _forecast_residual_adjustment = max(
+                        -0.35,
+                        _forecast_residual_adjustment * _negative_multiplier,
+                    )
             if gw == start_gw:
                 _forecast_residual_adjustment *= float(current_availability_mult)
+
+            # [KEYWORD: SHRUNK_BONUS_EXPECTATION_V1]
+            # Prior event xP omitted the bonus awarded by FPL's BPS system.
+            # Use only completed gameweeks, shrink small samples strongly, and
+            # require underlying BPS evidence rather than assuming that an
+            # unusually large haul of bonus will repeat indefinitely.
+            # A small part of positive historical residual calibration already
+            # captures omitted bonus; offset it to avoid duplicate credit.
+            _bonus_played = [
+                h for h in (live_history if isinstance(live_history, list) else [])
+                if isinstance(h, dict) and float(h.get("minutes", 0) or 0) >= 60
+            ]
+            _bonus_played = _bonus_played[-7:]
+            _bonus_n = len(_bonus_played)
+            _bonus_actual = sum(max(0.0, float(h.get("bonus", 0) or 0)) for h in _bonus_played)
+            _bonus_bps = sum(max(0.0, float(h.get("bps", 0) or 0)) for h in _bonus_played)
+            _bonus_rate = _bonus_actual / max(1, _bonus_n)
+            _bps_rate = _bonus_bps / max(1, _bonus_n)
+            # Shrunk actual bonus signal + BPS corroboration, capped to avoid
+            # overpowering goal/assist/fixture-based forecasts.
+            _bonus_sample = _bonus_n / (_bonus_n + 10.0)
+            _bonus_bps_support = min(1.0, max(0.0, (_bps_rate - 12.0) / 14.0))
+            _bonus_raw = min(0.42, _bonus_rate * _bonus_sample * (0.35 + 0.65 * _bonus_bps_support))
+            _bonus_forecast = _bonus_raw * float(_form_horizon_authority)
+            if gw == start_gw:
+                _bonus_forecast *= float(current_availability_mult)
+            # Historical residuals already contain unmodelled bonus.
+            _bonus_residual_overlap = min(max(0.0, _forecast_residual_adjustment), _bonus_forecast * 0.65)
+            _forecast_residual_adjustment -= _bonus_residual_overlap
+            _forecast_residual_adjustment += _bonus_forecast
 
             _xp_before_residual_calibration = max(0.0, float(capped_model_xp))
             _xp_after_residual_calibration = min(
@@ -5658,6 +5760,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 "goals_conceded_penalty": round(component_gc_penalty, 4),
                 "discipline_penalty": round(component_discipline_penalty, 4),
                 "forecast_residual_calibration": round(float(_forecast_residual_adjustment_applied), 4),
+                "bonus_projection": round(float(_bonus_forecast), 4),
+                "bonus_residual_overlap": round(float(_bonus_residual_overlap), 4),
                 "pre_multiplier_xp": round(match_event_xp, 4),
                 "pedigree_multiplier": round(float(pedigree_multiplier), 4),
                 "form_multiplier": round(float(gw_form_multiplier), 4),
@@ -5726,6 +5830,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     else (component_assist / 3.0) * float(effective_attack_quality_multiplier) * float(current_availability_mult if gw == start_gw else 1.0),
                     6,
                 ) if pos != "GKP" else 0.0,
+                "defender_xg_concentration_factor": round(float(defender_xg_concentration_factor), 4),
+                "defender_xg_largest_match_share": round(float(defender_xg_largest_share), 4),
                 "xg_calibration_factor": round(float(xg_calibration_factor), 4),
                 "xa_calibration_factor": round(float(xa_calibration_factor), 4),
                 "xp_residual_calibration_factor_diagnostic": round(float(_xp_calibration_factor), 4),
@@ -6325,6 +6431,46 @@ def generate_predictions(start_gw=None, max_horizon=None):
         df,
         player_model_calibration,
     )
+
+    # Comparable-active-window decision calibration.  This does not overwrite
+    # the event-component forecast or Dynamic FDR; it shrinks evidence from
+    # established 60+ minute starts toward the existing fixture forecast.
+    # In particular, matches before a signing/regular-role change are not
+    # imputed as zero-point appearances.  The adjustment is bounded and its
+    # authority increases only with genuine sample size.
+    for _idx, _row in df.iterrows():
+        _history = _row.get("current_season_history", [])
+        if not isinstance(_history, list):
+            continue
+        _starts = sorted(
+            (h for h in _history if isinstance(h, dict)
+             and float(h.get("minutes", 0) or 0) >= 60),
+            key=lambda h: int(h.get("round", 0) or 0),
+        )
+        if len(_starts) < 4:
+            continue
+        _recent = _starts[-6:]
+        _observed = sum(float(h.get("total_points", 0) or 0) for h in _recent) / len(_recent)
+        _authority = min(1.0, max(0.0, (len(_recent) - 2) / 4.0))
+        _base_map = _row.get("predicted_xp_by_gw", {})
+        _opt_map = _row.get("optimizer_xp_by_gw", {})
+        if not isinstance(_base_map, dict) or not isinstance(_opt_map, dict):
+            continue
+        _new_map = dict(_opt_map)
+        for _key, _base in _base_map.items():
+            if _key not in _new_map:
+                continue
+            try:
+                _forecast = max(0.0, float(_base or 0.0))
+                _old = max(0.0, float(_new_map[_key] or 0.0))
+            except (ValueError, TypeError):
+                continue
+            # Robust response to consistent returns; regression toward the
+            # component forecast guards against brief finishing streaks.
+            _gap = _observed - _forecast
+            _bounded = max(-0.50, min(0.50, 0.16 * _authority * _gap))
+            _new_map[_key] = round(max(0.0, _old + _bounded), 2)
+        df.at[_idx, "optimizer_xp_by_gw"] = _new_map
 
     # --------------------------------------------------------------------------
     # FINAL PREDICTION CONTRACT — ONE PLAYER, ONE GW, ONE CANONICAL xP
