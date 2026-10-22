@@ -1073,9 +1073,12 @@ def _best_affordable_individual_upgrade(player_out, squad, pool, bank_m, gws):
     """Cheap, display-only same-position upgrade check for the Squad Decision Board."""
     best = None
     out_key = player_key(player_out)
+    # A replacement must be new to the user's squad; the board must not
+    # recommend a teammate they already own (e.g. Calafiori for Gvardiol).
+    owned_keys = {player_key(p) for p in squad}
     out_xp = weighted_horizon_xp(player_out, gws)
     for candidate in pool:
-        if player_key(candidate) == out_key:
+        if player_key(candidate) in owned_keys:
             continue
         if get_position_id(candidate) != get_position_id(player_out):
             continue
@@ -2482,6 +2485,12 @@ def transfer_is_legal(squad, player_out, player_in, bank_m):
         return False
 
     if player_key(player_out) == player_key(player_in):
+        return False
+
+    # A same-position swap cannot buy someone already occupying another
+    # squad slot, even if budget and the three-per-club cap would allow it.
+    incoming_key = player_key(player_in)
+    if any(player_key(p) == incoming_key for p in squad):
         return False
 
     new_bank = bank_m + get_cost_m(player_out) - get_cost_m(player_in)
