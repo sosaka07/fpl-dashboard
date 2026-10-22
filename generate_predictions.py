@@ -4364,14 +4364,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if len(_def_xg_rows) >= 5 and _def_xg_sum >= 0.50:
                 defender_xg_largest_share = max(_def_xg_rows) / _def_xg_sum
                 # At <=55% concentration there is no correction.  At >=85%,
-                # downweight goal expectation by at most 15%.  Minimum five
+                # downweight goal expectation by at most 25%.  Minimum five
                 # real appearances protects small-sample and cameo players.
                 _concentration = max(0.0, min(1.0,
                     (defender_xg_largest_share - 0.55) / 0.30
                 ))
                 _sample_weight = min(1.0, len(_def_xg_rows) / 7.0)
                 defender_xg_concentration_factor = (
-                    1.0 - 0.15 * _concentration * _sample_weight
+                    1.0 - 0.25 * _concentration * _sample_weight
                 )
                 base_xg_90 *= defender_xg_concentration_factor
 

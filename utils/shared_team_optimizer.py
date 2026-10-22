@@ -62,6 +62,17 @@ def extract_team_info(p, dynamic_team_map):
 
     return str_team_id, "N/A"
 
+def _historical_optimizer_blend():
+    """Conservative adjustment, derived only from prior completed GWs."""
+    try:
+        feedback_path = Path(__file__).resolve().parents[1] / 'decision_feedback.json'
+        d = json.loads(feedback_path.read_text(encoding='utf-8'))
+        value = float(d.get('recommended_optimizer_blend', 1.0))
+        return max(0.5, min(1.0, value))
+    except (OSError, ValueError, TypeError):
+        return 1.0
+
+
 def load_all_players(raw_data, target_gws):
     """Normalizes player pool from raw json for selected range of gameweeks."""
     if not raw_data:
@@ -98,6 +109,12 @@ def load_all_players(raw_data, target_gws):
         team_id, team_name = extract_team_info(p, dynamic_team_map)
         gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=False)
         optimizer_gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=True)
+        blend = _historical_optimizer_blend()
+        if blend < 1.0:
+            optimizer_gw_xp_map = {
+                gw: round((1.0-blend)*gw_xp_map.get(gw,0.0)+blend*xp, 4)
+                for gw,xp in optimizer_gw_xp_map.items()
+            }
         total_horizon_xp = sum(gw_xp_map.values())
         optimizer_horizon_xp = sum(optimizer_gw_xp_map.values())
         
@@ -1381,9 +1398,17 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 + risk_adjusted_selection_bonus(p, optimizer_base, gw=gw, target_gws=target_gws)
                 + horizon_fixture_robustness_adjustment(p, gw, target_gws)
             )
-            selection_xp_by_gw[gi, i] = evidence_adjusted_decision_xp(
-                p, xp_by_gw[gi, i], len(target_gws)
-            )
+            # Single-gameweek Free Hit: the squad solver and final XI must use
+            # the SAME fixture-adjusted per-player forecast. Previously Stage 1
+            # used a historical evidence transform, but the displayed XI was
+            # reselected with raw xP. That mismatch could make the chosen squad
+            # suboptimal for the actual Free Hit lineup.
+            if len(target_gws) == 1:
+                selection_xp_by_gw[gi, i] = xp_by_gw[gi, i]
+            else:
+                selection_xp_by_gw[gi, i] = evidence_adjusted_decision_xp(
+                    p, xp_by_gw[gi, i], len(target_gws)
+                )
 
     weights = horizon_weights(target_gws)
 
@@ -2404,7 +2429,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_xi_first_v27_evidence_adjusted",
+        "optimization_method": "joint_squad_weekly_xi_freehit_consistent_v31",
         "optimization_audit": {
             "candidate_pool_size": int(n),
             "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
