@@ -97,6 +97,11 @@ def _specific_risks(p, m, gw):
         reasons.append(f"Difficult GW{gw} fixture against {opponent}; opponent strength limits attacking opportunity")
     elif difficulty >= 3.35:
         reasons.append(f"{opponent} offers meaningful resistance, limiting the likelihood of a multi-return haul")
+    # Fixture projections already incorporate form/FDR and (upstream) H2H.
+    # Cite the concrete xG/FDR values rather than asserting an unsupported
+    # head-to-head trend based on unavailable match-level history.
+    if pos in ('MID', 'FWD') and team_xg >= 0 and difficulty >= 3.0:
+        reasons.append(f"{opponent} is rated {difficulty:.2f}/5 in the dynamic matchup model; team projects {team_xg:.2f} goals")
     if pos in ('GKP', 'DEF'):
         if cs < .25:
             reasons.append(f"Only {cs:.0%} modeled clean-sheet chance against {opponent}; defensive captaincy relies on other scoring routes")
@@ -117,9 +122,19 @@ def _specific_risks(p, m, gw):
         reasons.append(f"Only {minutes:.0f} expected minutes; substitution or missed-start risk")
     elif minutes < 85:
         reasons.append(f"Around {minutes:.0f} expected minutes; a full match is not certain")
-    status_chance = p.get('chance_of_playing_this_round')
-    if status_chance is not None and _num(status_chance, 100) < 100:
-        reasons.append(f"Availability flag: {status_chance}% chance of playing")
+    # Availability fields can disagree in archived snapshots. The normalized
+    # label/chance is the forecast pipeline's current eligibility source;
+    # raw FPL 'chance_of_playing_this_round' may reflect an old warning.
+    availability_label = str(p.get('availability_label') or '').upper()
+    normalized_chance = _num(p.get('availability_chance'), -1)
+    raw_chance = p.get('chance_of_playing_this_round')
+    current_status = str(p.get('status') or '').lower()
+    if availability_label in ('AVAILABLE', 'FIT') and normalized_chance >= 99 and current_status == 'a':
+        pass  # Don't report stale raw 25% as an active injury flag.
+    elif normalized_chance >= 0 and normalized_chance < 100:
+        reasons.append(f"Model availability estimate is {normalized_chance:.0f}%; confirm latest team news")
+    elif current_status in ('d', 'i', 's', 'u') and raw_chance is not None:
+        reasons.append(f"Availability concern in source data ({raw_chance}%); verify current team news")
     history = p.get('current_season_history') or []
     if isinstance(history, list):
         recent = [h for h in history if isinstance(h, dict) and _num(h.get('minutes')) >= 60][-5:]

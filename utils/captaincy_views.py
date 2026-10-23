@@ -126,6 +126,23 @@ def show_captaincy(players, gw, title='Captaincy Rankings', limit=10, key='capta
         records.append((i,name,f"{r['xp']:.2f}",f"{r['decision_score']:.2f}",
                         f"{r['floor']:.2f}",f"{r['ceiling']:.2f}",f"{r['prob_8']:.1f}%",f"{r['minutes']:.0f}"))
     _themed_table(['Rank','Player','xP','Captain Score','Floor (P20)','Ceiling (P90)','P(8+)','Minutes'],records)
+    # Native Streamlit selectbox supports live type-to-filter dropdown suggestions.
+    # Search across every eligible player, including those outside the top ten.
+    all_candidates = ranked(players, gw, strategy)
+    chosen_idx = st.selectbox(
+        'Search any player for captaincy analysis',
+        options=list(range(len(all_candidates))),
+        index=None,
+        placeholder='Type a player name to see matching players…',
+        format_func=lambda ix: f"{all_candidates[ix]['name']} — {all_candidates[ix]['xp']:.2f} xP",
+        key=f'{key}_player_search_dropdown',
+    )
+    if chosen_idx is not None:
+        r = all_candidates[chosen_idx]
+        st.markdown(f"**{r['name']} — GW{gw} captaincy assessment**")
+        st.write(f"xP {r['xp']:.2f} · Captain Score {r['decision_score']:.2f} · P20 {r['floor']:.2f} · P90 {r['ceiling']:.2f} · P(8+) {r['prob_8']:.1f}%")
+        st.write('**Why captain:**', r['why'])
+        st.write('**Why not:**', r['why_not'])
     for i,r in enumerate(rows[:min(5,len(rows))],1):
         with st.expander(f"{i}. {r['name']} — {r['xp']:.2f} xP"):
             st.write('**Why captain:**',r['why'])
