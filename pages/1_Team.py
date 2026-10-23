@@ -5918,19 +5918,12 @@ def player_swap_label(player, target_gws):
 # CAPTAIN / VICE-CAPTAIN PLANNER
 # -----------------------------------------------------------------------------
 def suggested_captaincy(starting_xi, gw):
-    """Suggest captain and vice-captain from the active XI for one GW."""
-    ranked = sorted(
-        starting_xi,
-        key=lambda p: (
-            player_gw_xp(p, gw),
-            -float(p.get('now_cost', 0.0) or 0.0),
-            str(p.get('web_name', '')),
-        ),
-        reverse=True,
-    )
-    if not ranked:
+    """Shared xP/floor-ceiling captain ranking; no changes to team selection."""
+    from utils.captaincy_decisions import ranked
+    picks = ranked(starting_xi, gw, st.session_state.get('captaincy_shared_strategy', 'Balanced'), limit=2)
+    if not picks:
         return None, None
-    return ranked[0], (ranked[1] if len(ranked) > 1 else None)
+    return picks[0]['player'], picks[1]['player'] if len(picks)>1 else None
 
 
 def resolve_captaincy_for_gw(starting_xi, gw, saved_choices):
@@ -8386,6 +8379,23 @@ if squad_data:
         lineup_player_key(display_vice) if display_vice else None
     )
 
+
+    # CAPTAINCY_SHARED_VIEWS_V1 — decision support only; canonical xP & optimizer untouched.
+    with st.expander('Captaincy & Lineup · Selected Squad', expanded=False):
+        from utils.captaincy_views import show_captaincy, show_lineup
+        _c_gw = st.selectbox('Review GW', target_gws, key='shared_team_review_gw')
+        _c_key = f'GW{_c_gw}'
+        _by_id = {str(p.get('id')):p for p in current_squad}
+        _ids = (squad_data.get('weekly_xi_ids') or {}).get(_c_key,[])
+        _xi = [_by_id[str(pid)] for pid in _ids if str(pid) in _by_id]
+        if len(_xi)!=11:
+            _xi = active_xi if _c_gw==primary_gw else choose_best_weekly_xi(current_squad,_c_gw)[0]
+        _owned_ids = {str(p.get('id')) for p in _xi}
+        _bench = [p for p in current_squad if str(p.get('id')) not in _owned_ids]
+        _current_c,_,_ = resolve_captaincy_for_gw(_xi,_c_gw,st.session_state.captaincy_choices)
+        show_captaincy(_xi,_c_gw,title='Your Starting XI Captaincy',limit=11,
+                       key='team_captain',selected=_current_c.get('id') if _current_c else None)
+        show_lineup(_xi,_bench,_c_gw)
 
     # Advanced controls above are optional; chip planner remains below.
 

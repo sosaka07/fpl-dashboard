@@ -676,7 +676,7 @@ if player_df.empty and fixture_df.empty and score_df.empty:
 st.sidebar.header("📊 Prediction Views")
 prediction_view = st.sidebar.radio(
     "Prediction view",
-    ["Player Predictions", "Fixture Predictions", "Floor / Ceiling"],
+    ["Player Predictions", "Fixture Predictions", "Floor / Ceiling", "Captaincy Rankings"],
     key="predictions_subview",
     label_visibility="collapsed",
 )
@@ -704,6 +704,15 @@ with main_view_host.container():
             market_odds_refresh_text=market_odds_refresh_text,
             safe_num=safe_num,
         )
+    elif prediction_view == "Captaincy Rankings":
+        from utils.captaincy_views import show_captaincy
+        from utils.captaincy_decisions import weekly_xp
+        _captain_candidates = player_df.to_dict('records')
+        _weeks = sorted({int(str(k)[2:]) for p in _captain_candidates
+                         for k in (p.get('predicted_xp_by_gw') or {}).keys()
+                         if str(k).startswith('GW') and str(k)[2:].isdigit()})
+        _week = st.selectbox('Gameweek',_weeks,key='global_captaincy_gw') if _weeks else 8
+        show_captaincy(_captain_candidates,_week,limit=10,key='global_captain')
     elif prediction_view == "Floor / Ceiling":
         render_floor_ceiling(
             player_df=player_df,
