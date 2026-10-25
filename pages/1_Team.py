@@ -3285,6 +3285,63 @@ def archive_single_gw_model_prediction(
         return False
 
 
+
+def archive_displayed_single_gw_team(active_xi, active_bench, squad_data, gw, captain, vice, history_file="fpl_prediction_history.json"):
+    """Freeze exactly the model lineup rendered on the pitch, not an earlier solve.
+
+    Do not overwrite frozen records or user-edited teams. Store an auditable
+    display snapshot separately from the optimizer's historical run metadata.
+    """
+    if len(active_xi) != 11 or len(active_bench) != 4 or captain is None:
+        return False
+    try:
+        with open(history_file, 'r', encoding='utf-8') as f:
+            history = json.load(f)
+    except (OSError, ValueError):
+        history = {}
+    store = history.setdefault(str(int(gw)), {})
+    if store.get('frozen'):
+        return False
+    def compact(p):
+        return {'id': p.get('id'), 'web_name': p.get('web_name'),
+                'team_name': p.get('team_name'), 'team_id': p.get('team_id'),
+                'element_type': p.get('element_type'),
+                'position': POS_MAP.get(p.get('element_type'), 'MID'),
+                'now_cost': p.get('now_cost'),
+                'predicted_xp': round(player_gw_xp(p, gw), 3)}
+    base = round(sum(player_gw_xp(p, gw) for p in active_xi), 3)
+    cap_bonus = round(player_gw_xp(captain, gw), 3)
+    snap = {'gw': int(gw), 'saved_at_utc': pd.Timestamp.utcnow().isoformat(),
+            'model_version': squad_data.get('optimization_method', 'unknown'),
+            'snapshot_source': 'team_page_displayed_model_pitch',
+            'formation': lineup_formation(active_xi),
+            'squad_cost': squad_data.get('squad_cost', 0.0),
+            'base_xi_xp': base, 'captain_id': captain.get('id'),
+            'captain_name': captain.get('web_name'), 'captain_xp': cap_bonus,
+            'vice_captain_id': vice.get('id') if vice else None,
+            'vice_captain_name': vice.get('web_name') if vice else None,
+            'captain_adjusted_xp': round(base + cap_bonus, 3),
+            'starting_xi': [compact(p) for p in active_xi],
+            'bench': [compact(p) for p in active_bench],
+            'squad': [compact(p) for p in active_xi + active_bench]}
+    old = store.get('displayed_final')
+    old_identity = ([str(p.get('id')) for p in old.get('starting_xi', [])],
+                    str(old.get('captain_id'))) if isinstance(old, dict) else None
+    new_identity = ([str(p.get('id')) for p in snap['starting_xi']], str(snap['captain_id']))
+    if old_identity == new_identity:
+        return False
+    if isinstance(old, dict):
+        store.setdefault('displayed_revisions', []).append(old)
+    store['displayed_final'] = snap
+    try:
+        tmp = history_file + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(history, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, history_file)
+        return True
+    except OSError:
+        return False
+
 def validate_manual_chip_schedule(chip_schedule, target_gws):
     """Validate a user-entered chip schedule before changing the generated team."""
     schedule = {
@@ -7669,6 +7726,16 @@ if squad_data:
         )
         primary_c_key = lineup_player_key(primary_captain) if primary_captain else None
         primary_vc_key = lineup_player_key(primary_vice) if primary_vice else None
+
+        # Archive the actual model XI/captain visible on the pitch, not only
+        # the preliminary optimizer solve. Never archive user custom edits.
+        if (len(target_gws) == 1
+                and st.session_state.get('team_squad_mode', 'model') == 'model'
+                and not custom_active):
+            archive_displayed_single_gw_team(
+                active_xi, active_bench, squad_data, primary_gw,
+                primary_captain, primary_vice,
+            )
 
         render_pitch_visualizer(
             active_xi,

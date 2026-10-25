@@ -1207,25 +1207,26 @@ def gameweek_is_complete(gw, fixture_history):
 
 
 def choose_history_snapshot(container, completed):
-    """
-    Use the newest PRE-DEADLINE snapshot as the audit record.
+    """Show the frozen, actually displayed pre-deadline XI when available.
 
-    `canonical` in the legacy archive means "first snapshot ever", which can be
-    weeks older than the final recommendation shown immediately before deadline.
-    `latest` is updated during the open planning window. With the deadline
-    rollover fix, the closed GW is never written again, so `latest` becomes the
-    exact final pre-deadline recommendation and is the correct History record.
+    Old `official` refers to optimizer type, not necessarily the latest team
+    shown on the screen. Player histories have no `displayed_final` field.
     """
     if not isinstance(container, dict):
         return None, "missing"
-
-    # Team archive: the designated XI-first recommendation wins over a later
-    # alternative optimizer run. Historical archives without an official record
-    # retain legacy behaviour; player archives also continue using latest.
-    if isinstance(container.get("official"), dict):
-        return container["official"], "official XI-first"
-    snap = container.get("latest") or container.get("canonical")
-    return snap, "latest (legacy)" if container.get("latest") else "canonical (legacy)"
+    if isinstance(container.get("displayed_final"), dict):
+        snap = container["displayed_final"]
+        source = snap.get('snapshot_source')
+        if source == 'recovered_from_user_predeadline_screenshot':
+            return snap, 'recovered from pre-deadline screenshot'
+        return snap, 'exact Team-page displayed XI'
+    if isinstance(container.get('latest'), dict):
+        return container['latest'], 'latest archived pre-deadline solver XI (display not verified)'
+    if isinstance(container.get('official'), dict):
+        return container['official'], 'legacy official optimizer XI (display not verified)'
+    if isinstance(container.get('canonical'), dict):
+        return container['canonical'], 'legacy canonical XI (display not verified)'
+    return None, 'missing'
 
 
 def player_snapshot_rows(snapshot):
