@@ -765,42 +765,119 @@ def actual_lookup(actual_rows):
     return {str(p.get("id")): p for p in actual_rows}
 
 
-def snapshot_actual_score(snapshot, actual_rows, opponent_lookup=None, gw=None):
+def _model_position(player):
+    raw = player.get("position") or POS_MAP.get(player.get("element_type"), "")
+    value = str(raw).upper()
+    return {"1": "GKP", "2": "DEF", "3": "MID", "4": "FWD", "GK": "GKP"}.get(value, value)
+
+
+def model_auto_substitutions(snapshot, actual_rows):
+    """Reconstruct normal FPL automatic substitutions without altering the frozen XI.
+
+    Bench order comes from the saved pre-deadline squad. A replacement must have
+    played minutes AND leave a legal 1 GKP, 3-5 DEF, 2-5 MID, 1-3 FWD XI.
+    FPL requires at least one FWD, not two: 4-5-1 and 5-4-1 are legal.
+    No retrospective substitution is inferred for a player missing actual data.
+    """
     lookup = actual_lookup(actual_rows)
-    xi = snapshot.get("starting_xi", []) or []
+    original = list(snapshot.get("starting_xi", []) or [])
+    bench = list(snapshot.get("bench", []) or [])
+    active = list(original)
+    moves = []
+    bench_status = {}
+
+    def minutes(p):
+        rec = lookup.get(str(p.get("id")))
+        if not isinstance(rec, dict) or rec.get("minutes") is None:
+            return None
+        try:
+            return int(float(rec["minutes"]))
+        except (ValueError, TypeError):
+            return None
+
+    def legal(players):
+        from collections import Counter
+        counts = Counter(_model_position(p) for p in players)
+        return (len(players) == 11 and counts["GKP"] == 1 and
+                3 <= counts["DEF"] <= 5 and 2 <= counts["MID"] <= 5 and
+                1 <= counts["FWD"] <= 3)
+
+    used = set()
+    for missing in original:
+        if minutes(missing) != 0:
+            continue
+        missing_pos = _model_position(missing)
+        substitute = None
+        for reserve in bench:
+            rid = str(reserve.get("id"))
+            if rid in used or minutes(reserve) is None or minutes(reserve) <= 0:
+                continue
+            reserve_pos = _model_position(reserve)
+            if (missing_pos == "GKP") != (reserve_pos == "GKP"):
+                continue
+            tentative = [reserve if str(p.get("id")) == str(missing.get("id")) else p
+                         for p in active]
+            if legal(tentative):
+                substitute = reserve
+                break
+        if substitute is None:
+            bench_status[str(missing.get("id"))] = "Did not play — no eligible bench substitute"
+            continue
+        active = [substitute if str(p.get("id")) == str(missing.get("id")) else p
+                  for p in active]
+        used.add(str(substitute.get("id")))
+        moves.append((missing, substitute))
+        bench_status[str(missing.get("id"))] = "Did not play — moved to bench"
+        bench_status[str(substitute.get("id"))] = "Subbed in"
+
+    return active, moves, bench_status
+
+
+def snapshot_actual_score(snapshot, actual_rows, opponent_lookup=None, gw=None):
+    """Score effective XI, preserving archived predicted XI/xP and bench order."""
+    lookup = actual_lookup(actual_rows)
+    xi, moves, statuses = model_auto_substitutions(snapshot, actual_rows)
     captain_id = str(snapshot.get("captain_id"))
+    vice_id = str(snapshot.get("vice_captain_id"))
     opponent_lookup = opponent_lookup or {}
     opponent_by_id = opponent_lookup.get("opponent_by_id", {})
     opponent_by_name_team = opponent_lookup.get("opponent_by_name_team", {})
-
     base = 0.0
     rows = []
+    effective_ids = {str(p.get("id")) for p in xi}
+
+    # A captain who plays 0 minutes transfers captaincy to the nominated vice
+    # only if the vice played and remains in the effective XI.
+    def played(pid):
+        actual = lookup.get(pid, {})
+        try:
+            return float(actual.get("minutes", 0) or 0) > 0
+        except (TypeError, ValueError):
+            return False
+    effective_captain_id = captain_id
+    if not played(captain_id) and vice_id in effective_ids and played(vice_id):
+        effective_captain_id = vice_id
 
     for p in xi:
         pid = str(p.get("id"))
         actual = lookup.get(pid, {})
         pts = float(actual.get("total_points", 0) or 0)
         base += pts
-
-        opponent = opponent_by_id.get(pid)
-        if not opponent:
-            opponent = opponent_by_name_team.get(_prediction_match_key(p))
+        opponent = opponent_by_id.get(pid) or opponent_by_name_team.get(_prediction_match_key(p))
         if not opponent and gw is not None:
             opponent = historical_opponent_label(p, gw)
-        if not opponent:
-            opponent = "—"
-
+        status = statuses.get(pid, "")
         rows.append({
             "Player": p.get("web_name", ""),
-            "Pos": p.get("position", POS_MAP.get(p.get("element_type"), "MID")),
+            "Pos": _model_position(p),
             "Team": p.get("team_name", ""),
-            "Opponent": opponent,
+            "Opponent": opponent or "—",
             "Predicted xP": round(float(p.get("predicted_xp", 0) or 0), 2),
             "Actual points": int(pts),
-            "Captain": "C" if pid == captain_id else "",
+            "Captain": "C" if pid == effective_captain_id else "",
+            "Status": status,
         })
-
-    cap_actual = float(lookup.get(captain_id, {}).get("total_points", 0) or 0)
+    cap_actual = float(lookup.get(effective_captain_id, {}).get("total_points", 0) or 0)
     return base, base + cap_actual, rows
 
 
@@ -1975,6 +2052,9 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
                 f"{next((r['Actual points'] for r in comparison_rows if r['Captain']=='C'), 0)} pts",
             )
 
+            if any(r.get("Status") for r in comparison_rows):
+                st.caption("Automatic substitutions applied according to FPL formation and bench order. "
+                           "The original pre-deadline prediction remains unchanged.")
             render_neo_table(
                 pd.DataFrame(comparison_rows),
                 max_height=520,
@@ -1991,8 +2071,17 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
             if bench_players:
                 actual_by_id = actual_lookup(actual_rows)
                 bench_rows = []
+                effective_xi, auto_moves, auto_status = model_auto_substitutions(snapshot, actual_rows)
+                substituted_out = {str(outgoing.get("id")): outgoing for outgoing, incoming in auto_moves}
+                substituted_in = {str(incoming.get("id")): incoming for outgoing, incoming in auto_moves}
+                bench_display = [p for p in bench_players if str(p.get("id")) not in substituted_in]
+                bench_display += list(substituted_out.values())
+                # Display absent starters who could not be substituted, too.
+                bench_display += [p for p in snapshot.get("starting_xi", []) or []
+                                  if str(p.get("id")) in auto_status
+                                  and str(p.get("id")) not in substituted_out]
 
-                for p in bench_players:
+                for p in bench_display:
                     pid = str(p.get("id"))
                     actual = actual_by_id.get(pid, {})
                     bench_rows.append({
@@ -2014,6 +2103,7 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
                         "Actual points": int(
                             float(actual.get("total_points", 0) or 0)
                         ),
+                        "Status": auto_status.get(str(p.get("id")), "Bench"),
                     })
 
                 with st.expander(
