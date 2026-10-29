@@ -52,6 +52,7 @@ REQUIRED_FILES = [
     "update_model_calibration.py",
     "generate_features.py",
     "dynamic_fdr.py",
+    "validate_recent_form.py",
     "predict_fixtures.py",
     "update_fixture_calibration.py",
     "audit_fixture_model.py",
@@ -796,7 +797,7 @@ def main() -> None:
     python = sys.executable
 
     # Streamlit is intentionally last because it keeps running until stopped.
-    total_steps = 12 if args.no_app else 13
+    total_steps = 14 if args.no_app else 15
 
     heading("FPL PREDICTOR — WEEKLY PIPELINE")
     print(f"Project folder : {ROOT}", flush=True)
@@ -929,6 +930,22 @@ def main() -> None:
 
     step += 1
 
+    # Choose validated recent-form weighting BEFORE building Dynamic FDR.
+    # Missing or weak evidence always results in the neutral equal-weight model.
+    run_step(
+        step,
+        total_steps,
+        "Validate recent form / select safe Dynamic FDR weighting",
+        [python, "validate_recent_form.py"],
+    )
+    validate_or_stop(
+        "recent_form_validation.json",
+        "Recent-form validation",
+        expected_type=dict,
+        required_keys=("production_component_decay", "holdout"),
+    )
+    step += 1
+
     # -------------------------------------------------------------------------
     # 5. DYNAMIC TEAM FDR / STRENGTH
     # -------------------------------------------------------------------------
@@ -973,6 +990,21 @@ def main() -> None:
         require_changed=True,
     )
     step += 1
+
+    # Scoreline candidate gate runs after historical calibration, before the
+    # upcoming fixtures. A failed gate leaves the existing model unchanged.
+    run_step(
+        step,
+        total_steps,
+        "Validate scoreline selector on chronological holdout",
+        [python, "validate_scoreline_calibration.py"],
+    )
+    validate_or_stop(
+        "scoreline_selection_validation.json",
+        "Scoreline selector learning",
+        expected_type=dict,
+        required_keys=("active", "mode", "holdout"),
+    )
 
     # -------------------------------------------------------------------------
     # 7. FIXTURE MODEL
@@ -1053,6 +1085,11 @@ def main() -> None:
     )
     step += 1
 
+    # Reusable fixture-horizon matrix: exact future FDR/goal inputs from player model.
+    run_step(step, total_steps, "Build transfer FDR horizon matrix", [python, "build_fdr_matrix.py"])
+    validate_or_stop(ROOT / "fdr_horizon_matrix.json", "FDR horizon matrix", expected_type=dict, required_keys=("teams",))
+    step += 1
+
     # -------------------------------------------------------------------------
     # 11. OPTIMAL TEAM
     # -------------------------------------------------------------------------
@@ -1072,6 +1109,21 @@ def main() -> None:
         require_changed=True,
     )
     step += 1
+
+    # Check the exact pipeline-selected XI before preserving it in History.
+    run_step(
+        step,
+        total_steps,
+        "Validate selected XI, budget, captain and squad legality",
+        [python, "audit_team_output.py"],
+    )
+
+    run_step(
+        step,
+        total_steps,
+        "Regression-check latest fixture probabilities and Free Hit team",
+        [python, "regression_pipeline_contracts.py"],
+    )
 
     # -------------------------------------------------------------------------
     # 12. TEAM-MODEL HISTORY SNAPSHOT

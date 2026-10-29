@@ -1106,7 +1106,7 @@ def build_source_weight_calibration(rows):
         and n >= SOURCE_WEIGHT_MIN_FIXTURES
         and candidate_brier is not None
         and baseline_brier is not None
-        and candidate_brier <= baseline_brier + 1e-12
+        and candidate_brier < baseline_brier - 0.001
     )
 
     applied_analytic = candidate_weight if active else baseline_weight
@@ -1146,6 +1146,22 @@ def build_source_weight_calibration(rows):
             'and promoted only when historical Brier score does not worsen.'
         ),
     }
+
+
+def chronological_calibration_split(eligible, min_train=35, min_holdout=15):
+    """Train on earlier complete GWs; test on later complete GWs.
+
+    Never partition one gameweek across train and validation.
+    """
+    ordered = sorted(eligible, key=lambda r: int(r.get('gameweek') or 0))
+    gws = sorted({int(r.get('gameweek') or 0) for r in ordered})
+    candidates = []
+    for gw in gws[:-1]:
+        train = [r for r in ordered if int(r.get('gameweek') or 0) <= gw]
+        holdout = [r for r in ordered if int(r.get('gameweek') or 0) > gw]
+        if len(train) >= min_train and len(holdout) >= min_holdout:
+            candidates.append((train, holdout, gw))
+    return candidates[-1] if candidates else ([], [], None)
 
 
 def build_outcome_probability_calibration(rows):
@@ -1198,40 +1214,41 @@ def build_outcome_probability_calibration(rows):
         raw_ratios[k] = round(raw_ratio, 4)
         candidate_factors[k] = round(factor, 4) if enough_evidence else 1.0
 
+    # Fit a *fresh* candidate using earlier gameweeks only. In-sample
+    # improvements are never sufficient to promote a calibration factor.
+    train, holdout, cutoff = chronological_calibration_split(eligible)
+    validation_factors = {'H': 1.0, 'D': 1.0, 'A': 1.0}
+    if train:
+        train_authority = len(train) / (len(train) + OUTCOME_RATIO_SHRINK_FIXTURES)
+        for k in validation_factors:
+            pm = mean([r['outcome_probs'][k] for r in train])
+            obs = sum(r['actual_outcome'] == k for r in train) / len(train)
+            if pm is not None and pm > 0.01:
+                val = 1.0 + train_authority * (obs / pm - 1.0)
+                validation_factors[k] = round(max(1-max_dev,min(1+max_dev,val)),4)
+
     raw_briers = []
     candidate_briers = []
     raw_correct = 0
     candidate_correct = 0
-
-    for r in eligible:
+    for r in holdout:
         raw = _normalise_probability_dict(r['outcome_probs'])
-        candidate = _apply_outcome_factors(raw, candidate_factors)
+        candidate = _apply_outcome_factors(raw, validation_factors)
         actual = r['actual_outcome']
         raw_briers.append(_multiclass_brier(raw, actual))
         candidate_briers.append(_multiclass_brier(candidate, actual))
-        if max(raw, key=raw.get) == actual:
-            raw_correct += 1
-        if max(candidate, key=candidate.get) == actual:
-            candidate_correct += 1
-
+        raw_correct += max(raw, key=raw.get) == actual
+        candidate_correct += max(candidate, key=candidate.get) == actual
     raw_brier = mean(raw_briers)
     candidate_brier = mean(candidate_briers)
-    brier_delta = (
-        candidate_brier - raw_brier
-        if raw_brier is not None and candidate_brier is not None
-        else None
-    )
-
+    brier_delta = (candidate_brier - raw_brier
+                   if raw_brier is not None and candidate_brier is not None else None)
     validation_passed = bool(
-        enough_evidence
-        and candidate_brier is not None
-        and raw_brier is not None
-        and candidate_brier <= raw_brier + 1e-12
+        enough_evidence and train and len(holdout) >= 15
+        and candidate_brier is not None and raw_brier is not None
+        and candidate_brier < raw_brier - 0.001
     )
-
-    applied_factors = (
-        candidate_factors if validation_passed else {'H': 1.0, 'D': 1.0, 'A': 1.0}
-    )
+    applied_factors = candidate_factors if validation_passed else {'H':1.0,'D':1.0,'A':1.0}
 
     return {
         'version': 'fixture_outcome_self_calibration_v2_5gw',
@@ -1249,7 +1266,11 @@ def build_outcome_probability_calibration(rows):
         'candidate_factors': candidate_factors,
         'applied_factors': applied_factors,
         'validation': {
-            'method': 'completed_fixture_historical_replay_guard',
+            'method': 'chronological_held_out_gameweeks',
+            'train_fixture_count': len(train),
+            'holdout_fixture_count': len(holdout),
+            'train_through_gw': cutoff,
+            'held_out_factors': validation_factors,
             'raw_multiclass_brier': round_or_none(raw_brier),
             'candidate_multiclass_brier': round_or_none(candidate_brier),
             'brier_delta_candidate_minus_raw': round_or_none(brier_delta),
@@ -1365,7 +1386,7 @@ def build_market_gate_calibration(rows):
             and n >= MARKET_GATE_MIN_REGIME_SAMPLES
         )
         passed = bool(
-            enough
+            enough and bool(train) and len(holdout) >= 15
             and baseline_brier is not None
             and candidate_brier is not None
             and candidate_brier <= baseline_brier + 1e-12
@@ -1632,12 +1653,22 @@ def build_clean_sheet_calibration(rows):
 
         candidate = max(1.0 - max_dev, min(1.0 + max_dev, shrunk))
 
+        train, holdout, cutoff = chronological_calibration_split(eligible)
+        if train:
+            p_train = mean([r[prob_key] for r in train])
+            actual_train = sum(int(r[actual_zero_key]) == 0 for r in train) / len(train)
+            train_authority = len(train) / (len(train) + CLEAN_SHEET_RATIO_SHRINK_SAMPLES)
+            train_ratio = actual_train / p_train if p_train and p_train > .01 else 1.0
+            heldout_factor = max(1-max_dev, min(1+max_dev,
+                                  1 + train_authority * (train_ratio - 1)))
+        else:
+            heldout_factor = 1.0
         baseline_briers = []
         candidate_briers = []
-        for r in eligible:
+        for r in holdout:
             actual = int(r[actual_zero_key]) == 0
             raw_p = max(0.0, min(1.0, safe_float(r[prob_key], 0.0)))
-            cand_p = max(0.0, min(1.0, raw_p * candidate))
+            cand_p = max(0.0, min(1.0, raw_p * heldout_factor))
             baseline_briers.append(_binary_brier(raw_p, actual))
             candidate_briers.append(_binary_brier(cand_p, actual))
 
@@ -1668,7 +1699,11 @@ def build_clean_sheet_calibration(rows):
             'applied_factor': round(applied, 4),
             'active': passed,
             'validation': {
-                'metric': 'binary_brier_clean_sheet',
+                'metric': 'held_out_binary_brier_clean_sheet',
+                'train_fixture_count': len(train),
+                'holdout_fixture_count': len(holdout),
+                'train_through_gw': cutoff,
+                'held_out_factor': round(heldout_factor,4),
                 'baseline_brier': round_or_none(baseline_brier),
                 'candidate_brier': round_or_none(candidate_brier),
                 'brier_delta_candidate_minus_baseline': round_or_none(
@@ -1681,7 +1716,7 @@ def build_clean_sheet_calibration(rows):
         }
 
     return {
-        'version': 'fixture_clean_sheet_self_calibration_v1',
+        'version': 'fixture_clean_sheet_self_calibration_v2_holdout',
         'enabled': CLEAN_SHEET_SELF_CALIBRATION_ENABLED,
         'active': active_any,
         'completed_fixture_count': len(rows),

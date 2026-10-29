@@ -6178,7 +6178,7 @@ if not gws:
 st.sidebar.header("🔁 Transfer Views")
 transfer_view = st.sidebar.radio(
     "Transfer view",
-    ["Transfer Planner", "Buy, Monitor, Sell, Avoid", "Player Comparison"],
+    ["Transfer Planner", "Buy, Monitor, Sell, Avoid", "Player Comparison", "FDR"],
     key="transfers_subview",
     label_visibility="collapsed",
 )
@@ -6208,6 +6208,11 @@ if transfer_view == "Buy, Monitor, Sell, Avoid":
         )
     # Stop here so none of the existing Transfer Planner controls/body are drawn
     # underneath the selected internal view.
+    st.stop()
+
+if transfer_view == "FDR":
+    from transfer_views.fdr import render_fdr_page
+    render_fdr_page(gws)
     st.stop()
 
 if transfer_view == "Player Comparison":

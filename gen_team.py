@@ -900,4 +900,6 @@ def build_optimal_squad():
 
 
 if __name__ == "__main__":
-    build_optimal_squad()
+    # Single source of truth: Team page, pipeline JSON, and History use this solver.
+    from utils.pipeline_team_authority import build_shared_optimal_squad
+    build_shared_optimal_squad()

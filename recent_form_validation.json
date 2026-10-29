@@ -1,0 +1,64 @@
+{
+  "updated_utc": "2026-10-29T16:22:52.780191+00:00",
+  "source": "fixture_prediction_history.json",
+  "scope": "diagnostic only — simplified goal-rate model, not production Dynamic FDR",
+  "completed_fixtures": 80,
+  "candidates": [
+    {
+      "decay": 1.0,
+      "tested_fixtures": 40,
+      "goal_mae": 1.07218,
+      "outcome_direction_accuracy": 0.35
+    },
+    {
+      "decay": 0.92,
+      "tested_fixtures": 40,
+      "goal_mae": 1.07238,
+      "outcome_direction_accuracy": 0.325
+    },
+    {
+      "decay": 0.82,
+      "tested_fixtures": 40,
+      "goal_mae": 1.07345,
+      "outcome_direction_accuracy": 0.325
+    },
+    {
+      "decay": 0.7,
+      "tested_fixtures": 40,
+      "goal_mae": 1.07268,
+      "outcome_direction_accuracy": 0.375
+    }
+  ],
+  "recommendation": "retain_production_weights",
+  "holdout": {
+    "gameweeks": [
+      7,
+      8
+    ],
+    "baseline_goal_mae": 0.9612707841401024,
+    "baseline_winner_accuracy": 0.35,
+    "fixtures": 20,
+    "candidates": [
+      {
+        "decay": 0.92,
+        "goal_mae": 0.9694856491354962,
+        "winner_accuracy": 0.35,
+        "n": 20
+      },
+      {
+        "decay": 0.82,
+        "goal_mae": 0.9803357897150384,
+        "winner_accuracy": 0.35,
+        "n": 20
+      },
+      {
+        "decay": 0.7,
+        "goal_mae": 0.9904008344751573,
+        "winner_accuracy": 0.4,
+        "n": 20
+      }
+    ]
+  },
+  "production_component_decay": 1.0,
+  "production_gate": "enabled only after >=30 holdout fixtures in >=3 GWs, >0.035 goal MAE gain, no material winner-accuracy loss"
+}

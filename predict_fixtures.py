@@ -17,6 +17,7 @@ import pandas as pd
 
 from scipy.stats import poisson, nbinom
 from dynamic_fdr import load_dynamic_team_ratings, effective_fdr
+from validate_scoreline_calibration import poisson_conditional
 
 
 # ============================================================
@@ -6639,6 +6640,23 @@ def predict_team_match_outcomes():
                 selected_tuple,
                 0.0,
             )
+
+            # Causal scoreline-selector learning. The alternative can take over
+            # only after beating archived pre-match predictions on later GWs.
+            # It never changes xG, H/D/A probabilities, or FPL player points.
+            try:
+                with open('scoreline_selection_validation.json', 'r', encoding='utf-8') as _file:
+                    _scoreline_gate = json.load(_file)
+            except (OSError, ValueError):
+                _scoreline_gate = {}
+            if _scoreline_gate.get('active') and _scoreline_gate.get('mode') == 'conditional_poisson':
+                _alternative = poisson_conditional(lam_h, lam_a, selected_score_outcome)
+                if _alternative:
+                    _alternative_tuple = tuple(int(v) for v in _alternative.split('-'))
+                    if _alternative_tuple in calibrated_matrix:
+                        selected_tuple = _alternative_tuple
+                        selected_calibrated_probability = calibrated_matrix[selected_tuple]
+                        selected_score_method = 'causally_validated_conditional_poisson'
 
             selected_score = f"{selected_tuple[0]}-{selected_tuple[1]}"
 

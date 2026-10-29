@@ -4342,6 +4342,52 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     0.0, min(1.0, expected_minutes / 90.0)
                 )
 
+        # ROLE/APPARANCE COHERENCE (rolling opportunities, not lifetime starts).
+        # A recent sequence of starts establishes a new role, even after early
+        # non-appearances. A single recent start does not erase past rotation.
+        role_start_probability = None
+        role_appearance_probability = None
+        if role_opportunities >= 4 and current_availability_mult > 0.0:
+            _role_rows = [h for h in (live_history or []) if isinstance(h, dict)]
+            _role_rows.sort(key=lambda h: int(h.get("round", 0) or 0))
+            _role_rows = [h for h in _role_rows if 0 < int(h.get("round", 0) or 0) < start_gw]
+            _last_five = _role_rows[-5:]
+            if _last_five:
+                _n = len(_last_five)
+                _start_flags = [int(float(h.get("starts", 0) or 0) > 0) for h in _last_five]
+                _appearance_flags = [int(float(h.get("minutes", 0) or 0) > 0) for h in _last_five]
+                _run_starts = 0
+                for _flag in reversed(_start_flags):
+                    if not _flag:
+                        break
+                    _run_starts += 1
+                # Prior = two opportunities, based on complete-season evidence.
+                # A current run of >=3 starts gives recent evidence more authority.
+                _season_prior = max(0.08, min(0.90, float(history_profile.get("start_rate", 0) or 0)))
+                _recent_p = (sum(_start_flags) + 2.0 * _season_prior) / (_n + 2.0)
+                if _run_starts >= 3:
+                    _run_p = (_run_starts + 1.0) / (_run_starts + 1.5)
+                    _recent_p = 0.30 * _recent_p + 0.70 * _run_p
+                role_start_probability = max(0.03, min(0.97, _recent_p))
+                _appear_prior = max(_season_prior, float(history_profile.get("appearance_rate", 0) or 0))
+                role_appearance_probability = max(role_start_probability, min(0.995,
+                    (sum(_appearance_flags) + 2.0 * _appear_prior) / (_n + 2.0)))
+                _start_mins = [float(h.get("minutes", 0) or 0) for h in _last_five if float(h.get("starts", 0) or 0) > 0]
+                if not _start_mins:
+                    _start_mins = [float(h.get("minutes", 0) or 0) for h in _role_rows[-8:] if float(h.get("starts", 0) or 0) > 0]
+                _conditional_mins = (sum(_start_mins) / len(_start_mins)) if _start_mins else 70.0
+                _conditional_mins = max(20.0, min(88.0, _conditional_mins))
+                _coherent_minutes = (role_start_probability * _conditional_mins
+                    + (role_appearance_probability - role_start_probability) * 19.0)
+                # For newly established regulars replace old-season caps rather
+                # than allowing an old pre-role zero to dominate; other players
+                # retain the conservative cap against optimistic prior minutes.
+                if _run_starts >= 3:
+                    expected_minutes = max(0.0, min(90.0, _coherent_minutes))
+                else:
+                    expected_minutes = min(expected_minutes, _coherent_minutes + 3.0)
+                min_confidence = max(0.0, min(1.0, expected_minutes / 90.0))
+
         base_xg_90 = blended_xg_90 * min_confidence
         base_xa_90 = blended_xa_90 * min_confidence
 
@@ -4374,6 +4420,35 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     1.0 - 0.25 * _concentration * _sample_weight
                 )
                 base_xg_90 *= defender_xg_concentration_factor
+
+        # [KEYWORD: ATTACK_OPPORTUNITY_CONCENTRATION_V1]
+        # A large single-match xG/xA spike is weaker evidence of repeatable
+        # attacking opportunity than comparable production over several starts.
+        # Apply only to the ATTACK rates, before player-component construction.
+        # This is sample-shrunk, deliberately bounded, and fixture-independent:
+        # Dynamic FDR is already applied elsewhere and must not be counted twice.
+        attacking_opportunity_concentration_factor = 1.0
+        if pos in {"MID", "FWD"}:
+            _attacking_rows = [
+                h for h in (live_history or [])
+                if isinstance(h, dict) and float(h.get("minutes", 0) or 0) >= 45
+            ][-8:]
+            if len(_attacking_rows) >= 4:
+                _xg_series = [max(0.0, float(h.get("expected_goals", 0) or 0)) for h in _attacking_rows]
+                _xa_series = [max(0.0, float(h.get("expected_assists", 0) or 0)) for h in _attacking_rows]
+                _chances = [g + a for g, a in zip(_xg_series, _xa_series)]
+                _total_chances = sum(_chances)
+                if _total_chances >= 0.60:
+                    _largest_share = max(_chances) / _total_chances
+                    # No penalty below 55% concentration; maximum 14% when
+                    # >=85% of attacking chances arose in one fixture.
+                    _concentration = max(0.0, min(1.0, (_largest_share - 0.55) / 0.30))
+                    _sample_shrinkage = min(1.0, (len(_attacking_rows) - 3) / 5.0)
+                    attacking_opportunity_concentration_factor = (
+                        1.0 - 0.14 * _concentration * _sample_shrinkage
+                    )
+                    base_xg_90 *= attacking_opportunity_concentration_factor
+                    base_xa_90 *= attacking_opportunity_concentration_factor
 
         # ----------------------------------------------------------------------
         # [KEYWORD: CURRENT_SEASON_REALIZATION_LAYER]
@@ -6014,6 +6089,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 ),
                 round(raw_saves_per_90, 2),
                 round(expected_minutes, 1),
+                round(role_start_probability if role_start_probability is not None else
+                      (4.0 * max(0.03, min(0.90, prior_expected_minutes / 95.0)) +
+                       float(history_profile.get("starts", 0) or 0)) /
+                      (4.0 + max(0, role_opportunities)), 4),
+                round(role_appearance_probability if role_appearance_probability is not None else
+                      (4.0 * max(0.06, min(0.98, prior_expected_minutes / 78.0)) +
+                       float(history_profile.get("appearances", 0) or 0)) /
+                      (4.0 + max(0, role_opportunities)), 4),
                 latest_role_round,
                 bool(latest_role_started),
                 round(latest_role_minutes, 1),
@@ -6072,6 +6155,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
             "predicted_dc_xP",
             "predicted_saves_per_90",
             "expected_minutes",
+            "smoothed_start_probability",
+            "smoothed_appearance_probability",
             "latest_role_round",
             "latest_role_started",
             "latest_role_minutes",

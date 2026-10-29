@@ -948,6 +948,16 @@ def build_prediction_attack_defence_components(
         if int(r.get("gw", 0) or 0) < int(target_gw)
     ]
 
+    # The pipeline writes only a validated decay. Missing/invalid reports
+    # fall back to the established equal-weight calculation.
+    recency_report = load_json('recent_form_validation.json', {})
+    try:
+        component_decay = float(recency_report.get('production_component_decay', 1.0))
+    except (ValueError, TypeError, AttributeError):
+        component_decay = 1.0
+    if component_decay not in (1.0, 0.92, 0.82, 0.70):
+        component_decay = 1.0
+
     stats = {
         key: {
             "gf": 0.0, "ga": 0.0, "matches": 0,
@@ -976,10 +986,11 @@ def build_prediction_attack_defence_components(
             continue
         stats.setdefault(hk, {"gf":0.0,"ga":0.0,"matches":0,"home_gf":0.0,"home_ga":0.0,"home_matches":0,"away_gf":0.0,"away_ga":0.0,"away_matches":0})
         stats.setdefault(ak, {"gf":0.0,"ga":0.0,"matches":0,"home_gf":0.0,"home_ga":0.0,"home_matches":0,"away_gf":0.0,"away_ga":0.0,"away_matches":0})
-        stats[hk]["gf"] += hg; stats[hk]["ga"] += ag; stats[hk]["matches"] += 1
-        stats[hk]["home_gf"] += hg; stats[hk]["home_ga"] += ag; stats[hk]["home_matches"] += 1
-        stats[ak]["gf"] += ag; stats[ak]["ga"] += hg; stats[ak]["matches"] += 1
-        stats[ak]["away_gf"] += ag; stats[ak]["away_ga"] += hg; stats[ak]["away_matches"] += 1
+        weight = component_decay ** max(0, int(target_gw) - int(row.get('gw', 0) or 0) - 1)
+        stats[hk]["gf"] += weight*hg; stats[hk]["ga"] += weight*ag; stats[hk]["matches"] += weight
+        stats[hk]["home_gf"] += weight*hg; stats[hk]["home_ga"] += weight*ag; stats[hk]["home_matches"] += weight
+        stats[ak]["gf"] += weight*ag; stats[ak]["ga"] += weight*hg; stats[ak]["matches"] += weight
+        stats[ak]["away_gf"] += weight*ag; stats[ak]["away_ga"] += weight*hg; stats[ak]["away_matches"] += weight
         total_goals += hg + ag
         total_team_matches += 2
 
@@ -1027,6 +1038,7 @@ def build_prediction_attack_defence_components(
         "global_prior_equivalent_matches": GLOBAL_PRIOR_MATCHES,
         "venue_prior_equivalent_matches": VENUE_PRIOR_MATCHES,
         "component_scale": SCALE,
+        "validated_recent_form_decay": component_decay,
         "eligible_completed_fixtures": len(eligible),
     }
     return out, meta
