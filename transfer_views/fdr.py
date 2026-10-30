@@ -74,7 +74,8 @@ def _table(rows, gws, mode):
                        f.get("predicted_goals_scored") if mode == "attack" else
                        f.get("predicted_goals_conceded"))
             unit = "REL" if mode == "fdr" else ("xG" if mode == "attack" else "xGC")
-            cells.append(f'<td class="fdr-fixture-cell {tone}" title="{html.escape(fixture)} · Relative {_format(rating)} · Original FDR {_format(f.get('dynamic_fdr'))}">'
+            original_fdr_text = _format(f.get("dynamic_fdr"))
+            cells.append(f'<td class="fdr-fixture-cell {tone}" title="{html.escape(fixture)} · Relative {_format(rating)} · Original FDR {original_fdr_text}">'
                          f'<span class="fdr-opponent">{html.escape(fixture)}</span>'
                          f'<span class="fdr-measure">{_format(measure)} {unit}'
                          + (f' · CS {_format(f.get("clean_sheet_probability"))}%' if mode == 'defense' else '')
