@@ -1443,7 +1443,44 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         for team, inds in sorted(club_defender_indices.items()) if len(inds) >= 2
     ] if g > 1 else []
     covariance_var = {key: covariance_offset + j for j, key in enumerate(covariance_keys)}
-    total_vars = covariance_offset + len(covariance_keys)
+    # Fixture-based attack-versus-defence variables are activated only when a
+    # starting attacker directly opposes a starting goalkeeper/defender.  The
+    # penalty is applied in the JOINT MILP for every planned GW, not afterward.
+    # Each variable represents one club matchup, keeping the model sparse.
+    opposing_keys = []
+    opposing_groups = {}
+    if g > 1:
+        # Prediction snapshots commonly contain opponent_display, not an opponent ID.
+        # Resolve from the same snapshot's club labels so the constraints activate.
+        known_clubs = {str(p.get('team_id')).strip().casefold(): str(p.get('team_id')).strip() for p in players if p.get('team_id')}
+        for gi, gw in enumerate(target_gws):
+            gw_key = f"GW{gw}"
+            for defensive_team, defensive_indices in club_defender_indices.items():
+                opponent_id = None
+                for di in defensive_indices:
+                    fixture = (players[di].get('upcoming_fixtures') or {}).get(gw_key, {})
+                    candidate = fixture.get('opponent_team_id') or fixture.get('opponent_id')
+                    if not candidate:
+                        label = str(fixture.get('opponent_display', '')).split(' (')[0].strip()
+                        candidate = known_clubs.get(label.casefold())
+                    if candidate is not None and str(candidate).strip():
+                        opponent_id = str(candidate).strip()
+                        break
+                if not opponent_id or opponent_id == defensive_team:
+                    continue
+                attacking_indices = [
+                    ai for ai, attacker in enumerate(players)
+                    if int(attacker.get('element_type', 0) or 0) in (3, 4)
+                    and str(attacker.get('team_id')) == opponent_id
+                ]
+                if not attacking_indices:
+                    continue
+                k = (gi, defensive_team, opponent_id)
+                opposing_keys.append(k)
+                opposing_groups[k] = (defensive_indices, attacking_indices)
+    opposing_offset = covariance_offset + len(covariance_keys)
+    opposing_var = {key: opposing_offset + j for j, key in enumerate(opposing_keys)}
+    total_vars = opposing_offset + len(opposing_keys)
 
     # Raw xP is retained for display/reporting.
     # Selection utility additionally accounts for credible realised scoring.
@@ -2093,7 +2130,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
             low_ceiling_defence = (
                 avg_cs < 35.0
-                and (red_count >= 2 or red_share >= 0.25)
+                and (red_count >= 1 or red_share >= 0.20)
             )
 
             if not low_ceiling_defence:
@@ -2419,6 +2456,44 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         primary_xi_coeff[index] -= penalty
         performance_xi_coeff[index] -= penalty
         weighted_xi_coeff[index] -= penalty
+
+    # Penalize direct attacker-versus-defence conflicts in each weekly XI.
+    # This models lineup covariance: a goal from the opposing attacker removes
+    # the clean sheet from all selected defenders of the same club.  It does
+    # NOT assume that either side necessarily blanks (attackers can return
+    # other points, defenders can score, and both teams can score).
+    for (gi, defending_team, attacking_team), variable_index in opposing_var.items():
+        defensive_indices, attacking_indices = opposing_groups[(gi, defending_team, attacking_team)]
+        for di in defensive_indices:
+            for ai in attacking_indices:
+                coeff = np.zeros(total_vars)
+                coeff[starter_offset + gi*n + di] = 1.0
+                coeff[starter_offset + gi*n + ai] = 1.0
+                coeff[variable_index] = -1.0
+                add_row(coeff, -np.inf, 1.0)
+        # No directly opposing attacker + goalkeeper/defender starting together.
+        # This is an XI risk-diversification rule, not an assertion that
+        # both players cannot deliver points.
+        for ai in attacking_indices:
+            coeff = np.zeros(total_vars)
+            for di in defensive_indices:
+                coeff[starter_offset + gi*n + di] = 1.0
+            coeff[starter_offset + gi*n + ai] = float(len(defensive_indices))
+            add_row(coeff, -np.inf, float(len(defensive_indices)))
+        ref = players[defensive_indices[0]]
+        key = f"GW{target_gws[gi]}"
+        cs = (ref.get('fixture_cs_prob_by_gw') or {}).get(key, .33)
+        try:
+            cs = float(cs)
+            if cs > 1: cs /= 100.0
+        except (TypeError, ValueError):
+            cs = .33
+        # Strong defences lose more correlated clean-sheet upside; challenging
+        # fixtures already have lower CS expectations, so cap the adjustment.
+        risk = min(2.1, max(.65, 1.0 + 1.65 * max(0.0, cs)))
+        penalty = risk * float(weights.get(key, 1.0))
+        for objective in (primary_xi_coeff, performance_xi_coeff, weighted_xi_coeff):
+            objective[variable_index] -= penalty
 
     A = sparse_vstack(rows, format="csr")
     constraints = LinearConstraint(A, np.array(lbs), np.array(ubs))
