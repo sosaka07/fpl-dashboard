@@ -72,44 +72,28 @@ def build(root=ROOT):
         # model output, separate from the fixture engine's team-goal forecast.
         rec['player_xg_signal']=round(sum(sorted((_number(q.get('predicted_xg')) or 0 for q in group),reverse=True)[:7]),3)
         rec['player_xa_signal']=round(sum(sorted((_number(q.get('predicted_xa')) or 0 for q in group),reverse=True)[:7]),3)
-    # Persist relative matchup difficulty and the opponent-facing home/away
-    # strength inputs. These are the SAME values used by the Transfers FDR view.
-    # H strength is inferred from opponents visiting this club; A strength from
-    # opponents hosting this club. It is NOT the club's fixture-ease average.
-    opponent_facing = {}
+    # The pre-player snapshot is the sole authority for relative fixture
+    # difficulty. Never re-derive it from already-relative player FDR, which
+    # would compound the adjustment every pipeline run.
+    relative_inputs = json.loads((root / 'relative_fdr_inputs.json').read_text(encoding='utf-8'))['teams']
     for club, record in rows.items():
+        source = relative_inputs.get(club, {})
+        strengths_h = [v['own_strength_input'] for v in source.values() if v.get('venue') == 'H']
+        strengths_a = [v['own_strength_input'] for v in source.values() if v.get('venue') == 'A']
+        record['own_fdr_home'] = round(mean(strengths_h), 3) if strengths_h else None
+        record['own_fdr_away'] = round(mean(strengths_a), 3) if strengths_a else None
         for fixture in record['fixtures']:
-            opponent = fixture.get('opponent')
-            rating = fixture.get('dynamic_fdr')
-            if opponent and isinstance(rating, (int, float)):
-                side = 'H' if fixture.get('venue') == 'A' else ('A' if fixture.get('venue') == 'H' else None)
-                if side:
-                    opponent_facing.setdefault(opponent, {}).setdefault(side, []).append(float(rating))
+            key = f"GW{fixture['gw']}"
+            src = source.get(key)
+            if src is None:
+                raise RuntimeError(f"Missing pre-player FDR: {club} {key}")
+            for field in ('dynamic_fdr', 'relative_fdr', 'own_strength_input',
+                          'opponent_strength_input', 'symmetric_strength_gap_pct'):
+                fixture[field] = src[field]
+        values=[v['relative_fdr'] for v in record['fixtures']]
+        record['relative_fdr_all_fixtures'] = round(mean(values),3) if values else None
 
-    def strength(club, side):
-        values = opponent_facing.get(club, {}).get(side, [])
-        return round(mean(values), 3) if values else None
-
-    for club, record in rows.items():
-        home, away = strength(club, 'H'), strength(club, 'A')
-        record['own_fdr_home'] = home
-        record['own_fdr_away'] = away
-        for fixture in record['fixtures']:
-            own = home if fixture.get('venue') == 'H' else away
-            opponent_side = 'A' if fixture.get('venue') == 'H' else 'H'
-            opp = strength(fixture.get('opponent'), opponent_side)
-            fixture['own_strength_input'] = own
-            fixture['opponent_strength_input'] = opp
-            original = fixture.get('dynamic_fdr')
-            if isinstance(original, (int, float)):
-                penalty = 1.15 * max(0.0, opp - own) if own is not None and opp is not None else 0.0
-                fixture['relative_fdr'] = round(max(1.0, min(5.0, float(original) + penalty)), 3)
-            else:
-                fixture['relative_fdr'] = None
-        relative_values = [x['relative_fdr'] for x in record['fixtures'] if isinstance(x.get('relative_fdr'), (int, float))]
-        record['relative_fdr_all_fixtures'] = round(mean(relative_values), 3) if relative_values else None
-
-    output={'schema_version':2,'generated_at_utc':datetime.now(timezone.utc).isoformat(),'source':'fpl_predictions_latest.json + fpl_fixture_predictions.json','note':'Original dynamic_fdr is unchanged. relative_fdr is a comparative matchup score using opponent-facing H/A strength, penalty 1.15 for weaker listed clubs; not historically calibrated. Each fixture stores both strength inputs. Goal forecasts are unchanged.','teams':rows}
+    output={'schema_version':2,'generated_at_utc':datetime.now(timezone.utc).isoformat(),'source':'relative_fdr_inputs.json + fpl_predictions_latest.json + fpl_fixture_predictions.json','note':'FDR and strength inputs copied unchanged from pre-player relative_fdr_inputs.json. Goal forecasts derived from player/fixture engines; no extra Relative FDR penalty is applied here.','teams':rows}
     target=root/'fdr_horizon_matrix.json'
     target.write_text(json.dumps(output,ensure_ascii=False,indent=2),encoding='utf-8')
     return target,output

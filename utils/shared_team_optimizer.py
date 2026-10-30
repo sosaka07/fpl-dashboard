@@ -6,8 +6,6 @@ pages resolve the same optimal 15 for the same prediction snapshot and horizon.
 from __future__ import annotations
 
 import json
-from functools import lru_cache
-from itertools import combinations
 from pathlib import Path
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
@@ -1655,17 +1653,6 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 value * keeper_week_weight
             )
 
-    # Soft, universal home/away strength-gap preference in multi-GW stage 2.
-    # Calibration needed: a bounded tie-break only; stage 1 raw xP cannot fall
-    # by more than its existing close-call tolerance.
-    if len(target_gws) > 1:
-        for gi, gw in enumerate(target_gws):
-            gw_weight = float(weights.get(f"GW{gw}", 1.0))
-            for i, player in enumerate(players):
-                performance_xi_coeff[starter_offset + gi*n + i] -= (
-                    _fixture_gap_rotation_cost(player, gw) * gw_weight
-                )
-
     # ------------------------------------------------------------------
     # BENCH BUDGET EFFICIENCY
     #
@@ -2317,11 +2304,6 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             coeff[start + i] = -1.0
             add_row(coeff, -np.inf, 0.0)
 
-    # Relative strength is considered continuously in Stage 2 rather than
-    # disqualifying all but one asset at an arbitrary REL FDR threshold.
-    # The score is symmetric by construction and uses venue-specific strengths.
-    # Stage 1 still protects the raw projected-points optimum.
-
     # Do not hard-cap a one-week defensive double-up by a generic CS threshold.
     # Squad decisions already use fixture-calibrated clean sheet, opponent xG,
     # attacking involvement, DefCon, minutes and projected points. A
@@ -2485,70 +2467,78 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     first_gw = target_gws[0]
     first_xi, bench, formation, _ = choose_best_weekly_xi(squad, first_gw, min_midfielders=(2 if complete_user_owned_squad else 3), horizon_length=len(target_gws))
 
-    # Free Hit: lock the optimal XI and captain before buying reserves. Bench
-    # economics must never downgrade the chosen starters for a one-week chip.
-    if len(target_gws) == 1 and chip_schedule.get(first_gw) != 'Bench Boost' and not complete_user_owned_squad and not locked_player_ids:
+    # Free Hit: the XI and captain are selected first. Reinvest remaining budget
+    # in the most useful legal bench without changing those eleven players.
+    # No named-player or team-specific preferences are used.
+    if (len(target_gws) == 1 and chip_schedule.get(first_gw) != 'Bench Boost'
+            and not complete_user_owned_squad and not locked_player_ids):
         from collections import Counter
-        needed = {1: 2, 2: 5, 3: 5, 4: 3}
-        xi_positions = Counter(int(p.get('element_type', 0)) for p in first_xi)
-        needed = {pos: count - xi_positions.get(pos, 0) for pos, count in needed.items()}
-        club_counts = Counter(str(p.get('team_id') or p.get('team')) for p in first_xi)
+        from scipy.optimize import milp as _bench_milp
         xi_ids = {str(p.get('id')) for p in first_xi}
         xi_cost = sum(float(p.get('now_cost', 0) or 0) for p in first_xi)
-        selected_bench = []
-        # First field substitutes must actually have a plausible appearance.
-        # With 3 outfield slots, use the lowest cost among credible players;
-        # the goalkeeper reserve is cheap insurance, not an XI investment.
-        for pos in (1, 2, 3, 4):
-            for slot in range(max(0, needed[pos])):
-                pool = []
-                for candidate in players:
-                    if int(candidate.get('element_type', 0)) != pos:
-                        continue
-                    if str(candidate.get('id')) in xi_ids or candidate in selected_bench:
-                        continue
-                    if str(candidate.get('status', 'a')).lower() in ('u', 's', 'i'):
-                        continue
-                    cost_value = float(candidate.get('now_cost', 0) or 0)
-                    if cost_value <= 0 or xi_cost + sum(float(p.get('now_cost',0) or 0) for p in selected_bench) + cost_value > budget:
-                        continue
-                    if club_counts[str(candidate.get('team_id') or candidate.get('team'))] >= 3:
-                        continue
-                    appearance = candidate.get('smoothed_appearance_probability')
-                    if appearance is None:
-                        appearance = min(1.0, max(0.0, float(candidate.get('expected_minutes', 0) or 0) / 75.0))
-                    appearance = float(appearance or 0)
-                    if appearance > 1: appearance /= 100
-                    # Require one useful first outfield substitute, unless none
-                    # can be afforded. Later bench slots remain price-led.
-                    reliable_bench = pos != 1 and not any(
-                        float(q.get('smoothed_appearance_probability', 0) or 0) >= .75
-                        for q in selected_bench if int(q.get('element_type', 0)) != 1
-                    )
-                    if reliable_bench and appearance < 0.75:
-                        continue
-                    weight = 0.35 if pos == 1 else (0.60 if reliable_bench else 0.35)
-                    pool.append((cost_value / 10.0 + weight * (1 - appearance), cost_value, -appearance, str(candidate.get('web_name','')), candidate))
-                if pool:
-                    chosen = min(pool, key=lambda row: row[:4])[-1]
-                    selected_bench.append(chosen)
-                    club_counts[str(chosen.get('team_id') or chosen.get('team'))] += 1
-        if len(selected_bench) == 4:
-            candidate_squad = list(first_xi) + selected_bench
-            # Replacements must conserve the full 15-player structure and
-            # reduce, not increase, bench cost versus the solver's original.
-            old_bench_cost = sum(float(p.get('now_cost',0) or 0) for p in bench)
-            new_bench_cost = sum(float(p.get('now_cost',0) or 0) for p in selected_bench)
-            if new_bench_cost <= old_bench_cost and sum(float(p.get('now_cost',0) or 0) for p in candidate_squad) <= budget:
-                squad = candidate_squad
-                bench = sorted(selected_bench, key=lambda p: (int(p.get('element_type',0)) != 1, -float(p.get('smoothed_appearance_probability',0) or 0)))
-                # Preserve the original final XI rather than accidentally
-                # promoting a bench player during the economic cleanup.
-                frozen_free_hit_xi = list(first_xi)
-            else:
-                frozen_free_hit_xi = None
-        else:
-            frozen_free_hit_xi = None
+        availability = max(0.0, budget - xi_cost)
+        positions = Counter(int(p.get('element_type', 0)) for p in first_xi)
+        needed = {pos: required - positions[pos] for pos, required in ((1,2),(2,5),(3,5),(4,3))}
+        club_limits = Counter(str(p.get('team_id') or p.get('team')) for p in first_xi)
+        bench_candidates = []
+        for candidate in players:
+            pos = int(candidate.get('element_type', 0) or 0)
+            if pos not in needed or needed[pos] <= 0 or str(candidate.get('id')) in xi_ids:
+                continue
+            if str(candidate.get('status', 'a')).strip().lower() != 'a':
+                continue
+            club = str(candidate.get('team_id') or candidate.get('team'))
+            if club_limits[club] >= 3:
+                continue
+            cost = float(candidate.get('now_cost', 0) or 0)
+            if cost <= 0 or cost > availability:
+                continue
+            minutes = float(candidate.get('expected_minutes', 0) or 0)
+            appearance = candidate.get('smoothed_appearance_probability')
+            if appearance is None:
+                appearance = min(1.0, max(0.0, minutes / 80.0))
+            appearance = float(appearance or 0)
+            if appearance > 1: appearance /= 100.0
+            appearance = max(0.0, min(1.0, appearance))
+            xp = fixed_squad_decision_xp(candidate, first_gw)
+            # First substitute has genuine appearance and fixture value;
+            # other places provide fallback. A £1m upgrade must earn its cost.
+            # Keeper is normally a budget enabler, unless valuable enough to
+            # compensate for its higher price in the free-hit bench role.
+            reliability = min(1.0, minutes / 75.0)
+            value = (0.02 if pos == 1 else 0.56) * xp * (0.55 + 0.45 * appearance)
+            value += (0.01 if pos == 1 else 0.22) * reliability
+            value -= (0.26 if pos == 1 else 0.10) * max(0.0, (cost - (40 if pos == 1 else 40)) / 10.0)
+            bench_candidates.append((candidate, pos, club, cost, value, appearance, xp))
+        count = len(bench_candidates)
+        if count >= 4:
+            import numpy as _np
+            from scipy.optimize import Bounds as _Bounds, LinearConstraint as _LC
+            cs = _np.array([r[3] for r in bench_candidates], dtype=float)
+            objective = -_np.array([r[4] for r in bench_candidates], dtype=float)
+            constraints = [_LC(cs.reshape(1, -1), [-_np.inf], [availability])]
+            for pos, amount in needed.items():
+                if amount > 0:
+                    row = _np.array([1.0 if r[1] == pos else 0.0 for r in bench_candidates]).reshape(1,-1)
+                    constraints.append(_LC(row, [amount], [amount]))
+            for club in set(r[2] for r in bench_candidates):
+                row = _np.array([1.0 if r[2] == club else 0.0 for r in bench_candidates]).reshape(1,-1)
+                constraints.append(_LC(row, [-_np.inf], [3 - club_limits[club]]))
+            bench_result = _bench_milp(objective, integrality=_np.ones(count),
+                bounds=_Bounds(_np.zeros(count), _np.ones(count)),
+                constraints=constraints, options={'time_limit': 15, 'mip_rel_gap': 0.005})
+            if bench_result.x is not None:
+                chosen = [r for j,r in enumerate(bench_candidates) if bench_result.x[j] > 0.5]
+                if len(chosen) == 4:
+                    # GK is bench slot 4; outfield order follows expected
+                    # usefulness/availability, not cost or alphabetical order.
+                    chosen.sort(key=lambda r: (r[1] != 1, -r[4], -r[5], -r[6]))
+                    selected_bench = [r[0] for r in chosen]
+                    candidate_squad = list(first_xi) + selected_bench
+                    if sum(float(q.get('now_cost', 0) or 0) for q in candidate_squad) <= budget:
+                        squad = candidate_squad
+                        bench = selected_bench
+        frozen_free_hit_xi = list(first_xi)
     else:
         frozen_free_hit_xi = None
 
@@ -2688,164 +2678,69 @@ def fixed_squad_decision_xp(player, gw):
     """
     return player_gw_xp(player, gw)
 
-@lru_cache(maxsize=3)
-def _fixture_matrix_cached(path, stamp):
-    """Read authoritative fixture matrix; never recompute opponent aliases here."""
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        teams = data.get("teams", {})
-        return {
-            (name, int(f["gw"])): f
-            for name, info in teams.items()
-            for f in info.get("fixtures", [])
-            if isinstance(f, dict) and f.get("gw") is not None
-        }
-    except (OSError, TypeError, ValueError, json.JSONDecodeError, KeyError):
-        return {}
-
-
-def _fixture_for_team(team, gw):
-    path = Path(__file__).resolve().parents[1] / 'fdr_horizon_matrix.json'
-    try:
-        return _fixture_matrix_cached(str(path), path.stat().st_mtime_ns).get((str(team), int(gw)))
-    except OSError:
-        return None
-
-
-def _fixture_strength_gap(fixture):
-    """Symmetric venue-specific disadvantage; zero when sides are equal.
-
-    A positive number means the opposing team is stronger. No team names,
-    fixed REL FDR cutoffs, or match-specific exclusions are involved.
-    """
-    if not fixture:
-        return 0.0
-    try:
-        own = float(fixture.get('own_strength_input', fixture.get('own_team_strength', fixture.get('team_strength', 0))) or 0)
-        opp = float(fixture.get('opponent_strength_input', fixture.get('opponent_strength', 0)) or 0)
-    except (TypeError, ValueError):
-        return 0.0
-    if own <= 0 or opp <= 0:
-        return 0.0
-    return 2.0 * (opp-own) / (own+opp)
-
-
-def _fixture_gap_rotation_cost(player, gw):
-    """Continuous decision tie-break, never changes underlying player xP.
-
-    Defenders/keepers have more fixture-correlated downside than attackers.
-    The disadvantage is discounted if the forecast already gives a high clean
-    sheet chance. Positive gap => small cost, negative => no artificial bonus.
-    """
-    fixture = _fixture_for_team(str(player.get('team_name') or ''), gw)
-    gap = max(0.0, _fixture_strength_gap(fixture))
-    if not fixture or not gap:
-        return 0.0
-    pos = int(player.get('element_type', 0) or 0)
-    if pos in (1,2):
-        try:
-            cs = float(fixture.get('clean_sheet_probability') or 0)
-            cs = cs/100 if cs > 1 else cs
-        except (TypeError, ValueError):
-            cs = 0.3
-        return 2.25 * gap * (1.0-0.45*max(0.0,min(1.0,cs)))
-    if pos in (3,4):
-        return 0.40 * gap
-    return 0.0
-
-
-def _xi_matchup_overlap_penalty(xi, gw):
-    """Fixture-conditioned covariance preference for close multi-GW XI choices.
-
-    Uses the saved fixture matrix, NEVER applies Relative FDR as a second
-    points multiplier. A good defensive double-up is not automatically bad:
-    concentration is penalized only when the actual fixture outlook is risky.
-    The raw player xP stays unchanged and controls large differences.
-    """
-    attackers = {str(p.get('team_name')) for p in xi
-                 if int(p.get('element_type', 0) or 0) in (3, 4)}
-    by_club = {}
-    for p in xi:
-        if int(p.get('element_type', 0) or 0) in (1, 2):
-            by_club.setdefault(str(p.get('team_name')), []).append(p)
-
-    penalty = 0.0
-    for club, defensive_players in by_club.items():
-        fixture = _fixture_for_team(club, gw)
-        if not fixture:
-            continue
-        try:
-            xgc = max(0.0, float(fixture.get('predicted_goals_conceded') or 0))
-            cs = max(0.0, min(1.0, float(fixture.get('clean_sheet_probability') or 0) / 100.0))
-            rel = float(fixture.get('relative_fdr', fixture.get('dynamic_fdr', 3.0)))
-        except (ValueError, TypeError):
-            continue
-        opponent = str(fixture.get('opponent') or '')
-        # Attack-versus-defence is not forbidden: account for a shared
-        # variance exposure only when the opposing attack is selected.
-        if opponent in attackers:
-            penalty += 0.20 * min(1.0, max(0.0, xgc - 0.70) / 0.90) * len(defensive_players)
-
-        # Strong clean-sheet prospects are allowed to double up. Risky
-        # defensive stacks (difficult REL FDR, low CS, high xGC) receive a
-        # bounded preference for diversification if similar-xP alternatives exist.
-        extra = max(0, len(defensive_players) - 1)
-        if extra:
-            difficult = max(0.0, min(1.0, (rel - 3.0) / 1.5))
-            conceded = max(0.0, min(1.0, (xgc - 0.90) / 0.90))
-            cs_risk = max(0.0, min(1.0, (0.40 - cs) / 0.30))
-            penalty += extra * 0.65 * (0.45 * difficult + 0.35 * conceded + 0.20 * cs_risk)
-    return min(1.30, penalty)
-
-
 def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1):
-    """Choose a legal weekly XI jointly, using the saved matrix for overlap risk.
+    """
+    Pick the best legal XI from an existing 15-player squad for one GW.
 
-    The underlying player forecast is unchanged.  For multiweek squad rotation,
-    we compare whole formations and all owned players, not individual top-N
-    positional lists.  Single-GW Free Hit retains its original raw-xP priority.
+    Selection uses fixture-first raw xP for one GW and a bounded, sample-aware
+    performance blend for a multiweek squad. Price never influences the XI.
     """
     if not squad:
         return [], [], '', 0.0
-    position = lambda p: int(p.get('element_type', 0) or 0)
-    groups = {k: [p for p in squad if position(p) == k] for k in (1, 2, 3, 4)}
-    if any(len(groups[k]) < need for k, need in ((1, 2), (2, 5), (3, 5), (4, 3))):
+
+    gkps = [p for p in squad if p.get('element_type') == 1]
+    defs = [p for p in squad if p.get('element_type') == 2]
+    mids = [p for p in squad if p.get('element_type') == 3]
+    fwds = [p for p in squad if p.get('element_type') == 4]
+
+    if len(gkps) < 2 or len(defs) < 5 or len(mids) < 5 or len(fwds) < 3:
         return [], [], '', 0.0
 
-    def utility(p):
+    def xi_utility(p):
         base = fixed_squad_decision_xp(p, gw)
+        # In a multiweek squad, minor weekly gaps should not systematically
+        # bench a proven player whose meaningful starts outperform the forecast.
+        # A single GW remains fixture-first.
         if horizon_length <= 1:
             return base
         adjusted = evidence_adjusted_decision_xp(p, base, horizon_length)
-        return max(0.0, .65 * base + .35 * adjusted)
+        return max(0.0, 0.65 * base + 0.35 * adjusted)
 
-    formations = [(3,5,2),(3,4,3),(4,4,2),(4,5,1),
-                  (4,3,3),(5,4,1),(5,3,2),(5,2,3)]
-    best = None
-    for keeper in groups[1]:
-        for d,m,f in formations:
-            if m < min_midfielders:
-                continue
-            for ds in combinations(groups[2], d):
-                for ms in combinations(groups[3], m):
-                    for fs in combinations(groups[4], f):
-                        xi = [keeper, *ds, *ms, *fs]
-                        raw = sum(player_gw_xp(p, gw) for p in xi)
-                        value = sum(utility(p) for p in xi)
-                        if horizon_length > 1:
-                            value -= _xi_matchup_overlap_penalty(xi, gw)
-                            value -= sum(_fixture_gap_rotation_cost(p, gw) for p in xi)
-                        key = (round(value, 7), round(raw, 7),
-                               tuple(sorted(str(p.get('id')) for p in xi)))
-                        if best is None or key > best[0]:
-                            best = (key, xi, f'{d}-{m}-{f}', raw)
-    if best is None:
-        return [], [], '', 0.0
-    _, xi, formation, raw = best
-    ids = {str(p.get('id')) for p in xi}
-    bench = [p for p in squad if str(p.get('id')) not in ids]
-    bench.sort(key=lambda p: (position(p) != 1, -utility(p)))
-    return xi, bench, formation, max(0.0, raw)
+    starting_gkp = max(gkps, key=xi_utility)
+    bench_gkp = [p for p in gkps if p is not starting_gkp][0]
+
+    valid_formations = [
+        (3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1),
+        (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3),
+    ]
+
+    valid_formations = [f for f in valid_formations if f[1] >= min_midfielders]
+
+    best_xi = []
+    best_bench = []
+    best_formation = ''
+    best_xp = -1.0
+
+    for d_count, m_count, f_count in valid_formations:
+        top_defs = sorted(defs, key=xi_utility, reverse=True)[:d_count]
+        top_mids = sorted(mids, key=xi_utility, reverse=True)[:m_count]
+        top_fwds = sorted(fwds, key=xi_utility, reverse=True)[:f_count]
+
+        xi = [starting_gkp] + top_defs + top_mids + top_fwds
+        decision_xp = sum(xi_utility(p) for p in xi)
+        xi_xp = sum(player_gw_xp(p, gw) for p in xi)
+
+        if decision_xp > best_xp:
+            best_xp = decision_xp
+            best_xi = xi
+            best_formation = f'{d_count}-{m_count}-{f_count}'
+            remaining = [p for p in squad if p not in xi and p is not bench_gkp]
+            remaining = sorted(remaining, key=xi_utility, reverse=True)
+            best_bench = [bench_gkp] + remaining[:3]
+
+    display_xp = sum(player_gw_xp(p, gw) for p in best_xi)
+    return best_xi, best_bench, best_formation, max(0.0, display_xp)
+
 
 
 def compute_model_optimal_target(start_gw, end_gw, prediction_path=None, chip_schedule=None, budget=1000):

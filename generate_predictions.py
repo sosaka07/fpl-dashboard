@@ -2507,6 +2507,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
     # (prior GWs only); later horizon GWs may use the live state containing results
     # already completed at the time this pipeline run occurs.
     dynamic_fdr_payload = load_dynamic_team_ratings()
+    # The pipeline builds this BEFORE player forecasting from prediction-safe
+    # completed-form ratings. Do not consume post-player fdr_horizon_matrix.json.
+    with open("relative_fdr_inputs.json", "r", encoding="utf-8") as _rel_file:
+        relative_fdr_inputs = json.load(_rel_file).get("teams", {})
+
 
     # ==========================================================================
     # [KEYWORD: PRESEASON_DATA_LOADING]
@@ -5255,6 +5260,15 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 dynamic_fdr_payload,
                 use_live=use_live_dynamic_fdr,
             )
+
+            # Substitute Relative FDR for the already-used opponent FDR
+            # component. Never multiply an additional relative coefficient into
+            # xP, xG, clean sheets or fixture forecast probabilities.
+            _relative_ctx = (relative_fdr_inputs.get(team_name) or {}).get(gw_key)
+            if _relative_ctx is None:
+                raise RuntimeError(f"Relative FDR missing for {team_name} {gw_key}; regenerate pipeline")
+            player_fdr = float(_relative_ctx["relative_fdr"])
+            player_team_fdr = float(_relative_ctx["own_strength_input"])
 
             # Structural quality of the PLAYER'S OWN TEAM.
             own_team_strength = max(1.0, min(5.0, float(player_team_fdr)))

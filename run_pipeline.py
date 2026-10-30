@@ -58,6 +58,8 @@ REQUIRED_FILES = [
     "audit_fixture_model.py",
     "archive_fixture_snapshots.py",
     "generate_predictions.py",
+    "build_relative_fdr_inputs.py",
+    "build_fdr_matrix.py",
     "gen_team.py",
     "predictions.py",
 ]
@@ -797,7 +799,7 @@ def main() -> None:
     python = sys.executable
 
     # Streamlit is intentionally last because it keeps running until stopped.
-    total_steps = 14 if args.no_app else 15
+    total_steps = 15 if args.no_app else 16
 
     heading("FPL PREDICTOR — WEEKLY PIPELINE")
     print(f"Project folder : {ROOT}", flush=True)
@@ -1059,6 +1061,12 @@ def main() -> None:
         "Archive fixture predictions",
         [python, ARCHIVE_SCRIPT],
     )
+    step += 1
+
+    # Pre-player Relative FDR: constructed solely from current completed-form
+    # dynamic ratings and future official fixtures, without prediction outputs.
+    run_step(step, total_steps, "Build prediction-safe Relative FDR inputs", [python, "build_relative_fdr_inputs.py"])
+    validate_or_stop("relative_fdr_inputs.json", "Pre-player Relative FDR", expected_type=dict, required_keys=("teams",))
     step += 1
 
     # -------------------------------------------------------------------------
