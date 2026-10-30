@@ -4861,7 +4861,7 @@ def _mark_virtual_extra_transfers_as_hits(route, real_starting_ft, max_hits_per_
     return route
 
 
-def build_transfer_route(
+def _build_transfer_route_single_hit_legacy(
     starting_squad,
     pool,
     target_gws,
@@ -4903,7 +4903,7 @@ def build_transfer_route(
         # yielding contradictory recommendations for the same two purchases.
         # Use the exact hit route to choose the package, then remove its cost.
         if int(starting_ft) == 2 and target_gws:
-            paired = build_transfer_route(
+            paired = _build_transfer_route_single_hit_legacy(
                 starting_squad=starting_squad,
                 pool=pool,
                 target_gws=target_gws,
@@ -5150,6 +5150,108 @@ def build_transfer_route(
     # and expose the infeasibility rather than inventing an illegal transfer.
     return best_route if best_route is not None else no_hit_route
 
+
+
+def _next_immediate_paid_upgrade(squad, pool, gw, bank_m, bought_keys, sold_keys, target_gws):
+    """Select a legal GW XI improvement using the same player projections as the first hit.
+
+    No fixed club/player rules; never reuse players already transferred in this GW.
+    """
+    start = float(best_gameweek_lineup(squad, gw, [gw])["total_xp"])
+    ranked_incoming = {}
+    for position in POS_LIMITS:
+        viable = [p for p in pool if get_position_id(p) == position and availability_ok(p)
+                  and float(_availability_chance(p) or 100.0) >= 100.0]
+        weekly = sorted(viable, key=lambda p: player_gw_xp(p, gw, optimizer=True), reverse=True)[:12]
+        horizon = sorted(viable, key=lambda p: weighted_horizon_xp(p, target_gws), reverse=True)[:8]
+        ranked_incoming[position] = {player_key(p):p for p in weekly+horizon}
+    best = None
+    for out in squad:
+        if player_key(out) in bought_keys or player_key(out) in sold_keys:
+            continue
+        for inc in ranked_incoming.get(get_position_id(out), {}).values():
+            if player_key(inc) in bought_keys or player_key(inc) in sold_keys:
+                continue
+            if not transfer_is_legal(squad, out, inc, bank_m):
+                continue
+            trial = apply_transfer(squad, out, inc)
+            gain = float(best_gameweek_lineup(trial, gw, [gw])["total_xp"]) - start
+            if gain <= 0.25:
+                continue
+            # Primary priority: maximum immediate XI improvement. Price is a small tie break.
+            key = (round(gain, 6), round(float(bank_m + get_cost_m(out) - get_cost_m(inc)), 6), str(player_key(inc)))
+            if best is None or key > best[0]:
+                best = (key, out, inc, trial, gain)
+    return best
+
+
+def build_transfer_route(
+    starting_squad, pool, target_gws, starting_bank_m=0.0,
+    starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
+    hit_cost_points=4.0, free_transfer_min_gain=0.40,
+    paid_transfer_extra_margin=0.20, progress_callback=None,
+):
+    """Extend the previously working one-hit algorithm up to five hits.
+
+    This deliberately preserves the existing <=1-hit behavior, including 2 FT matching
+    1 FT + 1 hit. Additional hits require additional positive current-XI upgrades.
+    """
+    ft = max(0, min(5, int(starting_ft)))
+    hits = max(0, min(5, int(max_hits_per_gw)))
+    kwargs = dict(starting_squad=starting_squad, pool=pool, target_gws=target_gws,
+                  starting_bank_m=starting_bank_m, starting_ft=ft,
+                  saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
+                  free_transfer_min_gain=free_transfer_min_gain,
+                  paid_transfer_extra_margin=paid_transfer_extra_margin,
+                  progress_callback=progress_callback)
+    if hits <= 1:
+        return _build_transfer_route_single_hit_legacy(**kwargs, max_hits_per_gw=hits)
+    # Start from the established paid-route solver, then append paid upgrades
+    # one at a time; no cross-GW hit is fabricated or treated as a free transfer.
+    import copy
+    route = _build_transfer_route_single_hit_legacy(**kwargs, max_hits_per_gw=1)
+    if not route or not target_gws or int(route[0].get('hits_used', 0)) != 1:
+        return route
+    gw = int(target_gws[0]); first = copy.deepcopy(route[0]); squad = first['squad']
+    bank = float(first['bank_after'])
+    bought = {player_key(t['in']) for t in first['transfers']}
+    sold = {player_key(t['out']) for t in first['transfers']}
+    added = 0
+    for _ in range(hits-1):
+        candidate = _next_immediate_paid_upgrade(squad,pool,gw,bank,bought,sold,target_gws)
+        if candidate is None:
+            break
+        _, out, inc, squad, gain = candidate
+        bank += get_cost_m(out) - get_cost_m(inc)
+        bought.add(player_key(inc)); sold.add(player_key(out))
+        first['transfers'].append(dict(out=out, **{'in':inc}, gain=gain,
+                                      paid=True, current_gw_gain=gain))
+        added += 1
+    if not added:
+        return route
+    first['squad'] = [dict(p) for p in squad]
+    first['bank_after'] = bank
+    first['transfer_count'] = len(first['transfers'])
+    first['hits_used'] = 1 + added
+    first['hit_cost'] = float(hit_cost_points) * (1 + added)
+    first['gw_after'] = float(best_gameweek_lineup(squad,gw,[gw])['total_xp'])
+    first['gw_after_net'] = first['gw_after'] - first['hit_cost']
+    first['gross_gain'] = float(first.get('gross_gain',0)) + sum(float(t.get('gain',0)) for t in first['transfers'][-added:])
+    first['gain'] = float(first.get('gain',0)) + sum(float(t.get('gain',0)) for t in first['transfers'][-added:]) - float(hit_cost_points)*added
+    first['action'] = 'HIT'
+    first['description'] = ' | '.join(
+        f"{t['out'].get('web_name')} → {t['in'].get('web_name')}" + (' (-4)' if t.get('paid') else '')
+        for t in first['transfers'])
+    if len(target_gws) == 1:
+        return [first]
+    tail = _build_transfer_route_core(
+        starting_squad=squad, pool=pool, target_gws=list(target_gws)[1:],
+        starting_bank_m=bank, starting_ft=int(first.get('ft_for_next_gw',1)),
+        saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
+        free_transfer_min_gain=free_transfer_min_gain,
+        paid_transfer_extra_margin=paid_transfer_extra_margin,
+        progress_callback=None)
+    return [first]+tail
 
 # ==============================================================================
 # DISCOVERY TABLES
