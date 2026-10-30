@@ -6,6 +6,7 @@ pages resolve the same optimal 15 for the same prediction snapshot and horizon.
 from __future__ import annotations
 
 import json
+from itertools import combinations
 from pathlib import Path
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
@@ -1429,7 +1430,20 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     starter_offset = n
     captain_offset = n + (g * n)
     keeper_future_offset = n + (2 * g * n)
-    total_vars = n + (2 * g * n) + (kg * n)
+    # Extra binary variables model a second (or third) GKP/DEF starter
+    # from the same club in the same gameweek. They impose a soft cost, not
+    # a club ban, proportional to that week's forecast clean-sheet risk.
+    covariance_offset = n + (2 * g * n) + (kg * n)
+    club_defender_indices = {}
+    for i, player in enumerate(players):
+        if int(player.get('element_type', 0) or 0) in (1, 2):
+            club_defender_indices.setdefault(str(player.get('team_id')), []).append(i)
+    covariance_keys = [
+        (gi, team) for gi in range(g)
+        for team, inds in sorted(club_defender_indices.items()) if len(inds) >= 2
+    ] if g > 1 else []
+    covariance_var = {key: covariance_offset + j for j, key in enumerate(covariance_keys)}
+    total_vars = covariance_offset + len(covariance_keys)
 
     # Raw xP is retained for display/reporting.
     # Selection utility additionally accounts for credible realised scoring.
@@ -2334,6 +2348,78 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # Keep the joint MILP sparse. This preserves the exact optimization model
     # while substantially reducing the dense matrix build/memory cost on long
     # horizons such as GW1-GW19.
+    # Position-aware bad-matchup exposure: this is decision risk, not a second
+    # modification of published player xP. The penalty varies smoothly with
+    # actual conceding forecast and relative strength; no club or player is
+    # excluded. The one-week Free Hit is deliberately unaffected.
+    if len(target_gws) > 1:
+        for gi, gw in enumerate(target_gws):
+            for i, player in enumerate(players):
+                pos = int(player.get('element_type', 0) or 0)
+                if pos not in (1, 2, 3, 4):
+                    continue
+                key = f'GW{gw}'
+                info = (player.get('upcoming_fixtures') or {}).get(key, {})
+                try:
+                    relative = float(info.get('relative_fdr', info.get('team_fdr', 3.0)))
+                except (TypeError, ValueError):
+                    relative = 3.0
+                try:
+                    conceded = float((player.get('projected_opponent_xg_by_gw') or {}).get(key, 1.35))
+                except (TypeError, ValueError):
+                    conceded = 1.35
+                try:
+                    cs = float((player.get('fixture_cs_prob_by_gw') or {}).get(key, .33))
+                    if cs > 1.0:
+                        cs /= 100.0
+                except (TypeError, ValueError):
+                    cs = .33
+                disadvantage = max(0.0, (relative - 3.0)/2.0)
+                if pos in (1, 2):
+                    risk = disadvantage * (0.9 + max(0, conceded-1.0)*0.9 + max(0,.35-cs)*1.1)
+                else:
+                    risk = disadvantage * max(0.0, conceded - 1.4) * 0.16
+                penalty = min(2.0 if pos in (1, 2) else .25, risk) * float(weights.get(key,1.0))
+                ix = starter_offset + gi*n + i
+                primary_xi_coeff[ix] -= penalty
+                performance_xi_coeff[ix] -= penalty
+                weighted_xi_coeff[ix] -= penalty
+
+    # Pairwise defensive fixture correlation is part of the SAME joint MILP
+    # objective as the 15-man squad and each week's starting XI. A positive
+    # binary activates when two or more defensive assets from one club start.
+    # Unlike a hard 1-per-club rule, a sufficiently valuable defensive pair
+    # can still win; the adjustment is limited to correlated downside.
+    for (gi, team), index in covariance_var.items():
+        gw = target_gws[gi]
+        defensive_indices = club_defender_indices[team]
+        # A = selected defensive starters. y >= (A-1)/2. With at most three
+        # same-club assets, y is forced to one whenever A >= 2.
+        coeff = np.zeros(total_vars)
+        for player_index in defensive_indices:
+            coeff[starter_offset + gi*n + player_index] = 1.0
+        coeff[index] = -2.0
+        add_row(coeff, -np.inf, 1.0)
+        ref = players[defensive_indices[0]]
+        key = f'GW{gw}'
+        try:
+            conceded = float((ref.get('projected_opponent_xg_by_gw') or {}).get(key, 1.35))
+        except (TypeError, ValueError):
+            conceded = 1.35
+        try:
+            clean_sheet = float((ref.get('fixture_cs_prob_by_gw') or {}).get(key, .33))
+            if clean_sheet > 1.0:
+                clean_sheet /= 100.0
+        except (TypeError, ValueError):
+            clean_sheet = .33
+        # Soft per-gameweek opportunity cost; mild for good defences and
+        # larger when a difficult fixture makes clean-sheet returns co-move.
+        risk = max(0.0, conceded-0.9)*0.42 + max(0.0, .45-clean_sheet)*1.05
+        penalty = min(1.45, risk) * float(weights.get(key, 1.0))
+        primary_xi_coeff[index] -= penalty
+        performance_xi_coeff[index] -= penalty
+        weighted_xi_coeff[index] -= penalty
+
     A = sparse_vstack(rows, format="csr")
     constraints = LinearConstraint(A, np.array(lbs), np.array(ubs))
     bounds = Bounds(lower_bounds, upper_bounds)
@@ -2458,14 +2544,35 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
 
-    # ------------------------------------------------------------------
-    # FIXED-SQUAD WEEKLY XI RE-SELECTION
-    # ------------------------------------------------------------------
-    # The joint MILP is allowed to use budget/bench economics to decide which
-    # 15 players are worth owning. Once those 15 are fixed, however, price must
-    # not influence the weekly XI. Re-select every GW using decision xP only.
+    # Use the actual joint-MILP decision for every multiweek XI. Previously
+    # choose_best_weekly_xi() discarded the optimized weekly starter binaries,
+    # producing a different pitch than the squad optimizer had evaluated.
+    # The single-week Free Hit retains its existing independent selection path.
+    optimized_weekly_ids = {}
+    optimized_captain_ids = {}
+    if len(target_gws) > 1:
+        for gi, gw in enumerate(target_gws):
+            offset = starter_offset + gi * n
+            selected = [players[i] for i in squad_idx if res.x[offset + i] > 0.5]
+            captain_offset_week = captain_offset + gi * n
+            captains = [players[i] for i in squad_idx if res.x[captain_offset_week + i] > 0.5]
+            if len(selected) != 11 or len(captains) != 1 or captains[0] not in selected:
+                raise RuntimeError(f'Joint optimizer produced invalid weekly XI/captain for GW{gw}')
+            optimized_weekly_ids[gw] = {str(p.get('id')) for p in selected}
+            optimized_captain_ids[gw] = str(captains[0].get('id'))
+
     first_gw = target_gws[0]
-    first_xi, bench, formation, _ = choose_best_weekly_xi(squad, first_gw, min_midfielders=(2 if complete_user_owned_squad else 3), horizon_length=len(target_gws))
+    if len(target_gws) > 1:
+        first_xi = [p for p in squad if str(p.get('id')) in optimized_weekly_ids[first_gw]]
+        bench = [p for p in squad if str(p.get('id')) not in optimized_weekly_ids[first_gw]]
+        _counts = {pos: sum(int(p.get('element_type', 0)) == pos for p in first_xi) for pos in (2, 3, 4)}
+        formation = f"{_counts[2]}-{_counts[3]}-{_counts[4]}"
+    else:
+        first_xi, bench, formation, _ = choose_best_weekly_xi(
+            squad, first_gw,
+            min_midfielders=(2 if complete_user_owned_squad else 3),
+            horizon_length=1,
+        )
 
     # Free Hit: the XI and captain are selected first. Reinvest remaining budget
     # in the most useful legal bench without changing those eleven players.
@@ -2549,9 +2656,18 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     weekly_captain = {}
 
     for gi, gw in enumerate(target_gws):
-        xi, week_bench, week_formation, week_display_xp = choose_best_weekly_xi(
-            squad, gw, min_midfielders=(2 if complete_user_owned_squad else 3), horizon_length=len(target_gws)
-        )
+        if len(target_gws) > 1:
+            selected_ids = optimized_weekly_ids[gw]
+            xi = [p for p in squad if str(p.get('id')) in selected_ids]
+            week_bench = [p for p in squad if str(p.get('id')) not in selected_ids]
+            week_bench.sort(key=lambda p: (int(p.get('element_type', 0)) != 1, -fixed_squad_decision_xp(p, gw)))
+            _counts = {pos: sum(int(p.get('element_type', 0)) == pos for p in xi) for pos in (2, 3, 4)}
+            week_formation = f"{_counts[2]}-{_counts[3]}-{_counts[4]}"
+            week_display_xp = sum(player_gw_xp(p, gw) for p in xi)
+        else:
+            xi, week_bench, week_formation, week_display_xp = choose_best_weekly_xi(
+                squad, gw, min_midfielders=(2 if complete_user_owned_squad else 3), horizon_length=1
+            )
         if frozen_free_hit_xi is not None:
             xi = frozen_free_hit_xi
             week_bench = bench
@@ -2565,10 +2681,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         if planned_chip == 'Bench Boost':
             horizon_xp += sum(player_gw_xp(p, gw) for p in week_bench)
 
-        captain = max(
-            xi,
-            key=lambda p: fixed_squad_decision_xp(p, gw),
-            default=None,
+        captain = (
+            next((p for p in xi if str(p.get('id')) == optimized_captain_ids[gw]), None)
+            if len(target_gws) > 1 else
+            max(xi, key=lambda p: fixed_squad_decision_xp(p, gw), default=None)
         )
         if captain is not None:
             weekly_captain[f"GW{gw}"] = captain.get('id')
@@ -2707,39 +2823,77 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1):
         return max(0.0, 0.65 * base + 0.35 * adjusted)
 
     starting_gkp = max(gkps, key=xi_utility)
-    bench_gkp = [p for p in gkps if p is not starting_gkp][0]
+    bench_gkp = next(p for p in gkps if p is not starting_gkp)
 
-    valid_formations = [
+    formations = [
         (3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1),
         (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3),
     ]
+    formations = [f for f in formations if f[1] >= min_midfielders]
 
-    valid_formations = [f for f in valid_formations if f[1] >= min_midfielders]
+    # A Free Hit uses the existing, pure one-week xP objective. Never apply
+    # multiweek diversification here or change its XI/bench decisions.
+    def matchup_concentration_cost(xi):
+        if horizon_length <= 1:
+            return 0.0
+        team_defenders = {}
+        team_attackers = {}
+        for p in xi:
+            club = str(p.get('team_id', p.get('team_name', '')))
+            if p.get('element_type') in (1, 2):
+                team_defenders.setdefault(club, []).append(p)
+            else:
+                team_attackers.setdefault(club, []).append(p)
+        cost = 0.0
+        for club, defensive_players in team_defenders.items():
+            ref = defensive_players[0]
+            key = f'GW{gw}'
+            opp_xg = (ref.get('projected_opponent_xg_by_gw') or {}).get(key)
+            cs = (ref.get('fixture_cs_prob_by_gw') or {}).get(key)
+            try:
+                opp_xg = float(opp_xg)
+            except (TypeError, ValueError):
+                opp_xg = 1.35
+            try:
+                cs = float(cs)
+                if cs > 1.0:
+                    cs /= 100.0
+            except (TypeError, ValueError):
+                cs = 0.30
+            # Defensive outcomes are correlated, but that only matters when
+            # there are several starters exposed to the SAME fixture.
+            shared_risk = max(0.0, (opp_xg - 1.0)) * 0.23 + max(0.0, 0.34 - cs) * 0.40
+            number = len(defensive_players)
+            if number > 1:
+                cost += shared_risk * number * (number - 1) / 2.0
+            # An attacker directly opposing selected defenders adds further
+            # covariance. Fixture metadata is safer than club-name guesses.
+            fixture = (ref.get('upcoming_fixtures') or {}).get(key, {})
+            opponent = str(fixture.get('opponent_team_id') or fixture.get('opponent_id') or '')
+            if opponent and opponent in team_attackers:
+                cost += min(0.45, 0.08 * number * len(team_attackers[opponent]) * max(1.0, opp_xg))
+        return cost
 
-    best_xi = []
-    best_bench = []
-    best_formation = ''
-    best_xp = -1.0
+    best_xi, best_formation, best_utility = [], '', float('-inf')
+    # At most 5C3 * 5C3 * 3C2 = 300 combinations per formation;
+    # evaluating the full eleven avoids independent top-N selection errors.
+    for d_count, m_count, f_count in formations:
+        for d_group in combinations(defs, d_count):
+            for m_group in combinations(mids, m_count):
+                for f_group in combinations(fwds, f_count):
+                    xi = [starting_gkp, *d_group, *m_group, *f_group]
+                    value = sum(xi_utility(p) for p in xi) - matchup_concentration_cost(xi)
+                    if value > best_utility + 1e-9:
+                        best_utility = value
+                        best_xi = xi
+                        best_formation = f'{d_count}-{m_count}-{f_count}'
 
-    for d_count, m_count, f_count in valid_formations:
-        top_defs = sorted(defs, key=xi_utility, reverse=True)[:d_count]
-        top_mids = sorted(mids, key=xi_utility, reverse=True)[:m_count]
-        top_fwds = sorted(fwds, key=xi_utility, reverse=True)[:f_count]
-
-        xi = [starting_gkp] + top_defs + top_mids + top_fwds
-        decision_xp = sum(xi_utility(p) for p in xi)
-        xi_xp = sum(player_gw_xp(p, gw) for p in xi)
-
-        if decision_xp > best_xp:
-            best_xp = decision_xp
-            best_xi = xi
-            best_formation = f'{d_count}-{m_count}-{f_count}'
-            remaining = [p for p in squad if p not in xi and p is not bench_gkp]
-            remaining = sorted(remaining, key=xi_utility, reverse=True)
-            best_bench = [bench_gkp] + remaining[:3]
-
-    display_xp = sum(player_gw_xp(p, gw) for p in best_xi)
-    return best_xi, best_bench, best_formation, max(0.0, display_xp)
+    if not best_xi:
+        return [], [], '', 0.0
+    remaining = [p for p in squad if p not in best_xi and p is not bench_gkp]
+    remaining.sort(key=xi_utility, reverse=True)
+    week_bench = [bench_gkp] + remaining
+    return best_xi, week_bench, best_formation, max(0.0, sum(player_gw_xp(p, gw) for p in best_xi))
 
 
 
