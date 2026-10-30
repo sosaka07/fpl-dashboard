@@ -4879,16 +4879,9 @@ def build_transfer_route(
     There is ONE transfer-selection engine.
 
     * Hits disabled: run it with the manager's real FT count.
-    * Hits allowed: run the SAME engine with `real FTs + allowed hits`.
-      Any first-GW transfers beyond the real FT allowance are then marked -4.
-
-    Therefore:
-      1 FT + 1 hit  == the same first-GW player choices as 2 FTs
-      1 FT + 2 hits == the same first-GW player choices as 3 FTs
-      2 FT + 1 hit  == the same first-GW player choices as 3 FTs
-
-    There is no second hit optimiser, no route-level override, and no different
-    player-selection weighting between free and paid transfers.
+    * Hits allowed: create a no-hit route, then check paid upgrades against
+      actual immediate-week XI gains and full downstream rotation.  A paid
+      move is not treated as an extra free transfer.
     """
     common = dict(
         starting_squad=starting_squad,
@@ -4904,23 +4897,258 @@ def build_transfer_route(
 
     hits = max(0, int(max_hits_per_gw or 0))
     if hits <= 0:
+        # The two-free-transfer case must use the SAME starting-week package
+        # search as one FT + one requested paid upgrade. Otherwise the free-FT
+        # path favors horizon xP while the paid path favors immediate XI xP,
+        # yielding contradictory recommendations for the same two purchases.
+        # Use the exact hit route to choose the package, then remove its cost.
+        if int(starting_ft) == 2 and target_gws:
+            paired = build_transfer_route(
+                starting_squad=starting_squad,
+                pool=pool,
+                target_gws=target_gws,
+                starting_bank_m=starting_bank_m,
+                starting_ft=1,
+                saved_ft_cap=saved_ft_cap,
+                max_hits_per_gw=1,
+                hit_cost_points=hit_cost_points,
+                free_transfer_min_gain=free_transfer_min_gain,
+                paid_transfer_extra_margin=paid_transfer_extra_margin,
+                progress_callback=progress_callback,
+            )
+            if paired and int(paired[0].get("hits_used", 0) or 0) == 1:
+                import copy
+                paired = copy.deepcopy(paired)
+                first = paired[0]
+                # Only the hit accounting changes: player choices, starting XI,
+                # price and later weekly rotation remain identical.
+                for transfer in first.get("transfers", []):
+                    transfer["paid"] = False
+                paid_cost = float(first.get("hit_cost", 0.0) or 0.0)
+                first["hits_used"] = 0
+                first["hit_cost"] = 0.0
+                first["free_transfers_used"] = min(2, len(first["transfers"]))
+                first["ft_remaining_after_moves"] = max(0, 2 - first["free_transfers_used"])
+                first["ft_for_next_gw"] = min(int(saved_ft_cap), first["ft_remaining_after_moves"] + (1 if len(target_gws) > 1 else 0))
+                first["gw_after_net"] = float(first["gw_after"])
+                first["gain"] = float(first.get("gain", 0.0) or 0.0) + paid_cost
+                first["action"] = "TRANSFERS" if len(first["transfers"]) > 1 else "TRANSFER"
+                first["description"] = " | ".join(
+                    f"{t['out'].get('web_name')} → {t['in'].get('web_name')}"
+                    for t in first["transfers"]
+                )
+                return paired
+            # If the paired search finds no legal paid XI upgrade, do not
+            # fabricate a second purchase; fall back to the standard FT route.
         return _build_transfer_route_core(
             **common,
             starting_ft=starting_ft,
         )
 
-    virtual_ft = max(0, int(starting_ft)) + hits
-    virtual_route = _build_transfer_route_core(
+    # A -4 is not a free transfer.  First compute the best REAL free-transfer
+    # route, then compare the hit-enabled route against it.  The old virtual-FT
+    # approach selected a second player (often only for bench / distant gain),
+    # and merely deducted the hit cost afterwards.  That is not a valid buy.
+    no_hit_route = _build_transfer_route_core(
         **common,
-        starting_ft=virtual_ft,
+        starting_ft=starting_ft,
     )
+    # The free transfer plans the horizon; a paid transfer is separately searched
+    # for a genuinely useful immediate XI improvement. Do not borrow a virtual
+    # FT: that engine can select a bench-only/distant-horizon second purchase.
+    if not no_hit_route or not target_gws:
+        return no_hit_route
 
-    return _mark_virtual_extra_transfers_as_hits(
-        virtual_route,
-        real_starting_ft=starting_ft,
-        max_hits_per_gw=hits,
-        hit_cost_points=hit_cost_points,
+    import copy
+    first = no_hit_route[0]
+    gw = int(target_gws[0])
+    base_squad = first["squad"]
+    base_score = float(best_gameweek_lineup(base_squad, gw, [gw])["total_xp"])
+    bank_after_free = float(starting_bank_m) + sum(
+        float(t.get("out", {}).get("now_cost", 0) or 0) / 10.0
+        - float(t.get("in", {}).get("now_cost", 0) or 0) / 10.0
+        for t in first.get("transfers", [])
     )
+    # Use the real pricing helper when available; new_bank is evaluated by
+    # each candidate, so fallback bank is only used if no free move occurred.
+    bank_after_free = float(first.get("bank_after", bank_after_free))
+    already_bought = {player_key(t["in"]) for t in first.get("transfers", [])}
+    already_sold = {player_key(t["out"]) for t in first.get("transfers", [])}
+    min_required = float(hit_cost_points) + max(0.0, float(paid_transfer_extra_margin))
+    best_route = None
+    best_advantage = float("-inf")
+
+    # When the manager explicitly enables a GW9 hit, select the strongest
+    # legal paid GW9 XI upgrade, even if its net return is negative.
+    # Never misrepresent a compulsory hit as value-positive.
+    # A paid GW upgrade must be searched independently of the horizon shortlist.
+    # In particular, do not let target-squad preferences, horizon gain filters,
+    # or same-club rules hide an immediate high-xP upgrade (Hill, etc.).
+    # Pre-rank *all* available incoming players using the same predictions.
+    # Limit costly full-XI recomputations, not eligibility to a hand-picked team.
+    ranked_incoming = {}
+    for position in POS_LIMITS:
+        choices = [p for p in pool if get_position_id(p) == position
+                   and availability_ok(p)
+                   and float(_availability_chance(p) or 100.0) >= 100.0]
+        by_week = sorted(choices, key=lambda p: player_gw_xp(p, gw, optimizer=True), reverse=True)[:12]
+        by_horizon = sorted(choices, key=lambda p: weighted_horizon_xp(p, target_gws), reverse=True)[:8]
+        ranked_incoming[position] = {player_key(p): p for p in by_week + by_horizon}
+    tested = set()
+    immediate = []
+    if progress_callback is not None:
+        progress_callback(0, 1, gw, "hit_search")
+    for outgoing in base_squad:
+        out_key = player_key(outgoing)
+        if out_key in already_bought or out_key in already_sold:
+            continue
+        for incoming in ranked_incoming.get(get_position_id(outgoing), {}).values():
+            in_key = player_key(incoming)
+            if in_key in already_bought or in_key in already_sold:
+                continue
+            if get_position_id(outgoing) != get_position_id(incoming):
+                continue
+            if not availability_ok(incoming) or float(_availability_chance(incoming) or 100.0) < 100.0:
+                continue
+            if not transfer_is_legal(base_squad, outgoing, incoming, bank_after_free):
+                continue
+            pair = (out_key, in_key)
+            if pair in tested:
+                continue
+            tested.add(pair)
+            trial = apply_transfer(base_squad, outgoing, incoming)
+            new_xi = float(best_gameweek_lineup(trial, gw, [gw])["total_xp"])
+            immediate_gain = new_xi - base_score
+            # GW gain is a filter for relevance, not a requirement to repay
+            # an entire hit instantly: the subsequent route must still repay it.
+            if immediate_gain <= 0.25:
+                continue
+            rec = {
+                "out": outgoing, "in": incoming,
+                "gain": float(immediate_gain),
+                "new_bank": float(bank_after_free + get_cost_m(outgoing) - get_cost_m(incoming)),
+            }
+            immediate.append((immediate_gain, rec, trial))
+
+    def xi_route_total(route):
+        return sum(float(best_gameweek_lineup(step["squad"], step["gw"], [step["gw"]])["total_xp"])
+                   for step in route) - sum(float(step.get("hit_cost", 0.0) or 0.0) for step in route)
+
+    # Cross-path consistency: the exact two-FT package must also compete as
+    # a paid package under 1 FT + 1 hit. Previously the paid path only tested
+    # a second move AFTER its independently chosen first FT, omitting valid
+    # paired packages such as Calafiori -> Gvardiol.
+    if int(starting_ft) >= 1 and hits >= 1:
+        two_ft_route = _build_transfer_route_core(
+            **{k: v for k, v in common.items() if k != "progress_callback"},
+            starting_ft=int(starting_ft) + 1,
+            progress_callback=None,
+        )
+        if two_ft_route and len(two_ft_route[0].get("transfers", [])) == int(starting_ft) + 1:
+            virtual_first = two_ft_route[0]
+            # A planned pair may have a different first move than the normal
+            # 1-FT route. Check *the whole package*, not only a second move.
+            package_xi = float(best_gameweek_lineup(virtual_first["squad"], gw, [gw])["total_xp"])
+            package_gain = package_xi - base_score
+            if package_gain > 0.25:
+                trial_first = copy.deepcopy(virtual_first)
+                real_ft = int(starting_ft)
+                paid_transfers = trial_first["transfers"]
+                for i, tr in enumerate(paid_transfers):
+                    tr["paid"] = i >= real_ft
+                    if tr["paid"]:
+                        tr["current_gw_gain"] = package_gain
+                trial_first["hits_used"] = 1
+                trial_first["hit_cost"] = float(hit_cost_points)
+                trial_first["free_transfers_used"] = real_ft
+                trial_first["ft_remaining_after_moves"] = 0
+                trial_first["ft_for_next_gw"] = 1
+                trial_first["gw_after_net"] = package_xi - float(hit_cost_points)
+                trial_first["gain"] = float(trial_first.get("gain", 0.0)) - float(hit_cost_points)
+                trial_first["action"] = "HIT"
+                trial_first["description"] = " | ".join(
+                    f"{t['out'].get('web_name')} → {t['in'].get('web_name')}" +
+                    (" (-4)" if t.get('paid') else "")
+                    for t in paid_transfers
+                )
+                # Rebuild later GWs with the ACTUAL FT count and post-package
+                # bank; using virtual-route later weeks would create a free FT.
+                tail = _build_transfer_route_core(
+                    **{k: v for k, v in common.items()
+                       if k not in ("starting_squad", "starting_bank_m", "target_gws", "progress_callback")},
+                    starting_squad=trial_first["squad"],
+                    starting_bank_m=float(trial_first["bank_after"]),
+                    starting_ft=1,
+                    target_gws=list(target_gws)[1:],
+                    progress_callback=None,
+                ) if len(target_gws) > 1 else []
+                # Include this alternative in the exact same downstream
+                # evaluation as every other paid candidate.
+                package_candidate_route = [trial_first] + tail
+            else:
+                package_candidate_route = None
+        else:
+            package_candidate_route = None
+    else:
+        package_candidate_route = None
+
+    # Limit expensive downstream reruns to true GW-upgrading candidates.
+    # Future value is still compared on the same subsequent weekly-XI basis.
+    immediate.sort(key=lambda item: item[0], reverse=True)
+    # Replanning the full future route is far more expensive than weekly XI
+    # scoring; reserve it for the strongest immediate GW candidates.
+    for immediate_gain, rec, trial in immediate[:5]:
+        candidate_route = copy.deepcopy(no_hit_route)
+        candidate_first = candidate_route[0]
+        hit_cost = float(hit_cost_points)
+        candidate_first["squad"] = [dict(p) for p in trial]
+        candidate_first["transfers"].append({
+            "out": rec["out"], "in": rec["in"],
+            "gain": float(rec.get("gain", 0.0) or 0.0),
+            "paid": True,
+            "current_gw_gain": float(immediate_gain),
+        })
+        candidate_first["transfer_count"] += 1
+        candidate_first["hits_used"] = 1
+        candidate_first["hit_cost"] = hit_cost
+        candidate_first["gw_after"] = base_score + immediate_gain
+        candidate_first["gw_after_net"] = base_score + immediate_gain - hit_cost
+        candidate_first["gross_gain"] += float(rec.get("gain", 0.0) or 0.0)
+        candidate_first["gain"] += float(rec.get("gain", 0.0) or 0.0) - hit_cost
+        candidate_first["action"] = "HIT"
+        candidate_first["description"] = " | ".join(
+            f"{t['out'].get('web_name')} → {t['in'].get('web_name')}" +
+            (" (-4)" if t.get("paid") else "")
+            for t in candidate_first["transfers"]
+        )
+        # Rerun remaining weeks from the paid-transfer squad, preserving the
+        # genuine FT balance. Do not reuse the no-hit future route unchanged.
+        if len(target_gws) > 1:
+            tail = _build_transfer_route_core(
+                **{k: v for k, v in common.items() if k not in ("starting_squad", "starting_bank_m", "progress_callback") and k != "target_gws"},
+                starting_squad=trial,
+                starting_bank_m=float(rec["new_bank"]),
+                starting_ft=int(first.get("ft_for_next_gw", 1)),
+                target_gws=list(target_gws)[1:],
+                progress_callback=None,
+            )
+            candidate_route = [candidate_first] + tail
+        advantage = xi_route_total(candidate_route) - xi_route_total(no_hit_route)
+        if advantage > best_advantage + 1e-8:
+            best_route, best_advantage = candidate_route, advantage
+
+    if package_candidate_route is not None:
+        package_advantage = xi_route_total(package_candidate_route) - xi_route_total(no_hit_route)
+        # Same objective, same hit accounting as the individual paid candidates.
+        if package_advantage > best_advantage + 1e-8:
+            best_route, best_advantage = package_candidate_route, package_advantage
+
+    if progress_callback is not None:
+        progress_callback(1, 1, gw, "hit_search_done")
+    # The hit-enabled setting requests a paid transfer, not merely permission.
+    # If no legal XI-improving paid candidate exists, retain the no-hit route
+    # and expose the infeasibility rather than inventing an illegal transfer.
+    return best_route if best_route is not None else no_hit_route
 
 
 # ==============================================================================
@@ -7160,12 +7388,20 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                 total = max(1, int(total))
                 completed = max(0, min(int(completed), total))
                 pct = int(round(100.0 * completed / total))
+                if phase == "hit_search":
+                    progress_text.caption("Checking paid GW upgrades and future rotation…")
+                    progress_bar.progress(90)
+                    return
+                if phase == "hit_search_done":
+                    progress_text.caption("Paid-upgrade comparison completed")
+                    progress_bar.progress(99)
+                    return
                 if phase == "completed":
-                    label = f"Transfer route: GW{gw} complete ({completed}/{total})"
+                    label = f"Base transfer route: GW{gw} complete ({completed}/{total})"
                 else:
-                    label = f"Transfer route: optimizing GW{gw} ({completed + 1}/{total})"
+                    label = f"Base transfer route: optimizing GW{gw} ({completed + 1}/{total})"
                 progress_text.caption(label)
-                progress_bar.progress(pct)
+                progress_bar.progress(min(90, round(pct * 0.9)) if effective_max_hits else pct)
 
         route = build_transfer_route(
             my_squad,
