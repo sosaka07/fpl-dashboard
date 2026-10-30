@@ -4316,6 +4316,28 @@ def route_projected_total(route):
 
 
 
+
+def _transfer_opponent_match(attacker, defender, gw):
+    """Whether a defender faces the attacker in this particular fixture."""
+    def clean(value):
+        import re
+        return re.sub(r"[^a-z0-9]", "", re.sub(r"\s*\([HAha]\).*", "", str(value or "")).lower())
+    a_club = clean(attacker.get("team_name"))
+    d_club = clean(defender.get("team_name"))
+    d_opp = clean(fixture_label(defender, gw))
+    a_opp = clean(fixture_label(attacker, gw))
+    if not a_club or not d_club or a_club == d_club:
+        return False
+    return (d_opp == a_club or a_opp == d_club)
+
+
+def _transfer_lineup_conflict_penalty(xi, gw):
+    """Soft correlation penalty, charged once per opposing attacking/defensive pair."""
+    defenders = [p for p in xi if get_position_id(p) in (1, 2)]
+    attackers = [p for p in xi if get_position_id(p) in (3, 4)]
+    return sum(0.9 for d in defenders for a in attackers
+               if _transfer_opponent_match(a, d, gw))
+
 def best_gameweek_lineup(squad, gw, target_gws=None):
     """Return the best legal XI for a fixed transfer-route squad.
 
@@ -4365,6 +4387,9 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
             objective = sum(weekly_xp(p) for p in xi)
             if captain is not None:
                 objective += weekly_xp(captain)
+            # Only use this adjustment for XI selection, never change raw
+            # predicted points displayed for the selected players.
+            objective -= _transfer_lineup_conflict_penalty(xi, gw)
 
             if best is None or objective > best[0]:
                 best = (
@@ -4386,7 +4411,7 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
         p for p in players
         if int(p.get("id", p.get("element", -1)) or -1) not in xi_ids
     ]
-    bench.sort(key=weekly_xp, reverse=True)
+    bench.sort(key=lambda p: (get_position_id(p) != 1, -weekly_xp(p)))
 
     base_xp = sum(weekly_xp(p) for p in xi)
     captain_xp = weekly_xp(captain) if captain else 0.0
@@ -4503,6 +4528,7 @@ def _build_transfer_route_core(
     free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20,
     progress_callback=None,
+    recent_purchases=None,
 ):
     """
     Stateful FREE-transfer route. Paid-transfer logic is handled only by the public wrapper.
@@ -4534,6 +4560,7 @@ def _build_transfer_route_core(
     hit_cost_points = max(0.0, float(hit_cost_points))
     route = []
     recently_sold = {}  # player_key -> GW sold
+    recent_purchases = dict(recent_purchases or {})  # player_key -> purchase GW
 
     total_route_gws = max(1, len(target_gws))
     for idx, gw in enumerate(target_gws):
@@ -4728,6 +4755,23 @@ def _build_transfer_route_core(
                     bank_m = bank_before_move
                     break
 
+            # A freshly purchased player is not sold the very next GW unless
+            # replacing him delivers a material real XI gain over holding him.
+            # This is a general opportunity-cost safeguard, not a player ban.
+            purchase_gw = recent_purchases.get(player_key(out_p))
+            if purchase_gw is not None and 0 < int(gw) - int(purchase_gw) <= 1:
+                hold_xi = float(before_lineup["total_xp"])
+                switch_xi = float(best_gameweek_lineup(preview_squad, gw, [gw])["total_xp"])
+                near_gws = decision_gws[:min(3, len(decision_gws))]
+                keep_future = sum(float(best_gameweek_lineup(squad_before_move, w, [w])["total_xp"]) for w in near_gws)
+                switch_future = sum(float(best_gameweek_lineup(preview_squad, w, [w])["total_xp"]) for w in near_gws)
+                # Banking the FT retains substantial optionality. Do not spend it
+                # merely to undo the previous week's single-GW acquisition.
+                if switch_xi - hold_xi < 1.25 or switch_future - keep_future < 2.5:
+                    squad = squad_before_move
+                    bank_m = bank_before_move
+                    break
+
             # Rolling-window selection may occasionally prefer a near-term move that
             # is slightly weaker on a very long forecast. Allow tiny disagreement,
             # but reject a material strategic sacrifice.
@@ -4739,6 +4783,7 @@ def _build_transfer_route_core(
 
             gross_horizon_gain += strategic_gain
             recently_sold[player_key(out_p)] = int(gw)
+            recent_purchases[player_key(in_p)] = int(gw)
             transfers.append({
                 "out": out_p,
                 "in": in_p,
@@ -5247,6 +5292,7 @@ def _build_transfer_route_multi_hit_reference(
     tail = _build_transfer_route_core(
         starting_squad=squad, pool=pool, target_gws=list(target_gws)[1:],
         starting_bank_m=bank, starting_ft=int(first.get('ft_for_next_gw',1)),
+        recent_purchases={player_key(t['in']): int(gw) for t in first['transfers']},
         saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
         free_transfer_min_gain=free_transfer_min_gain,
         paid_transfer_extra_margin=paid_transfer_extra_margin,
@@ -5320,6 +5366,7 @@ def build_transfer_route(
             starting_squad=first['squad'], pool=pool,
             target_gws=horizon[1:], starting_bank_m=float(first['bank_after']),
             starting_ft=int(first['ft_for_next_gw']), saved_ft_cap=saved_ft_cap,
+            recent_purchases={player_key(t['in']): int(horizon[0]) for t in transfers},
             hit_cost_points=hit_cost_points,
             free_transfer_min_gain=free_transfer_min_gain,
             paid_transfer_extra_margin=paid_transfer_extra_margin,
