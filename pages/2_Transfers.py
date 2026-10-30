@@ -5185,7 +5185,7 @@ def _next_immediate_paid_upgrade(squad, pool, gw, bank_m, bought_keys, sold_keys
     return best
 
 
-def build_transfer_route(
+def _build_transfer_route_multi_hit_reference(
     starting_squad, pool, target_gws, starting_bank_m=0.0,
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
@@ -5197,7 +5197,7 @@ def build_transfer_route(
     1 FT + 1 hit. Additional hits require additional positive current-XI upgrades.
     """
     ft = max(0, min(5, int(starting_ft)))
-    hits = max(0, min(5, int(max_hits_per_gw)))
+    hits = max(0, min(9, int(max_hits_per_gw)))
     kwargs = dict(starting_squad=starting_squad, pool=pool, target_gws=target_gws,
                   starting_bank_m=starting_bank_m, starting_ft=ft,
                   saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
@@ -5252,6 +5252,80 @@ def build_transfer_route(
         paid_transfer_extra_margin=paid_transfer_extra_margin,
         progress_callback=None)
     return [first]+tail
+
+
+def build_transfer_route(
+    starting_squad, pool, target_gws, starting_bank_m=0.0,
+    starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
+    hit_cost_points=4.0, free_transfer_min_gain=0.40,
+    paid_transfer_extra_margin=0.20, progress_callback=None,
+):
+    """Shared GW transfer choices for equivalent FT/hit capacities.
+
+    Define a reference ordering once from one FT and the additional requested
+    immediate transfers. Then mark up to the manager's actual FT balance as
+    free and the remaining same-week transfers as paid. Re-plan later weeks
+    using the real FT bank. This deliberately preserves the original 1-FT
+    and 1-FT+1-hit reference selection.
+    """
+    import copy
+    ft = min(5, max(1, int(starting_ft)))
+    requested_hits = min(5, max(0, int(max_hits_per_gw)))
+    horizon = list(target_gws)
+    kw = dict(starting_squad=starting_squad, pool=pool, target_gws=horizon,
+              starting_bank_m=starting_bank_m, saved_ft_cap=saved_ft_cap,
+              hit_cost_points=hit_cost_points,
+              free_transfer_min_gain=free_transfer_min_gain,
+              paid_transfer_extra_margin=paid_transfer_extra_margin,
+              progress_callback=progress_callback)
+    if not horizon or (ft == 1 and requested_hits <= 1):
+        return _build_transfer_route_multi_hit_reference(
+            **kw, starting_ft=ft, max_hits_per_gw=requested_hits)
+
+    # Equal immediate transfer capacity implies identical candidate ordering.
+    # A reference route always starts with one actual FT; extra capacity is
+    # selected by the established iterative immediate-XI upgrade search.
+    capacity = ft + requested_hits
+    reference = _build_transfer_route_multi_hit_reference(
+        **kw, starting_ft=1, max_hits_per_gw=capacity-1)
+    if not reference:
+        return reference
+    result = copy.deepcopy(reference)
+    first = result[0]
+    transfers = first.get('transfers', [])
+    count = len(transfers)
+    free_used = min(ft, count)
+    paid_used = max(0, count-free_used)
+    for index, transfer in enumerate(transfers):
+        transfer['paid'] = index >= free_used
+    old_hit_cost = float(first.get('hit_cost', 0) or 0)
+    new_hit_cost = float(hit_cost_points)*paid_used
+    first['free_transfers_used'] = free_used
+    first['hits_used'] = paid_used
+    first['hit_cost'] = new_hit_cost
+    first['transfer_count'] = count
+    first['ft_remaining_after_moves'] = ft-free_used
+    first['ft_for_next_gw'] = min(int(saved_ft_cap), ft-free_used + (1 if len(horizon)>1 else 0))
+    first['gw_after_net'] = float(first['gw_after']) - new_hit_cost
+    first['gain'] = float(first.get('gain',0)) + old_hit_cost-new_hit_cost
+    first['action'] = 'HIT' if paid_used else ('TRANSFERS' if count>1 else ('TRANSFER' if count else 'ROLL'))
+    first['description'] = ' | '.join(
+        f"{t['out'].get('web_name')} → {t['in'].get('web_name')}" +
+        (f' (-{int(hit_cost_points)})' if t.get('paid') else '') for t in transfers
+    ) if transfers else 'Roll free transfer'
+    # Do not reuse the reference's GW10+ route: the reference had only one FT.
+    # This also avoids inventing or losing any banked FTs after GW9.
+    if len(horizon)>1:
+        tail = _build_transfer_route_core(
+            starting_squad=first['squad'], pool=pool,
+            target_gws=horizon[1:], starting_bank_m=float(first['bank_after']),
+            starting_ft=int(first['ft_for_next_gw']), saved_ft_cap=saved_ft_cap,
+            hit_cost_points=hit_cost_points,
+            free_transfer_min_gain=free_transfer_min_gain,
+            paid_transfer_extra_margin=paid_transfer_extra_margin,
+            progress_callback=None)
+        result=[first]+tail
+    return result
 
 # ==============================================================================
 # DISCOVERY TABLES
