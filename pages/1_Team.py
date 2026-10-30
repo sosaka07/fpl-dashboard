@@ -201,6 +201,11 @@ st.markdown(
 
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 
+def goalkeeper_first_bench(bench):
+    """Put the reserve goalkeeper first; preserve model outfield substitution priority."""
+    return sorted(list(bench or []), key=lambda p: 0 if str(p.get("element_type")) == "1" else 1)
+
+
 # Match the normal Team UI and the screenshot preview to the clean exported
 # screenshot: no heavy surface drop-shadows, and bench cards should read the
 # same as the pitch cards in both light and dark themes.
@@ -3182,7 +3187,7 @@ def archive_single_gw_model_prediction(
     gw = int(gws[0])
     squad = squad_result.get("squad", []) or []
     xi = squad_result.get("starting_xi", []) or []
-    bench = squad_result.get("bench", []) or []
+    bench = goalkeeper_first_bench(squad_result.get("bench", []) or [])
 
     if len(squad) != 15 or len(xi) != 11:
         return False
@@ -3294,6 +3299,7 @@ def archive_displayed_single_gw_team(active_xi, active_bench, squad_data, gw, ca
     """
     if len(active_xi) != 11 or len(active_bench) != 4 or captain is None:
         return False
+    active_bench = goalkeeper_first_bench(active_bench)
     try:
         with open(history_file, 'r', encoding='utf-8') as f:
             history = json.load(f)
@@ -6635,6 +6641,8 @@ def render_pitch_visualizer(
     if not starting_xi:
         return
 
+    bench = goalkeeper_first_bench(bench)
+
     gkp = [p for p in starting_xi if p['element_type'] == 1]
     defs = [p for p in starting_xi if p['element_type'] == 2]
     mids = [p for p in starting_xi if p['element_type'] == 3]
@@ -7534,7 +7542,7 @@ if (
 
 if squad_data:
     model_optimal_xi = squad_data.get("starting_xi", [])
-    model_optimal_bench = squad_data.get("bench", [])
+    model_optimal_bench = goalkeeper_first_bench(squad_data.get("bench", []))
 
     if (
         'custom_starting_xi' not in st.session_state
@@ -8589,6 +8597,7 @@ if squad_data:
                     f"<div><strong>{POS_MAP[pos_id]}:</strong> {names}</div>"
                 )
 
+            week_bench = goalkeeper_first_bench(week_bench)
             bench_line = ", ".join(
                 f"{html.escape(str(p.get('web_name', '')))} "
                 f"({player_gw_xp(p, gw):.1f})"

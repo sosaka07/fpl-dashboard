@@ -3207,6 +3207,20 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
 
         in_is_target = bool(target_keys and player_key(p) in target_keys)
 
+        # Avoid paying for a non-target second defender from the same club.
+        # The Team optimizer has already evaluated the horizon's defensive
+        # concentration. A transfer route may deviate for budget reasons, but
+        # should not ADD duplication with an out-of-target defender.
+        if target_keys and get_position_id(p) == 2 and not in_is_target:
+            incoming_club = clean_string(p.get("team_name"))
+            if incoming_club and any(
+                get_position_id(owned_p) == 2
+                and player_key(owned_p) != player_key(player_out)
+                and clean_string(owned_p.get("team_name")) == incoming_club
+                for owned_p in squad
+            ):
+                continue
+
         # Do not burn an FT on a sideways same-club/same-position close call when
         # the currently owned player still wins after live evidence + price
         # flexibility. This is deliberately NOT a permanent ownership lock.
@@ -3246,6 +3260,16 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
         except (TypeError, ValueError):
             pass
     shortlist = prelim[:shortlist_n]
+    # A Team-target player can rank below the cheap per-player proxy while
+    # winning once bench rotation, captaincy and fixture overlap are considered.
+    # Always pass every affordable legal same-position target through exact
+    # whole-squad evaluation, without truncating to the proxy shortlist.
+    if target_keys:
+        seen = {player_key(item[1]) for item in shortlist}
+        for item in prelim[shortlist_n:]:
+            if item[4] and player_key(item[1]) not in seen:
+                shortlist.append(item)
+                seen.add(player_key(item[1]))
 
     squad_objective_before = fixed_squad_horizon_objective(squad, gws)
     candidates = []
@@ -3298,7 +3322,15 @@ def best_replacement_for_player(player_out, squad, pool, bank_m, gws, top_n=8, e
     # position priorities such as a Bournemouth MID versus a Man City DEF.
     candidates = apply_close_call_rerank(candidates, gws)
     candidates.sort(key=lambda x: x["score"], reverse=True)
-    return candidates[:top_n]
+    selected = candidates[:top_n]
+    # Never lose all exact same-horizon target options to a top-N score cut.
+    # Downstream filters can then fairly choose target progress rather than
+    # accidentally comparing only non-target detours.
+    if target_keys and not any(c.get("team_target_in") for c in selected):
+        target_options = [c for c in candidates if c.get("team_target_in")]
+        if target_options:
+            selected = selected[:-1] + [target_options[0]] if selected else [target_options[0]]
+    return selected
 
 
 def free_transfer_required_gain(

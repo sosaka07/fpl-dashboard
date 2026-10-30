@@ -489,7 +489,11 @@ def archive_pipeline_team_snapshot() -> str:
     if prior_candidates:
         prior_gw, prior_store = max(prior_candidates, key=lambda item: item[0])
         if prior_store.get("frozen") is not True:
-            prior_latest = prior_store.get("latest")
+            # Prefer the exact model XI visibly displayed in Team before the deadline.
+            # This is captured separately from pipeline/gen_team optimizer output.
+            displayed = prior_store.get("displayed_final")
+            prior_latest = (displayed if isinstance(displayed, dict)
+                            else prior_store.get("latest"))
             if isinstance(prior_latest, dict):
                 prior_store["canonical"] = prior_latest
                 prior_store["frozen"] = True

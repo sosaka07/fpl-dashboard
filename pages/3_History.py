@@ -1291,6 +1291,8 @@ def choose_history_snapshot(container, completed):
     """
     if not isinstance(container, dict):
         return None, "missing"
+    if container.get("frozen") and isinstance(container.get("canonical"), dict):
+        return container["canonical"], "frozen pre-deadline Team snapshot"
     if isinstance(container.get("displayed_final"), dict):
         snap = container["displayed_final"]
         source = snap.get('snapshot_source')
