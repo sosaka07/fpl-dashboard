@@ -53,6 +53,49 @@ TEAM_SCREENSHOT_MODE = bool(st.session_state.get("team_screenshot_mode", False))
 
 TEAM_SCREENSHOT_WEBSITE = "fplplayer2-dashboard.streamlit.app"
 
+# Rendering-only compatibility guard for Streamlit 1.64 stale Team containers.
+# Retain the newest complete Team frame; never mutate squad or screenshot export.
+components.html(r"""
+<script>
+(() => {
+  const doc = window.parent.document;
+  const STATE_KEY = '__fplTeamFrameCleanupV1';
+  if (doc.body[STATE_KEY]) return;
+  const state = {observer: null, pending: false};
+  doc.body[STATE_KEY] = state;
+  const update = () => {
+    state.pending = false;
+    const frames = [...doc.querySelectorAll('.st-key-team_capture_frame')];
+    if (!frames.length) return;
+    const complete = frames.filter(node =>
+      node.querySelectorAll('.st-key-oldlook_pitch_surface .player-card').length >= 11 &&
+      node.querySelectorAll('.st-key-oldlook_bench_surface .player-card-bench').length >= 4
+    );
+    // During replacement, do not hide an existing complete frame in favor
+    // of the new incomplete frame. Only one complete Team view is displayed.
+    const keep = complete.length ? complete[complete.length - 1] : frames[frames.length - 1];
+    for (const frame of frames) {
+      const old = frame !== keep;
+      const prior = frame.getAttribute('data-fpl-old-preview');
+      if (prior !== (old ? '1' : '0')) {
+        frame.setAttribute('data-fpl-old-preview', old ? '1' : '0');
+        frame.style.setProperty('display', old ? 'none' : '', old ? 'important' : '');
+      }
+    }
+  };
+  const schedule = () => {
+    if (state.pending) return;
+    state.pending = true;
+    window.parent.requestAnimationFrame(update);
+  };
+  state.observer = new MutationObserver(schedule);
+  state.observer.observe(doc.body, {subtree: true, childList: true});
+  schedule();
+})();
+</script>
+""", height=0)
+
+
 
 def _team_local_png_base64(rel_path: str) -> str:
     try:
@@ -7869,9 +7912,30 @@ if squad_data:
                 try {{
                     notice("Preparing screenshot…", true);
 
-                    // Capture exactly the bordered screenshot frame.
-                    const target = pdoc.querySelector('.st-key-team_capture_frame');
-                    if (!target) throw new Error("Screenshot border not found");
+                    // Streamlit can retain stale copies of a previously rendered
+                    // frame during a rerun. Never capture the first CSS match:
+                    // it may contain only the old summary/footer.
+                    const candidates = Array.from(
+                        pdoc.querySelectorAll('.st-key-team_capture_frame')
+                    );
+                    const frameDetails = candidates.map((node, index) => {{
+                        const rect = node.getBoundingClientRect();
+                        const pitch = node.querySelector('.st-key-oldlook_pitch_surface');
+                        const bench = node.querySelector('.st-key-oldlook_bench_surface');
+                        const cards = pitch ? pitch.querySelectorAll('.player-card').length : 0;
+                        const benchCards = bench ? bench.querySelectorAll('.player-card-bench').length : 0;
+                        const stale = !!node.closest('[data-stale="true"], [data-testid="stElementContainer"][data-stale="true"]');
+                        const valid = rect.width > 350 && rect.height > 400 && cards >= 11 && benchCards >= 4;
+                        return {{node,index,rect,valid,stale,cards,benchCards}};
+                    }});
+                    const matching = frameDetails.filter(info => info.valid && !info.stale);
+                    // The latest full render supersedes earlier Streamlit copies.
+                    const chosen = (matching.length ? matching : frameDetails.filter(info => info.valid)).at(-1);
+                    if (!chosen) throw new Error(
+                        'Complete squad not ready: capture cancelled (pitch/bench missing). ' +
+                        frameDetails.map(x => `${{x.index}}:${{x.cards}}+${{x.benchCards}}`).join(',')
+                    );
+                    const target = chosen.node;
 
                     hidden.forEach(el => {{
                         el.dataset.captureOldVisibility = el.style.visibility || "";
@@ -8104,6 +8168,10 @@ if squad_data:
                         }});
                     }});
 
+                    if (target.querySelectorAll('.st-key-oldlook_pitch_surface .player-card').length < 11 ||
+                        target.querySelectorAll('.st-key-oldlook_bench_surface .player-card-bench').length < 4) {{
+                        throw new Error("Screenshot cancelled: squad frame changed during capture.");
+                    }}
                     const dataUrl = await mod.toPng(target, {{
                         cacheBust: true,
                         pixelRatio: pixelRatio,

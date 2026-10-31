@@ -12,6 +12,7 @@ import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.common import normalize_position, extract_cost
+from utils.selection_risk import weekly_risk_metrics
 
 
 def extract_gw_xp_map(p, target_gws, optimizer=False):
@@ -2640,6 +2641,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     if len(target_gws) > 1:
         first_xi = [p for p in squad if str(p.get('id')) in optimized_weekly_ids[first_gw]]
         bench = [p for p in squad if str(p.get('id')) not in optimized_weekly_ids[first_gw]]
+        bench.sort(key=lambda p: (int(p.get('element_type', 0)) != 1, -player_gw_xp(p, first_gw)))
         _counts = {pos: sum(int(p.get('element_type', 0)) == pos for p in first_xi) for pos in (2, 3, 4)}
         formation = f"{_counts[2]}-{_counts[3]}-{_counts[4]}"
     else:
@@ -2720,6 +2722,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                     if sum(float(q.get('now_cost', 0) or 0) for q in candidate_squad) <= budget:
                         squad = candidate_squad
                         bench = selected_bench
+        # Bench reinvestment may acquire a better GW starter than the
+        # originally solved XI. Reconcile the FINAL 15 across every legal
+        # formation, rather than freezing the preliminary XI.
+        first_xi, bench, formation, _ = choose_best_weekly_xi(
+            squad, first_gw, min_midfielders=3, horizon_length=1
+        )
         frozen_free_hit_xi = list(first_xi)
     else:
         frozen_free_hit_xi = None
@@ -2949,24 +2957,46 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1):
                 cost += min(0.45, 0.08 * number * len(team_attackers[opponent]) * max(1.0, opp_xg))
         return cost
 
-    best_xi, best_formation, best_utility = [], '', float('-inf')
-    # At most 5C3 * 5C3 * 3C2 = 300 combinations per formation;
-    # evaluating the full eleven avoids independent top-N selection errors.
+    # Maximize the established XI utility first.  Floor/Ceiling is a
+    # SECONDARY tie-breaker only among XIs within 0.05 points of the best.
+    # Within that narrow tolerance, prioritize P90, P(5+), P(8+), P20, P(10+).
+    evaluated = []
     for d_count, m_count, f_count in formations:
         for d_group in combinations(defs, d_count):
             for m_group in combinations(mids, m_count):
                 for f_group in combinations(fwds, f_count):
                     xi = [starting_gkp, *d_group, *m_group, *f_group]
                     value = sum(xi_utility(p) for p in xi) - matchup_concentration_cost(xi)
-                    if value > best_utility + 1e-9:
-                        best_utility = value
-                        best_xi = xi
-                        best_formation = f'{d_count}-{m_count}-{f_count}'
+                    evaluated.append((value, xi, f'{d_count}-{m_count}-{f_count}'))
+
+    best_xi, best_formation = [], ''
+    if evaluated:
+        top_value = max(row[0] for row in evaluated)
+        near_best = [row for row in evaluated if row[0] >= top_value - 0.05 - 1e-9]
+        risk_cache = {}
+        def secondary_score(row):
+            # Only evaluated for XI scores within 0.05 of the best xP utility.
+            # Use the agreed priority as lexicographic tie-breakers, not
+            # arbitrary weights that could promote an inflated P20 floor.
+            p90 = p5 = p8 = p20 = p10 = 0.0
+            for p in row[1]:
+                pid = p.get('id')
+                if pid not in risk_cache:
+                    risk_cache[pid] = weekly_risk_metrics(p, gw)
+                metrics = risk_cache[pid]
+                p90 += float(metrics.get('ceiling_p90', 0))
+                p5 += float(metrics.get('chance_5_plus', 0))
+                p8 += float(metrics.get('chance_8_plus', 0))
+                p20 += float(metrics.get('floor_p20', 0))
+                p10 += float(metrics.get('chance_10_plus', 0))
+            return (p90, p5, p8, p20, p10, row[0])
+        chosen = max(near_best, key=secondary_score)
+        best_xi, best_formation = chosen[1], chosen[2]
 
     if not best_xi:
         return [], [], '', 0.0
     remaining = [p for p in squad if p not in best_xi and p is not bench_gkp]
-    remaining.sort(key=xi_utility, reverse=True)
+    remaining.sort(key=lambda p: player_gw_xp(p, gw), reverse=True)
     week_bench = [bench_gkp] + remaining
     return best_xi, week_bench, best_formation, max(0.0, sum(player_gw_xp(p, gw) for p in best_xi))
 
