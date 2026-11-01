@@ -771,7 +771,30 @@ def _model_position(player):
     return {"1": "GKP", "2": "DEF", "3": "MID", "4": "FWD", "GK": "GKP"}.get(value, value)
 
 
-def model_auto_substitutions(snapshot, actual_rows):
+def completed_player_teams(gw):
+    """Teams whose fixture is officially finished for the given GW.
+
+    A zero-minute player is not a DNP until their club's match is completed.
+    Use the already-loaded official fixture results; if that feed is missing,
+    conservatively leave autosubs pending rather than inventing absences.
+    This is display/scoring logic only; the archived XI is never rewritten.
+    """
+    teams = set()
+    for (event, home, away), result in official_fixture_results.items():
+        if int(event) != int(gw):
+            continue
+        # Only explicit completion flags confirm a player did not appear.
+        if result.get("finished") or result.get("finished_provisional"):
+            teams.update((team_key(home), team_key(away)))
+    return teams
+
+
+def player_fixture_completed(player, completed_teams):
+    """Check a saved player's club against completed fixture team names."""
+    return team_key(player.get("team_name") or player.get("team_id")) in completed_teams
+
+
+def model_auto_substitutions(snapshot, actual_rows, completed_teams=None):
     """Reconstruct normal FPL automatic substitutions without altering the frozen XI.
 
     Bench order comes from the saved pre-deadline squad. A replacement must have
@@ -780,6 +803,7 @@ def model_auto_substitutions(snapshot, actual_rows):
     No retrospective substitution is inferred for a player missing actual data.
     """
     lookup = actual_lookup(actual_rows)
+    completed_teams = completed_teams or set()
     original = list(snapshot.get("starting_xi", []) or [])
     bench = list(snapshot.get("bench", []) or [])
     active = list(original)
@@ -804,13 +828,16 @@ def model_auto_substitutions(snapshot, actual_rows):
 
     used = set()
     for missing in original:
-        if minutes(missing) != 0:
+        # FPL data returns 0 minutes before kickoff as well as after a DNP.
+        # Never execute an autosub for a match that has not completed.
+        if minutes(missing) != 0 or not player_fixture_completed(missing, completed_teams):
             continue
         missing_pos = _model_position(missing)
         substitute = None
         for reserve in bench:
             rid = str(reserve.get("id"))
-            if rid in used or minutes(reserve) is None or minutes(reserve) <= 0:
+            if (rid in used or not player_fixture_completed(reserve, completed_teams)
+                    or minutes(reserve) is None or minutes(reserve) <= 0):
                 continue
             reserve_pos = _model_position(reserve)
             if (missing_pos == "GKP") != (reserve_pos == "GKP"):
@@ -833,10 +860,10 @@ def model_auto_substitutions(snapshot, actual_rows):
     return active, moves, bench_status
 
 
-def snapshot_actual_score(snapshot, actual_rows, opponent_lookup=None, gw=None):
+def snapshot_actual_score(snapshot, actual_rows, opponent_lookup=None, gw=None, completed_teams=None):
     """Score effective XI, preserving archived predicted XI/xP and bench order."""
     lookup = actual_lookup(actual_rows)
-    xi, moves, statuses = model_auto_substitutions(snapshot, actual_rows)
+    xi, moves, statuses = model_auto_substitutions(snapshot, actual_rows, completed_teams)
     captain_id = str(snapshot.get("captain_id"))
     vice_id = str(snapshot.get("vice_captain_id"))
     opponent_lookup = opponent_lookup or {}
@@ -855,7 +882,12 @@ def snapshot_actual_score(snapshot, actual_rows, opponent_lookup=None, gw=None):
         except (TypeError, ValueError):
             return False
     effective_captain_id = captain_id
-    if not played(captain_id) and vice_id in effective_ids and played(vice_id):
+    captain_player = next((p for p in snapshot.get("starting_xi", []) or []
+                           if str(p.get("id")) == captain_id), None)
+    captain_confirmed_dnp = (captain_player is not None
+                             and player_fixture_completed(captain_player, completed_teams or set())
+                             and not played(captain_id))
+    if captain_confirmed_dnp and vice_id in effective_ids and played(vice_id):
         effective_captain_id = vice_id
 
     for p in xi:
@@ -867,6 +899,8 @@ def snapshot_actual_score(snapshot, actual_rows, opponent_lookup=None, gw=None):
         if not opponent and gw is not None:
             opponent = historical_opponent_label(p, gw)
         status = statuses.get(pid, "")
+        if not status and not player_fixture_completed(p, completed_teams or set()):
+            status = "Fixture pending — provisional points"
         rows.append({
             "Player": p.get("web_name", ""),
             "Pos": _model_position(p),
@@ -2033,11 +2067,14 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
         c4.metric("Captain", snapshot.get("captain_name") or "N/A")
 
         if actual_rows:
+            # Fixture-level confirmation prevents premature autosubs for pending games.
+            completed_teams = completed_player_teams(selected_gw)
             actual_base, actual_captain, comparison_rows = snapshot_actual_score(
                 snapshot,
                 actual_rows,
                 predicted_lookup,
                 selected_gw,
+                completed_teams=completed_teams,
             )
 
             st.markdown("### ✅ What that exact predicted team actually scored")
@@ -2073,7 +2110,9 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
             if bench_players:
                 actual_by_id = actual_lookup(actual_rows)
                 bench_rows = []
-                effective_xi, auto_moves, auto_status = model_auto_substitutions(snapshot, actual_rows)
+                effective_xi, auto_moves, auto_status = model_auto_substitutions(
+                    snapshot, actual_rows, completed_teams
+                )
                 substituted_out = {str(outgoing.get("id")): outgoing for outgoing, incoming in auto_moves}
                 substituted_in = {str(incoming.get("id")): incoming for outgoing, incoming in auto_moves}
                 bench_display = [p for p in bench_players if str(p.get("id")) not in substituted_in]
