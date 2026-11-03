@@ -195,6 +195,68 @@ html,body { padding:0!important; margin:0!important; overflow:hidden!important;
 .neo-table-scroll table.neo-table.fdr-matrix-table th:focus-visible{outline:2px solid #ff6b00;outline-offset:-2px}
 @media(max-width:680px){.neo-table-scroll table.neo-table.fdr-matrix-table td,
 .neo-table-scroll table.neo-table.fdr-matrix-table th{font-size:12px!important;padding:6px!important;}}
+
+/* Responsive FDR grid: only presentation changes; the matrix, ratings and sort logic are untouched.
+   A sticky 165px team column used to obscure fixture cells on narrow screens.
+   Constrain both the header and body first column, wrap long team names and stack
+   team-strength badges. Keep fixtures horizontally scrollable rather than compressing values. */
+@media (max-width: 900px) {
+  .neo-table-scroll.fdr-matrix-scroll {
+    width:100%!important;
+    max-width:100%!important;
+    overflow-x:auto!important;
+    overflow-y:auto!important;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  .neo-table-scroll table.neo-table.fdr-matrix-table :is(th:first-child,td.fdr-team) {
+    box-sizing:border-box!important;
+    width:116px!important;
+    min-width:116px!important;
+    max-width:116px!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+  }
+  .neo-table-scroll table.neo-table.fdr-matrix-table td.fdr-team .fdr-team-name {
+    display:block!important;
+    line-height:1.2!important;
+    white-space:normal!important;
+  }
+  .neo-table-scroll table.neo-table.fdr-matrix-table .fdr-own-strength {
+    display:block!important;
+    width:max-content!important;
+    max-width:100%!important;
+    box-sizing:border-box!important;
+    margin:3px 0 0!important;
+    padding:1px 4px!important;
+    white-space:normal!important;
+    font-size:10px!important;
+  }
+  .neo-table-scroll table.neo-table.fdr-matrix-table td.fdr-fixture-cell {
+    min-width:124px!important;
+  }
+}
+@media (max-width: 520px) {
+  .neo-table-scroll table.neo-table.fdr-matrix-table :is(th,td) {
+    padding:6px 5px!important;
+    font-size:11px!important;
+  }
+  .neo-table-scroll table.neo-table.fdr-matrix-table :is(th:first-child,td.fdr-team) {
+    width:94px!important;
+    min-width:94px!important;
+    max-width:94px!important;
+  }
+  .neo-table-scroll table.neo-table.fdr-matrix-table td.fdr-fixture-cell {
+    min-width:112px!important;
+  }
+  .neo-table-scroll table.neo-table.fdr-matrix-table td.fdr-team .fdr-subline {
+    display:block!important;
+    white-space:normal!important;
+    font-size:10px!important;
+    line-height:1.15!important;
+  }
+}
+
 """
 _FDR_THEME_JS = r"""<script>
 (function(){
