@@ -331,6 +331,32 @@ def audit_row(row: dict, index: int) -> list[Finding]:
                     add(findings, "ERROR", fixture, "exact_score",
                         f"Adaptive candidate {cand_score} declares outcome {declared_out}, expected {rep}.")
 
+    # Causally validated conditional-Poisson selector (GW10+).
+    #
+    # Responsibility: independently reconstruct the score selected by the
+    # production selector from final xG and the fixed representative outcome.
+    # Dependencies: poisson_conditional is also imported by predict_fixtures.py.
+    # Effects: read-only structural checks; no mutation of predictions or gates.
+    # This selector may LEGITIMATELY differ from both legacy conditioned-engine
+    # leaders. Do not suppress other score-family or probability checks.
+    elif method == "causally_validated_conditional_poisson":
+        from validate_scoreline_calibration import poisson_conditional
+
+        home_xg = sf(row.get("predicted_home_xg"))
+        away_xg = sf(row.get("predicted_away_xg"))
+        if home_xg is None or away_xg is None or rep not in {"home", "draw", "away"}:
+            add(findings, "ERROR", fixture, "exact_score",
+                "Cannot validate Poisson scoreline: missing xG or representative outcome.")
+        else:
+            expected_score = poisson_conditional(home_xg, away_xg, rep)
+            if expected_score is None:
+                add(findings, "ERROR", fixture, "exact_score",
+                    "Conditional-Poisson selector returned no valid scoreline.")
+            elif selected != expected_score:
+                add(findings, "ERROR", fixture, "exact_score",
+                    f"Validated Poisson headline {selected}, expected {expected_score} "
+                    f"from final xG ({home_xg:.3f}, {away_xg:.3f}) and outcome {rep}.")
+
     # Preserve the stricter legacy checks for historical selector methods.
     else:
         valid_candidates = {x for x in (a_top, s_top) if score_tuple(x) is not None}

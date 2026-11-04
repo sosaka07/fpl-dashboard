@@ -1,0 +1,785 @@
+{
+  "version": 1,
+  "purpose": "scoreline-only diagnostic; no fixture or player xG model refit",
+  "causality": "immutable snapshots saved strictly before official kickoff",
+  "selection_gate_active": true,
+  "development": {
+    "n": 60,
+    "saved_hits": 4,
+    "alternate_hits": 6,
+    "saved_exact_accuracy": 0.0667,
+    "alternate_exact_accuracy": 0.1,
+    "saved_goals_mae": 1.025,
+    "alternate_goals_mae": 0.9667,
+    "alternate_top3_hits": 17,
+    "alternate_top3_rate": 0.2833,
+    "predicted_home_xg_bias": 0.0929,
+    "predicted_away_xg_bias": -0.0239,
+    "home_xg_mae": 1.1286,
+    "away_xg_mae": 0.8596,
+    "original_score_modes": [
+      [
+        "2-1",
+        21
+      ],
+      [
+        "1-2",
+        14
+      ],
+      [
+        "2-0",
+        7
+      ],
+      [
+        "0-1",
+        7
+      ],
+      [
+        "1-0",
+        6
+      ]
+    ],
+    "alternate_score_modes": [
+      [
+        "1-0",
+        16
+      ],
+      [
+        "2-1",
+        13
+      ],
+      [
+        "1-2",
+        13
+      ],
+      [
+        "0-1",
+        9
+      ],
+      [
+        "2-0",
+        6
+      ]
+    ]
+  },
+  "holdout": {
+    "n": 20,
+    "saved_hits": 1,
+    "alternate_hits": 2,
+    "saved_exact_accuracy": 0.05,
+    "alternate_exact_accuracy": 0.1,
+    "saved_goals_mae": 0.8,
+    "alternate_goals_mae": 0.75,
+    "alternate_top3_hits": 9,
+    "alternate_top3_rate": 0.45,
+    "predicted_home_xg_bias": 0.3817,
+    "predicted_away_xg_bias": 0.4522,
+    "home_xg_mae": 0.9452,
+    "away_xg_mae": 0.802,
+    "original_score_modes": [
+      [
+        "2-1",
+        8
+      ],
+      [
+        "1-2",
+        5
+      ],
+      [
+        "0-1",
+        3
+      ],
+      [
+        "1-0",
+        2
+      ],
+      [
+        "1-1",
+        2
+      ]
+    ],
+    "alternate_score_modes": [
+      [
+        "1-0",
+        6
+      ],
+      [
+        "0-1",
+        5
+      ],
+      [
+        "2-1",
+        4
+      ],
+      [
+        "1-2",
+        3
+      ],
+      [
+        "1-1",
+        2
+      ]
+    ]
+  },
+  "overall": {
+    "n": 80,
+    "saved_hits": 5,
+    "alternate_hits": 8,
+    "saved_exact_accuracy": 0.0625,
+    "alternate_exact_accuracy": 0.1,
+    "saved_goals_mae": 0.9688,
+    "alternate_goals_mae": 0.9125,
+    "alternate_top3_hits": 26,
+    "alternate_top3_rate": 0.325,
+    "predicted_home_xg_bias": 0.1651,
+    "predicted_away_xg_bias": 0.0951,
+    "home_xg_mae": 1.0828,
+    "away_xg_mae": 0.8452,
+    "original_score_modes": [
+      [
+        "2-1",
+        29
+      ],
+      [
+        "1-2",
+        19
+      ],
+      [
+        "0-1",
+        10
+      ],
+      [
+        "1-0",
+        8
+      ],
+      [
+        "2-0",
+        7
+      ]
+    ],
+    "alternate_score_modes": [
+      [
+        "1-0",
+        22
+      ],
+      [
+        "2-1",
+        17
+      ],
+      [
+        "1-2",
+        16
+      ],
+      [
+        "0-1",
+        14
+      ],
+      [
+        "2-0",
+        6
+      ]
+    ]
+  },
+  "weekly": {
+    "2": {
+      "n": 10,
+      "saved_hits": 1,
+      "alternate_hits": 2,
+      "saved_exact_accuracy": 0.1,
+      "alternate_exact_accuracy": 0.2,
+      "saved_goals_mae": 1.0,
+      "alternate_goals_mae": 0.95,
+      "alternate_top3_hits": 2,
+      "alternate_top3_rate": 0.2,
+      "predicted_home_xg_bias": 0.0855,
+      "predicted_away_xg_bias": -0.431,
+      "home_xg_mae": 1.0809,
+      "away_xg_mae": 0.9386,
+      "original_score_modes": [
+        [
+          "2-1",
+          6
+        ],
+        [
+          "1-2",
+          2
+        ],
+        [
+          "1-1",
+          2
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "2-1",
+          3
+        ],
+        [
+          "1-0",
+          2
+        ],
+        [
+          "1-1",
+          2
+        ],
+        [
+          "0-1",
+          1
+        ],
+        [
+          "1-2",
+          1
+        ]
+      ]
+    },
+    "3": {
+      "n": 10,
+      "saved_hits": 1,
+      "alternate_hits": 0,
+      "saved_exact_accuracy": 0.1,
+      "alternate_exact_accuracy": 0.0,
+      "saved_goals_mae": 0.85,
+      "alternate_goals_mae": 0.7,
+      "alternate_top3_hits": 2,
+      "alternate_top3_rate": 0.2,
+      "predicted_home_xg_bias": 0.5052,
+      "predicted_away_xg_bias": 0.1595,
+      "home_xg_mae": 0.9052,
+      "away_xg_mae": 0.7365,
+      "original_score_modes": [
+        [
+          "2-1",
+          4
+        ],
+        [
+          "2-0",
+          2
+        ],
+        [
+          "1-2",
+          2
+        ],
+        [
+          "1-3",
+          1
+        ],
+        [
+          "3-1",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "1-0",
+          5
+        ],
+        [
+          "1-2",
+          2
+        ],
+        [
+          "0-1",
+          1
+        ],
+        [
+          "2-0",
+          1
+        ],
+        [
+          "2-1",
+          1
+        ]
+      ]
+    },
+    "4": {
+      "n": 10,
+      "saved_hits": 0,
+      "alternate_hits": 0,
+      "saved_exact_accuracy": 0.0,
+      "alternate_exact_accuracy": 0.0,
+      "saved_goals_mae": 1.1,
+      "alternate_goals_mae": 1.3,
+      "alternate_top3_hits": 3,
+      "alternate_top3_rate": 0.3,
+      "predicted_home_xg_bias": 0.4695,
+      "predicted_away_xg_bias": -0.411,
+      "home_xg_mae": 1.1373,
+      "away_xg_mae": 1.1344,
+      "original_score_modes": [
+        [
+          "0-1",
+          3
+        ],
+        [
+          "1-0",
+          2
+        ],
+        [
+          "2-0",
+          2
+        ],
+        [
+          "1-1",
+          1
+        ],
+        [
+          "2-1",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "1-0",
+          3
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "0-1",
+          2
+        ],
+        [
+          "1-2",
+          2
+        ],
+        [
+          "1-1",
+          1
+        ]
+      ]
+    },
+    "5": {
+      "n": 10,
+      "saved_hits": 1,
+      "alternate_hits": 2,
+      "saved_exact_accuracy": 0.1,
+      "alternate_exact_accuracy": 0.2,
+      "saved_goals_mae": 1.3,
+      "alternate_goals_mae": 1.1,
+      "alternate_top3_hits": 3,
+      "alternate_top3_rate": 0.3,
+      "predicted_home_xg_bias": -0.0608,
+      "predicted_away_xg_bias": 0.3518,
+      "home_xg_mae": 1.2538,
+      "away_xg_mae": 1.1478,
+      "original_score_modes": [
+        [
+          "1-2",
+          3
+        ],
+        [
+          "1-0",
+          3
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "0-1",
+          1
+        ],
+        [
+          "2-0",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "1-2",
+          3
+        ],
+        [
+          "1-0",
+          3
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "0-1",
+          1
+        ],
+        [
+          "2-0",
+          1
+        ]
+      ]
+    },
+    "6": {
+      "n": 10,
+      "saved_hits": 0,
+      "alternate_hits": 0,
+      "saved_exact_accuracy": 0.0,
+      "alternate_exact_accuracy": 0.0,
+      "saved_goals_mae": 1.05,
+      "alternate_goals_mae": 1.05,
+      "alternate_top3_hits": 3,
+      "alternate_top3_rate": 0.3,
+      "predicted_home_xg_bias": -0.5918,
+      "predicted_away_xg_bias": -0.1058,
+      "home_xg_mae": 1.3386,
+      "away_xg_mae": 0.4772,
+      "original_score_modes": [
+        [
+          "1-2",
+          4
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "0-1",
+          2
+        ],
+        [
+          "2-0",
+          1
+        ],
+        [
+          "1-0",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "1-2",
+          3
+        ],
+        [
+          "0-1",
+          3
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "2-0",
+          1
+        ],
+        [
+          "1-0",
+          1
+        ]
+      ]
+    },
+    "7": {
+      "n": 10,
+      "saved_hits": 1,
+      "alternate_hits": 2,
+      "saved_exact_accuracy": 0.1,
+      "alternate_exact_accuracy": 0.2,
+      "saved_goals_mae": 0.85,
+      "alternate_goals_mae": 0.7,
+      "alternate_top3_hits": 4,
+      "alternate_top3_rate": 0.4,
+      "predicted_home_xg_bias": 0.15,
+      "predicted_away_xg_bias": 0.2932,
+      "home_xg_mae": 1.056,
+      "away_xg_mae": 0.723,
+      "original_score_modes": [
+        [
+          "2-1",
+          6
+        ],
+        [
+          "1-2",
+          2
+        ],
+        [
+          "2-0",
+          1
+        ],
+        [
+          "0-1",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "2-1",
+          3
+        ],
+        [
+          "1-0",
+          2
+        ],
+        [
+          "2-0",
+          2
+        ],
+        [
+          "1-2",
+          2
+        ],
+        [
+          "0-1",
+          1
+        ]
+      ]
+    },
+    "8": {
+      "n": 10,
+      "saved_hits": 0,
+      "alternate_hits": 1,
+      "saved_exact_accuracy": 0.0,
+      "alternate_exact_accuracy": 0.1,
+      "saved_goals_mae": 0.9,
+      "alternate_goals_mae": 0.8,
+      "alternate_top3_hits": 3,
+      "alternate_top3_rate": 0.3,
+      "predicted_home_xg_bias": 0.6871,
+      "predicted_away_xg_bias": 0.3319,
+      "home_xg_mae": 0.9277,
+      "away_xg_mae": 0.9093,
+      "original_score_modes": [
+        [
+          "1-2",
+          5
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "1-0",
+          1
+        ],
+        [
+          "1-1",
+          1
+        ],
+        [
+          "0-1",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "1-2",
+          3
+        ],
+        [
+          "0-1",
+          3
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "1-0",
+          1
+        ],
+        [
+          "1-1",
+          1
+        ]
+      ]
+    },
+    "9": {
+      "n": 10,
+      "saved_hits": 1,
+      "alternate_hits": 1,
+      "saved_exact_accuracy": 0.1,
+      "alternate_exact_accuracy": 0.1,
+      "saved_goals_mae": 0.7,
+      "alternate_goals_mae": 0.7,
+      "alternate_top3_hits": 6,
+      "alternate_top3_rate": 0.6,
+      "predicted_home_xg_bias": 0.0763,
+      "predicted_away_xg_bias": 0.5725,
+      "home_xg_mae": 0.9627,
+      "away_xg_mae": 0.6947,
+      "original_score_modes": [
+        [
+          "2-1",
+          6
+        ],
+        [
+          "0-1",
+          2
+        ],
+        [
+          "1-0",
+          1
+        ],
+        [
+          "1-1",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "1-0",
+          5
+        ],
+        [
+          "2-1",
+          2
+        ],
+        [
+          "0-1",
+          2
+        ],
+        [
+          "1-1",
+          1
+        ]
+      ]
+    }
+  },
+  "future_scoreline_preview": [
+    {
+      "gameweek": 10,
+      "home_team": "Everton",
+      "away_team": "Coventry City",
+      "saved_score": "2-1",
+      "proposed_score": "1-0",
+      "top_three_same_outcome": [
+        "1-0",
+        "2-1",
+        "2-0"
+      ],
+      "home_xg": 1.624,
+      "away_xg": 1.027
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Leeds",
+      "away_team": "Spurs",
+      "saved_score": "1-1",
+      "proposed_score": "1-1",
+      "top_three_same_outcome": [
+        "1-1",
+        "0-0",
+        "2-2"
+      ],
+      "home_xg": 1.274,
+      "away_xg": 1.211
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Arsenal",
+      "away_team": "Hull City",
+      "saved_score": "2-0",
+      "proposed_score": "2-0",
+      "top_three_same_outcome": [
+        "2-0",
+        "3-0",
+        "1-0"
+      ],
+      "home_xg": 2.459,
+      "away_xg": 0.571
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Fulham",
+      "away_team": "Newcastle",
+      "saved_score": "1-0",
+      "proposed_score": "1-0",
+      "top_three_same_outcome": [
+        "1-0",
+        "2-1",
+        "2-0"
+      ],
+      "home_xg": 1.595,
+      "away_xg": 1.144
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Nott'm Forest",
+      "away_team": "Man City",
+      "saved_score": "0-1",
+      "proposed_score": "0-1",
+      "top_three_same_outcome": [
+        "0-1",
+        "1-2",
+        "0-2"
+      ],
+      "home_xg": 1.008,
+      "away_xg": 1.856
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Brighton",
+      "away_team": "Brentford",
+      "saved_score": "2-1",
+      "proposed_score": "1-0",
+      "top_three_same_outcome": [
+        "1-0",
+        "2-1",
+        "2-0"
+      ],
+      "home_xg": 1.747,
+      "away_xg": 1.11
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Crystal Palace",
+      "away_team": "Liverpool",
+      "saved_score": "1-2",
+      "proposed_score": "1-2",
+      "top_three_same_outcome": [
+        "1-2",
+        "0-1",
+        "0-2"
+      ],
+      "home_xg": 1.096,
+      "away_xg": 1.893
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Ipswich Town",
+      "away_team": "Bournemouth",
+      "saved_score": "1-2",
+      "proposed_score": "0-1",
+      "top_three_same_outcome": [
+        "0-1",
+        "1-2",
+        "0-2"
+      ],
+      "home_xg": 1.239,
+      "away_xg": 1.527
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Sunderland",
+      "away_team": "Chelsea",
+      "saved_score": "0-1",
+      "proposed_score": "0-1",
+      "top_three_same_outcome": [
+        "0-1",
+        "1-2",
+        "0-2"
+      ],
+      "home_xg": 1.105,
+      "away_xg": 1.426
+    },
+    {
+      "gameweek": 10,
+      "home_team": "Man Utd",
+      "away_team": "Aston Villa",
+      "saved_score": "2-1",
+      "proposed_score": "2-1",
+      "top_three_same_outcome": [
+        "2-1",
+        "1-0",
+        "2-0"
+      ],
+      "home_xg": 1.605,
+      "away_xg": 1.304
+    }
+  ],
+  "skipped": {
+    "post_kickoff": 5,
+    "invalid_score": 5,
+    "missing_snapshot": 1
+  },
+  "note": "GW10 preview reuses saved xG and outcome; recomputing pipeline may change its underlying inputs. Top-three are conditional on chosen outcome, not probabilities of the entire match."
+}
