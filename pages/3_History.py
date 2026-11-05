@@ -466,6 +466,223 @@ table.history-compact-table td:nth-child(2) {
 
 
 
+# HISTORY_PITCH_VISUALIZER_V1 — presentation only; no optimizer or scoring changes.
+# Scope: render the exact archived/official XI and bench as a responsive pitch.
+# Dependencies: the existing snapshot, model autosub, manager-pick and hindsight
+# functions remain the sole source of actual scores, multipliers and formations.
+# Effect: HTML/CSS output only; no session-state, prediction or history writes.
+st.markdown("""<style>
+/* History-only visual changes: preserve Team, prediction and history logic. */
+.history-pitch-layout {max-width:920px;width:100%;margin:0 auto 1rem;color:var(--fpl-text,#171717);}
+.history-pitch-summary {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);
+ align-items:stretch;gap:0;max-width:920px;width:100%;margin:12px auto;
+ border:1px solid var(--fpl-border,#888);border-radius:13px;
+ background:var(--fpl-card,#fff);color:var(--fpl-text,#171717);
+ box-shadow:0 5px 14px rgba(0,0,0,.09);padding:7px 12px;
+}
+.history-pitch-summary-panel {
+ min-width:0;padding:7px 10px;text-align:center;display:flex;
+ flex-direction:column;align-items:center;justify-content:center;gap:2px;
+ color:var(--fpl-text,#111);
+}
+.history-pitch-summary-panel--main {
+ background:color-mix(in srgb, var(--fpl-accent,#ff9959) 19%, var(--fpl-card,#fff));
+ border-radius:12px;
+}
+.history-pitch-summary-label {
+ font-size:clamp(.58rem,.76vw,.71rem);line-height:1.2;font-weight:900;
+ text-transform:uppercase;letter-spacing:.015em;
+ color:var(--fpl-text,#111) !important;
+ -webkit-text-fill-color:var(--fpl-text,#111) !important;
+}
+.history-pitch-summary-value {
+ font-size:clamp(1.05rem,1.7vw,1.55rem);font-weight:900;line-height:1.1;
+ overflow-wrap:anywhere;color:var(--fpl-text,#111) !important;
+ -webkit-text-fill-color:var(--fpl-text,#111) !important;
+}
+.history-pitch-summary-panel--main .history-pitch-summary-value {
+ font-size:clamp(1.65rem,2.7vw,2.35rem);letter-spacing:-.04em;
+}
+.history-pitch-summary-detail {
+ font-size:clamp(.6rem,.78vw,.75rem);font-weight:700;line-height:1.25;
+ overflow-wrap:anywhere;color:var(--fpl-text,#111) !important;
+ -webkit-text-fill-color:var(--fpl-text,#111) !important;
+}
+.history-pitch-ground {background:#11682c;border:2px solid #111;border-radius:12px;
+ padding:20px 12px;min-height:300px;display:flex;flex-direction:column;justify-content:space-around;
+ gap:14px;position:relative;overflow:hidden;}
+.history-pitch-ground:before {content:'';position:absolute;inset:9px;border:1px solid #ffffff45;border-radius:2px;pointer-events:none;}
+.history-pitch-ground:after {content:'';position:absolute;left:50%;top:50%;width:22%;aspect-ratio:1;
+ border:1px solid #ffffff45;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;}
+.history-pitch-line {display:flex;justify-content:space-evenly;align-items:center;gap:clamp(3px,1.2vw,15px);
+ position:relative;z-index:1;width:100%;}
+.history-pitch-player {background:var(--fpl-card,#fff);border:2px solid #111;border-radius:12px;
+ box-shadow:2px 3px 0 #111;min-width:0;width:clamp(65px,16vw,120px);max-width:24%;
+ text-align:center;padding:6px 3px 4px;position:relative;color:var(--fpl-text,#111);}
+.history-pitch-name {font-weight:900;font-size:clamp(.57rem,.95vw,.77rem);line-height:1.2;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.history-pitch-club {font-size:clamp(.42rem,.7vw,.57rem);opacity:.75;font-weight:700;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis;}
+/* Global Streamlit light-theme rules can override span text colours:
+   force visible white point labels in both themes, including WebKit. */
+.history-pitch-layout .history-pitch-score {
+ display:block;margin-top:4px;font-size:clamp(.63rem,.95vw,.78rem);font-weight:900;
+ color:#fff !important;-webkit-text-fill-color:#fff !important;
+ background:#111 !important;opacity:1 !important;
+ text-shadow:none !important;border-radius:20px;padding:2px 5px;line-height:1.4;
+}
+.history-pitch-badge {position:absolute;top:-10px;left:-6px;background:var(--fpl-card,#fff);
+ color:var(--fpl-text,#111);border:1px solid #111;border-radius:100%;font-weight:900;font-size:.62rem;
+ width:22px;height:22px;line-height:20px;}
+.history-pitch-bench-title {font-weight:900;font-size:1rem;margin:18px 0 8px;}
+.history-pitch-bench {border:2px solid var(--fpl-border,#111);border-radius:12px;
+ background:var(--fpl-card,#fff);padding:12px 8px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ gap:8px;justify-items:center;}
+.history-pitch-bench .history-pitch-player {width:100%;max-width:125px;}
+.history-pitch-note {font-size:.75rem;color:var(--fpl-muted,#777);margin:7px 2px 2px;}
+@media(max-width:680px) {
+ .history-pitch-layout {width:100%;}
+ .history-pitch-summary {padding:5px;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);}
+ .history-pitch-summary-panel {padding:7px 3px;gap:3px;}
+ .history-pitch-summary-label {font-size:clamp(.48rem,1.9vw,.64rem);}
+ .history-pitch-summary-value {font-size:clamp(.77rem,2.8vw,1rem);}
+ .history-pitch-summary-panel--main .history-pitch-summary-value {font-size:clamp(1.25rem,4vw,1.7rem);}
+ .history-pitch-summary-detail {font-size:clamp(.48rem,1.8vw,.67rem);}
+ .history-pitch-ground {padding:16px 4px;min-height:330px;gap:18px;}
+ .history-pitch-line {gap:2px;}
+ .history-pitch-player {width:calc(100% / 5 - 3px);max-width:24%;padding:6px 1px 3px;border-width:1px;border-radius:7px;box-shadow:1px 2px 0 #111;}
+ .history-pitch-name {font-size:clamp(.48rem,2vw,.67rem);}
+ .history-pitch-club {font-size:clamp(.39rem,1.6vw,.52rem);}
+ .history-pitch-layout .history-pitch-score {font-size:clamp(.52rem,1.8vw,.68rem);padding:2px 1px;}
+ .history-pitch-badge {top:-8px;left:-4px;width:17px;height:17px;line-height:15px;font-size:.49rem;}
+ .history-pitch-bench {gap:4px;padding:10px 3px;}
+ .history-pitch-bench .history-pitch-player {width:100%;max-width:100%;}
+}
+</style>""", unsafe_allow_html=True)
+
+
+def history_pitch_row(name, pos, team, points, marker="", status=""):
+    """Normalize a display-only row; never calculate actual totals here."""
+    return {"name": str(name or "—"), "pos": str(pos or "MID").upper(),
+            "team": str(team or ""), "points": points, "marker": str(marker or ""),
+            "status": str(status or "")}
+
+
+def render_history_pitch(starters, bench, *, formation="", actual_total=None,
+                         predicted_total=None, supplementary=None, note=""):
+    """Render a responsive History pitch with no effect on archived data.
+
+    Input cards carry final per-player actual points; captain badges are display
+    labels and must not be applied again to score totals. Totals are supplied by
+    the existing manager/model/hindsight scoring functions, not recalculated.
+    Goalkeeper, defenders, midfielders and forwards are kept in their proper
+    rows, while bench input ordering is preserved exactly.
+    """
+    grouped = {pos: [] for pos in ("GKP", "DEF", "MID", "FWD")}
+    for card in starters:
+        pos = card.get("pos", "MID")
+        grouped.setdefault(pos, []).append(card)
+
+    def card_html(card):
+        esc = lambda value: html.escape(str(value if value is not None else ""), quote=True)
+        points = card.get("points")
+        label = "—" if points is None else str(points)
+        status = card.get("status") or ""
+        marker = card.get("marker") or ""
+        badge = f'<span class="history-pitch-badge">{esc(marker)}</span>' if marker else ""
+        return (f'<div class="history-pitch-player" title="{esc(status)}">{badge}'
+                f'<div class="history-pitch-name" title="{esc(card.get("name", ""))}">{esc(card.get("name", ""))}</div>'
+                f'<div class="history-pitch-club">{esc(card.get("team", ""))}</div>'
+                f'<span class="history-pitch-score">{esc(label)} pts</span></div>')
+
+    # One Team-page-style 3-part summary rather than independent small boxes.
+    # Inputs are the existing precomputed scores: display only, never rescore.
+    extras = list(supplementary or [])
+    extra_map = {str(title).casefold(): str(value) for title, value in extras}
+    caption = "ACTUAL POINTS" if actual_total is not None else "TOTAL POINTS"
+    main_value = f"{actual_total:g} pts" if actual_total is not None else "—"
+    main_details = []
+    if predicted_total is not None:
+        main_details.append(f"Predicted {predicted_total:.2f} xP")
+    if "prediction error" in extra_map:
+        main_details.append(f"{extra_map['prediction error']} vs predicted")
+    right_title, right_value = ("CAPTAIN", extra_map["captain"]) if "captain" in extra_map else (
+        ("SQUAD COST", extra_map["squad cost"]) if "squad cost" in extra_map else
+        ("CHIP", extra_map["chip"]) if "chip" in extra_map else ("TEAM", "History")
+    )
+    esc_summary = lambda v: html.escape(str(v), quote=True)
+
+    def summary_panel(title, value, *, main=False, detail=""):
+        """Theme-aware summary panel, with only escaped display strings."""
+        modifier = " history-pitch-summary-panel--main" if main else ""
+        extra = (f'<div class="history-pitch-summary-detail">{esc_summary(detail)}</div>'
+                 if detail else "")
+        return (f'<div class="history-pitch-summary-panel{modifier}">'
+                f'<div class="history-pitch-summary-label">{esc_summary(title)}</div>'
+                f'<div class="history-pitch-summary-value">{esc_summary(value)}</div>'
+                f'{extra}</div>')
+
+    metrics_html = (
+        summary_panel("FORMATION", formation or "—")
+        + summary_panel(caption, main_value, main=True,
+                        detail=" · ".join(main_details))
+        + summary_panel(right_title, right_value)
+    )
+    lines = ''.join(
+        '<div class="history-pitch-line">' + ''.join(card_html(c) for c in grouped[pos]) + '</div>'
+        for pos in ("GKP", "DEF", "MID", "FWD") if grouped.get(pos)
+    )
+    reserves = '<div class="history-pitch-bench-title">🪑 BENCH</div><div class="history-pitch-bench">' + ''.join(
+        card_html(c) for c in bench
+    ) + '</div>' if bench else ''
+    annotation = f'<div class="history-pitch-note">{html.escape(note)}</div>' if note else ''
+    st.markdown('<div class="history-pitch-layout"><div class="history-pitch-summary">'
+                + metrics_html + '</div><div class="history-pitch-ground">' + lines + '</div>'
+                + reserves + annotation + '</div>', unsafe_allow_html=True)
+
+
+def history_model_pitch_cards(snapshot, rows, bench_players, actual_rows, statuses):
+    """Map scored effective-model XI and archived reserves to pitch cards.
+
+    The caller supplies snapshot_actual_score rows, which already incorporate
+    official autosubs and points. This function never reruns substitution logic.
+    """
+    vice_id = str(snapshot.get("vice_captain_id"))
+    vice = next((p for p in (snapshot.get("starting_xi", []) or []) +
+                 (snapshot.get("bench", []) or [])
+                 if str(p.get("id")) == vice_id), None)
+    cards = []
+    for row in rows:
+        is_vice = (vice is not None and
+                   str(row.get("Player")) == str(vice.get("web_name")) and
+                   str(row.get("Team")) == str(vice.get("team_name")))
+        cards.append(history_pitch_row(row.get("Player"), row.get("Pos"),
+                      row.get("Team"), row.get("Actual points"),
+                      row.get("Captain") or ("VC" if is_vice else ""),
+                      row.get("Status")))
+    actual_by_id = actual_lookup(actual_rows)
+    active_names = {(str(row.get("Player", "")), str(row.get("Team", ""))) for row in rows}
+    bench_cards = []
+    for p in bench_players:
+        identifier = str(p.get("id"))
+        if (str(p.get("web_name", "")), str(p.get("team_name", ""))) in active_names:
+            continue
+        official = actual_by_id.get(identifier, {})
+        bench_cards.append(history_pitch_row(p.get("web_name"), _model_position(p),
+            p.get("team_name"), int(float(official.get("total_points", 0) or 0)),
+            "VC" if identifier == vice_id else "", statuses.get(identifier, "Bench")))
+    for p in snapshot.get("starting_xi", []) or []:
+        identifier = str(p.get("id"))
+        if identifier not in statuses or not statuses[identifier].startswith("Did not play — moved"):
+            continue
+        official = actual_by_id.get(identifier, {})
+        bench_cards.append(history_pitch_row(p.get("web_name"), _model_position(p),
+            p.get("team_name"), int(float(official.get("total_points", 0) or 0)),
+            "", statuses[identifier]))
+    return cards, bench_cards
+
+
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 POS_SQUAD = {1: 2, 2: 5, 3: 5, 4: 3}
 FPL_API_BASE = "https://fantasy.premierleague.com/api"
@@ -1973,11 +2190,6 @@ with st.expander(f"👤 My FPL team — GW{selected_gw}", expanded=False):
                 comparison_actual = actual_player_total
                 difference = comparison_actual - predicted_total
 
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Model predicted team", f"{predicted_total:.2f} xP")
-                m2.metric("Actual FPL score", f"{comparison_actual} pts")
-                m3.metric("Difference", f"{difference:+.2f}")
-
                 active_chip = manager_summary.get("active_chip")
                 chip_labels = {
                     "bboost": "Bench Boost",
@@ -1985,7 +2197,6 @@ with st.expander(f"👤 My FPL team — GW{selected_gw}", expanded=False):
                     "freehit": "Free Hit",
                     "wildcard": "Wildcard",
                 }
-                m4.metric("Chip", chip_labels.get(active_chip, active_chip or "None"))
 
                 if (
                     official_points is not None
@@ -2020,11 +2231,27 @@ with st.expander(f"👤 My FPL team — GW{selected_gw}", expanded=False):
                         "each pick, so captaincy, Triple Captain and Bench Boost are respected."
                     )
 
-                render_neo_table(
-                    manager_table,
-                    max_height=620,
-                    mobile_direct_table=True,
-                    empty_message="No player rows were returned for this Gameweek.",
+                # Pitch uses official picks order (1–11 starting; 12–15 bench).
+                # Existing multipliers determine point totals; cards display each
+                # player's raw actual points so captain/chips are not double counted.
+                manager_records = manager_table.to_dict("records")
+                manager_cards = [history_pitch_row(
+                    row.get("Player"), row.get("Pos"), row.get("Team"),
+                    row.get("Actual pts"), row.get("C"), row.get("Status"))
+                    for row in manager_records]
+                manager_xi = manager_cards[:11]
+                manager_bench = manager_cards[11:]
+                manager_pos_counts = Counter(card["pos"] for card in manager_xi)
+                manager_formation = (
+                    f'{manager_pos_counts["DEF"]}-{manager_pos_counts["MID"]}-'
+                    f'{manager_pos_counts["FWD"]}'
+                )
+                render_history_pitch(
+                    manager_xi, manager_bench,
+                    formation=manager_formation,
+                    actual_total=comparison_actual,
+                    supplementary=[("Chip", chip_labels.get(active_chip, active_chip or "None"))],
+                    note="Player cards show actual points before captain/vice-captain/chip multipliers; the total uses official pick multipliers.",
                 )
 
                 if st.button(
@@ -2057,15 +2284,6 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
 
         predicted_lookup = build_historical_prediction_lookup(player_snapshot, selected_gw)
 
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Formation", snapshot.get("formation", "N/A"))
-        c2.metric("Predicted base XI", f"{float(snapshot.get('base_xi_xp', 0)):.2f} xP")
-        c3.metric(
-            "Predicted incl. captain",
-            f"{float(snapshot.get('captain_adjusted_xp', 0)):.2f} xP",
-        )
-        c4.metric("Captain", snapshot.get("captain_name") or "N/A")
-
         if actual_rows:
             # Fixture-level confirmation prevents premature autosubs for pending games.
             completed_teams = completed_player_teams(selected_gw)
@@ -2077,85 +2295,28 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
                 completed_teams=completed_teams,
             )
 
-            st.markdown("### ✅ What that exact predicted team actually scored")
-            a1, a2, a3, a4 = st.columns(4)
-            a1.metric("Actual base XI", f"{actual_base:.0f} pts")
-            a2.metric("Actual incl. captain", f"{actual_captain:.0f} pts")
-            a3.metric(
-                "Prediction error",
-                f"{actual_captain - float(snapshot.get('captain_adjusted_xp', 0)):+.2f}",
-                help="Actual captain-adjusted points minus predicted captain-adjusted xP.",
-            )
-            a4.metric(
-                "Captain actual",
-                f"{next((r['Actual points'] for r in comparison_rows if r['Captain']=='C'), 0)} pts",
-            )
-
             if any(r.get("Status") for r in comparison_rows):
                 st.caption("Automatic substitutions applied according to FPL formation and bench order. "
                            "The original pre-deadline prediction remains unchanged.")
-            render_neo_table(
-                pd.DataFrame(comparison_rows),
-                max_height=520,
-                mobile_direct_table=True,
+            # Display the scored XI from snapshot_actual_score, preserving
+            # both its substitutions and historical scoring unchanged.
+            _, _, history_auto_status = model_auto_substitutions(
+                snapshot, actual_rows, completed_teams
+            )
+            model_cards, model_bench_cards = history_model_pitch_cards(
+                snapshot, comparison_rows, snapshot.get("bench", []) or [],
+                actual_rows, history_auto_status,
+            )
+            render_history_pitch(
+                model_cards, model_bench_cards,
+                formation=snapshot.get("formation", ""),
+                actual_total=actual_captain,
+                predicted_total=float(snapshot.get("captain_adjusted_xp", 0) or 0),
+                supplementary=[("Captain", snapshot.get("captain_name") or "N/A"),
+                               ("Prediction error", f'{actual_captain-float(snapshot.get("captain_adjusted_xp", 0) or 0):+.2f} pts')],
+                note="Actual points and eligible substitutions are evaluated from completed fixtures; archived predicted xP and the original snapshot are not modified.",
             )
 
-            # --------------------------------------------------------------
-            # MODEL-PREDICTED BENCH
-            # --------------------------------------------------------------
-            # The archived Team snapshot contains all 15 players, not only the XI.
-            # Show the four bench players too so the GW audit represents the exact
-            # squad that was recommended before the deadline.
-            bench_players = snapshot.get("bench", []) or []
-            if bench_players:
-                actual_by_id = actual_lookup(actual_rows)
-                bench_rows = []
-                effective_xi, auto_moves, auto_status = model_auto_substitutions(
-                    snapshot, actual_rows, completed_teams
-                )
-                substituted_out = {str(outgoing.get("id")): outgoing for outgoing, incoming in auto_moves}
-                substituted_in = {str(incoming.get("id")): incoming for outgoing, incoming in auto_moves}
-                bench_display = [p for p in bench_players if str(p.get("id")) not in substituted_in]
-                bench_display += list(substituted_out.values())
-                # Display absent starters who could not be substituted, too.
-                bench_display += [p for p in snapshot.get("starting_xi", []) or []
-                                  if str(p.get("id")) in auto_status
-                                  and str(p.get("id")) not in substituted_out]
-
-                for p in bench_display:
-                    pid = str(p.get("id"))
-                    actual = actual_by_id.get(pid, {})
-                    bench_rows.append({
-                        "Player": p.get("web_name", ""),
-                        "Pos": p.get(
-                            "position",
-                            POS_MAP.get(p.get("element_type"), "MID"),
-                        ),
-                        "Team": p.get("team_name", ""),
-                        "Opponent": (
-                            predicted_lookup.get("opponent_by_id", {}).get(str(p.get("id")))
-                            or predicted_lookup.get("opponent_by_name_team", {}).get(_prediction_match_key(p))
-                            or historical_opponent_label(p, selected_gw)
-                        ),
-                        "Predicted xP": round(
-                            float(p.get("predicted_xp", 0) or 0),
-                            2,
-                        ),
-                        "Actual points": int(
-                            float(actual.get("total_points", 0) or 0)
-                        ),
-                        "Status": auto_status.get(str(p.get("id")), "Bench"),
-                    })
-
-                with st.expander(
-                    "🪑 Predicted-team bench",
-                    expanded=False,
-                ):
-                    render_neo_table(
-                        pd.DataFrame(bench_rows),
-                        max_height=300,
-                        mobile_direct_table=True,
-                    )
         else:
             st.info(
                 "Actual GW points are not archived yet. After this Gameweek has data "
@@ -2179,12 +2340,6 @@ if actual_rows:
         best = optimize_best_possible_actual_team(actual_rows)
 
         if best:
-            b1, b2, b3, b4 = st.columns(4)
-            b1.metric("Formation", best["formation"])
-            b2.metric("Base XI points", f"{best['base_points']:.0f}")
-            b3.metric("With captain", f"{best['captain_adjusted_points']:.0f}")
-            b4.metric("Squad cost", f"£{best['cost']:.1f}M")
-
             captain = best.get("captain")
             if captain:
                 st.success(
@@ -2211,36 +2366,25 @@ if actual_rows:
                     f"{gap:.0f} pts",
                 )
 
-            # Predicted xP for hindsight players comes from the frozen all-player
-            # snapshot. It should not depend on whether a Team snapshot exists.
-            hindsight_predicted_lookup = build_historical_prediction_lookup(
-                player_snapshot,
-                selected_gw,
-            )
-
-            st.markdown("#### Perfect-hindsight starting XI")
-            best_cap_id = best["captain"].get("id") if best.get("captain") else None
-            render_neo_table(
-                player_table(
-                    best["starting_xi"],
-                    captain_id=best_cap_id,
-                    predicted_lookup=hindsight_predicted_lookup,
-                    gw=selected_gw,
-                ),
-                max_height=440,
-                mobile_direct_table=True,
-            )
-
-            with st.expander("Perfect-hindsight bench", expanded=False):
-                render_neo_table(
-                    player_table(
-                        best["bench"],
-                        predicted_lookup=hindsight_predicted_lookup,
-                        gw=selected_gw,
-                    ),
-                    max_height=320,
-                    mobile_direct_table=True,
+            best_cap_id = str(best["captain"].get("id")) if best.get("captain") else None
+            def hindsight_card(player):
+                return history_pitch_row(
+                    player.get("web_name"), _model_position(player),
+                    player.get("team_name"),
+                    int(float(player.get("total_points", 0) or 0)),
+                    "C" if str(player.get("id")) == best_cap_id else "",
                 )
+            best_xi_cards = [hindsight_card(p) for p in best["starting_xi"]]
+            best_bench_cards = [hindsight_card(p) for p in best["bench"]]
+            # Perfect hindsight uses its existing optimizer totals; presentation
+            # does not re-select the captain, squad, XI or reserve ordering.
+            render_history_pitch(
+                best_xi_cards, best_bench_cards,
+                formation=best["formation"],
+                actual_total=best["captain_adjusted_points"],
+                supplementary=[("Squad cost", f'£{best["cost"]:.1f}M')],
+                note="Perfect-hindsight benchmark only — no future results are used to train the prediction model.",
+            )
         else:
             st.warning("Could not solve a legal best-possible squad from the archived actual data.")
 
