@@ -932,6 +932,30 @@ def fetch_public_fpl_chip_history(entry_id):
     }, None
 
 
+def _fpl_import_get_with_retry(url):
+    """Fetch one public FPL resource; retry once for transient server failures.
+
+    Inputs: an FPL API URL. Dependencies: requests and time (already imported).
+    Effects: up to two read-only HTTP GETs, with a short bounded delay.
+    Does not touch Streamlit session state, player selections, or screenshot code.
+    """
+    transient_statuses = {429, 500, 502, 503, 504}
+    last_error = None
+    for attempt in range(2):
+        try:
+            response = requests.get(url, timeout=10)
+        except requests.RequestException as exc:
+            last_error = str(exc)
+            if attempt == 0:
+                time.sleep(0.35)
+                continue
+            return None, last_error
+        if response.status_code not in transient_statuses or attempt == 1:
+            return response, None
+        time.sleep(0.35)
+    return None, last_error or "Unknown FPL network error"
+
+
 def fetch_public_fpl_squad(entry_id, preferred_gw=None):
     """
     Load the latest publicly available 15-player FPL squad for an Entry ID.
@@ -947,28 +971,25 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
     if entry_id is None:
         return None, "Enter a valid positive FPL Team ID / Entry ID."
 
-    # Validate the entry first and obtain a friendly team/manager label when
-    # available. These fields are public FPL profile data.
-    try:
-        entry_response = requests.get(
-            f"{FPL_API_BASE}/entry/{entry_id}/",
-            timeout=10,
-        )
-    except requests.RequestException as exc:
-        return None, f"Could not connect to the FPL API: {exc}"
-
-    if entry_response.status_code == 404:
-        return None, "That FPL Team ID / Entry ID was not found."
-    if entry_response.status_code != 200:
-        return None, (
-            f"FPL API returned HTTP {entry_response.status_code} while "
-            "checking that Entry ID."
-        )
-
-    try:
-        entry_data = entry_response.json()
-    except ValueError:
-        return None, "FPL API returned an unreadable response for that Entry ID."
+    # FPL ID import: the public profile is OPTIONAL metadata. Its endpoint can
+    # temporarily return HTTP 503 while /event/<GW>/picks/ remains available.
+    # Dependencies: requests + public FPL API only. Effects: network reads only;
+    # this function does not mutate session state or the user's saved squad.
+    # Never treat a failed profile request as a reason to discard valid picks.
+    entry_data = {}
+    profile_response, profile_error = _fpl_import_get_with_retry(
+        f"{FPL_API_BASE}/entry/{entry_id}/"
+    )
+    if profile_response is not None:
+        if profile_response.status_code == 404:
+            return None, "That FPL Team ID / Entry ID was not found."
+        if profile_response.status_code == 200:
+            try:
+                profile_data = profile_response.json()
+                if isinstance(profile_data, dict):
+                    entry_data = profile_data
+            except ValueError:
+                pass  # Picks are authoritative for the 15-player squad.
 
     # Chip usage is public manager-history metadata. Keep it separate from squad
     # retrieval so a temporary history-endpoint failure never blocks team import.
@@ -986,14 +1007,22 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
     last_http_error = None
 
     for gw in range(start_gw, 0, -1):
-        try:
-            picks_response = requests.get(
-                f"{FPL_API_BASE}/entry/{entry_id}/event/{gw}/picks/",
-                timeout=10,
+        # A single transient 503 must not discard an otherwise available squad.
+        # Request the preferred GW, then earlier published GWs as before.
+        picks_response, picks_error = _fpl_import_get_with_retry(
+            f"{FPL_API_BASE}/entry/{entry_id}/event/{gw}/picks/"
+        )
+        if picks_response is None:
+            return None, (
+                "FPL squad-picks service is temporarily unreachable. "
+                "Your existing squad has not been changed. "
+                f"Details: {picks_error}"
             )
-        except requests.RequestException as exc:
-            return None, f"Could not connect to the FPL API: {exc}"
-
+        if picks_response.status_code in (429, 500, 502, 503, 504):
+            return None, (
+                f"FPL squad-picks service returned HTTP {picks_response.status_code} "
+                "after a retry. Please try again later; your existing squad is unchanged."
+            )
         if picks_response.status_code != 200:
             last_http_error = picks_response.status_code
             continue
@@ -3165,6 +3194,76 @@ def solve_optimal_squad(
         chip_schedule=chip_schedule,
     )
 
+
+
+def evaluate_fixed_user_squad(players, locked_player_ids, target_gws):
+    """Evaluate a complete imported/user-owned 15 without reconstructing the squad.
+
+    Inputs: normalized player pool, the exact 15 FPL IDs and selected GWs.
+    Dependencies: choose_best_weekly_xi and player_gw_xp (existing Team helpers).
+    Effects: none; does not change state, prices, transfers or model selection.
+
+    Unlike the joint squad-construction MILP, this path must not impose new
+    acquisition/availability constraints on players that the manager ALREADY owns.
+    It optimizes only legal weekly starting XIs, bench priority and captaincy.
+    """
+    from collections import Counter
+
+    ids = [str(pid) for pid in (locked_player_ids or []) if pid is not None]
+    if len(ids) != 15 or len(set(ids)) != 15:
+        return None, "A saved squad must contain 15 unique player IDs."
+
+    by_id = {str(p.get("id")): p for p in (players or []) if p.get("id") is not None}
+    missing = [pid for pid in ids if pid not in by_id]
+    if missing:
+        return None, "Saved squad players are missing from current predictions: " + ", ".join(missing)
+
+    squad = [by_id[pid] for pid in ids]
+    counts = Counter(int(p.get("element_type", 0) or 0) for p in squad)
+    if any(counts[pos] != required for pos, required in ((1, 2), (2, 5), (3, 5), (4, 3))):
+        return None, "Saved squad has an invalid position distribution (need 2 GK / 5 DEF / 5 MID / 3 FWD)."
+
+    club_counts = Counter(str(p.get("team_id") or p.get("team_name")) for p in squad)
+    if any(number > 3 for number in club_counts.values()):
+        return None, "Saved squad exceeds the three-players-per-club limit."
+
+    gws = list(target_gws or [])
+    if not gws:
+        return None, "No selected Gameweeks to evaluate."
+
+    weekly_xi_ids, weekly_captain_ids = {}, {}
+    total_xp = 0.0
+    captain_bonus_xp = 0.0
+    initial_xi, initial_bench, initial_formation = [], [], ""
+
+    for index, gw in enumerate(gws):
+        xi, bench, formation, base_xp = choose_best_weekly_xi(squad, gw)
+        if len(xi) != 11 or len(bench) != 4:
+            return None, f"No legal starting XI could be selected for GW{gw}."
+
+        captain = max(xi, key=lambda p: player_gw_xp(p, gw))
+        weekly_xi_ids[f"GW{gw}"] = [p.get("id") for p in xi]
+        weekly_captain_ids[f"GW{gw}"] = captain.get("id")
+        total_xp += base_xp
+        captain_bonus_xp += player_gw_xp(captain, gw)
+
+        if index == 0:
+            initial_xi, initial_bench, initial_formation = xi, bench, formation
+
+    return {
+        "formation": initial_formation,
+        "total_xp": round(total_xp, 2),
+        "captain_bonus_xp": round(captain_bonus_xp, 2),
+        "captain_adjusted_total_xp": round(total_xp + captain_bonus_xp, 2),
+        "squad_cost": round(sum(float(p.get("now_cost", 0) or 0) for p in squad) / 10.0, 1),
+        "starting_xi": initial_xi,
+        "bench": initial_bench,
+        "squad": squad,
+        "weekly_xi_ids": weekly_xi_ids,
+        "weekly_captain_ids": weekly_captain_ids,
+        "optimization_method": "fixed_user_squad_weekly_xi_raw_xp_v1",
+        "planned_chip_schedule": {},
+    }, None
 
 
 def user_owned_squad_budget(players, locked_player_ids, base_budget=1000):
@@ -6944,15 +7043,13 @@ if horizon_changed:
         # Lock all 15 user-owned players into the optimizer. The solver can still
         # choose the best legal XI/captain/bench for the NEW horizon, but it cannot
         # replace the squad itself.
-        owned_squad_budget = user_owned_squad_budget(
+        # A complete USER-owned squad is already purchased. Evaluate only its
+        # weekly legal XI, captain and bench; never pass it through the joint
+        # squad-construction MILP (which may reject otherwise valid owned players).
+        _candidate_squad, squad_err = evaluate_fixed_user_squad(
             all_players,
             user_squad_ids,
-            base_budget=1000,
-        )
-        _candidate_squad, squad_err = solve_optimal_squad(
-            all_players,
-            user_squad_ids,
-            budget=owned_squad_budget,
+            target_gws,
         )
 
         if squad_err or not _candidate_squad:
@@ -6961,8 +7058,8 @@ if horizon_changed:
             st.error(
                 "The saved squad could not be re-evaluated for the selected "
                 "Gameweek horizon. No previous-horizon prediction has been "
-                "shown. Please reset to the model-optimal squad or refresh "
-                "the prediction data."
+                "shown. Reason: " + str(squad_err or "No legal fixed-squad result.") +
+                " Please refresh predictions if saved player IDs are missing."
             )
             st.stop()
 
@@ -7120,34 +7217,10 @@ if load_fpl_clicked:
                 selection_card.error(validation_error)
             else:
                 st.session_state["last_fpl_entry_id"] = normalized_entry
-                imported_chip_usage = imported_squad.get("chip_usage", []) or []
-                if imported_squad.get("chip_history_loaded"):
-                    if imported_chip_usage:
-                        chip_text = ", ".join(
-                            f"GW{int(row['gw'])} {row['chip']}"
-                            for row in imported_chip_usage
-                            if row.get("gw") is not None and row.get("chip")
-                        )
-                        chip_suffix = f" Used chips detected: {chip_text}."
-                    else:
-                        chip_suffix = " No used planner chips detected yet."
-                else:
-                    chip_suffix = (
-                        " Chip history could not be loaded, so existing manual "
-                        "chip-availability settings were preserved."
-                    )
-
-                st.session_state["fpl_import_flash"] = (
-                    f"Loaded 15 players from FPL Team ID {normalized_entry} "
-                    f"(latest public squad: GW{imported_squad['gameweek']}) "
-                    f"with £{float(imported_squad.get('bank_m', 0.0) or 0.0):.1f}m in the bank."
-                    f"{chip_suffix}"
-                )
+                # The persistent owned-squad source panel below is the single
+                # confirmation of a successful FPL import. Do not render an
+                # additional transient success banner with duplicate details.
                 st.rerun()
-
-import_flash = st.session_state.pop("fpl_import_flash", None)
-if import_flash:
-    selection_card.success(f"✅ {import_flash}")
 
 saved_import = st.session_state.get("fpl_import_info")
 if (
