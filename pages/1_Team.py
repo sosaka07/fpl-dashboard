@@ -7108,7 +7108,8 @@ if horizon_changed:
         if squad_err or not _candidate_squad:
             st.error(
                 "The optimizer could not produce a valid squad for the selected "
-                "Gameweek horizon. The previous horizon has not been reused."
+                "Gameweek horizon. The previous horizon has not been reused. "
+                f"Reason: {squad_err}"
             )
             st.stop()
 

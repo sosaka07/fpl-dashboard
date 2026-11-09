@@ -2040,7 +2040,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 row = np.zeros(total_vars)
                 for i, _ in leaders:
                     row[i] = 1.0
-                add_row(row, required, np.inf)
+                # Only hard-enforce the top-scorer checklist on short horizons.
+                # Longer horizons use existing xP and performance objectives.
+                if len(target_gws) < 5:
+                    add_row(row, required, np.inf)
 
     # Keeper architecture:
     # one minimum-price backup is fixed; the MAIN goalkeeper is selected by the
@@ -2481,6 +2484,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 coeff[starter_offset + gi*n + di] = 1.0
             coeff[starter_offset + gi*n + ai] = float(len(defensive_indices))
             add_row(coeff, -np.inf, float(len(defensive_indices)))
+            
         ref = players[defensive_indices[0]]
         key = f"GW{target_gws[gi]}"
         cs = (ref.get('fixture_cs_prob_by_gw') or {}).get(key, .33)
@@ -2546,8 +2550,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
     if not primary_res.success or primary_res.x is None:
         return None, (
-            "No legal squad could be found for the selected locks and horizon. "
-            "Check budget, position limits, max-3-per-team, and player availability."
+            f"Optimizer failed: status={primary_res.status}; "
+            f"reason={primary_res.message}"
         )
 
     primary_optimum = float(np.dot(primary_xi_coeff, primary_res.x))
