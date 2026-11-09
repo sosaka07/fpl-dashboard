@@ -1,60 +1,60 @@
 {
-  "updated_utc": "2026-11-08T16:05:14.153347+00:00",
+  "updated_utc": "2026-11-09T10:00:29.764544+00:00",
   "source": "fixture_prediction_history.json",
   "scope": "diagnostic only — simplified goal-rate model, not production Dynamic FDR",
-  "completed_fixtures": 90,
+  "completed_fixtures": 100,
   "candidates": [
     {
       "decay": 1.0,
-      "tested_fixtures": 50,
-      "goal_mae": 1.01636,
-      "outcome_direction_accuracy": 0.4
+      "tested_fixtures": 60,
+      "goal_mae": 0.99992,
+      "outcome_direction_accuracy": 0.43333
     },
     {
       "decay": 0.92,
-      "tested_fixtures": 50,
-      "goal_mae": 1.0118,
-      "outcome_direction_accuracy": 0.38
+      "tested_fixtures": 60,
+      "goal_mae": 0.99713,
+      "outcome_direction_accuracy": 0.4
     },
     {
       "decay": 0.82,
-      "tested_fixtures": 50,
-      "goal_mae": 1.00882,
-      "outcome_direction_accuracy": 0.38
+      "tested_fixtures": 60,
+      "goal_mae": 0.99662,
+      "outcome_direction_accuracy": 0.38333
     },
     {
       "decay": 0.7,
-      "tested_fixtures": 50,
-      "goal_mae": 1.00582,
-      "outcome_direction_accuracy": 0.44
+      "tested_fixtures": 60,
+      "goal_mae": 0.99564,
+      "outcome_direction_accuracy": 0.43333
     }
   ],
   "recommendation": "retain_production_weights",
   "holdout": {
     "gameweeks": [
-      8,
-      9
+      9,
+      10
     ],
-    "baseline_goal_mae": 0.904963105804452,
-    "baseline_winner_accuracy": 0.45,
+    "baseline_goal_mae": 0.8553928312660652,
+    "baseline_winner_accuracy": 0.6,
     "fixtures": 20,
     "candidates": [
       {
         "decay": 0.92,
-        "goal_mae": 0.8884586836619451,
-        "winner_accuracy": 0.45,
+        "goal_mae": 0.8466351925089809,
+        "winner_accuracy": 0.55,
         "n": 20
       },
       {
         "decay": 0.82,
-        "goal_mae": 0.8735814481229844,
-        "winner_accuracy": 0.45,
+        "goal_mae": 0.8429545620774131,
+        "winner_accuracy": 0.5,
         "n": 20
       },
       {
         "decay": 0.7,
-        "goal_mae": 0.859762027349406,
-        "winner_accuracy": 0.5,
+        "goal_mae": 0.8415716683829146,
+        "winner_accuracy": 0.55,
         "n": 20
       }
     ]
