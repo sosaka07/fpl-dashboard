@@ -133,8 +133,16 @@ def hda(grid):
     return np.array([np.tril(grid,-1).sum(),np.trace(grid),np.triu(grid,1).sum()])
 
 
-def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0,outcome_weight=0.0):
+def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0,outcome_weight=0.0,
+             *, rate_modifiers=None):
     lh,la = predict_rates(model,home,away)
+    # [KEYWORD: AVAILABILITY_BEFORE_MARKET] Neutral/default inputs reproduce the
+    # validated baseline exactly. Never multiply market rates or final marginals.
+    if rate_modifiers is not None:
+        if len(rate_modifiers) != 2 or any(not math.isfinite(v) or not .95 <= v <= 1.05
+                                          for v in rate_modifiers):
+            raise ValueError('Availability rate modifiers must be bounded to +/-5%')
+        lh, la = lh * rate_modifiers[0], la * rate_modifiers[1]
     if market_rates is not None and min(market_rates)>0:
         lh,la = ((1-rate_weight)*v+rate_weight*m for v,m in zip((lh,la),market_rates))
     grid = score_grid(lh,la,model['rho'])

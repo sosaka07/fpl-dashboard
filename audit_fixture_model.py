@@ -35,6 +35,11 @@ EPS = 0.12  # percentage-point tolerance for rounded probability sums
 CALIBRATION_TOL = 0.004
 ALIAS_TOL = 0.002
 CONF_TOL = 0.02
+# [KEYWORD: JSON_AVAILABILITY_PRECISION] pandas writes ten decimal places.
+# Reconstructing a product from two rounded factors adds their rounding errors
+# to the stored product's own rounding: at most about 1.6e-10 for factors <=1.05.
+# Keep this tolerance local; probability, grid and safety-bound checks stay strict.
+AVAILABILITY_JSON_TOL = 2e-10
 
 # Current model contract.
 FULL_MARKET_WEIGHT = 0.40
@@ -343,6 +348,7 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
         # [KEYWORD: JOINT_SCORE_MODEL_AUDIT] Independently reconstruct the grid,
         # then verify all public marginals; a version label cannot waive checks.
         from models.fixture_strength import forecast, summarize
+        from models.fixture_availability import rate_modifiers
         import numpy as np
         try:
             grid = np.asarray(row.get('fixture_joint_score_grid'),dtype=float)
@@ -357,10 +363,20 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
             available = min(market_rates)>0 and sum(market_probs)>0
             if abs(rw-(joint_model['rate_weight'] if available else 0))>1e-8 or abs(ow-(joint_model['outcome_weight'] if available else 0))>1e-8:
                 raise ValueError('Blend weights do not match validated recipe')
+            modifiers = rate_modifiers(row.get('fixture_availability'),int(row['event']))
+            if not np.allclose(row.get('fixture_availability_rate_modifiers',[1.,1.]),modifiers,atol=AVAILABILITY_JSON_TOL,rtol=0):
+                raise ValueError('Availability modifiers differ from saved bounded inputs')
             expected = forecast(joint_model,home,away,market_rates if available else None,
-                               market_probs if available else None,rw,ow)
+                               market_probs if available else None,rw,ow,
+                               rate_modifiers=modifiers)
             if not np.allclose(grid,expected,atol=1e-10,rtol=0):
                 raise ValueError('Archived grid differs from trained-model prediction')
+            baseline = row.get('fixture_availability_baseline')
+            if baseline is not None:
+                unadjusted = forecast(joint_model,home,away,market_rates if available else None,
+                                      market_probs if available else None,rw,ow)
+                if not np.allclose(baseline['joint_score_grid'],unadjusted,atol=1e-10,rtol=0):
+                    raise ValueError('Saved no-availability comparison grid is inconsistent')
             stats = summarize(grid)
             if selected != '-'.join(map(str,stats['score'])):
                 raise ValueError('Headline is not the conditional joint mode')

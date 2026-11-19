@@ -1,12 +1,12 @@
 {
   "horizon": "GW11-11",
-  "generated_at_utc": "2026-11-18T12:32:06.527159+00:00",
+  "generated_at_utc": "2026-11-19T13:01:23.490863+00:00",
   "budget_millions": 100,
-  "squad_cost": 98.5,
-  "optimizer_method": "joint_squad_weekly_xi_free_hit_xi_first_v34",
+  "squad_cost": 98.6,
+  "optimizer_method": "xp_first_captain_consistent_v35",
   "policy": "One fixed squad; weekly XI/captain; no transfers or chips",
-  "predicted_xi_total": 55.14,
-  "predicted_captain_adjusted_total": 61.12,
+  "predicted_xi_total": 55.15,
+  "predicted_captain_adjusted_total": 61.13,
   "squad": [
     {
       "id": 1,
@@ -110,7 +110,7 @@
       "team_name": "Aston Villa",
       "position": "MID",
       "element_type": 3,
-      "now_cost": 54
+      "now_cost": 55
     },
     {
       "id": 8,
@@ -153,8 +153,8 @@
       ],
       "captain": "Haaland",
       "vice_captain": "De Cuyper",
-      "base_xi_xp": 55.14,
-      "captain_adjusted_xp": 61.12
+      "base_xi_xp": 55.15,
+      "captain_adjusted_xp": 61.13
     }
   },
   "optimization_audit": {
@@ -190,11 +190,14 @@
       "Rudoni",
       "E.Le Fée",
       "Raya",
-      "Mitchell",
-      "Woodman"
+      "O.Richards",
+      "Valdimarsson"
     ],
-    "stage1_raw_objective": 60.6661,
-    "stage2_raw_objective": 60.6661,
-    "stage2_performance_objective": 61.5046
+    "stage1_raw_objective": 60.6461,
+    "stage2_raw_objective": 60.6461,
+    "stage2_performance_objective": 61.4847,
+    "final_raw_objective": 60.6461,
+    "performance_sacrifice_limit": 0.3,
+    "primary_objective_basis": "single_week_existing_risk_utility"
   }
 }

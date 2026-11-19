@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 from typing import Iterable, Optional, Set
+from utils.shared_team_optimizer import OPTIMIZER_POLICY_VERSION
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 _REGISTRY_PATH = _PROJECT_ROOT / ".model_optimal_targets.json"
@@ -25,6 +26,7 @@ def _prediction_signature(prediction_path: Path = _PREDICTION_PATH):
     return {
         "mtime_ns": int(stat.st_mtime_ns),
         "size": int(stat.st_size),
+        "optimizer_policy": OPTIMIZER_POLICY_VERSION,
     }
 
 

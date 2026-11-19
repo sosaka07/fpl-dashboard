@@ -4824,7 +4824,7 @@ def apply_fixture_outcome_calibration(probs, fixture_calibration):
 
 
 
-def predict_team_match_outcomes(*, local_only=False):
+def predict_team_match_outcomes(*, local_only=False, availability_enabled=True):
 
     data_dir = DATA_DIR
 
@@ -5170,6 +5170,10 @@ def predict_team_match_outcomes(*, local_only=False):
         raw_players = [
 
             {
+                "id": element.get("id"),
+                "web_name": element.get("web_name"),
+                "news": element.get("news"),
+                "news_added": element.get("news_added"),
                 "team_name":
                     fpl_teams_map.get(
                         element.get(
@@ -7698,7 +7702,19 @@ def predict_team_match_outcomes(*, local_only=False):
         # when no active learned model is installed. Player formulas stay upstream.
         # ====================================================
         from models.fixture_production import apply_model
-        predictions = apply_model(predictions, target_gw)
+        # [KEYWORD: ACTIVE_FIXTURE_AVAILABILITY] Pass the existing bounded,
+        # role-weighted availability evidence into the active football branch.
+        # Current status flags are valid only for the next GW identified by FPL.
+        # Passing None restores the exact no-availability baseline.
+        from models.fixture_availability import build_context
+        reference_gw = next((e['id'] for e in boot_resp.get('events', []) if e.get('is_next')),None)
+        availability_context = build_context(
+            lineup_availability,target_gw,reference_gw,
+            source='cached_fpl_features' if local_only else 'fpl_bootstrap',players=raw_players,
+        )
+        if not availability_enabled:
+            availability_context = None
+        predictions = apply_model(predictions, target_gw,availability_context=availability_context)
         df_output = pd.DataFrame(
             predictions
         )
@@ -7814,7 +7830,8 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument('--local-only', action='store_true', help='Reuse local inputs; no HTTP requests')
+    parser.add_argument('--no-availability', action='store_true', help='Use the validated baseline without the prospective availability residual')
     args = parser.parse_args()
-    result = predict_team_match_outcomes(local_only=args.local_only)
+    result = predict_team_match_outcomes(local_only=args.local_only,availability_enabled=not args.no_availability)
     if result is None or result.empty:
         raise SystemExit('Fixture generation failed; downstream stages must not continue')

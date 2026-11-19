@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import numpy as np
 from models.fixture_strength import load_matches,fit_strength,predict_rates,forecast,summarize,hda
+from models.fixture_availability import fixture_context, rate_modifiers
 
 MODEL_FILE = 'fixture_strength_model.json'
 
@@ -38,7 +39,7 @@ def runtime_model(target_gw,root=Path('.')):
 # from ONE grid. Legacy analytical/MC estimates remain explicitly archived as
 # component diagnostics, rather than being relabelled as new-model simulations.
 # ==============================================================================
-def apply_model(rows,target_gw,root=Path('.')):
+def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
     model = runtime_model(target_gw,root)
     if model is None:
         return rows
@@ -50,18 +51,34 @@ def apply_model(rows,target_gw,root=Path('.')):
         has_market = min(market_rates)>0 and sum(market_probs)>0
         rw = model['rate_weight'] if has_market else 0.0
         ow = model['outcome_weight'] if has_market else 0.0
+        availability = fixture_context(availability_context,row['home_team'],row['away_team'],target_gw)
+        modifiers = rate_modifiers(availability,target_gw)
         grid=forecast(model,row['home_team'],row['away_team'],market_rates if has_market else None,
-                      market_probs if has_market else None,rw,ow)
+                      market_probs if has_market else None,rw,ow,rate_modifiers=modifiers)
         stats=summarize(grid)
-        independent_rates = predict_rates(model,row['home_team'],row['away_team'])
+        independent_rates = [v*m for v,m in zip(predict_rates(model,row['home_team'],row['away_team']),modifiers)]
         base_probs = hda(forecast(model,row['home_team'],row['away_team'],
-                                 market_rates if has_market else None,None,rw,0))
+                                 market_rates if has_market else None,None,rw,0,rate_modifiers=modifiers))
         probs=stats['probs'];leader=int(np.argmax(probs));outcome=('home','draw','away')[leader]
         selected=100*probs[leader];ordered=sorted(probs,reverse=True);margin=100*(ordered[0]-ordered[1])
         label=('Very High' if selected>=70 and margin>=30 else 'High' if selected>=55 and margin>=15
                else 'Medium' if selected>=40 and margin>=8 else 'Low')
         score='-'.join(map(str,stats['score']))
         row['legacy_fixture_forecast']=dict(source)
+        row['fixture_availability'] = availability
+        row['fixture_availability_rate_modifiers'] = list(modifiers)
+        row['fixture_availability_validation'] = (
+            'bounded_prospective; historical availability snapshots unavailable'
+            if availability is not None else 'disabled')
+        # [KEYWORD: PROSPECTIVE_AVAILABILITY_BASELINE] Save the unadjusted opinion
+        # issued at the SAME time, including its grid, for paired future scoring.
+        # Never compare this extension with a baseline refitted after the result.
+        baseline_grid = forecast(model,row['home_team'],row['away_team'],
+                                 market_rates if has_market else None,
+                                 market_probs if has_market else None,rw,ow)
+        row['fixture_availability_baseline'] = (
+            {**summarize(baseline_grid),'joint_score_grid':baseline_grid.tolist()}
+            if availability is not None else None)
         row.update(fixture_model_version=model['schema'],fixture_model_training_matches=model['training_matches'],
                    fixture_model_training_through_gw=model['current_training_through_gw'],
                    fixture_model_half_life=model['half_life'],fixture_model_ridge=model['ridge'],
@@ -132,5 +149,7 @@ def apply_model(rows,target_gw,root=Path('.')):
             row[f'conditional_sim_top{i}_prob']=None
         row['key_factor']=(f"Two-season regularized attack/defence model ({model['training_matches']} prior matches); "
                            f"market rate/outcome weights {rw:.0%}/{ow:.0%}; one coherent score distribution.")
+        if availability is not None:
+            row['key_factor'] += ' Next-GW availability affects football rates only; bounded to +/-5%, under prospective evaluation.'
         output.append(row)
     return output

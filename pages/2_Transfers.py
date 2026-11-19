@@ -2808,6 +2808,7 @@ def _active_team_target_keys(gws):
     lookup_gws = list(root_gws or gws)
     start_gw, end_gw = int(lookup_gws[0]), int(lookup_gws[-1])
     horizon_key = f"{start_gw}_{end_gw}"
+    from utils.shared_team_optimizer import OPTIMIZER_POLICY_VERSION
     registry = st.session_state.get("model_optimal_targets_by_horizon", {}) or {}
     record = registry.get(horizon_key) if isinstance(registry, dict) else None
 
@@ -2824,7 +2825,7 @@ def _active_team_target_keys(gws):
             or current_mtime is None
             or abs(float(record_mtime) - float(current_mtime)) < 1e-6
         )
-        if len(ids) == 15 and same_snapshot:
+        if len(ids) == 15 and same_snapshot and record.get('optimizer_policy') == OPTIMIZER_POLICY_VERSION:
             return set(ids)
 
     # Separate browser tabs create separate Streamlit sessions.  Use Team's
@@ -2839,7 +2840,7 @@ def _active_team_target_keys(gws):
     # same deterministic target with the shared Team optimizer, persist it, and
     # continue planning from the user's OWN loaded squad toward that destination.
     # This computation is horizon/snapshot specific and runs only on a cache miss.
-    _compute_key = f"{start_gw}_{end_gw}"
+    _compute_key = f"{start_gw}_{end_gw}_{OPTIMIZER_POLICY_VERSION}"
     _attempted = st.session_state.setdefault("_transfer_target_compute_attempted", set())
     if _compute_key not in _attempted:
         _attempted.add(_compute_key)

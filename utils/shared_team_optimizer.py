@@ -14,6 +14,8 @@ from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 
+OPTIMIZER_POLICY_VERSION = 'xp_first_captain_consistent_v35'
+
 
 def extract_gw_xp_map(p, target_gws, optimizer=False):
     """
@@ -1635,10 +1637,16 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 if p.get('element_type') == 1
                 else gw_w
             )
+            # [KEYWORD: SELECTED_HORIZON_XP_AUTHORITY] Multiweek Stage 1 values
+            # the points actually displayed, including a full GK slot per week.
+            # Role/form and future keeper planning remain secondary preferences.
+            primary_xp = (selection_xp_by_gw[gi,i] if len(target_gws)==1
+                          else xp_by_gw[gi,i])
+            primary_week_weight = player_week_weight if len(target_gws)==1 else gw_w
 
             if planned_chip == 'Bench Boost':
                 weighted_xi_coeff[i] += xp_val * player_week_weight
-                primary_xi_coeff[i] += selection_xp_by_gw[gi, i] * player_week_weight
+                primary_xi_coeff[i] += primary_xp * primary_week_weight
                 performance_xi_coeff[i] += xp_val * player_week_weight
             else:
                 weighted_xi_coeff[i] += (
@@ -1648,7 +1656,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                     xp_val * player_week_weight * (1.0 - bench_w)
                 )
                 primary_xi_coeff[start + i] += (
-                    selection_xp_by_gw[gi, i] * player_week_weight
+                    primary_xp * primary_week_weight
                 )
                 performance_xi_coeff[start + i] += (
                     (selection_xp_by_gw[gi, i] if len(target_gws) == 1 else xp_val) * player_week_weight
@@ -1661,7 +1669,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 xp_val * gw_w * captain_multiplier
             )
             primary_xi_coeff[captain_start + i] += (
-                selection_xp_by_gw[gi, i] * gw_w * captain_multiplier
+                primary_xp * gw_w * captain_multiplier
             )
             performance_xi_coeff[captain_start + i] += (
                 (selection_xp_by_gw[gi, i] if len(target_gws) == 1 else xp_val) * gw_w * captain_multiplier
@@ -1698,9 +1706,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             weighted_xi_coeff[start + i] += (
                 value * keeper_week_weight * KEEPER_FUTURE_WEEK_WEIGHT
             )
-            primary_xi_coeff[start + i] += (
-                value * keeper_week_weight
-            )
+            if len(target_gws)==1:
+                primary_xi_coeff[start + i] += value * keeper_week_weight
             performance_xi_coeff[start + i] += (
                 value * keeper_week_weight
             )
@@ -2346,6 +2353,16 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         coeff = np.zeros(total_vars); coeff[captain_start:captain_end] = 1.0
         add_row(coeff, 1, 1)
 
+        if len(target_gws)>1:
+            # [KEYWORD: CAPTAIN_MATCHES_DISPLAYED_XP] The selected captain's
+            # raw xP must be at least each starter's xP. This linear constraint
+            # holds through EVERY tie-break stage, including Triple Captain.
+            for i in range(n):
+                coeff = np.zeros(total_vars)
+                coeff[captain_start:captain_end] = xp_by_gw[gi,:]
+                coeff[start+i] -= xp_by_gw[gi,i]
+                add_row(coeff,0,np.inf)
+
         for i in range(n):
             # Starter_i <= Squad_i
             coeff = np.zeros(total_vars)
@@ -2422,7 +2439,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                     risk = disadvantage * max(0.0, conceded - 1.4) * 0.16
                 penalty = min(2.0 if pos in (1, 2) else .25, risk) * float(weights.get(key,1.0))
                 ix = starter_offset + gi*n + i
-                primary_xi_coeff[ix] -= penalty
+                # Matchup risk belongs in the bounded secondary preference;
+                # the multiweek primary objective is published expected points.
                 performance_xi_coeff[ix] -= penalty
                 weighted_xi_coeff[ix] -= penalty
 
@@ -2457,7 +2475,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         # larger when a difficult fixture makes clean-sheet returns co-move.
         risk = max(0.0, conceded-0.9)*0.42 + max(0.0, .45-clean_sheet)*1.05
         penalty = min(1.45, risk) * float(weights.get(key, 1.0))
-        primary_xi_coeff[index] -= penalty
+        if len(target_gws)==1:
+            primary_xi_coeff[index] -= penalty
         performance_xi_coeff[index] -= penalty
         weighted_xi_coeff[index] -= penalty
 
@@ -2497,7 +2516,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         # fixtures already have lower CS expectations, so cap the adjustment.
         risk = min(2.1, max(.65, 1.0 + 1.65 * max(0.0, cs)))
         penalty = risk * float(weights.get(key, 1.0))
-        for objective in (primary_xi_coeff, performance_xi_coeff, weighted_xi_coeff):
+        objectives = ((primary_xi_coeff,performance_xi_coeff,weighted_xi_coeff)
+                      if len(target_gws)==1 else (performance_xi_coeff,weighted_xi_coeff))
+        for objective in objectives:
             objective[variable_index] -= penalty
 
     A = sparse_vstack(rows, format="csr")
@@ -2520,24 +2541,18 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # Free Hit / best-team-for-this-week problem, so raw fixture-specific xP
     # must dominate, while a capped 0.30-point near-tie allows repeatability
     # and minutes evidence to decide between otherwise close Free Hit teams.
-    # Multi-GW horizons can accept a small amount of theoretical rotation xP
-    # when that buys a materially stronger, more stable core XI.  The Stage-1
-    # raw-xP floor still caps the sacrifice, so this cannot override a clearly
-    # superior football projection.
+    # Multi-GW evidence is limited to 0.10 weighted points per selected week.
+    # Future keeper value, matchup risk and defensive correlation stay inside
+    # that secondary window, rather than changing the primary xP reference.
     single_gw_free_hit_mode = len(target_gws) == 1
     if single_gw_free_hit_mode:
         PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.30
-    elif len(target_gws) >= 8:
-        # Deep-horizon raw xP is inherently less certain because today's form,
-        # role and team strength cannot be assumed unchanged 8-13 weeks ahead.
-        # Give Stage 2 a slightly wider robustness window there, while canonical
-        # xP remains the hard Stage-1 reference and still limits the sacrifice.
-        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 1.35
     else:
-        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 1.15
-    BUDGET_TIEBREAK_TOLERANCE_PER_GW = (
-        0.01 if single_gw_free_hit_mode else 0.02
-    )
+        # [KEYWORD: BOUNDED_CONSISTENCY_TIEBREAK] Evidence can choose a near-tie,
+        # not trade away 1+ projected point per week. Banked cash is never a goal
+        # in itself; useful spending competes in the protected Stage-1 objective.
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.10
+    BUDGET_TIEBREAK_TOLERANCE_PER_GW = 0.01
 
     _milp_options = {"presolve": True, "mip_rel_gap": 0.0005}
     primary_res = milp(
@@ -2603,7 +2618,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             np.array(lbs),
             [
                 performance_optimum - budget_tolerance,
-                performance_raw_score - budget_tolerance,
+                max(primary_optimum-performance_close_call,performance_raw_score-budget_tolerance),
             ],
         ),
         np.append(np.array(ubs), [np.inf, np.inf]),
@@ -2768,11 +2783,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         if planned_chip == 'Bench Boost':
             horizon_xp += sum(player_gw_xp(p, gw) for p in week_bench)
 
-        captain = (
-            next((p for p in xi if str(p.get('id')) == optimized_captain_ids[gw]), None)
-            if len(target_gws) > 1 else
-            max(xi, key=lambda p: fixed_squad_decision_xp(p, gw), default=None)
-        )
+        captain = max(xi,key=lambda p:player_gw_xp(p,gw),default=None)
         if captain is not None:
             weekly_captain[f"GW{gw}"] = captain.get('id')
             captain_copies = 2.0 if planned_chip == 'Triple Captain' else 1.0
@@ -2820,7 +2831,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
-        "optimization_method": "joint_squad_weekly_xi_free_hit_xi_first_v34",
+        "optimization_method": OPTIMIZER_POLICY_VERSION,
         "optimization_audit": {
             "candidate_pool_size": int(n),
             "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
@@ -2828,6 +2839,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "stage1_raw_objective": round(primary_optimum, 4),
             "stage2_raw_objective": round(performance_raw_score, 4),
             "stage2_performance_objective": round(performance_optimum, 4),
+            "final_raw_objective": round(float(np.dot(primary_xi_coeff,res.x)),4),
+            "performance_sacrifice_limit": round(performance_close_call,4),
+            "primary_objective_basis": 'single_week_existing_risk_utility' if single_gw_free_hit_mode else 'displayed_xi_and_captain_xp',
         },
         "keeper_pair_audit": keeper_pair_audit,
         "keeper_planning_gws": keeper_future_gws,

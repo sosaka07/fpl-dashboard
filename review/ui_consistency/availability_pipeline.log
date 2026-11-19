@@ -1,0 +1,30 @@
+[Fixture Calibration] fixture_progressive_lambda_v2_guarded | Home λ ×1.0000 | Away λ ×1.0000 | samples=90
+[Outcome Calibration] fixture_outcome_self_calibration_v2_5gw | active=False | H ×1.0000 | D ×1.0000 | A ×1.0000 | samples=90
+[Source Weight Calibration] fixture_source_weight_self_calibration_v1 | active=False | analytic=0.5500 | MC=0.4500 | samples=60
+[Market Gate Calibration] fixture_market_gate_self_calibration_v1 | active=True | aligned=0.4609 | neutral=0.2000 | conflict=0.0000 | samples=60
+[Totals/Dispersion Calibration] fixture_totals_dispersion_self_calibration_v1 | active=False | alpha ×1.0000 | samples=90
+[Clean Sheet Calibration] fixture_clean_sheet_self_calibration_v2_holdout | active=False | home ×1.0000 | away ×1.0000 | samples=90/90
+[Confidence Calibration] fixture_confidence_self_calibration_v1 | active=False | scale ×1.0000 | samples=70
+[Live Team Form] 100 completed prior-GW matches available for GW11.
+[Live xG Process] 200 team-match xG observations available before GW11.
+[Opponent-Adjusted xG Ratings] active=True | latent_share=0.70 | prior_matches=3.0 | recency_decay=0.90
+[Adaptive Dixon-Coles] active=True | rho=-0.0129 | raw_fit=0.0200 | sample_weight=0.529 | samples=90
+[Learned Home Advantage] factor=1.0066 | baseline=1.0500 | sample_weight=0.500 | matches=100
+[Lineup Availability] active=True | affected_teams=15 | max_attack_penalty=5.00% | max_defence_penalty=5.00%
+======================================================================
+Successfully generated 10 predictions.
+Gameweek: 11
+Saved: fpl_fixture_predictions.json
+======================================================================
+    home_team      away_team final_predicted_score  predicted_home_xg  predicted_away_xg  home_win_prob  draw_prob  away_win_prob  exact_score_prob  outcome_confidence confidence_label
+  Aston Villa     Sunderland                   1-0              1.725              1.074          52.17      24.95          22.89             10.14               52.17           Medium
+  Bournemouth  Nott'm Forest                   1-0              1.615              1.096          48.82      26.11          25.06             10.29               48.82           Medium
+    Brentford        Everton                   1-0              1.557              1.158          46.07      25.99          27.94              9.88               46.07           Medium
+      Chelsea          Leeds                   1-0              1.657              1.131          49.62      25.16          25.22             10.02               49.62           Medium
+Coventry City Crystal Palace                   2-1              1.585              1.337          42.08      25.85          32.07              8.68               42.08           Medium
+    Hull City       Brighton                   0-1              0.988              1.792          19.35      23.11          57.55             11.58               57.55             High
+    Liverpool        Man Utd                   2-1              1.922              1.265          52.70      22.92          24.39              9.84               52.70           Medium
+     Man City         Fulham                   2-0              2.111              0.939          65.05      19.92          15.03             10.72               65.05             High
+    Newcastle        Arsenal                   0-1              0.985              1.758          19.96      23.73          56.31             11.53               56.31             High
+        Spurs   Ipswich Town                   2-1              1.894              1.075          57.32      22.57          20.11             10.56               57.32             High
+PASS: normal offline entry point generated and audited all ten fixtures with availability.

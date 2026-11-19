@@ -26,6 +26,7 @@ from utils.model_target_registry import save_model_optimal_target
 from utils.shared_team_optimizer import (
     solve_joint_squad_and_xi as shared_solve_joint_squad_and_xi,
     load_all_players as shared_load_all_players,
+    OPTIMIZER_POLICY_VERSION,
 )
 
 # Premier League season boundary. The actual selectable range is detected
@@ -6980,6 +6981,10 @@ if not all_players:
 # user deliberately built.
 active_state_key = f"{start_gw}_{end_gw}"
 team_squad_mode = st.session_state.get("team_squad_mode", "model")
+if team_squad_mode == 'model':
+    # [KEYWORD: MODEL_POLICY_CACHE] Recompute model defaults after a policy
+    # update; preserve user-owned squad identities and their normal workflow.
+    active_state_key += f'_{OPTIMIZER_POLICY_VERSION}'
 user_squad_ids = [
     pid
     for pid in (st.session_state.get("persisted_user_team_squad_ids", []) or [])
@@ -7602,7 +7607,8 @@ if (
     if len(_target_ids) == 15:
         _horizon_key = f"{int(target_gws[0])}_{int(target_gws[-1])}"
         _targets = dict(st.session_state.get("model_optimal_targets_by_horizon", {}) or {})
-        _targets[_horizon_key] = {"player_ids": list(_target_ids), "prediction_mtime": _prediction_mtime}
+        _targets[_horizon_key] = {"player_ids": list(_target_ids), "prediction_mtime": _prediction_mtime,
+                                  "optimizer_policy": OPTIMIZER_POLICY_VERSION}
         st.session_state["model_optimal_targets_by_horizon"] = _targets
         # Team and Transfers can be open in separate browser tabs, which means
         # separate Streamlit session_state objects. Persist only this deterministic
