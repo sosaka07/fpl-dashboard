@@ -24,6 +24,7 @@ import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 from utils.model_target_registry import load_model_optimal_target, save_model_optimal_target
 from utils.shared_team_optimizer import compute_model_optimal_target
+from utils.chip_transfer_plan import build_chip_transfer_plan
 
 
 st.set_page_config(
@@ -6854,6 +6855,16 @@ with st.sidebar:
     )
 
     st.markdown("### 💰 Transfer state")
+    # [KEYWORD: TRANSFER_CHIP_MODE] Explicit previews only; never overwrite the
+    # uploaded owned squad, spend FTs, or carry a Free Hit squad into later GWs.
+    if 'transfer_chip_mode' not in st.session_state:
+        st.session_state['transfer_chip_mode'] = st.session_state.get('persisted_transfer_chip_mode', 'Normal transfers')
+    transfer_chip_mode = st.radio(
+        'Transfer mode', ['Normal transfers', 'Free Hit', 'Wildcard'],
+        key='transfer_chip_mode',
+        help='The chip is activated in the start Gameweek. Free Hit targets that week; Wildcard targets the selected horizon.',
+    )
+    st.session_state['persisted_transfer_chip_mode'] = transfer_chip_mode
     starting_itb = st.number_input(
         "Money in the bank (£m)",
         min_value=0.0,
@@ -7375,6 +7386,31 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         c2.metric("Squad value", f"£{total_cost:.1f}M")
         c3.metric("Money in bank", f"£{starting_itb:.1f}M")
 
+    chip_budget_m = None
+    chip_signature = None
+    if transfer_chip_mode != 'Normal transfers':
+        # [KEYWORD: CHIP_PURCHASE_POWER] Market value is only a starting estimate.
+        # Official sell values may differ; the user supplies the available total.
+        if 'transfer_chip_budget' not in st.session_state and 'persisted_transfer_chip_budget' in st.session_state:
+            st.session_state['transfer_chip_budget'] = st.session_state['persisted_transfer_chip_budget']
+        chip_budget_m = st.number_input(
+            'Total chip budget (£m)', min_value=1.0, max_value=150.0,
+            value=round(sum(get_cost_m(p) for p in my_squad) + starting_itb, 1) if len(my_squad) == 15 else 100.0,
+            step=0.1, key='transfer_chip_budget',
+            help='Total available after selling the squad plus money in the bank. Enter 100.6 for £100.6m; do not add the bank twice.',
+        )
+        st.session_state['persisted_transfer_chip_budget'] = float(chip_budget_m)
+        st.caption(
+            f'{transfer_chip_mode} in GW{target_gws[0]} · Unlimited transfers · No points deducted. '
+            + ('The original squad returns the following week.' if transfer_chip_mode == 'Free Hit'
+               else 'Buy the new permanent squad now; optimize weekly lineups through the selected end Gameweek.')
+        )
+        chip_signature = (
+            tuple(sorted(player_key(p) for p in my_squad)), tuple(target_gws),
+            transfer_chip_mode, int(round(chip_budget_m * 10)),
+            os.path.getmtime('fpl_predictions_latest.json'),
+        )
+
     # ----------------------------------------------------------------------
     # SQUAD DECISION BOARD + PLAYER COMPARISON
     # These are presentation/decision-support layers only. They do not alter
@@ -7606,6 +7642,16 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         if not valid:
             return False, error
 
+        if transfer_chip_mode != 'Normal transfers':
+            try:
+                with st.spinner('Optimizing unlimited-transfer chip squad…'):
+                    plan = build_chip_transfer_plan(my_squad, target_gws, transfer_chip_mode, chip_budget_m)
+                st.session_state['transfer_chip_plan'] = plan
+                st.session_state['transfer_chip_signature'] = chip_signature
+                return True, None
+            except ValueError as exc:
+                return False, str(exc)
+
         progress_bar = None
         progress_text = None
         progress_callback = None
@@ -7662,6 +7708,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
     # useful after navigation. This runs only once for each exported squad.
     if (
         team_import_payload
+        and transfer_chip_mode == 'Normal transfers'
         and team_import_payload.get("auto_build_route")
         and len(my_squad) == 15
         and st.session_state.get("_auto_route_import_token")
@@ -7682,7 +7729,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
 
 
     if st.button(
-        "🚀 Build / Refresh My Transfer Route",
+        "🚀 Build / Refresh My Transfer Route" if transfer_chip_mode == 'Normal transfers' else f'🚀 Generate {transfer_chip_mode} Squad',
         type="primary",
         width="stretch",
     ):
@@ -7690,7 +7737,38 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         if not ok:
             st.error(error)
         else:
-            st.success("Transfer route generated.")
+            st.success('Transfer route generated.' if transfer_chip_mode == 'Normal transfers' else f'{transfer_chip_mode} squad generated.')
+
+    chip_plan = st.session_state.get('transfer_chip_plan')
+    if (transfer_chip_mode != 'Normal transfers' and chip_plan
+            and st.session_state.get('transfer_chip_signature') == chip_signature):
+        result = chip_plan['result']
+        st.markdown(f"### {transfer_chip_mode} · GW{chip_plan['gws'][0]}" )
+        st.write(
+            f"**{len(chip_plan['changes'])} transfers now** · Squad £{result['squad_cost']:.1f}m · "
+            f"Remaining £{chip_plan['remaining_m']:.1f}m · "
+            f"Projected {result['captain_adjusted_total_xp']:.2f} xP including captaincy"
+        )
+        if chip_plan['changes']:
+            render_neo_table(pd.DataFrame([
+                {'Out': sold.get('web_name'), 'In': bought.get('web_name'),
+                 'Buy price': f"£{get_cost_m(bought):.1f}m"}
+                for sold, bought in chip_plan['changes']
+            ]), max_height=520, compact=True)
+        else:
+            st.info('Your selected squad already matches the optimized chip squad.')
+        st.markdown('#### Full chip squad')
+        render_neo_table(pd.DataFrame([
+            {'Player': p.get('web_name'), 'Team': p.get('team_name'),
+             'Pos': POS_MAP.get(get_position_id(p), '—'), 'Price': f"£{get_cost_m(p):.1f}m"}
+            for p in result['squad']
+        ]), max_height=650, compact=True)
+        by_id = {str(p['id']): p.get('web_name', '—') for p in result['squad']}
+        render_neo_table(pd.DataFrame([
+            {'GW': gw, 'Captain': by_id.get(str(result['weekly_captain_ids'].get(f'GW{gw}')), '—'),
+             'Starting XI': ', '.join(by_id[str(pid)] for pid in result['weekly_xi_ids'].get(f'GW{gw}', []))}
+            for gw in chip_plan['gws']
+        ]), max_height=520, compact=True)
 
 
 
@@ -7709,7 +7787,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
 shadow_hit_route = None
 shadow_hit_advantage = 0.0
 
-route = st.session_state.get("transfer_route")
+route = st.session_state.get("transfer_route") if transfer_chip_mode == 'Normal transfers' else None
 signature = st.session_state.get("transfer_route_signature")
 current_signature = (
     tuple(sorted(player_key(p) for p in my_squad)),

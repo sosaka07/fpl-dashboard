@@ -49,6 +49,8 @@ def main():
                 assert 'Captain Score' in captain_markup
                 for page in ('pages/1_Team.py','pages/2_Transfers.py','pages/3_History.py'):
                     print('Rendering '+page,flush=True)
+                    if page == 'pages/2_Transfers.py':
+                        app.session_state['persisted_transfer_squad_ids'] = list(custom_target)
                     app.switch_page(page).run(timeout=60)
                     report[page] = [e.message for e in app.exception]
                     if page=='pages/1_Team.py':
@@ -63,7 +65,32 @@ def main():
                         assert app.button(key='capture_team_screenshot_mode') is not None
                         app.button(key='exit_team_screenshot_mode').click().run(timeout=60)
                         report['team_screenshot_exit']=[e.message for e in app.exception]
+                        # [KEYWORD: BUDGET_CHIP_SMOKE] Custom budgets must not
+                        # overwrite standard model history/registry records.
+                        protected = {name: (sandbox/name).read_bytes() for name in
+                                     ('fpl_prediction_history.json', '.model_optimal_targets.json') if (sandbox/name).exists()}
+                        app.number_input(key='team_extra_budget').set_value(0.6).run(timeout=60)
+                        report['team_custom_budget']=[e.message for e in app.exception]
+                        assert app.session_state['squad_data']['squad_cost'] <= 100.6
+                        custom_target = {str(p['id']) for p in app.session_state['squad_data']['squad']}
+                        for name, content in protected.items():
+                            assert (sandbox/name).read_bytes() == content, name+' changed for custom budget'
                     if page=='pages/2_Transfers.py':
+                        for mode in ('Wildcard', 'Free Hit'):
+                            app.radio(key='transfer_chip_mode').set_value(mode).run(timeout=60)
+                            app.number_input(key='transfer_chip_budget').set_value(100.6).run(timeout=60)
+                            generate = next(b for b in app.button if b.label == f'🚀 Generate {mode} Squad')
+                            generate.click().run(timeout=60)
+                            report['chip_'+mode]=[e.message for e in app.exception]
+                            assert not app.error, [e.value for e in app.error]
+                            plan=app.session_state['transfer_chip_plan']
+                            assert plan['mode']==mode and plan['result']['squad_cost']<=100.6
+                            assert len(plan['result']['squad'])==15
+                            if mode=='Wildcard':
+                                assert {str(p['id']) for p in plan['result']['squad']}==custom_target
+                            else:
+                                assert len(plan['gws'])==1
+                        app.radio(key='transfer_chip_mode').set_value('Normal transfers').run(timeout=60)
                         app.sidebar.radio(key='transfers_subview').set_value('Buy, Monitor, Sell, Avoid').run(timeout=60)
                         report['market_board_table']=[e.message for e in app.exception]
                         assert not any('market_view_all_' in str(b.key) for b in app.button)

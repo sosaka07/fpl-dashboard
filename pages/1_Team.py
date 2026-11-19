@@ -6952,6 +6952,18 @@ st.sidebar.info(
 )
 
 # Selected-range pool powers the existing optimizer.
+# [KEYWORD: TEAM_BUILD_BUDGET] Budget is purchase power, independent of owned
+# players/locks. Keep the canonical £100m history and target registry separate.
+if 'team_extra_budget' not in st.session_state:
+    st.session_state['team_extra_budget'] = st.session_state.get('persisted_team_extra_budget', 0.0)
+extra_budget = st.sidebar.number_input(
+    'Extra budget above £100m (£m)', min_value=0.0, max_value=50.0,
+    step=0.1, key='team_extra_budget',
+    help='Enter 0.6 for a total squad-building budget of £100.6m. Selected players remain locked.',
+)
+st.session_state['persisted_team_extra_budget'] = float(extra_budget)
+team_build_budget = 1000 + int(round(extra_budget * 10))
+st.sidebar.caption(f'Total squad budget: £{team_build_budget / 10:.1f}m')
 all_players = shared_load_all_players(raw_data, target_gws)
 
 # Full remaining-season pool powers chip comparisons without restricting the
@@ -6984,7 +6996,7 @@ team_squad_mode = st.session_state.get("team_squad_mode", "model")
 if team_squad_mode == 'model':
     # [KEYWORD: MODEL_POLICY_CACHE] Recompute model defaults after a policy
     # update; preserve user-owned squad identities and their normal workflow.
-    active_state_key += f'_{OPTIMIZER_POLICY_VERSION}'
+    active_state_key += f'_{OPTIMIZER_POLICY_VERSION}_{team_build_budget}'
 user_squad_ids = [
     pid
     for pid in (st.session_state.get("persisted_user_team_squad_ids", []) or [])
@@ -7039,7 +7051,7 @@ if horizon_changed:
                 [],
                 None,
                 None,
-                1000,
+                team_build_budget,
             )
             while not _future.done():
                 _elapsed = max(0.0, time.perf_counter() - _solve_started)
@@ -7083,18 +7095,18 @@ if horizon_changed:
         # from the user's owned squad so Transfer Planner can converge toward the
         # exact same-horizon Team solution without mistaking an imported squad for
         # the model optimum.
-        st.session_state["persisted_model_optimal_team_ids"] = list(
-            st.session_state["persisted_team_squad_ids"]
-        )
-        st.session_state["persisted_model_optimal_horizon"] = (
-            int(target_gws[0]), int(target_gws[-1])
-        )
-
-        archive_single_gw_model_prediction(
-            st.session_state.squad_data,
-            target_gws,
-            locked_player_ids=[],
-        )
+        if team_build_budget == 1000:
+            st.session_state["persisted_model_optimal_team_ids"] = list(
+                st.session_state["persisted_team_squad_ids"]
+            )
+            st.session_state["persisted_model_optimal_horizon"] = (
+                int(target_gws[0]), int(target_gws[-1])
+            )
+            archive_single_gw_model_prediction(
+                st.session_state.squad_data,
+                target_gws,
+                locked_player_ids=[],
+            )
 
     # Mark this horizon as active ONLY after a successful fresh solve.
     st.session_state.active_gw_key = active_state_key
@@ -7117,7 +7129,7 @@ selection_card.markdown("#### 📌 Build, Import or Reset Squad")
 selection_card.write(
     f"Search and lock mandatory players for **{gw_range_label}**. "
     "If fewer than 15 players are selected, Auto-Fill completes the squad under "
-    "the normal **£100.0m** budget. If you enter all 15 players from your current "
+    f"selected **£{team_build_budget / 10:.1f}m** budget. If you enter all 15 players from your current "
     "FPL squad, its live team value may be above £100m after price rises."
 )
 
@@ -7516,12 +7528,12 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
     with st.spinner("Optimizing squad with locked selections..."):
         # A complete 15-player selection represents the user's EXISTING squad,
         # whose current market value may legitimately be above £100m after price
-        # rises. Partial selections still ask the model to fill/suggest players,
-        # so those remain under the normal £100m squad-building budget.
+        # rises. Partial selections ask the model to fill/suggest players under
+        # the explicitly selected Team budget (default £100m).
         selected_budget = user_owned_squad_budget(
             all_players,
             chosen_ids,
-            base_budget=1000,
+            base_budget=team_build_budget,
         )
         result, err = solve_optimal_squad(
             all_players,
@@ -7572,7 +7584,7 @@ if selection_card.button("🚀 Auto-Generate Team", type="primary"):
             st.session_state.pop('manual_chip_strategy', None)
             st.session_state.pop('manual_chip_strategy_signature', None)
 
-            saved_to_history = archive_single_gw_model_prediction(
+            saved_to_history = team_build_budget == 1000 and archive_single_gw_model_prediction(
                 result,
                 target_gws,
                 locked_player_ids=chosen_ids,
@@ -7595,6 +7607,7 @@ squad_data = st.session_state.get("squad_data")
 # the SAME destination. This is session-local planning state only.
 if (
     st.session_state.get("team_squad_mode", "model") == "model"
+    and team_build_budget == 1000
     and isinstance(squad_data, dict)
     and len(list(squad_data.get("squad", []) or [])) == 15
     and target_gws
@@ -7797,6 +7810,7 @@ if squad_data:
         # Archive the actual model XI/captain visible on the pitch, not only
         # the preliminary optimizer solve. Never archive user custom edits.
         if (len(target_gws) == 1
+                and team_build_budget == 1000
                 and st.session_state.get('team_squad_mode', 'model') == 'model'
                 and not custom_active):
             archive_displayed_single_gw_team(

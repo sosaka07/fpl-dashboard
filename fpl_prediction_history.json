@@ -71343,7 +71343,7 @@
   "11": {
     "latest": {
       "gw": 11,
-      "saved_at_utc": "2026-11-19T15:53:11.207562+00:00",
+      "saved_at_utc": "2026-11-19T16:22:30.099247+00:00",
       "model_version": "xp_first_soft_opposition_v36",
       "formation": "4-3-3",
       "squad_cost": 98.6,
@@ -71351,6 +71351,8 @@
       "captain_id": 411,
       "captain_name": "Haaland",
       "captain_xp": 5.97,
+      "vice_captain_id": 115,
+      "vice_captain_name": "De Cuyper",
       "captain_adjusted_xp": 61.13,
       "starting_xi": [
         {
@@ -71548,14 +71550,14 @@
           "predicted_xp": 4.88
         },
         {
-          "id": 504,
-          "web_name": "Vuskovic",
-          "team_name": "Brighton",
-          "team_id": "Brighton",
+          "id": 8,
+          "web_name": "Calafiori",
+          "team_name": "Arsenal",
+          "team_id": "Arsenal",
           "element_type": 2,
           "position": "DEF",
-          "now_cost": 53,
-          "predicted_xp": 4.8
+          "now_cost": 59,
+          "predicted_xp": 4.78
         },
         {
           "id": 124,
@@ -71578,14 +71580,14 @@
           "predicted_xp": 4.77
         },
         {
-          "id": 183,
-          "web_name": "Rudoni",
-          "team_name": "Coventry City",
-          "team_id": "Coventry City",
+          "id": 45,
+          "web_name": "McGinn",
+          "team_name": "Aston Villa",
+          "team_id": "Aston Villa",
           "element_type": 3,
           "position": "MID",
-          "now_cost": 49,
-          "predicted_xp": 4.4
+          "now_cost": 55,
+          "predicted_xp": 4.76
         },
         {
           "id": 411,
@@ -71628,24 +71630,24 @@
           "predicted_xp": 0.43
         },
         {
-          "id": 45,
-          "web_name": "McGinn",
-          "team_name": "Aston Villa",
-          "team_id": "Aston Villa",
-          "element_type": 3,
-          "position": "MID",
-          "now_cost": 55,
-          "predicted_xp": 4.76
-        },
-        {
-          "id": 8,
-          "web_name": "Calafiori",
-          "team_name": "Arsenal",
-          "team_id": "Arsenal",
+          "id": 504,
+          "web_name": "Vuskovic",
+          "team_name": "Brighton",
+          "team_id": "Brighton",
           "element_type": 2,
           "position": "DEF",
-          "now_cost": 59,
-          "predicted_xp": 4.78
+          "now_cost": 53,
+          "predicted_xp": 4.8
+        },
+        {
+          "id": 183,
+          "web_name": "Rudoni",
+          "team_name": "Coventry City",
+          "team_id": "Coventry City",
+          "element_type": 3,
+          "position": "MID",
+          "now_cost": 49,
+          "predicted_xp": 4.4
         },
         {
           "id": 542,
@@ -71657,7 +71659,10 @@
           "now_cost": 57,
           "predicted_xp": 4.06
         }
-      ]
+      ],
+      "source": "run_pipeline.py -> gen_team.py",
+      "snapshot_id": "020f637d7f7289084863",
+      "snapshot_role": "pipeline_generated_team"
     },
     "canonical": {
       "gw": 11,
@@ -71980,7 +71985,7 @@
       ],
       "source": "run_pipeline.py -> gen_team.py"
     },
-    "run_count": 18,
+    "run_count": 19,
     "reruns": [
       {
         "gw": 11,
