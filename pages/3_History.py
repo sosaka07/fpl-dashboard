@@ -17,7 +17,8 @@ import streamlit as st
 import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
-from utils.ui import load_css, render_mobile_bottom_dock, render_page_logo
+from utils.ui import load_css, render_mobile_bottom_dock, render_page_logo, render_neo_table
+from utils.fixture_confidence import fixture_confidence, percent
 
 
 st.set_page_config(
@@ -271,295 +272,14 @@ st.markdown(
 
 
 
-def _history_mobile_columns(df):
-    """Pick the most useful audit fields for the default phone card view."""
-    columns = list(df.columns)
-
-    groups = [
-        ["C", "Player", "Pos", "Team", "Price", "Predicted xP", "Pred xP", "Actual pts", "Actual points", "xP error"],
-        ["GW", "Fixture", "Prediction", "Predicted", "Actual", "Result", "Outcome", "Exact", "Exact?", "Outcome correct"],
-        ["Position", "Team", "N", "Pred Avg", "Actual Avg", "MAE", "RMSE", "Bias"],
-        ["Group", "N", "xG Pred", "xG Actual", "xG Bias", "xA Pred", "xA Actual", "xA Bias"],
-    ]
-
-    selected = []
-    for preferred in groups:
-        overlap = [c for c in preferred if c in columns]
-        if len(overlap) >= 2:
-            selected = overlap
-            break
-
-    if not selected:
-        # Preserve the first identifying column, then favour common audit metrics.
-        preferred = [
-            columns[0] if columns else None,
-            "Player", "Team", "N", "Predicted xP", "Pred xP", "Actual pts",
-            "Actual points", "MAE", "RMSE", "Bias", "Score", "Result",
-        ]
-        selected = [c for c in preferred if c in columns]
-
-    # Fill remaining slots in source order so no table becomes context-free.
-    for col in columns:
-        if col not in selected:
-            selected.append(col)
-        if len(selected) >= 8:
-            break
-
-    return selected[:8]
-
-
-def _history_mobile_cards_html(display_df, max_height):
-    if display_df is None or display_df.empty:
-        return ""
-
-    visible_cols = _history_mobile_columns(display_df)
-    title_col = next(
-        (c for c in ("Player", "Fixture", "GW", "Position", "Team") if c in visible_cols),
-        visible_cols[0],
-    )
-
-    cards = []
-    for _, row in display_df.iterrows():
-        title = html.escape(str(row[title_col]))
-        fields = []
-        for col in visible_cols:
-            if col == title_col:
-                continue
-            fields.append(
-                '<div class="history-mobile-card-field">'
-                f'<div class="history-mobile-card-label">{html.escape(str(col))}</div>'
-                f'<div class="history-mobile-card-value">{html.escape(str(row[col]))}</div>'
-                '</div>'
-            )
-
-        cards.append(
-            '<article class="history-mobile-card">'
-            f'<div class="history-mobile-card-title">{title}</div>'
-            f'<div class="history-mobile-card-grid">{"".join(fields)}</div>'
-            '</article>'
-        )
-
-    return (
-        '<div class="history-mobile-card-view" '
-        f'style="--history-mobile-max-height:{int(max_height)}px;">'
-        '<div class="history-mobile-card-scroll">'
-        + "".join(cards)
-        + '</div>'
-        '</div>'
-    )
-
-
-def render_neo_table(
-    df,
-    *,
-    show_index=False,
-    max_height=520,
-    compact=False,
-    empty_message="No data available.",
-    mobile_direct_table=False,
-):
-    """
-    Render a responsive table using the shared predictions.py `neo-table` design.
-
-    Why not st.dataframe?
-    Streamlit's interactive dataframe is largely canvas-rendered, so most of
-    the app's CSS cannot style its cells consistently. HTML tables let every
-    page use the exact same visual language as the main dashboard.
-
-    Mobile/tablet behavior:
-    - horizontal scrolling rather than dropping columns;
-    - sticky header;
-    - sticky first column;
-    - bounded vertical height for long audit/optimizer tables.
-    """
-    if df is None:
-        st.info(empty_message)
-        return
-
-    if not isinstance(df, pd.DataFrame):
-        df = pd.DataFrame(df)
-
-    if df.empty:
-        st.info(empty_message)
-        return
-
-    display_df = df.copy()
-
-    # Keep pandas' existing formatted strings/numbers; only normalize missing
-    # values so the HTML table never displays "nan".
-    display_df = display_df.where(pd.notna(display_df), "—")
-
-    classes = "neo-table unified-page-table"
-    if compact:
-        classes += " unified-page-table-compact history-compact-table"
-
-    table_html = display_df.to_html(
-        index=show_index,
-        border=0,
-        classes=classes,
-        escape=True,
-        na_rep="—",
-    )
-
-    mobile_cards_html = _history_mobile_cards_html(display_df, max_height)
-
-    if compact:
-        # IMPORTANT: keep this HTML flush-left. Indented triple-quoted HTML can
-        # be interpreted by Markdown as a code block, which is why the raw
-        # <div>/<table> tags were appearing on the History page.
-        st.markdown(
-            """<style>
-table.history-compact-table {
-    width: max-content !important;
-    min-width: 760px !important;
-    table-layout: auto !important;
-}
-table.history-compact-table th:first-child,
-table.history-compact-table td:first-child {
-    width: 44px !important;
-    min-width: 44px !important;
-    max-width: 44px !important;
-    text-align: center !important;
-    padding-left: 6px !important;
-    padding-right: 6px !important;
-}
-table.history-compact-table th:nth-child(2),
-table.history-compact-table td:nth-child(2) {
-    min-width: 150px !important;
-}
-</style>""",
-            unsafe_allow_html=True,
-        )
-
-    if mobile_direct_table:
-        mobile_view_html = (
-            '<div class="history-mobile-direct-table">'
-            '<div class="history-mobile-full-scroll">'
-            f'{table_html}'
-            '</div></div>'
-        )
-    else:
-        mobile_view_html = (
-            f'{mobile_cards_html}'
-            '<details class="history-mobile-card-view history-mobile-full-table">'
-            '<summary>↔ Full table</summary>'
-            '<div class="history-mobile-full-scroll">'
-            f'{table_html}'
-            '</div></details>'
-        )
-
-    table_wrapper = (
-        '<div class="history-responsive-table">'
-        '<div class="history-desktop-table">'
-        '<div class="neo-table-scroll" '
-        f'style="--neo-table-max-height:{int(max_height)}px;">'
-        f'{table_html}'
-        '</div></div>'
-        f'{mobile_view_html}'
-        '</div>'
-    )
-
-    st.markdown(
-        table_wrapper,
-        unsafe_allow_html=True,
-    )
-
-
-
 # HISTORY_PITCH_VISUALIZER_V1 — presentation only; no optimizer or scoring changes.
 # Scope: render the exact archived/official XI and bench as a responsive pitch.
 # Dependencies: the existing snapshot, model autosub, manager-pick and hindsight
 # functions remain the sole source of actual scores, multipliers and formations.
 # Effect: HTML/CSS output only; no session-state, prediction or history writes.
-st.markdown("""<style>
-/* History-only visual changes: preserve Team, prediction and history logic. */
-.history-pitch-layout {max-width:920px;width:100%;margin:0 auto 1rem;color:var(--fpl-text,#171717);}
-.history-pitch-summary {
- display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);
- align-items:stretch;gap:0;max-width:920px;width:100%;margin:12px auto;
- border:1px solid var(--fpl-border,#888);border-radius:13px;
- background:var(--fpl-card,#fff);color:var(--fpl-text,#171717);
- box-shadow:0 5px 14px rgba(0,0,0,.09);padding:7px 12px;
-}
-.history-pitch-summary-panel {
- min-width:0;padding:7px 10px;text-align:center;display:flex;
- flex-direction:column;align-items:center;justify-content:center;gap:2px;
- color:var(--fpl-text,#111);
-}
-.history-pitch-summary-panel--main {
- background:color-mix(in srgb, var(--fpl-accent,#ff9959) 19%, var(--fpl-card,#fff));
- border-radius:12px;
-}
-.history-pitch-summary-label {
- font-size:clamp(.58rem,.76vw,.71rem);line-height:1.2;font-weight:900;
- text-transform:uppercase;letter-spacing:.015em;
- color:var(--fpl-text,#111) !important;
- -webkit-text-fill-color:var(--fpl-text,#111) !important;
-}
-.history-pitch-summary-value {
- font-size:clamp(1.05rem,1.7vw,1.55rem);font-weight:900;line-height:1.1;
- overflow-wrap:anywhere;color:var(--fpl-text,#111) !important;
- -webkit-text-fill-color:var(--fpl-text,#111) !important;
-}
-.history-pitch-summary-panel--main .history-pitch-summary-value {
- font-size:clamp(1.65rem,2.7vw,2.35rem);letter-spacing:-.04em;
-}
-.history-pitch-summary-detail {
- font-size:clamp(.6rem,.78vw,.75rem);font-weight:700;line-height:1.25;
- overflow-wrap:anywhere;color:var(--fpl-text,#111) !important;
- -webkit-text-fill-color:var(--fpl-text,#111) !important;
-}
-.history-pitch-ground {background:#11682c;border:2px solid #111;border-radius:12px;
- padding:20px 12px;min-height:300px;display:flex;flex-direction:column;justify-content:space-around;
- gap:14px;position:relative;overflow:hidden;}
-.history-pitch-ground:before {content:'';position:absolute;inset:9px;border:1px solid #ffffff45;border-radius:2px;pointer-events:none;}
-.history-pitch-ground:after {content:'';position:absolute;left:50%;top:50%;width:22%;aspect-ratio:1;
- border:1px solid #ffffff45;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;}
-.history-pitch-line {display:flex;justify-content:space-evenly;align-items:center;gap:clamp(3px,1.2vw,15px);
- position:relative;z-index:1;width:100%;}
-.history-pitch-player {background:var(--fpl-card,#fff);border:2px solid #111;border-radius:12px;
- box-shadow:2px 3px 0 #111;min-width:0;width:clamp(65px,16vw,120px);max-width:24%;
- text-align:center;padding:6px 3px 4px;position:relative;color:var(--fpl-text,#111);}
-.history-pitch-name {font-weight:900;font-size:clamp(.57rem,.95vw,.77rem);line-height:1.2;
- white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.history-pitch-club {font-size:clamp(.42rem,.7vw,.57rem);opacity:.75;font-weight:700;white-space:nowrap;
- overflow:hidden;text-overflow:ellipsis;}
-/* Global Streamlit light-theme rules can override span text colours:
-   force visible white point labels in both themes, including WebKit. */
-.history-pitch-layout .history-pitch-score {
- display:block;margin-top:4px;font-size:clamp(.63rem,.95vw,.78rem);font-weight:900;
- color:#fff !important;-webkit-text-fill-color:#fff !important;
- background:#111 !important;opacity:1 !important;
- text-shadow:none !important;border-radius:20px;padding:2px 5px;line-height:1.4;
-}
-.history-pitch-badge {position:absolute;top:-10px;left:-6px;background:var(--fpl-card,#fff);
- color:var(--fpl-text,#111);border:1px solid #111;border-radius:100%;font-weight:900;font-size:.62rem;
- width:22px;height:22px;line-height:20px;}
-.history-pitch-bench-title {font-weight:900;font-size:1rem;margin:18px 0 8px;}
-.history-pitch-bench {border:2px solid var(--fpl-border,#111);border-radius:12px;
- background:var(--fpl-card,#fff);padding:12px 8px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
- gap:8px;justify-items:center;}
-.history-pitch-bench .history-pitch-player {width:100%;max-width:125px;}
-.history-pitch-note {font-size:.75rem;color:var(--fpl-muted,#777);margin:7px 2px 2px;}
-@media(max-width:680px) {
- .history-pitch-layout {width:100%;}
- .history-pitch-summary {padding:5px;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr);}
- .history-pitch-summary-panel {padding:7px 3px;gap:3px;}
- .history-pitch-summary-label {font-size:clamp(.48rem,1.9vw,.64rem);}
- .history-pitch-summary-value {font-size:clamp(.77rem,2.8vw,1rem);}
- .history-pitch-summary-panel--main .history-pitch-summary-value {font-size:clamp(1.25rem,4vw,1.7rem);}
- .history-pitch-summary-detail {font-size:clamp(.48rem,1.8vw,.67rem);}
- .history-pitch-ground {padding:16px 4px;min-height:330px;gap:18px;}
- .history-pitch-line {gap:2px;}
- .history-pitch-player {width:calc(100% / 5 - 3px);max-width:24%;padding:6px 1px 3px;border-width:1px;border-radius:7px;box-shadow:1px 2px 0 #111;}
- .history-pitch-name {font-size:clamp(.48rem,2vw,.67rem);}
- .history-pitch-club {font-size:clamp(.39rem,1.6vw,.52rem);}
- .history-pitch-layout .history-pitch-score {font-size:clamp(.52rem,1.8vw,.68rem);padding:2px 1px;}
- .history-pitch-badge {top:-8px;left:-4px;width:17px;height:17px;line-height:15px;font-size:.49rem;}
- .history-pitch-bench {gap:4px;padding:10px 3px;}
- .history-pitch-bench .history-pitch-player {width:100%;max-width:100%;}
-}
-</style>""", unsafe_allow_html=True)
+# [KEYWORD: HISTORY_SHARED_PITCH_STYLES]
+# Pitch/card geometry and theme tokens live in styles/components.css, loaded by
+# load_css. No local pitch styling may override the canonical presentation.
 
 
 def history_pitch_row(name, pos, team, points, marker="", status=""):
@@ -585,16 +305,10 @@ def render_history_pitch(starters, bench, *, formation="", actual_total=None,
         grouped.setdefault(pos, []).append(card)
 
     def card_html(card):
-        esc = lambda value: html.escape(str(value if value is not None else ""), quote=True)
-        points = card.get("points")
-        label = "—" if points is None else str(points)
-        status = card.get("status") or ""
-        marker = card.get("marker") or ""
-        badge = f'<span class="history-pitch-badge">{esc(marker)}</span>' if marker else ""
-        return (f'<div class="history-pitch-player" title="{esc(status)}">{badge}'
-                f'<div class="history-pitch-name" title="{esc(card.get("name", ""))}">{esc(card.get("name", ""))}</div>'
-                f'<div class="history-pitch-club">{esc(card.get("team", ""))}</div>'
-                f'<span class="history-pitch-score">{esc(label)} pts</span></div>')
+        from utils.components import player_card_html
+        return player_card_html(name=card.get('name',''),team=card.get('team',''),
+                                position=card.get('pos',''),value=card.get('points'),
+                                marker=card.get('marker',''),status=card.get('status',''))
 
     # One Team-page-style 3-part summary rather than independent small boxes.
     # Inputs are the existing precomputed scores: display only, never rescore.
@@ -613,15 +327,7 @@ def render_history_pitch(starters, bench, *, formation="", actual_total=None,
     )
     esc_summary = lambda v: html.escape(str(v), quote=True)
 
-    def summary_panel(title, value, *, main=False, detail=""):
-        """Theme-aware summary panel, with only escaped display strings."""
-        modifier = " history-pitch-summary-panel--main" if main else ""
-        extra = (f'<div class="history-pitch-summary-detail">{esc_summary(detail)}</div>'
-                 if detail else "")
-        return (f'<div class="history-pitch-summary-panel{modifier}">'
-                f'<div class="history-pitch-summary-label">{esc_summary(title)}</div>'
-                f'<div class="history-pitch-summary-value">{esc_summary(value)}</div>'
-                f'{extra}</div>')
+    from utils.components import summary_panel_html as summary_panel
 
     metrics_html = (
         summary_panel("FORMATION", formation or "—")
@@ -2482,8 +2188,8 @@ if fixture_history:
     st.caption(
         "Actual scores come directly from the official FPL API. For an unfinished "
         "Gameweek, predictions come from the same live `fpl_fixture_predictions.json` "
-        "used by the main App; once the Gameweek is fully complete, History freezes "
-        "to the final archived pre-match prediction."
+        "used by the main App. Completed fixtures are evaluated against their "
+        "final archived pre-match prediction, including during a partly finished Gameweek."
     )
 
     fixture_gws = sorted(
@@ -2504,7 +2210,7 @@ if fixture_history:
     st.caption(
         "Snapshot mode: **FINAL PRE-MATCH ARCHIVE**"
         if gw_complete
-        else "Snapshot mode: **LIVE/LATEST — synced with App where available**"
+        else "Snapshot mode: **LIVE/LATEST for pending fixtures · ARCHIVE for completed fixtures**"
     )
 
     rows = []
@@ -2513,6 +2219,7 @@ if fixture_history:
     completed = 0
     total_goal_abs_error = []
     goal_diff_abs_error = []
+    outcome_audits = []
 
     for _, record in fixture_records.items():
         if not isinstance(record, dict):
@@ -2548,6 +2255,12 @@ if fixture_history:
             away,
             record.get("actual") or {},
         )
+
+        # A completed fixture must not be audited against today's live forecast
+        # merely because other games in the same Gameweek are still pending.
+        if actual and not gw_complete:
+            pred = latest_fixture_prediction(record)
+            pred_source = "Final pre-match archive"
 
         pred_score = str(pred.get("final_predicted_score", "—"))
         actual_score = str(actual.get("score", "Pending")) if actual else "Pending"
@@ -2591,8 +2304,18 @@ if fixture_history:
         def optional(value):
             return "—" if value is None else value
 
+        # [KEYWORD: FIXTURE_CONFIDENCE_HISTORY] Audit the saved 1X2 opinion
+        # separately from the representative scoreline; never rescore archives.
+        confidence = fixture_confidence(pred, home, away, actual)
+        outcome_audits.append(confidence)
         rows.append({
             "Fixture": f"{home} vs {away}",
+            "Most-likely outcome": confidence['label'],
+            "Outcome probability": percent(confidence['probability']),
+            "Actual outcome": confidence['actual_label'],
+            "1X2 correct": ('✅' if confidence['correct'] is True else
+                            '❌' if confidence['correct'] is False else '—'),
+            "Probability of actual outcome": percent(confidence['actual_probability']),
             "Predicted score": pred_score,
             "Actual score": actual_score,
             "Pred xG": pred_xg_display,
@@ -2601,12 +2324,13 @@ if fixture_history:
             "Draw %": optional(pred.get("draw_prob")),
             "A win %": optional(pred.get("away_win_prob")),
             "Exact": "✅" if exact is True else ("❌" if exact is False else "—"),
-            "Outcome": (
+            "Scoreline outcome": (
                 "✅" if outcome_correct is True
                 else ("❌" if outcome_correct is False else "—")
             ),
             "Total-goal error": total_err if total_err is not None else "—",
             "Goal-diff error": diff_err if diff_err is not None else "—",
+            "Prediction source": pred_source,
         })
 
     if completed:
@@ -2618,7 +2342,7 @@ if fixture_history:
             delta_color="off",
         )
         c2.metric(
-            "Outcome accuracy",
+            "Scoreline outcome accuracy",
             f"{100.0 * outcome_hits / completed:.1f}%",
             delta=f"{outcome_hits}/{completed}",
             delta_color="off",
@@ -2632,6 +2356,24 @@ if fixture_history:
             f"{sum(goal_diff_abs_error) / len(goal_diff_abs_error):.2f}",
         )
 
+    audited = [item for item in outcome_audits if item['correct'] is not None]
+    scored = [item['brier'] for item in outcome_audits if item['brier'] is not None]
+    if audited or scored:
+        w1, w2 = st.columns(2)
+        if audited:
+            hits = sum(item['correct'] for item in audited)
+            w1.metric('Most-likely outcome accuracy', f'{100 * hits / len(audited):.1f}%',
+                      delta=f'{hits}/{len(audited)} audited fixtures', delta_color='off')
+        if scored:
+            w2.metric('1X2 Brier score', f'{sum(scored) / len(scored):.3f}',
+                      help='Lower is better. Scores all three saved probabilities against the final result; averaged over home/draw/away.')
+
+    st.caption(
+        'Outcome probability is the saved chance of the most-likely home win, draw or away win. '
+        '1X2 correct checks that outcome; Exact checks the precise score. '
+        'Probability of actual outcome shows how much probability the model assigned to what happened. '
+        'Missing historical probabilities stay unavailable; pending matches are not scored.'
+    )
     if rows:
         render_neo_table(
             pd.DataFrame(rows),

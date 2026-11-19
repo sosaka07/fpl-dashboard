@@ -78,7 +78,10 @@ def visual_theme_page_stylesheet(page_slug: str) -> Path:
 _THEME_JS = r"""
 export default function(component) {
     const { parentElement } = component;
-    const root = document.documentElement;
+    // CCv2 scopes its document event API to the component. Shared table events
+    // originate elsewhere in the page, so bind to the owning page document.
+    const pageDocument = parentElement.ownerDocument;
+    const root = pageDocument.documentElement;
 
     const mappings = [
         ["--st-background-color", "--fpl-bg"],
@@ -164,9 +167,54 @@ export default function(component) {
         }
     }
 
+    // [KEYWORD: SHARED_TABLE_KEYBOARD_SORTING]
+    // Opt-in presentation-only sorting. Never touch advanced tables' own event
+    // handlers, Python data, archived predictions or Streamlit session state.
+    function sortTable(event) {
+        const heading = event.target.closest?.('table[data-fpl-shared-table] thead th');
+        if (!heading || (event.type === 'keydown' && !['Enter',' '].includes(event.key))) return;
+        event.preventDefault();
+        const table = heading.closest('table');
+        const body = table.tBodies[0];
+        if (!body) return;
+        const column = Array.from(heading.parentNode.children).indexOf(heading);
+        const state = (Number(heading.dataset.fplSort || 0)+1)%3;
+        table.querySelectorAll('thead th').forEach(th => {
+            th.dataset.fplSort = '0'; th.setAttribute('aria-sort','none');
+        });
+        heading.dataset.fplSort = String(state);
+        heading.setAttribute('aria-sort',state===1?'descending':state===2?'ascending':'none');
+        const rows = Array.from(body.rows);
+        rows.forEach((row,index) => { if (!row.dataset.fplOriginal) row.dataset.fplOriginal=String(index+1); });
+        function value(row) {
+            const text = row.cells[column]?.innerText.trim() || '';
+            if (!text || ['—','-','N/A'].includes(text)) return null;
+            const number = Number(text.replace(/[£$,%\s]/g,'').replace(/\s*(xP|pts)$/i,''));
+            return Number.isFinite(number)?number:text;
+        }
+        rows.sort((a,b) => {
+            if (!state) return Number(a.dataset.fplOriginal)-Number(b.dataset.fplOriginal);
+            const x=value(a), y=value(b);
+            if (x===null || y===null) return x===y?0:x===null?1:-1;
+            const comparison = typeof x==='number' && typeof y==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true});
+            return state===1?-comparison:comparison;
+        });
+        rows.forEach(row => body.appendChild(row));
+        const cards = table.closest('.fpl-responsive-table')?.querySelector('.history-mobile-card-scroll');
+        if (cards) rows.forEach(row => {
+            const card=cards.querySelector(`[data-fpl-row="${Number(row.dataset.fplOriginal)-1}"]`);
+            if (card) cards.appendChild(card);
+        });
+    }
+    pageDocument.addEventListener('click',sortTable);
+    pageDocument.addEventListener('keydown',sortTable);
     sync();
     const timer = window.setInterval(sync, 100);
-    return () => window.clearInterval(timer);
+    return () => {
+        window.clearInterval(timer);
+        pageDocument.removeEventListener('click',sortTable);
+        pageDocument.removeEventListener('keydown',sortTable);
+    };
 }
 """
 

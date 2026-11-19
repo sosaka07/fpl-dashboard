@@ -1,7 +1,7 @@
 """Fixture Predictions sub-view for the Predictions section.
 
-This module renders the existing Gameweek Match Outcome Predictions UI without
-changing the fixture model, probabilities, diagnostics, or presentation logic.
+Displays the existing fixture forecasts with separate 1X2 and exact-score
+probabilities. The model outputs and supporting diagnostics remain unchanged.
 """
 
 import html
@@ -9,6 +9,8 @@ import re
 
 import pandas as pd
 import streamlit as st
+
+from utils.fixture_confidence import fixture_confidence, percent
 
 
 def render_fixture_predictions(
@@ -197,9 +199,9 @@ def render_fixture_predictions(
         unsafe_allow_html=True,
     )
     fixture_card.caption(
-        "Score Distribution v3.2: the final H/D/A distribution selects the result type first; "
-        "the displayed score is then chosen from the strongest scorelines within that result. "
-        "Monte Carlo and analytical outputs are shown as supporting diagnostics."
+        "The most-likely outcome is the highest home-win / draw / away-win probability. "
+        "It differs from the chance of one exact score. Expected goals describe "
+        "average scoring, not a promised final score."
     )
 
     def normalize_team_name(name: str) -> str:
@@ -418,33 +420,25 @@ def render_fixture_predictions(
                         else:
                             h2h_away_wins += 1
 
-            summary_confidence_label = (
-                "Double-Chance Probability"
-                if outcome_type_label == "Double-Chance Probability"
-                else "Outcome Confidence"
-            )
+            # [KEYWORD: FIXTURE_CONFIDENCE_FIRST_GLANCE] Use History's same 1X2
+            # interpretation; combined-outcome diagnostics stay separate below.
+            confidence = fixture_confidence(row, home, away)
             summary = (
-                f"⚽ **{home}** vs **{away}** — Score: **{display_score}**  \n"
-                f"(Exact Score Probability: **{exact_score_prob:.1f}%** · "
-                f"{summary_confidence_label}: **{outcome_confidence:.1f}%**)"
+                f"⚽ {home} vs {away} — {confidence['label']} "
+                f"({percent(confidence['probability'])})  \n"
+                f"Score: {display_score} · Exact score: {percent(row.get('final_confidence'))}"
             )
 
             with fixture_card.expander(summary):
                 # Keep the open state focused on the actual prediction. Deeper
                 # diagnostics remain available below in collapsed disclosures.
-                st.markdown("### 🎯 Final Calibrated Prediction")
-
-                confidence_label = (
-                    "Double-Chance"
-                    if outcome_type_label == "Double-Chance Probability"
-                    else "Outcome Confidence"
-                )
+                st.markdown("### 🎯 Fixture outlook")
 
                 summary_cards = [
-                    ("Predicted Score", display_score),
-                    ("Exact Score Probability", f"{exact_score_prob:.1f}%"),
-                    ("Result Lean", predicted_outcome_label),
-                    (confidence_label, f"{outcome_confidence:.1f}%"),
+                    ("Most-likely outcome", confidence['label']),
+                    ("Outcome probability", percent(confidence['probability'])),
+                    ("Predicted score", display_score),
+                    ("Exact score probability", percent(row.get('final_confidence'))),
                 ]
                 summary_html = "".join(
                     '<div class="fixture-key-card">'
@@ -457,6 +451,14 @@ def render_fixture_predictions(
                     f'<div class="fixture-key-grid">{summary_html}</div>',
                     unsafe_allow_html=True,
                 )
+
+                if confidence['other'] is not None:
+                    st.caption(
+                        f"Other outcomes combined: {percent(confidence['other'])}. "
+                        "The leading outcome can still be less likely than all alternatives together."
+                    )
+                else:
+                    st.caption("A complete saved home/draw/away probability split is unavailable.")
 
                 outcome_items = [
                     (f"{home} Win", final_hw),
@@ -659,10 +661,15 @@ def render_fixture_predictions(
                         st.caption("No historical H2H records available.")
 
                     st.markdown("---")
-                    st.markdown("**How to read the two confidence numbers**")
+                    st.markdown("**How to read the confidence numbers**")
+                    st.write(
+                        f"**Most-likely outcome:** {confidence['label']} "
+                        f"({percent(confidence['probability'])}). "
+                        "This compares individual home-win, draw and away-win outcomes."
+                    )
                     if outcome_type_label == "Double-Chance Probability":
                         st.write(
-                            f"**{outcome_confidence:.1f}%** is the combined probability "
+                            f"**Supporting double-chance probability {outcome_confidence:.1f}%** is the combined probability "
                             f"of **{predicted_outcome_label}**."
                         )
                         st.caption(

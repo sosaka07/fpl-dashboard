@@ -1,0 +1,93 @@
+Isolated data copy ready; rendering dashboard
+2026-11-19 15:48:54.851 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+Dashboard finished
+Fixture prediction view finished
+Rendering pages/1_Team.py
+C:\Users\soham\AppData\Local\Temp\fpl-page-smoke-o8x5m1me\pages\1_Team.py:8229: SyntaxWarning: invalid escape sequence '\('
+  """
+C:\Users\soham\AppData\Local\Temp\fpl-page-smoke-o8x5m1me\pages\1_Team.py:8229: SyntaxWarning: invalid escape sequence '\('
+  """
+2026-11-19 15:48:59.564 Please replace `st.components.v1.html` with `st.iframe`.
+
+`st.components.v1.html` will be removed after 2026-06-01.
+2026-11-19 15:48:59.872 The widget with key "team_end_gw" was created with a default value but also had its value set via the Session State API.
+Stack (most recent call last):
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\threading.py", line 1009, in _bootstrap
+    self._bootstrap_inner()
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\threading.py", line 1052, in _bootstrap_inner
+    self.run()
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\threading.py", line 989, in run
+    self._target(*self._args, **self._kwargs)
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\testing\v1\local_script_runner.py", line 144, in _run_script_thread
+    super()._run_script_thread()
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\runtime\scriptrunner\script_runner.py", line 423, in _run_script_thread
+    self._run_script(request.rerun_data)
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\runtime\scriptrunner\script_runner.py", line 934, in _run_script
+    ) = exec_func_with_error_handling(code_to_exec, ctx)
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\runtime\scriptrunner\exec_code.py", line 136, in exec_func_with_error_handling
+    result = func()
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\runtime\scriptrunner\script_runner.py", line 907, in code_to_exec
+    _mpa_v1(self._main_script_path)
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\runtime\scriptrunner\script_runner.py", line 170, in _mpa_v1
+    page.run()
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\navigation\page.py", line 502, in run
+    exec(code, module.__dict__)  # noqa: S102
+  File "C:\Users\soham\AppData\Local\Temp\fpl-page-smoke-o8x5m1me\pages\1_Team.py", line 6928, in <module>
+    end_gw = st.sidebar.selectbox(
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\runtime\metrics_util.py", line 725, in wrapped_func
+    result = non_optional_func(*args, **kwargs)
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\elements\widgets\selectbox.py", line 636, in selectbox
+    return self._selectbox(
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\elements\widgets\selectbox.py", line 685, in _selectbox
+    check_widget_policies(
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\elements\lib\policies.py", line 146, in check_widget_policies
+    check_session_state_rules(
+  File "C:\Users\soham\AppData\Local\Programs\Python\Python312\Lib\site-packages\streamlit\elements\lib\policies.py", line 90, in check_session_state_rules
+    _LOGGER.warning(
+C:\Users\soham\AppData\Local\Temp\fpl-page-smoke-o8x5m1me\pages\1_Team.py:8229: SyntaxWarning: invalid escape sequence '\('
+  """
+C:\Users\soham\AppData\Local\Temp\fpl-page-smoke-o8x5m1me\pages\1_Team.py:8229: SyntaxWarning: invalid escape sequence '\('
+  """
+2026-11-19 15:49:02.722 Please replace `st.components.v1.html` with `st.iframe`.
+
+`st.components.v1.html` will be removed after 2026-06-01.
+2026-11-19 15:49:03.937 Please replace `st.components.v1.html` with `st.iframe`.
+
+`st.components.v1.html` will be removed after 2026-06-01.
+C:\Users\soham\AppData\Local\Temp\fpl-page-smoke-o8x5m1me\pages\1_Team.py:8229: SyntaxWarning: invalid escape sequence '\('
+  """
+C:\Users\soham\AppData\Local\Temp\fpl-page-smoke-o8x5m1me\pages\1_Team.py:8229: SyntaxWarning: invalid escape sequence '\('
+  """
+2026-11-19 15:49:05.708 Please replace `st.components.v1.html` with `st.iframe`.
+
+`st.components.v1.html` will be removed after 2026-06-01.
+2026-11-19 15:49:05.770 Please replace `st.components.v1.html` with `st.iframe`.
+
+`st.components.v1.html` will be removed after 2026-06-01.
+Finished pages/1_Team.py
+Rendering pages/2_Transfers.py
+2026-11-19 15:49:08.140 Please replace `st.components.v1.html` with `st.iframe`.
+
+`st.components.v1.html` will be removed after 2026-06-01.
+Finished pages/2_Transfers.py
+Rendering pages/3_History.py
+Finished pages/3_History.py
+{
+  "predictions.py": [],
+  "predictions_fixture_view": [],
+  "captaincy_shared_table": [],
+  "pages/1_Team.py": [],
+  "team_screenshot_preview": [],
+  "team_screenshot_exit": [],
+  "pages/2_Transfers.py": [],
+  "market_board_table": [],
+  "market_board_monitor": [],
+  "market_board_sell": [],
+  "market_board_avoid": [],
+  "market_board_buy": [],
+  "market_board_position_filter": [],
+  "market_board_player_search": [],
+  "pages/3_History.py": [],
+  "history_completed_gameweek": [],
+  "history_fixture_confidence": []
+}

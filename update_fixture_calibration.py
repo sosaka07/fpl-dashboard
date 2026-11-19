@@ -29,6 +29,8 @@ import os
 import re
 import unicodedata
 import requests
+import argparse
+from utils.prediction_archive import select_fixture_snapshot, recover_fixture_diagnostics
 from datetime import datetime, timezone
 from utils.common import safe_float
 
@@ -287,24 +289,9 @@ def predicted_outcome(pred):
     return None, None, 'unavailable'
 
 
-def latest_prediction(record):
-    """
-    Use the most recent archived rerun if one exists; otherwise canonical.
-
-    `prediction` remains immutable audit history, while prediction_reruns records
-    later pre-deadline model updates.
-    """
-    reruns = record.get('prediction_reruns')
-    if isinstance(reruns, list) and reruns:
-        for item in reversed(reruns):
-            if isinstance(item, dict):
-                return item, 'latest_rerun'
-
-    pred = record.get('prediction')
-    if isinstance(pred, dict):
-        return pred, 'canonical'
-
-    return None, None
+def latest_prediction(record, actual=None):
+    """Select only a timestamp-verified forecast strictly before its kickoff."""
+    return select_fixture_snapshot(record, actual)
 
 
 def parse_score(score):
@@ -589,6 +576,14 @@ def build_advanced_metrics(rows):
             r.get('predicted_away_xg'),
             r.get('away_goal_dispersion_alpha'),
         )
+        # [KEYWORD: ARCHIVED_JOINT_DISTRIBUTION_DIAGNOSTICS]
+        # New forecasts archive their true grid; do not approximate them with
+        # independent Poisson marginals and discard learned low-score dependence.
+        joint = r.get('fixture_joint_score_grid')
+        if isinstance(joint,list) and joint and all(isinstance(line,list) and len(line)==len(joint) for line in joint):
+            matrix = [(h,a,float(p)) for h,line in enumerate(joint) for a,p in enumerate(line)]
+            home_pmf = [sum(line) for line in joint]
+            away_pmf = [sum(line[a] for line in joint) for a in range(len(joint))]
 
         if home_pmf is not None and away_pmf is not None:
             for goals, pmf in ((hg, home_pmf), (ag, away_pmf)):
@@ -1040,7 +1035,7 @@ def _source_probability_dict(row, prefix):
     return _normalise_probability_dict(values)
 
 
-def build_source_weight_calibration(rows):
+def _fit_source_weight_calibration(rows):
     """
     Learn the analytical/MC blend only from fixtures that archived BOTH source
     distributions. Existing historical rows without these fields are ignored.
@@ -1274,8 +1269,8 @@ def build_outcome_probability_calibration(rows):
             'raw_multiclass_brier': round_or_none(raw_brier),
             'candidate_multiclass_brier': round_or_none(candidate_brier),
             'brier_delta_candidate_minus_raw': round_or_none(brier_delta),
-            'raw_top_outcome_accuracy': round_or_none(raw_correct / n if n else None),
-            'candidate_top_outcome_accuracy': round_or_none(candidate_correct / n if n else None),
+            'raw_top_outcome_accuracy': round_or_none(raw_correct / len(holdout) if holdout else None),
+            'candidate_top_outcome_accuracy': round_or_none(candidate_correct / len(holdout) if holdout else None),
             'passed': validation_passed,
         },
         'changes_structural_weights': False,
@@ -1299,7 +1294,7 @@ def _blend_probability_dict(model_probs, market_probs, market_weight):
     })
 
 
-def build_market_gate_calibration(rows):
+def _fit_market_gate_calibration(rows):
     """Learn market authority within the existing aligned/neutral/conflict regimes."""
     eligible = []
     for r in rows:
@@ -1386,7 +1381,7 @@ def build_market_gate_calibration(rows):
             and n >= MARKET_GATE_MIN_REGIME_SAMPLES
         )
         passed = bool(
-            enough and bool(train) and len(holdout) >= 15
+            enough
             and baseline_brier is not None
             and candidate_brier is not None
             and candidate_brier <= baseline_brier + 1e-12
@@ -1492,7 +1487,7 @@ def _totals_dispersion_metrics(rows, multiplier):
     }
 
 
-def build_totals_dispersion_calibration(rows):
+def _fit_totals_dispersion_calibration(rows):
     """
     Learn a conservative multiplier on the existing team-specific dispersion
     alpha. Expected-goal means are unchanged. Promotion requires better totals
@@ -1743,11 +1738,11 @@ def _confidence_scale_probability(probability, scale):
     return max(0.0, min(1.0, (1.0 / 3.0) + s * (p - (1.0 / 3.0))))
 
 
-def build_confidence_calibration(rows):
+def _fit_confidence_calibration(rows):
     eligible = []
     for r in rows:
         rep = str(r.get('representative_outcome') or '').strip().lower()
-        raw_conf = r.get('outcome_confidence')
+        raw_conf = r.get('raw_outcome_confidence') or r.get('outcome_confidence')
         actual = r.get('actual_outcome')
         if rep not in ('home', 'draw', 'away') or raw_conf is None:
             continue
@@ -1842,7 +1837,7 @@ def build_confidence_calibration(rows):
 
 
 
-def build_progressive_fixture_calibration(rows):
+def _fit_progressive_fixture_calibration(rows):
     xg_rows = [
         r for r in rows
         if safe_float(r.get('predicted_home_xg'), None) is not None
@@ -1850,8 +1845,8 @@ def build_progressive_fixture_calibration(rows):
     ]
 
     n = len(xg_rows)
-    mean_pred_h = mean([r.get('predicted_home_xg') for r in xg_rows])
-    mean_pred_a = mean([r.get('predicted_away_xg') for r in xg_rows])
+    mean_pred_h = mean([r.get('raw_predicted_home_xg') or r['predicted_home_xg'] for r in xg_rows])
+    mean_pred_a = mean([r.get('raw_predicted_away_xg') or r['predicted_away_xg'] for r in xg_rows])
     mean_actual_h = mean([r.get('actual_home_goals') for r in xg_rows])
     mean_actual_a = mean([r.get('actual_away_goals') for r in xg_rows])
 
@@ -1876,8 +1871,8 @@ def build_progressive_fixture_calibration(rows):
         if None in (ph, pa, hg, ag):
             continue
 
-        ch = ph * candidate_home_factor
-        ca = pa * candidate_away_factor
+        ch = (r.get('raw_predicted_home_xg') or ph) * candidate_home_factor
+        ca = (r.get('raw_predicted_away_xg') or pa) * candidate_away_factor
 
         current_abs_errors.extend([abs(ph - hg), abs(pa - ag)])
         candidate_abs_errors.extend([abs(ch - hg), abs(ca - ag)])
@@ -2087,7 +2082,38 @@ def append_calibration_history(output):
     return True
 
 
-def main():
+# ==============================================================================
+# [KEYWORD: CHRONOLOGICAL_CALIBRATION_GATES]
+# Keep public builders stable; private fitters cannot authorize production changes.
+# The shared gate fits on earlier GWs and checks later GWs before promotion.
+# ==============================================================================
+def _guarded_calibration(family, rows):
+    import sys
+    from utils.calibration_validation import guard_calibration
+    return guard_calibration(sys.modules[__name__], family, rows)
+
+
+def build_source_weight_calibration(rows):
+    return _guarded_calibration('source_weight', rows)
+
+
+def build_market_gate_calibration(rows):
+    return _guarded_calibration('market_gate', rows)
+
+
+def build_totals_dispersion_calibration(rows):
+    return _guarded_calibration('totals_dispersion', rows)
+
+
+def build_confidence_calibration(rows):
+    return _guarded_calibration('confidence', rows)
+
+
+def build_progressive_fixture_calibration(rows):
+    return _guarded_calibration('progressive_fixture', rows)
+
+
+def main(local_only=False, before_gw=None):
     if not os.path.exists(HISTORY_FILE):
         raise FileNotFoundError(f'Missing {HISTORY_FILE}')
 
@@ -2095,8 +2121,8 @@ def main():
         history = json.load(f)
 
     try:
-        official_results = fetch_official_completed_results()
-        print(f"[Official FPL API] Loaded {len(official_results)} completed/provisional results.")
+        official_results = {} if local_only else fetch_official_completed_results()
+        print("[Local-only] Using archived results; HTTP disabled." if local_only else f"[Official FPL API] Loaded {len(official_results)} completed/provisional results.")
     except Exception as exc:
         official_results = {}
         print(f"[Warning] Could not fetch official FPL results: {exc}")
@@ -2111,6 +2137,8 @@ def main():
         if not isinstance(gw_store, dict):
             continue
 
+        if before_gw is not None and int(gw_key) >= int(before_gw):
+            continue
         gw_rows = []
 
         for fixture_key, record in gw_store.items():
@@ -2173,11 +2201,13 @@ def main():
                 skipped_no_actual += 1
                 continue
 
-            pred, snapshot_source = latest_prediction(record)
+            pred, snapshot_source = latest_prediction(record, actual)
             if not isinstance(pred, dict):
                 skipped_no_prediction += 1
                 continue
 
+            # [KEYWORD: RECOVER_ARCHIVED_DIAGNOSTICS] Enrich evaluation only.
+            pred = recover_fixture_diagnostics(pred, actual)
             ph = safe_float(pred.get('predicted_home_xg'))
             pa = safe_float(pred.get('predicted_away_xg'))
             pred_outcome, probs, outcome_prediction_source = predicted_outcome(pred)
@@ -2192,6 +2222,10 @@ def main():
                 'home_team': actual.get('home_team') or record.get('home_team'),
                 'away_team': actual.get('away_team') or record.get('away_team'),
                 'prediction_snapshot_source': snapshot_source,
+                'fixture_model_version': pred.get('fixture_model_version'),
+                'fixture_joint_score_grid': pred.get('fixture_joint_score_grid'),
+                'diagnostic_recovery_source': pred.get('diagnostic_recovery_source'),
+                'prediction_saved_at_utc': pred.get('saved_at_utc'),
                 'actual_result_source': actual_source,
                 'predicted_home_xg': ph,
                 'predicted_away_xg': pa,
@@ -2212,6 +2246,7 @@ def main():
                 'away_cs_prob': pct(pred.get('away_cs_prob')),
                 'representative_outcome': pred.get('representative_outcome'),
                 'outcome_confidence': pct(pred.get('outcome_confidence')),
+                'raw_outcome_confidence': pct(pred.get('raw_outcome_confidence')),
                 'confidence_label': pred.get('confidence_label'),
                 'exact_score_hit': exact_hit,
                 'market_home_xg': safe_float(pred.get('market_lam_h')),
@@ -2481,4 +2516,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--local-only', action='store_true', help='Never fetch results; use archived actuals')
+    parser.add_argument('--before-gw', type=int, help='Exclude target and later gameweeks')
+    args = parser.parse_args()
+    main(local_only=args.local_only, before_gw=args.before_gw)

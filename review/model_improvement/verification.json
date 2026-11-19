@@ -1,0 +1,44 @@
+{
+  "completed_history_preserved": {
+    "fixture_prediction_history.json": true,
+    "player_prediction_history.json": true,
+    "fpl_prediction_history.json": true
+  },
+  "cached_inputs_preserved": {
+    "market_odds.json": true,
+    "odds_cache.json": true,
+    "fpl_features.json": true,
+    "dynamic_team_ratings.json": true
+  },
+  "prediction_schemas_preserved": {
+    "fpl_predictions_latest.json": {
+      "same_identities": true,
+      "all_prior_fields_retained": true,
+      "rows": 672
+    },
+    "fpl_fixture_predictions.json": {
+      "same_identities": true,
+      "all_prior_fields_retained": true,
+      "rows": 10
+    }
+  },
+  "unit_tests_passed": 9,
+  "page_exceptions": {
+    "predictions.py": [],
+    "pages/1_Team.py": [],
+    "pages/2_Transfers.py": [],
+    "pages/3_History.py": []
+  },
+  "fixture_audit": {
+    "source_file": "fpl_fixture_predictions.json",
+    "fixtures": 10,
+    "gameweeks": [
+      11
+    ],
+    "passed": true,
+    "error_count": 0,
+    "warning_count": 0,
+    "info_count": 0,
+    "findings": []
+  }
+}

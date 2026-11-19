@@ -2128,6 +2128,9 @@ def render_sortable_transfer_table(
 
     table_height = max(220, int(height) - 20)
 
+    from utils.components import component_styles
+    shared_table_css = component_styles()
+
     full_html = f"""
     <!DOCTYPE html>
     <html>
@@ -2307,6 +2310,7 @@ def render_sortable_transfer_table(
                     padding: 6px 7px !important;
                 }}
             }}
+            {shared_table_css}
         </style>
     </head>
     <body>
@@ -2402,6 +2406,7 @@ def render_sortable_transfer_table(
             function syncTheme() {{
                 try {{
                     const parentRoot = window.parent.document.documentElement;
+                        root.dataset.fplColorMode = parentRoot.dataset.fplColorMode || "light";
                     const cs = getComputedStyle(parentRoot);
                     for (const name of names) {{
                         const value = cs.getPropertyValue(name).trim();

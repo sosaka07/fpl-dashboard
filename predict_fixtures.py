@@ -3973,86 +3973,18 @@ def archive_fixture_predictions(df_output, history_file=FIXTURE_HISTORY_FILE):
         gw_key = str(int(gw))
         fixture_key = f"{_history_team_key(home)}__{_history_team_key(away)}"
 
-        prediction_snapshot = {
+        # ======================================================================
+        # [KEYWORD: COMPLETE_FIXTURE_ARCHIVE_CONTRACT]
+        # Keep every generated diagnostic: calibration must consume the same
+        # probabilities and inputs that existed when this forecast was produced.
+        # saved_at is archive time; all football fields retain their original values.
+        # ======================================================================
+        prediction_snapshot = dict(record)
+        prediction_snapshot.update({
             "saved_at_utc": pd.Timestamp.now('UTC').isoformat(),
             "event": int(gw),
-            "home_team": home,
-            "away_team": away,
-            "predicted_home_xg": record.get("predicted_home_xg"),
-            "predicted_away_xg": record.get("predicted_away_xg"),
-            "raw_predicted_home_xg": record.get("raw_predicted_home_xg"),
-            "raw_predicted_away_xg": record.get("raw_predicted_away_xg"),
-            "fixture_calibration_home_factor": record.get("fixture_calibration_home_factor"),
-            "fixture_calibration_away_factor": record.get("fixture_calibration_away_factor"),
-            "fixture_calibration_version": record.get("fixture_calibration_version"),
-            "fixture_calibration_sample_count": record.get("fixture_calibration_sample_count"),
-            "adaptive_market_weight": record.get("adaptive_market_weight"),
-            "adaptive_model_weight": record.get("adaptive_model_weight"),
-            "outcome_market_weight": record.get("outcome_market_weight"),
-            "outcome_model_weight": record.get("outcome_model_weight"),
-            "market_model_disagreement": record.get("market_model_disagreement"),
-            "internal_signal_consistency": record.get("internal_signal_consistency"),
-            "internal_direction": record.get("internal_direction"),
-            "market_direction": record.get("market_direction"),
-            "independent_direction": record.get("independent_direction"),
-            "live_direction": record.get("live_direction"),
-            "dynamic_momentum_direction": record.get("dynamic_momentum_direction"),
-            "market_model_share_gap": record.get("market_model_share_gap"),
-            "adaptive_weight_reason": record.get("adaptive_weight_reason"),
-            "home_goal_dispersion_alpha": record.get("home_goal_dispersion_alpha"),
-            "away_goal_dispersion_alpha": record.get("away_goal_dispersion_alpha"),
-            "home_live_goal_variance": record.get("home_live_goal_variance"),
-            "away_live_goal_variance": record.get("away_live_goal_variance"),
-            "home_cs_raw_grid": record.get("home_cs_raw_grid"),
-            "away_cs_raw_grid": record.get("away_cs_raw_grid"),
-            "home_cs_target": record.get("home_cs_target"),
-            "away_cs_target": record.get("away_cs_target"),
-            "home_cs_live_authority": record.get("home_cs_live_authority"),
-            "away_cs_live_authority": record.get("away_cs_live_authority"),
-            "final_predicted_score": record.get("final_predicted_score"),
-            "final_confidence": record.get("final_confidence"),
-            "confidence_label": record.get("confidence_label"),
-            "home_win_prob": record.get("home_win_prob"),
-            "draw_prob": record.get("draw_prob"),
-            "away_win_prob": record.get("away_win_prob"),
-            "home_cs_prob": record.get("home_cs_prob"),
-            "away_cs_prob": record.get("away_cs_prob"),
-            "market_home_win_prob": record.get("market_home_win_prob"),
-            "market_draw_prob": record.get("market_draw_prob"),
-            "market_away_win_prob": record.get("market_away_win_prob"),
-            "market_lam_h": record.get("market_lam_h"),
-            "market_lam_a": record.get("market_lam_a"),
-            "market_total_xg": record.get("market_total_xg"),
-            "independent_lam_h": record.get("independent_lam_h"),
-            "independent_lam_a": record.get("independent_lam_a"),
-            "source_lam_h": record.get("source_lam_h"),
-            "source_lam_a": record.get("source_lam_a"),
-            "live_team_form_matches_used": record.get("live_team_form_matches_used"),
-            "live_home_matches": record.get("live_home_matches"),
-            "live_away_matches": record.get("live_away_matches"),
-            "live_home_weight": record.get("live_home_weight"),
-            "live_away_weight": record.get("live_away_weight"),
-            "live_home_attack_factor": record.get("live_home_attack_factor"),
-            "live_away_attack_factor": record.get("live_away_attack_factor"),
-            "live_home_defence_factor": record.get("live_home_defence_factor"),
-            "live_away_defence_factor": record.get("live_away_defence_factor"),
-            "live_xg_process_team_matches_used": record.get("live_xg_process_team_matches_used"),
-            "live_xg_process_share": record.get("live_xg_process_share"),
-            "live_home_goal_attack_factor": record.get("live_home_goal_attack_factor"),
-            "live_away_goal_attack_factor": record.get("live_away_goal_attack_factor"),
-            "live_home_xg_attack_factor": record.get("live_home_xg_attack_factor"),
-            "live_away_xg_attack_factor": record.get("live_away_xg_attack_factor"),
-            "live_home_goal_defence_factor": record.get("live_home_goal_defence_factor"),
-            "live_away_goal_defence_factor": record.get("live_away_goal_defence_factor"),
-            "live_home_xg_defence_factor": record.get("live_home_xg_defence_factor"),
-            "live_away_xg_defence_factor": record.get("live_away_xg_defence_factor"),
-            "live_home_xg_for_per_match": record.get("live_home_xg_for_per_match"),
-            "live_home_xg_against_per_match": record.get("live_home_xg_against_per_match"),
-            "live_away_xg_for_per_match": record.get("live_away_xg_for_per_match"),
-            "live_away_xg_against_per_match": record.get("live_away_xg_against_per_match"),
-            "h2h_matches": record.get("h2h_matches"),
-            "key_factor": record.get("key_factor"),
-        }
+            "archive_schema": "complete_fixture_forecast_v2",
+        })
 
         fixture_store = history.setdefault(gw_key, {}).setdefault(
             fixture_key,
@@ -4067,21 +3999,14 @@ def archive_fixture_predictions(df_output, history_file=FIXTURE_HISTORY_FILE):
             saved += 1
         else:
             # Preserve changed re-runs without touching canonical.
-            canonical = fixture_store.get("prediction", {})
-            signature_old = (
-                canonical.get("final_predicted_score"),
-                canonical.get("predicted_home_xg"),
-                canonical.get("predicted_away_xg"),
-            )
-            signature_new = (
-                prediction_snapshot.get("final_predicted_score"),
-                prediction_snapshot.get("predicted_home_xg"),
-                prediction_snapshot.get("predicted_away_xg"),
-            )
-            if signature_new != signature_old:
-                fixture_store.setdefault("prediction_reruns", []).append(
-                    prediction_snapshot
-                )
+            previous = (fixture_store.get("prediction_reruns") or
+                        [fixture_store.get("prediction", {})])[-1]
+            def signature(payload):
+                return json.dumps({k: v for k, v in payload.items()
+                                   if k != "saved_at_utc"}, sort_keys=True, default=str)
+            # Probability-only changes count; identical consecutive runs do not.
+            if signature(prediction_snapshot) != signature(previous):
+                fixture_store.setdefault("prediction_reruns", []).append(prediction_snapshot)
 
     try:
         with open(history_file, "w", encoding="utf-8") as f:
@@ -4899,7 +4824,7 @@ def apply_fixture_outcome_calibration(probs, fixture_calibration):
 
 
 
-def predict_team_match_outcomes():
+def predict_team_match_outcomes(*, local_only=False):
 
     data_dir = DATA_DIR
 
@@ -5191,16 +5116,14 @@ def predict_team_match_outcomes():
 
     try:
 
-        boot_response = requests.get(
-            bootstrap_url,
-            timeout=15,
-        )
-
-        boot_response.raise_for_status()
-
-        boot_resp = (
-            boot_response.json()
-        )
+        # [KEYWORD: EXPLICIT_OFFLINE_FIXTURE_RUN] Reuse cached inputs, no HTTP.
+        if local_only:
+            from utils.local_model_inputs import load_local_fixture_inputs
+            boot_resp, cached_fixtures = load_local_fixture_inputs()
+        else:
+            boot_response = requests.get(bootstrap_url, timeout=15)
+            boot_response.raise_for_status()
+            boot_resp = boot_response.json()
 
         # ----------------------------------------------------
         # GAMEWEEK
@@ -5321,14 +5244,12 @@ def predict_team_match_outcomes():
         # FIXTURES
         # ----------------------------------------------------
 
-        fixture_response = requests.get(
-            fixtures_url,
-            timeout=15,
-        )
-
-        fixture_response.raise_for_status()
-
-        fix_resp = fixture_response.json()
+        if local_only:
+            fix_resp = cached_fixtures
+        else:
+            fixture_response = requests.get(fixtures_url, timeout=15)
+            fixture_response.raise_for_status()
+            fix_resp = fixture_response.json()
 
         # ----------------------------------------------------
         # LIVE 26/27 TEAM PERFORMANCE
@@ -7770,6 +7691,14 @@ def predict_team_match_outcomes():
         # DATAFRAME
         # ====================================================
 
+        # ====================================================
+        # [KEYWORD: VALIDATED_TWO_SEASON_FIXTURE_HEAD]
+        # Frozen, chronologically checked recipe; fit only completed prior GWs.
+        # The legacy engine remains component evidence and an explicit fallback
+        # when no active learned model is installed. Player formulas stay upstream.
+        # ====================================================
+        from models.fixture_production import apply_model
+        predictions = apply_model(predictions, target_gw)
         df_output = pd.DataFrame(
             predictions
         )
@@ -7882,5 +7811,10 @@ def predict_team_match_outcomes():
 # ============================================================
 
 if __name__ == "__main__":
-
-    predict_team_match_outcomes()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--local-only', action='store_true', help='Reuse local inputs; no HTTP requests')
+    args = parser.parse_args()
+    result = predict_team_match_outcomes(local_only=args.local_only)
+    if result is None or result.empty:
+        raise SystemExit('Fixture generation failed; downstream stages must not continue')

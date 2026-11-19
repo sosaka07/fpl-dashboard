@@ -1,0 +1,136 @@
+"""Validated two-season fixture head; preserves the existing public JSON contract."""
+import json
+from pathlib import Path
+import numpy as np
+from models.fixture_strength import load_matches,fit_strength,predict_rates,forecast,summarize,hda
+
+MODEL_FILE = 'fixture_strength_model.json'
+
+
+# ==============================================================================
+# [KEYWORD: VALIDATED_FIXTURE_MODEL_ACTIVATION]
+# The recipe is selected offline and frozen. Normal runs refit team strengths on
+# completed prior GWs only; they cannot retune the blend on the target's results.
+# An absent/inactive model preserves the legacy engine; invalid active models fail.
+# ==============================================================================
+def runtime_model(target_gw,root=Path('.')):
+    path = Path(root)/MODEL_FILE
+    if not path.exists():
+        return None
+    config = json.loads(path.read_text(encoding='utf-8'))
+    if not config.get('active'):
+        return None
+    if not config.get('validation',{}).get('promotion_passed'):
+        raise ValueError('Active fixture model has no passing validation record')
+    validated_through = max(int(g) for g in config.get('validation_gameweeks',[8,9,10]))
+    if int(target_gw)<=validated_through:
+        raise ValueError('Production validation uses target/future results; causal replay required')
+    matches = load_matches(root,before_gw=int(target_gw))
+    model = fit_strength(matches,config['half_life'],config['ridge'],config['rho_mode'])
+    model.update(rate_weight=config['rate_weight'],outcome_weight=config['outcome_weight'],
+                 validation_gameweeks=config.get('validation_gameweeks',[8,9,10]))
+    return model
+
+
+# ==============================================================================
+# [KEYWORD: JOINT_FIXTURE_OUTPUT_CONTRACT]
+# H/D/A, mean goals, clean sheets, totals, penalties and score cells all come
+# from ONE grid. Legacy analytical/MC estimates remain explicitly archived as
+# component diagnostics, rather than being relabelled as new-model simulations.
+# ==============================================================================
+def apply_model(rows,target_gw,root=Path('.')):
+    model = runtime_model(target_gw,root)
+    if model is None:
+        return rows
+    output=[]
+    for source in rows:
+        row=dict(source)
+        market_rates=[row.get('market_lam_h') or 0,row.get('market_lam_a') or 0]
+        market_probs=[row.get(k) or 0 for k in ('market_home_win_prob','market_draw_prob','market_away_win_prob')]
+        has_market = min(market_rates)>0 and sum(market_probs)>0
+        rw = model['rate_weight'] if has_market else 0.0
+        ow = model['outcome_weight'] if has_market else 0.0
+        grid=forecast(model,row['home_team'],row['away_team'],market_rates if has_market else None,
+                      market_probs if has_market else None,rw,ow)
+        stats=summarize(grid)
+        independent_rates = predict_rates(model,row['home_team'],row['away_team'])
+        base_probs = hda(forecast(model,row['home_team'],row['away_team'],
+                                 market_rates if has_market else None,None,rw,0))
+        probs=stats['probs'];leader=int(np.argmax(probs));outcome=('home','draw','away')[leader]
+        selected=100*probs[leader];ordered=sorted(probs,reverse=True);margin=100*(ordered[0]-ordered[1])
+        label=('Very High' if selected>=70 and margin>=30 else 'High' if selected>=55 and margin>=15
+               else 'Medium' if selected>=40 and margin>=8 else 'Low')
+        score='-'.join(map(str,stats['score']))
+        row['legacy_fixture_forecast']=dict(source)
+        row.update(fixture_model_version=model['schema'],fixture_model_training_matches=model['training_matches'],
+                   fixture_model_training_through_gw=model['current_training_through_gw'],
+                   fixture_model_half_life=model['half_life'],fixture_model_ridge=model['ridge'],
+                   fixture_model_rho=model['rho'],fixture_model_rate_market_weight=rw,
+                   fixture_joint_score_grid=grid.tolist(),
+                   score_distribution_family='regularized_two_season_poisson_dc_market_joint',
+                   fixture_source_diagnostics='legacy components retained; production analytical output uses the joint score grid')
+        row['source_lam_h']=round(stats['home_xg'],3)
+        row['source_lam_a']=round(stats['away_xg'],3)
+        row['independent_lam_h']=round(independent_rates[0],3)
+        row['independent_lam_a']=round(independent_rates[1],3)
+        for side,mean_key,cs_key,penalty_key in [('home','home_xg','home_cs','home_gc_penalty'),
+                                               ('away','away_xg','away_cs','away_gc_penalty')]:
+            row['predicted_'+side+'_xg']=round(stats[mean_key],3)
+            row['raw_predicted_'+side+'_xg']=round(stats[mean_key],3)
+            row['fixture_calibration_'+side+'_factor']=1.0
+            row[side+'_cs_prob']=round(100*stats[cs_key],2)
+            row[side+'_expected_gc_penalty']=round(stats[penalty_key],4)
+            row[side+'_goal_dispersion_alpha']=0.0
+            row[side+'_cs_raw_grid']=round(100*stats[cs_key],2)
+            row[side+'_cs_target']=round(100*stats[cs_key],2)
+        row.update(fixture_calibration_version='two_season_joint_direct',
+                   fixture_calibration_sample_count=model['training_matches'],
+                   final_predicted_score=score,most_likely_score=score,
+                   final_confidence=round(100*stats['score_probability'],2),
+                   most_likely_prob=round(100*stats['score_probability'],2),
+                   exact_score_prob=round(100*stats['score_probability'],2),
+                   outcome_confidence=round(selected,2),raw_outcome_confidence=round(selected,2),
+                   outcome_confidence_margin=round(margin,2),confidence_label=label,
+                   confidence_calibration_scale=1.0,
+                   representative_outcome=outcome,representative_matches_final_hda_leader=True,
+                   representative_is_explicit_double_chance_exception=False,
+                   representative_reason='Leading outcome from validated two-season joint distribution',
+                   conditioned_score_selection_method='validated_two_season_joint_mode',
+                   representative_score_method='validated_two_season_joint_mode',
+                   representative_score_top_candidates=[{**c,'outcome':outcome} for c in stats['top_scores']],
+                   outcome_market_weight=ow,outcome_model_weight=1-ow,
+                   effective_market_weight=ow,
+                   outcome_calibration_active=False,totals_dispersion_calibration_factor=1.0,
+                   outcome_calibration_home_factor=1.0,outcome_calibration_draw_factor=1.0,
+                   outcome_calibration_away_factor=1.0,
+                   over_2_5_prob=round(100*sum(grid[h,a] for h in range(13) for a in range(13) if h+a>=3),2),
+                   over_3_5_prob=round(100*sum(grid[h,a] for h in range(13) for a in range(13) if h+a>=4),2))
+        for key,p in zip(('home_win_prob','draw_prob','away_win_prob'),probs):
+            row[key]=round(100*p,2)
+        for key,p in zip(('pre_outcome_calibration_home_win_prob','pre_outcome_calibration_draw_prob',
+                          'pre_outcome_calibration_away_win_prob'),probs):
+            row[key]=round(100*p,2)
+        # Analytical diagnostic now refers to this deterministic model. Old MC
+        # remains a legacy source and is not presented as an independent new fit.
+        for key,p in zip(('analytic_home_win_prob','analytic_draw_prob','analytic_away_win_prob'),probs):
+            row[key]=round(100*p,2)
+        for key,p in zip(('football_model_home_win_prob','football_model_draw_prob','football_model_away_win_prob'),base_probs):
+            row[key]=round(100*p,2)
+        row['analytic_most_likely_score']=score
+        row['analytic_most_likely_prob']=round(100*stats['score_probability'],2)
+        row['analytic_home_cs_prob']=row['home_cs_prob']
+        row['analytic_away_cs_prob']=row['away_cs_prob']
+        row['raw_analytic_outcome']=outcome
+        row['conditioned_engine_score_consensus']=False
+        row['conditional_analytic_outcome']=outcome
+        row['conditional_analytic_outcome_mass']=round(selected,2)
+        row['conditional_sim_outcome']=outcome
+        for i,c in enumerate(stats['top_scores'][:3],1):
+            row[f'conditional_analytic_top{i}_score']=c['score']
+            row[f'conditional_analytic_top{i}_prob']=round(100*c['probability'],2)
+            row[f'conditional_sim_top{i}_score']=None
+            row[f'conditional_sim_top{i}_prob']=None
+        row['key_factor']=(f"Two-season regularized attack/defence model ({model['training_matches']} prior matches); "
+                           f"market rate/outcome weights {rw:.0%}/{ow:.0%}; one coherent score distribution.")
+        output.append(row)
+    return output

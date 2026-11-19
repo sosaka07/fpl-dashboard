@@ -12,6 +12,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from datetime import datetime, timezone
+from utils.prediction_archive import select_player_snapshot
 
 
 PREDICTION_HISTORY_FILE = "player_prediction_history.json"
@@ -905,9 +906,8 @@ def evaluate_gameweek(gw, prediction_history, actual_history, fixture_history):
     if not isinstance(prediction_store, dict):
         return None
 
-    snapshot = prediction_store.get(PREDICTION_SNAPSHOT)
-    if not isinstance(snapshot, dict):
-        snapshot = prediction_store.get("canonical")
+    # [KEYWORD: PLAYER_CALIBRATION_CAUSALITY] Unknown/post-cutoff rows are excluded.
+    snapshot = select_player_snapshot(prediction_store, fixture_history.get(gw_key, {}))
 
     if not isinstance(snapshot, dict):
         return None
@@ -1142,9 +1142,7 @@ def rebuild_rows_for_season(prediction_history, actual_history, fixture_history)
         if not isinstance(snapshot_store, dict):
             continue
 
-        snapshot = snapshot_store.get(PREDICTION_SNAPSHOT)
-        if not isinstance(snapshot, dict):
-            snapshot = snapshot_store.get("canonical")
+        snapshot = select_player_snapshot(snapshot_store, fixture_history.get(str(gw_key), {}))
 
         actual_bucket = actual_history.get(str(gw_key), {})
         if (

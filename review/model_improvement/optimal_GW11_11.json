@@ -1,0 +1,200 @@
+{
+  "horizon": "GW11-11",
+  "generated_at_utc": "2026-11-18T12:32:06.527159+00:00",
+  "budget_millions": 100,
+  "squad_cost": 98.5,
+  "optimizer_method": "joint_squad_weekly_xi_free_hit_xi_first_v34",
+  "policy": "One fixed squad; weekly XI/captain; no transfers or chips",
+  "predicted_xi_total": 55.14,
+  "predicted_captain_adjusted_total": 61.12,
+  "squad": [
+    {
+      "id": 1,
+      "web_name": "Raya",
+      "team_name": "Arsenal",
+      "position": "GKP",
+      "element_type": 1,
+      "now_cost": 62
+    },
+    {
+      "id": 115,
+      "web_name": "De Cuyper",
+      "team_name": "Brighton",
+      "position": "DEF",
+      "element_type": 2,
+      "now_cost": 55
+    },
+    {
+      "id": 112,
+      "web_name": "Van Hecke",
+      "team_name": "Spurs",
+      "position": "DEF",
+      "element_type": 2,
+      "now_cost": 51
+    },
+    {
+      "id": 4,
+      "web_name": "Gabriel",
+      "team_name": "Arsenal",
+      "position": "DEF",
+      "element_type": 2,
+      "now_cost": 81
+    },
+    {
+      "id": 504,
+      "web_name": "Vuskovic",
+      "team_name": "Brighton",
+      "position": "DEF",
+      "element_type": 2,
+      "now_cost": 53
+    },
+    {
+      "id": 124,
+      "web_name": "Groß",
+      "team_name": "Brighton",
+      "position": "MID",
+      "element_type": 3,
+      "now_cost": 63
+    },
+    {
+      "id": 68,
+      "web_name": "Tavernier",
+      "team_name": "Bournemouth",
+      "position": "MID",
+      "element_type": 3,
+      "now_cost": 67
+    },
+    {
+      "id": 183,
+      "web_name": "Rudoni",
+      "team_name": "Coventry City",
+      "position": "MID",
+      "element_type": 3,
+      "now_cost": 49
+    },
+    {
+      "id": 411,
+      "web_name": "Haaland",
+      "team_name": "Man City",
+      "position": "FWD",
+      "element_type": 4,
+      "now_cost": 158
+    },
+    {
+      "id": 166,
+      "web_name": "N.Jackson",
+      "team_name": "Aston Villa",
+      "position": "FWD",
+      "element_type": 4,
+      "now_cost": 71
+    },
+    {
+      "id": 79,
+      "web_name": "Evanilson",
+      "team_name": "Bournemouth",
+      "position": "FWD",
+      "element_type": 4,
+      "now_cost": 65
+    },
+    {
+      "id": 497,
+      "web_name": "Dubravka",
+      "team_name": "Spurs",
+      "position": "GKP",
+      "element_type": 1,
+      "now_cost": 40
+    },
+    {
+      "id": 45,
+      "web_name": "McGinn",
+      "team_name": "Aston Villa",
+      "position": "MID",
+      "element_type": 3,
+      "now_cost": 54
+    },
+    {
+      "id": 8,
+      "web_name": "Calafiori",
+      "team_name": "Arsenal",
+      "position": "DEF",
+      "element_type": 2,
+      "now_cost": 59
+    },
+    {
+      "id": 542,
+      "web_name": "E.Le Fée",
+      "team_name": "Sunderland",
+      "position": "MID",
+      "element_type": 3,
+      "now_cost": 57
+    }
+  ],
+  "weekly": {
+    "GW11": {
+      "formation": "4-3-3",
+      "starting_xi": [
+        "Raya",
+        "De Cuyper",
+        "Van Hecke",
+        "Gabriel",
+        "Calafiori",
+        "Groß",
+        "Tavernier",
+        "McGinn",
+        "Haaland",
+        "N.Jackson",
+        "Evanilson"
+      ],
+      "bench": [
+        "Vuskovic",
+        "Rudoni",
+        "Dubravka",
+        "E.Le Fée"
+      ],
+      "captain": "Haaland",
+      "vice_captain": "De Cuyper",
+      "base_xi_xp": 55.14,
+      "captain_adjusted_xp": 61.12
+    }
+  },
+  "optimization_audit": {
+    "candidate_pool_size": 672,
+    "stage1_squad": [
+      "Haaland",
+      "De Cuyper",
+      "Van Hecke",
+      "N.Jackson",
+      "Groß",
+      "Evanilson",
+      "Gabriel",
+      "Vuskovic",
+      "Tavernier",
+      "Rudoni",
+      "Ødegaard",
+      "Raya",
+      "Jair Cunha",
+      "Gozo",
+      "Di Gregorio"
+    ],
+    "stage2_squad": [
+      "Haaland",
+      "De Cuyper",
+      "Van Hecke",
+      "N.Jackson",
+      "Groß",
+      "Evanilson",
+      "Gabriel",
+      "Vuskovic",
+      "Tavernier",
+      "Rogers",
+      "Rudoni",
+      "E.Le Fée",
+      "Raya",
+      "Mitchell",
+      "Woodman"
+    ],
+    "stage1_raw_objective": 60.6661,
+    "stage2_raw_objective": 60.6661,
+    "stage2_performance_objective": 61.5046
+  }
+}

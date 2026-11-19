@@ -457,6 +457,22 @@ def archive_pipeline_team_snapshot() -> str:
         "source": "run_pipeline.py -> gen_team.py",
     }
 
+    # ======================================================================
+    # [KEYWORD: IMMUTABLE_PIPELINE_TEAM_IDENTITY]
+    # The exact pipeline XI/captain/forecast is reviewable independently of
+    # mutable page aliases. This identifies generation, not proof of UI viewing.
+    # ======================================================================
+    from hashlib import sha256
+    identity = {k: snapshot[k] for k in (
+        "gw", "model_version", "starting_xi", "bench", "captain_id", "vice_captain_id")}
+    snapshot["snapshot_id"] = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:20]
+    snapshot["snapshot_role"] = "pipeline_generated_team"
+    archive_dir = ROOT / "team_prediction_snapshots" / f"GW{gw:02d}"
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive_file = archive_dir / (snapshot["snapshot_id"] + ".json")
+    if not archive_file.exists():
+        archive_file.write_text(json.dumps(snapshot, indent=2, ensure_ascii=False), encoding="utf-8")
+
     history_path = ROOT / TEAM_HISTORY_FILE
     history = {}
     if history_path.exists():

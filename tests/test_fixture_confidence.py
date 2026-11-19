@@ -1,0 +1,56 @@
+import unittest
+
+from utils.fixture_confidence import fixture_confidence, percent
+
+
+class FixtureConfidenceTests(unittest.TestCase):
+    def prediction(self, h=48, d=28, a=24):
+        return dict(home_win_prob=h, draw_prob=d, away_win_prob=a,
+                    final_predicted_score='1-1', final_confidence=11)
+
+    def test_outcome_is_independent_of_exact_score_and_double_chance(self):
+        result = fixture_confidence(self.prediction(), 'Home', 'Away')
+        self.assertEqual(result['label'], 'Home win')
+        self.assertEqual(result['probability'], 48)
+        self.assertEqual(result['other'], 52)
+        self.assertIsNone(result['correct'])
+        self.assertIsNone(result['brier'])
+
+    def test_draw_actual_scores_the_saved_distribution(self):
+        source = self.prediction()
+        result = fixture_confidence(source, 'Home', 'Away', dict(home_goals=1, away_goals=1))
+        self.assertEqual(result['actual_label'], 'Draw')
+        self.assertEqual(result['actual_probability'], 28)
+        self.assertFalse(result['correct'])
+        self.assertAlmostEqual(result['brier'], (.48**2 + .72**2 + .24**2) / 3)
+        self.assertEqual(source, self.prediction())
+
+    def test_correct_away_outcome(self):
+        result = fixture_confidence(self.prediction(10, 20, 70), 'Home', 'Away',
+                                    dict(home_goals=0, away_goals=2))
+        self.assertTrue(result['correct'])
+        self.assertEqual(result['actual_probability'], 70)
+
+    def test_missing_and_invalid_legacy_values_stay_unknown(self):
+        for values in ((None, 30, 20), (float('nan'), 30, 20), (-1, 51, 50),
+                       (0.5, 0.3, 0.2), (50, 30, 30)):
+            with self.subTest(values=values):
+                result = fixture_confidence(self.prediction(*values), 'Home', 'Away',
+                                            dict(home_goals=0, away_goals=0))
+                self.assertEqual(result['actual_label'], 'Draw')
+                self.assertIsNone(result['probability'])
+                self.assertIsNone(result['correct'])
+                self.assertIsNone(result['brier'])
+
+    def test_tie_does_not_invent_a_unique_favourite(self):
+        result = fixture_confidence(self.prediction(40, 20, 40), 'Home', 'Away',
+                                    dict(home_goals=2, away_goals=0))
+        self.assertIn('Joint favourites', result['label'])
+        self.assertIsNone(result['correct'])
+        self.assertIsNotNone(result['brier'])
+
+    def test_probability_formatting_handles_zero_and_unknown(self):
+        self.assertEqual(percent(0), '0.0%')
+        self.assertEqual(percent('51.27'), '51.3%')
+        for value in (None, 'bad', float('inf'), -1, 101):
+            self.assertEqual(percent(value), '—')

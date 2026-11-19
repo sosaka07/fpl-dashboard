@@ -12,6 +12,7 @@ import pandas as pd
 import streamlit as st
 
 
+
 POS_MAP = {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}
 TABLE_LIMIT = None  # show full qualifying universe
 
@@ -701,6 +702,23 @@ def _planner_aligned_buckets(
 
 
 
+def _ranked_market_rows(rows, searched_id=None, searched_rank=None):
+    """[KEYWORD: MARKET_DISPLAY_RANKS] Pin a search hit without changing ranks/data."""
+    ranked_rows = [dict(row, _true_rank=rank) for rank, row in enumerate(rows, 1)]
+    if searched_id is None:
+        return ranked_rows
+    selected, remaining = [], []
+    for row in ranked_rows:
+        p = row['player']
+        if str(p.get('id', p.get('element', ''))).strip() == str(searched_id):
+            if searched_rank is not None:
+                row['_true_rank'] = searched_rank
+            selected.append(row)
+        else:
+            remaining.append(row)
+    return selected + remaining
+
+
 def render_buy_monitor_sell_avoid(*, players, gameweeks, render_table, sidebar_host=None,
                                   planner_classifier=None, planner_candidates=None,
                                   planner_weighted_xp=None, planner_opportunity=None,
@@ -784,9 +802,8 @@ def render_buy_monitor_sell_avoid(*, players, gameweeks, render_table, sidebar_h
         f"{scope_note} · category membership uses the main Transfer Planner's decision signals; transfer activity is supporting evidence only; all tables are ranked by total horizon xP."
     )
 
-    # Search + the four native Streamlit expanders live inside a fragment.
-    # This keeps the established theme/appearance while search changes rerun only
-    # the Market Board area instead of refreshing the whole Transfers page.
+    # [KEYWORD: MARKET_CATEGORY_TABLE] One full-width category table. The wrapping
+    # selector and player search share state; the classifier stays unchanged.
     @st.fragment
     def _render_market_board_fragment():
         # Search across the full eligible player universe, independent of Position.
@@ -855,50 +872,43 @@ def render_buy_monitor_sell_avoid(*, players, gameweeks, render_table, sidebar_h
             ("AVOID", "⚫ Avoid", "Transfer-market traps: managers are buying, but recent performance does not justify the move."),
         ]
 
-        for key, title, caption in sections:
-            # Start closed by default. Search opens only the matching category.
-            should_expand = bool(searched_id and searched_bucket == key)
-            with st.expander(title, expanded=should_expand):
-                st.caption(caption)
+        detail_key = 'market_board_detail_category'
+        if detail_key not in st.session_state:
+            st.session_state[detail_key] = 'BUY'
+        # A new search opens its category once; subsequent manual category
+        # changes remain possible without the search repeatedly overriding them.
+        if st.session_state.get('_market_board_last_search') != searched_id:
+            st.session_state['_market_board_last_search'] = searched_id
+            if searched_bucket is not None:
+                st.session_state[detail_key] = searched_bucket
 
-                # Preserve true ranks even when search temporarily pins one row on top.
-                display_rows = []
-                for true_rank, source_row in enumerate(buckets[key], start=1):
-                    ranked_row = dict(source_row)
-                    ranked_row["_true_rank"] = true_rank
-                    display_rows.append(ranked_row)
-
-                if (
-                    searched_id and searched_bucket == key and searched_row is not None
-                    and (position == "All" or searched_row["pos"] == position)
-                ):
-                    target = str(searched_id)
-                    selected = None
-                    remaining = []
-                    for ranked_row in display_rows:
-                        pid = str(ranked_row["player"].get("id", ranked_row["player"].get("element", ""))).strip()
-                        if pid == target:
-                            selected = ranked_row
-                        else:
-                            remaining.append(ranked_row)
-                    if selected is not None:
-                        display_rows = [selected] + remaining
-
-                table_df = _table_df(display_rows, horizon, table_limit)
-                if searched_id and searched_bucket == key and not table_df.empty:
-                    hit = table_df["Player"].astype(str).str.startswith(searched_name)
-                    if hit.any():
-                        table_df.loc[hit, "Rank"] = searched_rank
-                        table_df.loc[hit, "Player"] = "🔎 " + table_df.loc[hit, "Player"].astype(str)
-
-                # Full qualifying universe is loaded; viewport remains compact.
-                row_count = len(table_df)
-                visible_rows = min(row_count, 8)
-                dynamic_height = max(92, 42 + (visible_rows * 38))
-                render_table(
-                    table_df,
-                    height=dynamic_height,
-                    empty_message=f"No players currently meet the {key.title()} criteria for this horizon.",
-                )
+        ranked_buckets = {
+            key: _ranked_market_rows(
+                buckets[key], searched_id if searched_bucket == key else None,
+                searched_rank if searched_bucket == key else None,
+            ) for key, _, _ in sections
+        }
+        labels = {key: title for key, title, _ in sections}
+        selected_category = st.segmented_control(
+            'Full category table', list(labels),
+            format_func=lambda key: labels[key], required=True,
+            key=detail_key, wrap=True,
+        )
+        selected_category = selected_category or 'BUY'
+        st.markdown(f'### {labels[selected_category]} · All players')
+        st.caption(f'{len(buckets[selected_category])} players · Ranked by total horizon xP. Scroll for more players and statistics.')
+        table_df = _table_df(ranked_buckets[selected_category], horizon, table_limit)
+        if searched_id and searched_bucket == selected_category and not table_df.empty:
+            # Pin by stable ID through _ranked_market_rows, not a name-prefix
+            # match which can accidentally select two similarly named players.
+            first = ranked_buckets[selected_category][0]['player']
+            if str(first.get('id', first.get('element', ''))).strip() == str(searched_id):
+                table_df.loc[0, 'Player'] = '🔎 ' + str(table_df.loc[0, 'Player'])
+        # [KEYWORD: MARKET_TABLE_VIEWPORT] Room for ten names; keep all rows.
+        visible_rows = min(len(table_df), 10)
+        render_table(
+            table_df, height=max(120, 80 + visible_rows * 40),
+            empty_message=f'No players currently meet the {selected_category.title()} criteria for this horizon.',
+        )
 
     _render_market_board_fragment()

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from datetime import datetime, timezone
 from scipy.stats import poisson
+from utils.prediction_archive import select_player_snapshot
 from dynamic_fdr import load_dynamic_team_ratings, effective_fdr
 
 # Transparent scoring mode: final player xP is the exact sum of FPL-rule components.
@@ -1952,6 +1953,9 @@ def build_player_forecast_residual_profiles(start_gw):
     if not isinstance(prediction_history, dict) or not isinstance(actual_history, dict):
         return profiles
 
+    # [KEYWORD: RESIDUAL_MEMORY_CAUSALITY] Share calibration's timestamp policy.
+    with open("fixture_prediction_history.json", encoding="utf-8") as handle:
+        fixture_history = json.load(handle)
     observations = {}
 
     def _identity(name, team):
@@ -1964,7 +1968,7 @@ def build_player_forecast_residual_profiles(start_gw):
             continue
 
         # The latest pre-deadline prediction is the fairest evaluation snapshot.
-        snapshot = pred_block.get("latest") or pred_block.get("canonical") or {}
+        snapshot = select_player_snapshot(pred_block, fixture_history.get(str(gw), {})) or {}
         pred_players = snapshot.get("players", {}) if isinstance(snapshot, dict) else {}
         if not isinstance(pred_players, dict) or not isinstance(actual_block, dict):
             continue
@@ -6657,19 +6661,25 @@ def generate_predictions(start_gw=None, max_horizon=None):
     # --------------------------------------------------------------------------
     # [KEYWORD: ARCHIVE_CURRENT_GW_PLAYER_PREDICTIONS]
     #
-    # Save the complete current-GW model opinion BEFORE the normal live output
-    # continues. This does not alter predictions_df or any model coefficient.
+    # Archive the complete current-GW model opinion after successful publication.
+    # This does not alter predictions_df or any model coefficient.
     # --------------------------------------------------------------------------
-    archive_player_predictions(
-        predictions_df,
-        start_gw,
-    )
-
+    # --------------------------------------------------------------------------
+    # [KEYWORD: ATOMIC_PREDICTION_PUBLICATION]
+    # Write a complete replacement before publishing it. A failed/locked write
+    # must leave the previous valid page input intact and must not advance the
+    # prediction history ahead of the publicly available forecast.
+    # --------------------------------------------------------------------------
+    from pathlib import Path
+    output_path = Path("fpl_predictions_latest.json")
+    pending_path = output_path.with_suffix(".pending.json")
     predictions_df.to_json(
-        "fpl_predictions_latest.json",
+        pending_path,
         orient="records",
         indent=2
     )
+    pending_path.replace(output_path)
+    archive_player_predictions(predictions_df, start_gw)
 
     print(
         f"[Success] Generated predictions for {len(predictions_df)} players "

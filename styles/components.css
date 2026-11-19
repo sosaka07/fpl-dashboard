@@ -1,0 +1,265 @@
+/* ============================================================================
+   [KEYWORD: SHARED_COMPONENT_VISUAL_CONTRACT]
+   Canonical tokens + components. Page CSS owns business-specific placement only.
+   Team's native-button adapter intentionally retains existing callback/capture
+   keys. History's field geometry is the common visual reference.
+   ========================================================================== */
+/* Layered important declarations intentionally outrank legacy, unlayered page
+   overrides. This avoids another specificity escalation on every page. */
+@layer fpl-components {
+:root {
+  --fpl-ui-radius: 14px;
+  --fpl-ui-font: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --fpl-ui-radius-sm: 10px;
+  --fpl-ui-stroke: color-mix(in srgb,var(--fpl-text,#111) 15%,transparent);
+  --fpl-ui-shadow: 3px 4px 10px #11111122,inset 1px 1px 0 #ffffff55;
+  --fpl-ui-inset: inset 2px 2px 5px color-mix(in srgb,var(--fpl-text,#111) 10%,transparent),
+    inset -2px -2px 5px color-mix(in srgb,var(--fpl-card,#fff) 70%,transparent);
+  --fpl-ui-header: color-mix(in srgb,var(--fpl-card,#fff) 94%,var(--fpl-accent,#ff6b00) 6%);
+  --fpl-ui-pitch: #11682c;
+  --fpl-ui-pill: #171b20;
+  --fpl-ui-pill-text: #fff;
+}
+/* [KEYWORD: SHARED_APP_FONT] One text face in pages and embedded tables.
+   Keep existing sizes/weights and reserve icon fonts for actual icon glyphs. */
+html, body,
+html body :where(p, span, label, div, h1, h2, h3, h4, h5, h6,
+  button, input, textarea, select, option, table, th, td, a, summary, li,
+  small, strong, em, code, pre, kbd) {
+  font-family:var(--fpl-ui-font)!important;
+}
+/* [KEYWORD: SHARED_TEXT_WEIGHT] Semibold reading text, bold headings. Keep
+   Team/Opponent badges as the existing reference; geometry stays untouched. */
+html body :where(p, span:not(.fdr-badge), label, div, button, input, textarea,
+  select, option, td, a, summary, li, small, code, pre, kbd) {
+  font-weight:600!important;
+}
+html body :is(h1, h2, h3, h4, h5, h6, th, strong, b) {
+  font-weight:700!important;
+}
+html body [data-testid="stIconMaterial"],
+html body .material-icons,
+html body [class*="material-symbols"] {
+  font-family:'Material Symbols Rounded','Material Icons'!important;
+}
+html[data-fpl-color-mode="dark"] {
+  --fpl-ui-shadow: 3px 4px 10px #0006,inset 1px 1px 0 #ffffff06;
+  --fpl-ui-inset: inset 2px 2px 6px #0005,inset -2px -2px 6px #ffffff06;
+}
+/* [KEYWORD: SHARED_CAPTION_CONTRAST] Streamlit captions must follow the live
+   theme rather than the old light-only caption colour in page styles. */
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p {
+  color:var(--fpl-muted,#666)!important;
+  -webkit-text-fill-color:var(--fpl-muted,#666)!important;
+}
+/* Cards and panels share depth without overriding their layout or semantic
+   success/warning/error surfaces. Native controls retain their event handlers. */
+[data-testid="stMetric"], [data-testid="stExpander"],
+.fixture-key-card, .fixture-prob-strip, .transfer-signal-card, .brief-mobile-card,
+.mobile-transfer-card, .history-mobile-card, .transfer-mobile-lineup-card {
+  background:var(--fpl-card)!important;color:var(--fpl-text)!important;
+  border:1px solid var(--fpl-ui-stroke)!important;border-radius:var(--fpl-ui-radius)!important;
+  box-shadow:var(--fpl-ui-shadow)!important;
+}
+table.neo-table tr.current-player-row td {background:var(--fpl-ui-header)!important;}
+/* [KEYWORD: FIXTURE_CONFIDENCE_THEME] Reuse the shared tokens and typography
+   for the fixture outlook, including instant light/dark switching. */
+.fixture-key-label, .fixture-prob-label, .market-freshness-inline {
+  color:var(--fpl-muted)!important;
+}
+.fixture-key-value, .fixture-prob-value {font-weight:600!important;}
+.fixture-prob-item + .fixture-prob-item {border-left-color:var(--fpl-ui-stroke)!important;}
+/* Namespaced inner elements cannot inherit the old page-specific card rules. */
+html body .fpl-player-card.fpl-player-card,
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell [class*="st-key-oldlook_card_"] .fpl-player-card {
+  box-sizing:border-box!important;position:relative!important;
+  width:100%!important;min-width:0!important;max-width:120px!important;
+  min-height:76px!important;height:auto!important;margin:0 auto!important;
+  padding:10px 5px 6px!important;border:1px solid var(--fpl-ui-stroke)!important;
+  border-radius:var(--fpl-ui-radius-sm)!important;background:var(--fpl-card,#fff)!important;
+  color:var(--fpl-text,#111)!important;box-shadow:var(--fpl-ui-shadow)!important;
+  display:flex!important;flex-direction:column!important;justify-content:center!important;
+  gap:3px!important;text-align:center!important;transform:none!important;filter:none!important;
+}
+html body .fpl-player-card .fpl-player-name {
+  font:600 clamp(.64rem,1.1vw,.82rem)/1.25 var(--fpl-ui-font)!important;
+  color:var(--fpl-text,#111)!important;-webkit-text-fill-color:var(--fpl-text,#111)!important;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0!important;
+}
+html body .fpl-player-card .fpl-player-club {
+  font:600 clamp(.5rem,.85vw,.65rem)/1.3 var(--fpl-ui-font)!important;
+  color:var(--fpl-muted,#666)!important;-webkit-text-fill-color:var(--fpl-muted,#666)!important;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none!important;
+}
+html body .fpl-player-card .fpl-player-score {
+  display:block!important;width:100%;box-sizing:border-box;margin:2px 0 0!important;
+  padding:3px 2px!important;border:0!important;border-radius:999px!important;
+  background:var(--fpl-ui-pill)!important;color:var(--fpl-ui-pill-text)!important;
+  -webkit-text-fill-color:var(--fpl-ui-pill-text)!important;
+  font:600 clamp(.62rem,1vw,.8rem)/1.3 var(--fpl-ui-font)!important;
+  white-space:nowrap;box-shadow:none!important;
+}
+html body .fpl-player-card .fpl-player-marker {
+  position:absolute;top:-9px;left:-5px;width:22px;height:22px;
+  display:flex;align-items:center;justify-content:center;box-sizing:border-box;
+  border:1px solid var(--fpl-ui-stroke)!important;border-radius:50%!important;
+  background:var(--fpl-card)!important;color:var(--fpl-text)!important;
+  -webkit-text-fill-color:var(--fpl-text)!important;font:600 .65rem/1 var(--fpl-ui-font)!important;
+  box-shadow:var(--fpl-ui-shadow)!important;
+}
+.fpl-player-card--empty {opacity:.8;}
+/* ============================================================================
+   [KEYWORD: SHARED_PITCH_SURFACES]
+   Both renderers use the same field, line markings, bench and card proportions.
+   Native Team columns/buttons remain in place to preserve editing and keyboard use.
+   ========================================================================== */
+html body .history-pitch-layout {max-width:920px;width:100%;margin:0 auto 1rem;color:var(--fpl-text);}
+html body .history-pitch-ground,
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_pitch_surface {
+  box-sizing:border-box!important;width:100%!important;max-width:920px!important;
+  margin:0 auto!important;background:var(--fpl-ui-pitch)!important;
+  border:1px solid var(--fpl-ui-stroke)!important;border-radius:var(--fpl-ui-radius)!important;
+  padding:24px 12px!important;box-shadow:var(--fpl-ui-inset)!important;
+  position:relative!important;isolation:isolate;
+  display:flex!important;flex-direction:column!important;justify-content:space-around!important;
+  min-height:420px!important;gap:24px!important;
+}
+html body .history-pitch-ground {min-height:420px;display:flex;flex-direction:column;justify-content:space-around;gap:24px;}
+html body .history-pitch-ground::before,
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_pitch_surface::before {
+  content:''!important;position:absolute;inset:10px!important;border:1px solid #ffffff45!important;
+  border-radius:4px!important;background:transparent!important;width:auto!important;height:auto!important;
+  pointer-events:none;z-index:-1;
+}
+html body .history-pitch-ground::after,
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_pitch_surface::after {
+  content:''!important;position:absolute;left:50%;top:50%;width:22%;aspect-ratio:1;
+  border:1px solid #ffffff45;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:-1;
+}
+html body .history-pitch-line {display:flex;justify-content:space-evenly;align-items:center;gap:clamp(3px,1.2vw,15px);width:100%;}
+html body .history-pitch-line>.fpl-player-card {width:clamp(44px,16%,120px)!important;flex:0 1 16%;}
+html body .history-pitch-bench,
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_bench_surface {
+  box-sizing:border-box!important;width:100%!important;max-width:920px!important;margin:0 auto!important;
+  padding:16px 10px!important;background:var(--fpl-card)!important;
+  border:1px solid var(--fpl-ui-stroke)!important;border-radius:var(--fpl-ui-radius)!important;
+  box-shadow:var(--fpl-ui-inset)!important;
+}
+html body .history-pitch-bench {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+.history-pitch-bench-title {font-size:1rem;font-weight:600;margin:18px 0 10px;}
+.history-pitch-note {font-size:.78rem;color:var(--fpl-muted);margin:10px 2px;}
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_pitch_surface>div[data-testid="stVerticalBlock"] {gap:24px!important;min-height:370px;justify-content:space-around!important;}
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell [class*="st-key-spacedrow_"] {margin:0!important;}
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell [class*="st-key-oldlook_card_"] {min-width:0!important;max-width:120px!important;margin:auto!important;}
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell [class*="st-key-oldlook_card_"]>div {gap:0!important;}
+/* [KEYWORD: TEAM_CARD_FLOW_SPACING] Let native row wrappers measure the full
+   card rather than retain legacy compact heights. Surface padding then remains
+   real breathing room above AND below the cards, including screenshot mode. */
+.st-key-team_visualiser_shell [class*="st-key-spacedrow_"],
+.st-key-team_visualiser_shell [class*="st-key-oldlook_card_"],
+.st-key-team_visualiser_shell [class*="st-key-oldlook_card_"] [data-testid="stMarkdownContainer"],
+.st-key-team_visualiser_shell [class*="st-key-oldlook_card_"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdownContainer"]) {
+  height:auto!important;max-height:none!important;overflow:visible!important;
+}
+/* Streamlit subtracts 1rem beneath Markdown by default. HTML cards contain no
+   trailing paragraph, so that subtraction makes them overflow their measured
+   row and consumes the pitch/bench's bottom padding. */
+.st-key-team_visualiser_shell [class*="st-key-oldlook_card_"] [data-testid="stMarkdownContainer"] {
+  margin:0!important;
+}
+.st-key-team_visualiser_shell [class*="st-key-spacedrow_"] {
+  padding:0!important;
+}
+.st-key-team_visualiser_shell .st-key-oldlook_pitch_surface,
+.st-key-team_visualiser_shell .st-key-oldlook_bench_surface {
+  height:auto!important;max-height:none!important;
+}
+/* Match the theme's medium text weight across shared display components. */
+html body table.neo-table tbody td,
+html body .history-pitch-summary-panel {font-weight:600!important;}
+/* Preserve transparent native click surfaces; provide a visible keyboard ring. */
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell [class*="st-key-oldlook_action_"] button {box-shadow:none!important;transform:none!important;border-radius:var(--fpl-ui-radius-sm)!important;}
+html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell [class*="st-key-oldlook_card_"]:has(button:focus-visible) .fpl-player-card {outline:3px solid var(--fpl-accent)!important;outline-offset:3px!important;}
+/* Same three-part summary surface; caller supplies the labels and totals. */
+html body .history-pitch-summary {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);gap:0;margin:12px auto;background:var(--fpl-card);border:1px solid var(--fpl-ui-stroke);border-radius:var(--fpl-ui-radius);box-shadow:var(--fpl-ui-shadow);padding:8px;}
+.history-pitch-summary-panel {display:flex;flex-direction:column;justify-content:center;gap:5px;padding:12px 8px;text-align:center;min-width:0;}
+.history-pitch-summary-panel--main {background:var(--fpl-ui-header);border-radius:var(--fpl-ui-radius-sm);box-shadow:var(--fpl-ui-inset);}
+.history-pitch-summary-label {font-size:.8rem;font-weight:600;letter-spacing:.04em;color:var(--fpl-muted);}
+.history-pitch-summary-value {font-size:1.5rem;font-weight:600;line-height:1.15;color:var(--fpl-text);overflow-wrap:anywhere;}
+.history-pitch-summary-panel--main .history-pitch-summary-value {font-size:2.25rem;}
+.history-pitch-summary-detail {font-size:.85rem;color:var(--fpl-muted);overflow-wrap:anywhere;}
+/* ============================================================================
+   [KEYWORD: SHARED_TABLE_APPEARANCE]
+   Visual-only rules also injected into existing iframe tables. Their search,
+   sticky columns, scrolling and sorting implementations remain untouched.
+   ========================================================================== */
+html body table.neo-table,
+html body [data-testid="stAppViewContainer"] table.neo-table.neo-table {
+  background:var(--fpl-card)!important;color:var(--fpl-text)!important;
+  border:0!important;border-collapse:separate!important;border-spacing:0!important;
+  border-radius:var(--fpl-ui-radius)!important;box-shadow:var(--fpl-ui-shadow)!important;
+  font-family:inherit!important;
+}
+html body table.neo-table thead th,
+html body [data-testid="stAppViewContainer"] table.neo-table.neo-table thead th {
+  background:var(--fpl-ui-header)!important;color:var(--fpl-text)!important;
+  -webkit-text-fill-color:var(--fpl-text)!important;
+  border-color:var(--fpl-ui-stroke)!important;border-width:0 0 1px!important;
+  box-shadow:none!important;font-weight:700!important;text-shadow:none!important;
+}
+html body table.neo-table tbody td,
+html body [data-testid="stAppViewContainer"] table.neo-table.neo-table tbody td {
+  background:var(--fpl-card)!important;color:var(--fpl-text)!important;
+  -webkit-text-fill-color:var(--fpl-text)!important;border-color:var(--fpl-ui-stroke)!important;
+  border-width:0 0 1px!important;box-shadow:none!important;
+}
+html body table.neo-table tbody tr:nth-child(even) td {background:color-mix(in srgb,var(--fpl-card) 97%,var(--fpl-text) 3%)!important;}
+html body table.neo-table tbody tr:hover td {background:var(--fpl-ui-header)!important;}
+html body .neo-table-scroll {border:1px solid var(--fpl-ui-stroke)!important;border-radius:var(--fpl-ui-radius)!important;box-shadow:var(--fpl-ui-shadow)!important;}
+html body .history-mobile-card {background:var(--fpl-card)!important;color:var(--fpl-text)!important;border:1px solid var(--fpl-ui-stroke)!important;border-radius:var(--fpl-ui-radius)!important;box-shadow:var(--fpl-ui-shadow)!important;}
+html body .history-mobile-card-title {color:var(--fpl-text)!important;}
+html body .history-mobile-card-label {color:var(--fpl-muted)!important;}
+html body .history-mobile-card-value {color:var(--fpl-text)!important;}
+/* Shared responsive table behavior, including pages that used desktop-only HTML. */
+.fpl-responsive-table {max-width:100%;min-width:0;}
+.fpl-responsive-table .history-mobile-card-view,
+.fpl-responsive-table .history-mobile-direct-table {display:none;}
+.fpl-responsive-table .history-mobile-card-scroll {max-height:var(--history-mobile-max-height,520px);overflow:auto;padding:5px;display:grid;gap:12px;}
+.fpl-responsive-table .history-mobile-card {padding:14px;min-width:0;}
+.fpl-responsive-table .history-mobile-card-title {font-size:.88rem;font-weight:600;margin-bottom:9px;overflow-wrap:anywhere;}
+.fpl-responsive-table .history-mobile-card-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;}
+.fpl-responsive-table .history-mobile-card-label {font-size:.63rem;line-height:1.3;}
+.fpl-responsive-table .history-mobile-card-value {font-size:.8rem;font-weight:600;overflow-wrap:anywhere;}
+.fpl-responsive-table .history-mobile-full-scroll {overflow:auto;max-height:520px;}
+.fpl-responsive-table .history-mobile-full-table {margin-top:12px;padding:10px;background:var(--fpl-card);border-radius:var(--fpl-ui-radius);}
+table[data-fpl-shared-table] th {cursor:pointer;}
+table[data-fpl-shared-table] th:focus-visible {outline:2px solid var(--fpl-accent)!important;outline-offset:-3px!important;}
+table[data-fpl-shared-table] th[aria-sort="descending"]::after {content:' Ã¢â€“Â¾';}
+table[data-fpl-shared-table] th[aria-sort="ascending"]::after {content:' Ã¢â€“Â´';}
+@media(max-width:640px) {
+  .fpl-responsive-table .history-desktop-table {display:none!important;}
+  .fpl-responsive-table .history-mobile-card-view,
+  .fpl-responsive-table .history-mobile-direct-table {display:block;}
+}
+@media(max-width:680px) {
+  html body .fpl-player-card.fpl-player-card,
+  html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell [class*="st-key-oldlook_card_"] .fpl-player-card {min-height:65px!important;padding:8px 3px 5px!important;border-radius:8px!important;gap:3px!important;}
+  html body .fpl-player-card .fpl-player-name {font-size:clamp(.53rem,2.15vw,.75rem)!important;}
+  html body .fpl-player-card .fpl-player-club {font-size:clamp(.43rem,1.55vw,.6rem)!important;}
+  html body .fpl-player-card .fpl-player-score {font-size:clamp(.56rem,1.95vw,.73rem)!important;}
+  html body .fpl-player-card .fpl-player-marker {width:18px;height:18px;font-size:.5rem;top:-8px;left:-3px;}
+  html body .history-pitch-ground,
+  html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_pitch_surface {padding:20px 5px!important;}
+  html body .history-pitch-ground,
+  html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_pitch_surface {min-height:350px!important;gap:20px!important;}
+  html body .history-pitch-ground {min-height:350px;gap:20px;}
+  html body [data-testid="stAppViewContainer"] .st-key-team_visualiser_shell .st-key-oldlook_pitch_surface>div[data-testid="stVerticalBlock"] {gap:20px!important;min-height:310px;}
+  html body .history-pitch-line {gap:5px;}
+  .history-pitch-summary-panel {padding:8px 3px;}
+  .history-pitch-summary-label {font-size:.65rem;}
+  .history-pitch-summary-value {font-size:1rem;}
+  .history-pitch-summary-panel--main .history-pitch-summary-value {font-size:1.5rem;}
+  .history-pitch-summary-detail {font-size:.7rem;}
+}
+@media(prefers-reduced-motion:reduce) { .fpl-player-card {transition:none!important;} }
+} /* @layer fpl-components */

@@ -1339,6 +1339,7 @@ def render_floor_ceiling(
                 function syncTheme() {{
                     try {{
                         const parentRoot = window.parent.document.documentElement;
+                        root.dataset.fplColorMode = parentRoot.dataset.fplColorMode || "light";
                         const cs = getComputedStyle(parentRoot);
                         for (const name of names) {{
                             const value = cs.getPropertyValue(name).trim();

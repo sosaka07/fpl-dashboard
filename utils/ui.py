@@ -7,6 +7,7 @@ logic must remain outside this module."""
 from __future__ import annotations
 
 import base64
+import html
 from pathlib import Path
 
 import pandas as pd
@@ -47,6 +48,11 @@ def load_css(file_name="style.css", *, missing_warning=None):
     except FileNotFoundError:
         # Safe fallback: missing optional theme override must never stop the app.
         pass
+
+    # [KEYWORD: COMPONENT_STYLESHEET_OWNER] Load one component contract for every
+    # page after its structural sheet/theme. Namespacing avoids legacy cascades.
+    from utils.components import component_styles
+    st.markdown('<style data-fpl-components="shared">'+component_styles()+'</style>',unsafe_allow_html=True)
 
 
 def render_page_logo():
@@ -173,6 +179,89 @@ def render_mobile_bottom_dock(active_page):
                     st.switch_page(page)
 
 
+# ==============================================================================
+# [KEYWORD: SHARED_RESPONSIVE_TABLE]
+# One table/card renderer for Team, Transfers and History. Formatting and source
+# data are preserved; the live theme bridge installs opt-in keyboard sorting.
+# ==============================================================================
+def _history_mobile_columns(df):
+    """Pick the most useful audit fields for the default phone card view."""
+    columns = list(df.columns)
+
+    groups = [
+        ["C", "Player", "Pos", "Team", "Price", "Predicted xP", "Pred xP", "Actual pts", "Actual points", "xP error"],
+        ["GW", "Fixture", "Prediction", "Predicted", "Actual", "Result", "Outcome", "Exact", "Exact?", "Outcome correct"],
+        ["Position", "Team", "N", "Pred Avg", "Actual Avg", "MAE", "RMSE", "Bias"],
+        ["Group", "N", "xG Pred", "xG Actual", "xG Bias", "xA Pred", "xA Actual", "xA Bias"],
+    ]
+
+    selected = []
+    for preferred in groups:
+        overlap = [c for c in preferred if c in columns]
+        if len(overlap) >= 2:
+            selected = overlap
+            break
+
+    if not selected:
+        # Preserve the first identifying column, then favour common audit metrics.
+        preferred = [
+            columns[0] if columns else None,
+            "Player", "Team", "N", "Predicted xP", "Pred xP", "Actual pts",
+            "Actual points", "MAE", "RMSE", "Bias", "Score", "Result",
+        ]
+        selected = [c for c in preferred if c in columns]
+
+    # Fill remaining slots in source order so no table becomes context-free.
+    for col in columns:
+        if col not in selected:
+            selected.append(col)
+        if len(selected) >= 8:
+            break
+
+    return selected[:8]
+
+
+def _history_mobile_cards_html(display_df, max_height):
+    if display_df is None or display_df.empty:
+        return ""
+
+    visible_cols = _history_mobile_columns(display_df)
+    title_col = next(
+        (c for c in ("Player", "Fixture", "GW", "Position", "Team") if c in visible_cols),
+        visible_cols[0],
+    )
+
+    cards = []
+    for row_number, (_, row) in enumerate(display_df.iterrows()):
+        title = html.escape(str(row[title_col]))
+        fields = []
+        for col in visible_cols:
+            if col == title_col:
+                continue
+            fields.append(
+                '<div class="history-mobile-card-field">'
+                f'<div class="history-mobile-card-label">{html.escape(str(col))}</div>'
+                f'<div class="history-mobile-card-value">{html.escape(str(row[col]))}</div>'
+                '</div>'
+            )
+
+        cards.append(
+            f'<article class="history-mobile-card" data-fpl-row="{row_number}">'
+            f'<div class="history-mobile-card-title">{title}</div>'
+            f'<div class="history-mobile-card-grid">{"".join(fields)}</div>'
+            '</article>'
+        )
+
+    return (
+        '<div class="history-mobile-card-view" '
+        f'style="--history-mobile-max-height:{int(max_height)}px;">'
+        '<div class="history-mobile-card-scroll">'
+        + "".join(cards)
+        + '</div>'
+        '</div>'
+    )
+
+
 def render_neo_table(
     df,
     *,
@@ -180,17 +269,25 @@ def render_neo_table(
     max_height=520,
     compact=False,
     empty_message="No data available.",
+    mobile_direct_table=False,
     target=None,
     extra_class=None,
 ):
-    """Render the shared responsive neo-brutalist HTML table.
+    """
+    Render a responsive table using the shared predictions.py `neo-table` design.
 
-    This is the exact common behavior previously duplicated in Team and
-    Transfers. `target` preserves Team's ability to render inside a container;
-    Transfers simply uses the default Streamlit target.
+    Why not st.dataframe?
+    Streamlit's interactive dataframe is largely canvas-rendered, so most of
+    the app's CSS cannot style its cells consistently. HTML tables let every
+    page use the exact same visual language as the main dashboard.
+
+    Mobile/tablet behavior:
+    - horizontal scrolling rather than dropping columns;
+    - sticky header;
+    - sticky first column;
+    - bounded vertical height for long audit/optimizer tables.
     """
     target = target or st
-
     if df is None:
         target.info(empty_message)
         return
@@ -202,15 +299,18 @@ def render_neo_table(
         target.info(empty_message)
         return
 
-    display_df = df.copy()
+    display_df = df.astype(object).copy()
+
+    # Keep pandas' existing formatted strings/numbers; only normalize missing
+    # values so the HTML table never displays "nan".
     display_df = display_df.where(pd.notna(display_df), "—")
 
-    classes = "neo-table unified-page-table"
+    classes = "neo-table unified-page-table fpl-data-table"
     if compact:
         classes += " unified-page-table-compact"
-    if extra_class:
-        classes += f" {str(extra_class).strip()}"
 
+    if extra_class:
+        classes += " " + html.escape(str(extra_class),quote=True)
     table_html = display_df.to_html(
         index=show_index,
         border=0,
@@ -219,11 +319,44 @@ def render_neo_table(
         na_rep="—",
     )
 
+    # [KEYWORD: SHARED_TABLE_SORTING] Opt in only shared tables; existing
+    # searchable/advanced iframe tables keep their own interaction handlers.
+    table_html = table_html.replace('<table ', '<table data-fpl-shared-table="true" ',1)
+    import re
+    table_html = re.sub(r'<thead>[\s\S]*?</thead>',
+                        lambda match: re.sub(r'<th(?!ead)([^>]*)>',
+                            r'<th\1 tabindex="0" aria-sort="none">',match.group()),table_html,count=1)
+    mobile_cards_html = _history_mobile_cards_html(display_df, max_height)
+
+    if mobile_direct_table:
+        mobile_view_html = (
+            '<div class="history-mobile-direct-table">'
+            '<div class="history-mobile-full-scroll">'
+            f'{table_html}'
+            '</div></div>'
+        )
+    else:
+        mobile_view_html = (
+            f'{mobile_cards_html}'
+            '<details class="history-mobile-card-view history-mobile-full-table">'
+            '<summary>↔ Full table</summary>'
+            '<div class="history-mobile-full-scroll">'
+            f'{table_html}'
+            '</div></details>'
+        )
+
+    table_wrapper = (
+        '<div class="history-responsive-table fpl-responsive-table">'
+        '<div class="history-desktop-table">'
+        '<div class="neo-table-scroll" '
+        f'style="--neo-table-max-height:{int(max_height)}px;">'
+        f'{table_html}'
+        '</div></div>'
+        f'{mobile_view_html}'
+        '</div>'
+    )
+
     target.markdown(
-        (
-            '<div class="neo-table-scroll" '
-            f'style="--neo-table-max-height:{int(max_height)}px;">'
-            f"{table_html}</div>"
-        ),
+        table_wrapper,
         unsafe_allow_html=True,
     )

@@ -283,6 +283,10 @@ table.predictions-advanced-table td:nth-child(5) .fdr-badge {
 else:
     _predictions_iframe_visual_css = ""
 
+# [KEYWORD: SHARED_IFRAME_TABLE_STYLES] Keep iframe search/sort mechanics intact.
+from utils.components import component_styles
+_predictions_iframe_visual_css += "\n" + component_styles()
+
 st.title("✨ FPL Prediction Dashboard")
 st.markdown("Advanced analysis combining Feature Engineering, Player xP Scoring, Match Outcome Probability, and Historical H2H Blending.")
 

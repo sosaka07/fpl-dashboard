@@ -178,7 +178,7 @@ def add(findings, severity, fixture, check, message):
     findings.append(Finding(severity, fixture, check, message))
 
 
-def audit_row(row: dict, index: int) -> list[Finding]:
+def audit_row(row: dict, index: int, calibration: dict | None = None, joint_model: dict | None = None) -> list[Finding]:
     findings: list[Finding] = []
     home = str(row.get("home_team", "?"))
     away = str(row.get("away_team", "?"))
@@ -339,6 +339,44 @@ def audit_row(row: dict, index: int) -> list[Finding]:
     # Effects: read-only structural checks; no mutation of predictions or gates.
     # This selector may LEGITIMATELY differ from both legacy conditioned-engine
     # leaders. Do not suppress other score-family or probability checks.
+    elif method == 'validated_two_season_joint_mode':
+        # [KEYWORD: JOINT_SCORE_MODEL_AUDIT] Independently reconstruct the grid,
+        # then verify all public marginals; a version label cannot waive checks.
+        from models.fixture_strength import forecast, summarize
+        import numpy as np
+        try:
+            grid = np.asarray(row.get('fixture_joint_score_grid'),dtype=float)
+            if joint_model is None:
+                raise ValueError('Missing validated production model')
+            if grid.shape != (13,13) or not np.isfinite(grid).all() or (grid<0).any() or abs(grid.sum()-1)>1e-8:
+                raise ValueError('Invalid or unnormalized joint score grid')
+            rw = sf(row.get('fixture_model_rate_market_weight'))
+            ow = sf(row.get('outcome_market_weight'))
+            market_rates = [row.get('market_lam_h') or 0,row.get('market_lam_a') or 0]
+            market_probs = [row.get(k) or 0 for k in ('market_home_win_prob','market_draw_prob','market_away_win_prob')]
+            available = min(market_rates)>0 and sum(market_probs)>0
+            if abs(rw-(joint_model['rate_weight'] if available else 0))>1e-8 or abs(ow-(joint_model['outcome_weight'] if available else 0))>1e-8:
+                raise ValueError('Blend weights do not match validated recipe')
+            expected = forecast(joint_model,home,away,market_rates if available else None,
+                               market_probs if available else None,rw,ow)
+            if not np.allclose(grid,expected,atol=1e-10,rtol=0):
+                raise ValueError('Archived grid differs from trained-model prediction')
+            stats = summarize(grid)
+            if selected != '-'.join(map(str,stats['score'])):
+                raise ValueError('Headline is not the conditional joint mode')
+            for field,value,tolerance in [
+                ('predicted_home_xg',stats['home_xg'],.001),('predicted_away_xg',stats['away_xg'],.001),
+                ('home_cs_prob',100*stats['home_cs'],.01),('away_cs_prob',100*stats['away_cs'],.01),
+                ('home_expected_gc_penalty',stats['home_gc_penalty'],.0001),
+                ('away_expected_gc_penalty',stats['away_gc_penalty'],.0001),
+                ('final_confidence',100*stats['score_probability'],.01),
+            ] + [(key,100*p,.01) for key,p in zip(('home_win_prob','draw_prob','away_win_prob'),stats['probs'])]:
+                if not approx(row.get(field),value,tolerance):
+                    raise ValueError('Joint distribution mismatch: '+field)
+            if int(row.get('fixture_model_training_through_gw',99)) >= int(row['event']):
+                raise ValueError('Target/future results in fitted model')
+        except (TypeError,ValueError,KeyError) as exc:
+            add(findings,'ERROR',fixture,'joint_model',str(exc))
     elif method == "causally_validated_conditional_poisson":
         from validate_scoreline_calibration import poisson_conditional
 
@@ -402,6 +440,26 @@ def audit_row(row: dict, index: int) -> list[Finding]:
         "form_neutral_reduced_market": REDUCED_MARKET_WEIGHT,
         "no_market": 0.0,
     }.get(alignment)
+    if row.get('fixture_model_version') == 'two_season_poisson_ridge_v1' and joint_model is not None:
+        rates = [row.get('market_lam_h') or 0,row.get('market_lam_a') or 0]
+        market_mass = sum(row.get(k) or 0 for k in ('market_home_win_prob','market_draw_prob','market_away_win_prob'))
+        expected_mw = joint_model['outcome_weight'] if min(rates)>0 and market_mass>0 else 0.0
+    # [KEYWORD: VALIDATED_MARKET_GATE_CONTRACT]
+    # Preserve strict default weights. A learned weight is accepted only from a
+    # causal, held-out-validated calibration payload and within semantic bounds.
+    block = (calibration or {}).get('market_gate_calibration', {})
+    regime = block.get('regimes', {}).get(alignment, {})
+    past_gws = (calibration or {}).get('coverage', {}).get('gameweeks_evaluated', [])
+    bounds = {'aligned_full_market':(.20,.55), 'form_neutral_reduced_market':(.05,.35),
+              'conflict_market_removed':(.0,.15)}
+    if (row.get('fixture_model_version') != 'two_season_poisson_ridge_v1'
+            and block.get('active') and regime.get('active') and regime.get('validation', {}).get('passed')
+            and block.get('promotion_policy') == 'earlier_gw_fit_later_gw_validation_v1'
+            and past_gws and max(past_gws) < int(row.get('event', 0))):
+        learned = sf(block.get('applied_weights', {}).get(alignment))
+        low, high = bounds.get(alignment, (0.0,0.0))
+        if learned is not None and low <= learned <= high:
+            expected_mw = learned
     if expected_mw is not None and mw is not None and abs(mw - expected_mw) > 0.002:
         add(findings, "ERROR", fixture, "market_gating",
             f"{alignment} requires market weight {expected_mw:.2f}, got {mw:.3f}.")
@@ -557,11 +615,17 @@ def main() -> int:
         return 2
 
     all_findings: list[Finding] = []
+    calibration_path = path.parent / 'fixture_model_calibration.json'
+    calibration = json.loads(calibration_path.read_text(encoding='utf-8')) if calibration_path.exists() else {}
+    joint_models = {}
+    if any(r.get('fixture_model_version') == 'two_season_poisson_ridge_v1' for r in data):
+        from models.fixture_production import runtime_model
+        joint_models = {int(r['event']):runtime_model(int(r['event']),path.parent) for r in data}
     for i, row in enumerate(data):
         if not isinstance(row, dict):
             all_findings.append(Finding("ERROR", f"row {i}", "schema", "Row is not a JSON object."))
             continue
-        all_findings.extend(audit_row(row, i))
+        all_findings.extend(audit_row(row, i, calibration,joint_models.get(int(row['event']))))
 
     errors = [f for f in all_findings if f.severity == "ERROR"]
     warnings = [f for f in all_findings if f.severity == "WARN"]

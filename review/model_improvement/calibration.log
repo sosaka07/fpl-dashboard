@@ -1,0 +1,27 @@
+[Local-only] Using archived results; HTTP disabled.
+======================================================================
+Fixture calibration diagnostic complete
+Evaluated completed fixtures: 95
+Gameweeks: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+Readiness: WEIGHT_REVIEW_READY
+Result accuracy: 49.5%
+1X2 Brier: 0.6134
+Total-goal MAE: 1.4563
+Goal-difference MAE: 1.2377
+Exact-score hit rate: 6.3%
+Representative-score total-goal MAE: 1.5684
+Representative-score goal-difference MAE: 1.3579
+Source total-goal MAE | Market: 1.4711 | Independent: 1.4582 | Final: 1.4563
+Totals Brier | O2.5: 0.2533 | O3.5: 0.2138
+Goal-distribution gaps (expected - actual) | 0 goals: -0.0275 | 4+ goals: 0.0104
+Progressive fixture calibration | Home λ ×1.0000 | Away λ ×1.0000 | xG fixtures: 90
+Outcome self-calibration | active=False | H ×1.0000 | D ×1.0000 | A ×1.0000 | prob fixtures=90 | Brier Δ=0.0165
+Source-weight self-calibration | active=False | analytic=0.5500 | MC=0.4500 | source fixtures=60 | Brier Δ=-0.00034845769803182325
+Market-gate self-calibration | active=True | aligned=0.4609 | neutral=0.2000 | conflict=0.0000 | samples=60
+Totals/dispersion self-calibration | active=False | alpha ×1.0000 | samples=90 | Totals Brier Δ=-0.00014225274965409818 | CS Brier Δ=-9.024876713517593e-05
+Clean-sheet self-calibration | active=False | Home CS ×1.0000 | Away CS ×1.0000 | home samples=90 | away samples=90
+Confidence self-calibration | active=False | scale ×1.0000 | samples=70 | Brier Δ=-0.00044697316162556344
+Fixture calibration validation | Total-goal MAE Δ: -0.0163 | Goal-diff MAE Δ: -0.0026
+Saved: fixture_model_calibration.json
+Calibration history: fixture_calibration_history.json (unchanged)
+======================================================================

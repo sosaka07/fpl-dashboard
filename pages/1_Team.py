@@ -6197,68 +6197,20 @@ def generate_card_html(
     captain_key=None,
     vice_key=None,
 ):
-    pos_str = POS_MAP.get(p.get('element_type'), 'MID')
-    cost_val = p['now_cost'] / 10.0 if p['now_cost'] > 20 else p['now_cost']
-    card_class = "player-card-bench" if is_bench else "player-card"
-
-    p_key = lineup_player_key(p)
-    captain_marker = ""
-    if not is_bench and captain_key and p_key == captain_key:
-        captain_marker = '<span class="captain-marker">C</span>'
-    elif not is_bench and vice_key and p_key == vice_key:
-        captain_marker = '<span class="vice-marker">VC</span>'
-    
-    gw_map = p.get('gw_xp_map', {})
-    visible_gws = list(target_gws[:5])
-    gw_items = [f"GW{gw}: {gw_map.get(f'GW{gw}', player_gw_xp(p, gw)):.1f}" for gw in visible_gws]
-    gw_breakdown_str = " | ".join(gw_items)
-    if len(target_gws) > len(visible_gws):
-        gw_breakdown_str += f" | +{len(target_gws) - len(visible_gws)} GWs"
-    
-    # Keep the card HTML flush-left with no blank indented line after the outer
-    # div. Streamlit/Markdown can interpret 4+ leading spaces as a code block.
-    # That was why non-C/VC players started showing literal <div> text while the
-    # captain/vice cards still rendered.
-    selected_horizon_xp = sum(
-        player_gw_xp(p, gw)
-        for gw in target_gws
-    )
-
-    player_id = str(p.get("id", ""))
-    pending_removed = (
-        str(st.session_state.get("team_pending_removed_player", ""))
-        == player_id
-    )
-
-    if pending_removed:
-        inner_html = (
-            '<div class="player-name empty-slot-name">EMPTY SLOT</div>'
-            f'<div class="player-pos-team">{pos_str} • tap to replace</div>'
-            '<div class="player-badge">'
-            '<span class="badge-cost">—</span>'
-            '<span class="badge-xp">Replace</span>'
-            '</div>'
-        )
-    else:
-        web_name = str(p.get("web_name") or "Player")
-        if len(web_name) <= 8:
-            bench_name_size_class = "bench-name-short"
-        elif len(web_name) <= 11:
-            bench_name_size_class = "bench-name-medium"
-        else:
-            bench_name_size_class = "bench-name-long"
-
-        inner_html = (
-            f'{captain_marker}'
-            f'<div class="player-name {bench_name_size_class}">{web_name}</div>'
-            f'<div class="player-pos-team">{pos_str} • {p.get("team_name", "N/A")}</div>'
-            f'<div class="player-badge">'
-            f'<span class="badge-cost">£{cost_val:.1f}M</span>'
-            f'<span class="badge-xp">{selected_horizon_xp:.1f} xP</span>'
-            f'</div>'
-        )
-
-    return f'<div class="{card_class}">{inner_html}</div>'
+    # [KEYWORD: TEAM_SHARED_PLAYER_CARD] Values and click callbacks stay owned
+    # by Team; the visual markup is the same renderer used by History.
+    from utils.components import player_card_html
+    key = lineup_player_key(p)
+    marker = ("C" if not is_bench and captain_key and key == captain_key else
+              "VC" if not is_bench and vice_key and key == vice_key else "")
+    cost = float(p.get('now_cost',0) or 0)
+    cost = cost/10 if cost>20 else cost
+    pending = str(st.session_state.get("team_pending_removed_player", "")) == str(p.get("id", ""))
+    value = sum(player_gw_xp(p,gw) for gw in target_gws)
+    return player_card_html(name=p.get('web_name') or 'Player', team=p.get('team_name',''),
+                            position=POS_MAP.get(p.get('element_type'),'MID'),
+                            value='—' if pending else f'{value:.1f}', unit='Replace' if pending else 'xP',
+                            marker=marker,cost=None if pending else cost,bench=is_bench,empty=pending)
 
 
 def _persist_active_team_state(active_xi, active_bench, squad_data):
@@ -6733,14 +6685,15 @@ def _render_oldlook_row(
     # Real spacer columns, not CSS gaps.
     #
     # Virtual row width = 1000 units.
-    # Each player card gets 150 units.
+    # Field cards use 160 units; bench cards use 220 for four balanced slots.
     # Remaining width is divided into n+1 IDENTICAL spacer columns:
     # border -> card -> card -> ... -> border.
     #
     # Because st.columns preserves these ratios responsively, the same
     # symmetry scales down on mobile without separate hard-coded positions.
     virtual_width = 1000.0
-    card_width = 150.0
+    # Shared field cards occupy 16%; four bench cards use the wider dugout grid.
+    card_width = 220.0 if is_bench else 160.0
     spacer_width = max(
         12.0,
         (virtual_width - (n * card_width)) / float(n + 1),
@@ -7800,32 +7753,15 @@ if squad_data:
         # left  = formation + base XI xP
         # centre = captain-adjusted total (primary number)
         # right = squad value + upcoming GW
-        mobile_summary_html = (
-            '<div class="team-mobile-summary-wrap">'
-            f'<div class="team-mobile-summary-title">'
-            f'{"Custom" if custom_active else "Optimal"} Squad · {gw_range_label}'
-            '</div>'
-            '<div class="team-mobile-scoreboard">'
-            '<div class="team-mobile-scoreboard-side">'
-            '<div class="team-mobile-scoreboard-label">Formation</div>'
-            f'<div class="team-mobile-scoreboard-side-main">{html.escape(str(active_formation))}</div>'
-            '<div class="team-mobile-scoreboard-sub-label">Base xP</div>'
-            f'<div class="team-mobile-scoreboard-side-sub">{summary_base_xp:.2f}</div>'
-            '</div>'
-            '<div class="team-mobile-scoreboard-centre">'
-            '<div class="team-mobile-scoreboard-label">Total xP</div>'
-            f'<div class="team-mobile-scoreboard-total">{summary_captain_adjusted_xp:.2f}</div>'
-            '<div class="team-mobile-scoreboard-caption">Captain adjusted · optimal rotation</div>'
-            f'<div class="team-mobile-captain-bonus">+{summary_captain_bonus_xp:.2f} captain</div>'
-            '</div>'
-            '<div class="team-mobile-scoreboard-side">'
-            '<div class="team-mobile-scoreboard-label">Squad value</div>'
-            f'<div class="team-mobile-scoreboard-side-main">£{squad_value_m:.1f}M</div>'
-            f'<div class="team-mobile-scoreboard-side-sub" style="border-top:1px solid rgba(110,110,110,.35);margin:2px auto 0;padding-top:3px;max-width:94px">{html.escape(gw_range_label.replace(" ", ""))}</div>'
-            '</div>'
-            '</div>'
-            '</div>'
-        )
+        # [KEYWORD: TEAM_SHARED_PITCH_SUMMARY] Identical summary component to
+        # History; only the labels and supplied precomputed values differ.
+        from utils.components import pitch_summary_html
+        mobile_summary_html = '<div class="team-mobile-summary-wrap">' + pitch_summary_html(
+            ('Formation', active_formation, f'Base xP {summary_base_xp:.2f}'),
+            ('Total xP', f'{summary_captain_adjusted_xp:.2f}', f'+{summary_captain_bonus_xp:.2f} captain · optimal rotation'),
+            ('Squad value', f'£{squad_value_m:.1f}m', gw_range_label),
+        ) + '</div>'
+
         st.markdown(mobile_summary_html, unsafe_allow_html=True)
 
         with st.container(key="team_summary_status"):
@@ -8160,7 +8096,7 @@ if squad_data:
                     watermark.innerHTML = `
                         <div style="display:flex;align-items:center;gap:${{compactBrand ? 8 : 10}}px;opacity:0.96;">
                             <img src="${{captureLogoDataUrl}}" alt="FP2" style="display:block;width:${{compactBrand ? 54 : 68}}px;height:auto;object-fit:contain;">
-                            <span style="display:block;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:${{compactBrand ? 10.5 : 11.5}}px;font-weight:700;line-height:1.1;letter-spacing:0.01em;color:${{captureTextColor}};white-space:nowrap;">
+                            <span style="display:block;font-family:'Space Grotesk',sans-serif;font-size:${{compactBrand ? 10.5 : 11.5}}px;font-weight:700;line-height:1.1;letter-spacing:0.01em;color:${{captureTextColor}};white-space:nowrap;">
                                 ${{captureWebsite}}
                             </span>
                         </div>`;
@@ -8225,12 +8161,17 @@ if squad_data:
                         ...target.querySelectorAll('.player-card, .player-card-bench'),
                         ...target.querySelectorAll('.player-name, .player-pos-team'),
                         ...target.querySelectorAll('.player-badge, .badge-cost, .badge-xp'),
-                        ...target.querySelectorAll('.captain-marker, .vice-marker')
+                        ...target.querySelectorAll('.captain-marker, .vice-marker'),
+                        // [KEYWORD: SHARED_CARD_CAPTURE_STYLES] Pin the current
+                        // shared markup as well as legacy aliases for export.
+                        ...target.querySelectorAll('.fpl-player-name, .fpl-player-club, .fpl-player-score, .fpl-player-marker, .history-pitch-summary-panel, .history-pitch-summary-label, .history-pitch-summary-value, .history-pitch-summary-detail')
                     ];
 
                     captureNodes.forEach((node) => pinComputedStyle(node, [
                         "background", "background-color", "color",
-                        "border", "border-radius", "box-shadow", "opacity"
+                        "border", "border-radius", "box-shadow", "opacity",
+                        "font-family", "font-size", "font-weight", "line-height",
+                        "-webkit-text-fill-color"
                     ]));
 
                     // Bench cards: remove export-time shadow completely.

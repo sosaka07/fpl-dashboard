@@ -30,6 +30,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from utils.prediction_archive import select_fixture_snapshot
 
 
 DEFAULT_HISTORY = "fixture_prediction_history.json"
@@ -111,13 +112,9 @@ def latest_archived_prediction(record: dict) -> dict:
     Match pages/3_History.py:
     use last rerun if available, otherwise canonical prediction.
     """
-    reruns = record.get("prediction_reruns") or []
-    if isinstance(reruns, list):
-        for item in reversed(reruns):
-            if isinstance(item, dict):
-                return item
-    pred = record.get("prediction") or {}
-    return pred if isinstance(pred, dict) else {}
+    # [KEYWORD: FROZEN_FIXTURE_CAUSALITY] Never backfill an in-play forecast.
+    pred, _ = select_fixture_snapshot(record)
+    return pred or {}
 
 
 def fixture_has_actual(record: dict) -> bool:
