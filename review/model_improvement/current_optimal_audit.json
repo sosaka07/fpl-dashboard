@@ -1,9 +1,9 @@
 {
   "GW11-11": {
     "cost": 98.6,
-    "base_xp": 55.15,
+    "base_xp": 55.16,
     "captain_adjusted_xp": 61.13,
-    "method": "xp_first_captain_consistent_v35",
+    "method": "xp_first_soft_opposition_v36",
     "audit": {
       "candidate_pool_size": 672,
       "stage1_squad": [
@@ -19,9 +19,9 @@
         "Rudoni",
         "Ødegaard",
         "Raya",
-        "Jair Cunha",
-        "Gozo",
-        "Di Gregorio"
+        "Petrović",
+        "Robinson",
+        "Röhl"
       ],
       "stage2_squad": [
         "Haaland",
@@ -37,8 +37,8 @@
         "Rudoni",
         "E.Le Fée",
         "Raya",
-        "O.Richards",
-        "Valdimarsson"
+        "Subuloye",
+        "Wilson"
       ],
       "stage1_raw_objective": 60.6461,
       "stage2_raw_objective": 60.6461,
@@ -136,7 +136,7 @@
         "now_cost": 63,
         "expected_minutes": 81.7,
         "gw_xp_map": {
-          "GW11": 5.01
+          "GW11": 5.02
         },
         "optimizer_gw_xp_map": {
           "GW11": 5.2
@@ -184,10 +184,10 @@
         "now_cost": 158,
         "expected_minutes": 83.4,
         "gw_xp_map": {
-          "GW11": 5.98
+          "GW11": 5.97
         },
         "optimizer_gw_xp_map": {
-          "GW11": 6.01
+          "GW11": 6.0
         },
         "starts": 1,
         "captain_weeks": 1
@@ -200,10 +200,10 @@
         "now_cost": 71,
         "expected_minutes": 82.4,
         "gw_xp_map": {
-          "GW11": 5.07
+          "GW11": 5.08
         },
         "optimizer_gw_xp_map": {
-          "GW11": 5.57
+          "GW11": 5.58
         },
         "starts": 1,
         "captain_weeks": 0
@@ -280,10 +280,10 @@
         "now_cost": 57,
         "expected_minutes": 80.8,
         "gw_xp_map": {
-          "GW11": 4.07
+          "GW11": 4.06
         },
         "optimizer_gw_xp_map": {
-          "GW11": 4.3
+          "GW11": 4.29
         },
         "starts": 0,
         "captain_weeks": 0
@@ -311,17 +311,17 @@
           "E.Le Fée"
         ],
         "captain": "Haaland",
-        "base_xp": 55.15
+        "base_xp": 55.16
       }
     }
   },
   "GW11-15": {
-    "cost": 99.4,
-    "base_xp": 268.26,
-    "captain_adjusted_xp": 297.31,
-    "method": "xp_first_captain_consistent_v35",
+    "cost": 98.8,
+    "base_xp": 269.3,
+    "captain_adjusted_xp": 298.34,
+    "method": "xp_first_soft_opposition_v36",
     "audit": {
-      "candidate_pool_size": 187,
+      "candidate_pool_size": 186,
       "stage1_squad": [
         "Haaland",
         "De Cuyper",
@@ -336,8 +336,8 @@
         "Barry",
         "Rudoni",
         "E.Le Fée",
-        "Trafford",
-        "A.Becker"
+        "Raya",
+        "Trafford"
       ],
       "stage2_squad": [
         "Haaland",
@@ -351,15 +351,15 @@
         "Tavernier",
         "McGinn",
         "Barry",
+        "Rudoni",
         "E.Le Fée",
-        "Trafford",
-        "A.Becker",
-        "Manzambi"
+        "Raya",
+        "Trafford"
       ],
-      "stage1_raw_objective": 297.6227,
-      "stage2_raw_objective": 297.2711,
-      "stage2_performance_objective": 473.2754,
-      "final_raw_objective": 297.2711,
+      "stage1_raw_objective": 298.8224,
+      "stage2_raw_objective": 298.3646,
+      "stage2_performance_objective": 482.343,
+      "final_raw_objective": 298.3315,
       "performance_sacrifice_limit": 0.5,
       "primary_objective_basis": "displayed_xi_and_captain_xp"
     },
@@ -372,14 +372,14 @@
         "now_cost": 158,
         "expected_minutes": 83.4,
         "gw_xp_map": {
-          "GW11": 5.98,
+          "GW11": 5.97,
           "GW12": 3.83,
           "GW13": 5.59,
           "GW14": 4.46,
           "GW15": 4.57
         },
         "optimizer_gw_xp_map": {
-          "GW11": 6.01,
+          "GW11": 6.0,
           "GW12": 4.2,
           "GW13": 5.68,
           "GW14": 4.73,
@@ -444,14 +444,14 @@
         "now_cost": 71,
         "expected_minutes": 82.4,
         "gw_xp_map": {
-          "GW11": 5.07,
+          "GW11": 5.08,
           "GW12": 5.23,
           "GW13": 5.16,
           "GW14": 5.65,
           "GW15": 5.23
         },
         "optimizer_gw_xp_map": {
-          "GW11": 5.57,
+          "GW11": 5.58,
           "GW12": 5.73,
           "GW13": 5.66,
           "GW14": 6.08,
@@ -468,7 +468,7 @@
         "now_cost": 63,
         "expected_minutes": 81.7,
         "gw_xp_map": {
-          "GW11": 5.01,
+          "GW11": 5.02,
           "GW12": 4.95,
           "GW13": 3.95,
           "GW14": 4.91,
@@ -625,8 +625,32 @@
           "GW14": 6.26,
           "GW15": 4.31
         },
-        "starts": 3,
+        "starts": 2,
         "captain_weeks": 1
+      },
+      {
+        "id": 183,
+        "web_name": "Rudoni",
+        "team_name": "Coventry City",
+        "element_type": 3,
+        "now_cost": 49,
+        "expected_minutes": 82.3,
+        "gw_xp_map": {
+          "GW11": 4.4,
+          "GW12": 3.32,
+          "GW13": 4.41,
+          "GW14": 3.45,
+          "GW15": 3.43
+        },
+        "optimizer_gw_xp_map": {
+          "GW11": 4.52,
+          "GW12": 3.62,
+          "GW13": 4.53,
+          "GW14": 3.72,
+          "GW15": 3.71
+        },
+        "starts": 1,
+        "captain_weeks": 0
       },
       {
         "id": 542,
@@ -636,20 +660,44 @@
         "now_cost": 57,
         "expected_minutes": 80.8,
         "gw_xp_map": {
-          "GW11": 4.07,
+          "GW11": 4.06,
           "GW12": 4.78,
           "GW13": 3.62,
           "GW14": 4.02,
           "GW15": 5.15
         },
         "optimizer_gw_xp_map": {
-          "GW11": 4.3,
+          "GW11": 4.29,
           "GW12": 4.9,
           "GW13": 3.92,
           "GW14": 4.26,
           "GW15": 5.21
         },
-        "starts": 1,
+        "starts": 2,
+        "captain_weeks": 0
+      },
+      {
+        "id": 1,
+        "web_name": "Raya",
+        "team_name": "Arsenal",
+        "element_type": 1,
+        "now_cost": 62,
+        "expected_minutes": 83.6,
+        "gw_xp_map": {
+          "GW11": 3.91,
+          "GW12": 3.91,
+          "GW13": 3.61,
+          "GW14": 3.85,
+          "GW15": 4.16
+        },
+        "optimizer_gw_xp_map": {
+          "GW11": 4.11,
+          "GW12": 4.11,
+          "GW13": 3.86,
+          "GW14": 4.06,
+          "GW15": 4.32
+        },
+        "starts": 4,
         "captain_weeks": 0
       },
       {
@@ -673,54 +721,6 @@
           "GW14": 4.56,
           "GW15": 3.61
         },
-        "starts": 2,
-        "captain_weeks": 0
-      },
-      {
-        "id": 350,
-        "web_name": "A.Becker",
-        "team_name": "Liverpool",
-        "element_type": 1,
-        "now_cost": 55,
-        "expected_minutes": 83.6,
-        "gw_xp_map": {
-          "GW11": 3.43,
-          "GW12": 3.57,
-          "GW13": 4.04,
-          "GW14": 3.31,
-          "GW15": 3.81
-        },
-        "optimizer_gw_xp_map": {
-          "GW11": 3.49,
-          "GW12": 3.61,
-          "GW13": 4.01,
-          "GW14": 3.39,
-          "GW15": 3.81
-        },
-        "starts": 3,
-        "captain_weeks": 0
-      },
-      {
-        "id": 53,
-        "web_name": "Manzambi",
-        "team_name": "Aston Villa",
-        "element_type": 3,
-        "now_cost": 62,
-        "expected_minutes": 66.2,
-        "gw_xp_map": {
-          "GW11": 3.18,
-          "GW12": 4.16,
-          "GW13": 4.1,
-          "GW14": 4.45,
-          "GW15": 4.16
-        },
-        "optimizer_gw_xp_map": {
-          "GW11": 3.68,
-          "GW12": 4.53,
-          "GW13": 4.48,
-          "GW14": 4.78,
-          "GW15": 4.53
-        },
         "starts": 1,
         "captain_weeks": 0
       }
@@ -738,16 +738,16 @@
           "Calafiori",
           "Tavernier",
           "McGinn",
-          "A.Becker"
+          "Raya"
         ],
         "bench": [
           "Barry",
+          "Rudoni",
           "E.Le Fée",
-          "Trafford",
-          "Manzambi"
+          "Trafford"
         ],
         "captain": "Haaland",
-        "base_xp": 54.58
+        "base_xp": 55.07
       },
       "GW12": {
         "xi": [
@@ -760,17 +760,17 @@
           "Calafiori",
           "Tavernier",
           "McGinn",
-          "Barry",
+          "E.Le Fée",
           "Trafford"
         ],
         "bench": [
           "Haaland",
-          "E.Le Fée",
-          "A.Becker",
-          "Manzambi"
+          "Barry",
+          "Rudoni",
+          "Raya"
         ],
         "captain": "De Cuyper",
-        "base_xp": 52.52
+        "base_xp": 53.27
       },
       "GW13": {
         "xi": [
@@ -783,8 +783,8 @@
           "Vuskovic",
           "McGinn",
           "Barry",
-          "A.Becker",
-          "Manzambi"
+          "Rudoni",
+          "Raya"
         ],
         "bench": [
           "Calafiori",
@@ -793,7 +793,7 @@
           "Trafford"
         ],
         "captain": "Haaland",
-        "base_xp": 51.17
+        "base_xp": 51.05
       },
       "GW14": {
         "xi": [
@@ -807,16 +807,16 @@
           "Tavernier",
           "McGinn",
           "Barry",
-          "Trafford"
+          "Raya"
         ],
         "bench": [
           "Van Hecke",
+          "Rudoni",
           "E.Le Fée",
-          "A.Becker",
-          "Manzambi"
+          "Trafford"
         ],
         "captain": "Barry",
-        "base_xp": 56.09
+        "base_xp": 55.66
       },
       "GW15": {
         "xi": [
@@ -830,26 +830,26 @@
           "Calafiori",
           "McGinn",
           "E.Le Fée",
-          "A.Becker"
+          "Raya"
         ],
         "bench": [
           "Tavernier",
           "Barry",
-          "Trafford",
-          "Manzambi"
+          "Rudoni",
+          "Trafford"
         ],
         "captain": "De Cuyper",
-        "base_xp": 53.9
+        "base_xp": 54.25
       }
     }
   },
   "GW11-19": {
-    "cost": 99.8,
-    "base_xp": 488.53,
-    "captain_adjusted_xp": 541.0,
-    "method": "xp_first_captain_consistent_v35",
+    "cost": 99.5,
+    "base_xp": 490.09,
+    "captain_adjusted_xp": 542.55,
+    "method": "xp_first_soft_opposition_v36",
     "audit": {
-      "candidate_pool_size": 188,
+      "candidate_pool_size": 187,
       "stage1_squad": [
         "Haaland",
         "De Cuyper",
@@ -862,10 +862,10 @@
         "Tavernier",
         "McGinn",
         "Barry",
-        "Wirtz",
+        "Rudoni",
         "E.Le Fée",
-        "Trafford",
-        "A.Becker"
+        "Raya",
+        "Trafford"
       ],
       "stage2_squad": [
         "Haaland",
@@ -879,15 +879,15 @@
         "Tavernier",
         "McGinn",
         "Barry",
-        "Wirtz",
         "E.Le Fée",
+        "Raya",
         "Trafford",
-        "A.Becker"
+        "Manzambi"
       ],
-      "stage1_raw_objective": 540.8849,
-      "stage2_raw_objective": 540.2391,
-      "stage2_performance_objective": 865.5705,
-      "final_raw_objective": 540.6015,
+      "stage1_raw_objective": 542.9736,
+      "stage2_raw_objective": 542.1819,
+      "stage2_performance_objective": 884.2197,
+      "final_raw_objective": 542.1819,
       "performance_sacrifice_limit": 0.9,
       "primary_objective_basis": "displayed_xi_and_captain_xp"
     },
@@ -900,7 +900,7 @@
         "now_cost": 158,
         "expected_minutes": 83.4,
         "gw_xp_map": {
-          "GW11": 5.98,
+          "GW11": 5.97,
           "GW12": 3.83,
           "GW13": 5.59,
           "GW14": 4.46,
@@ -911,7 +911,7 @@
           "GW19": 5.58
         },
         "optimizer_gw_xp_map": {
-          "GW11": 6.01,
+          "GW11": 6.0,
           "GW12": 4.2,
           "GW13": 5.68,
           "GW14": 4.73,
@@ -953,7 +953,7 @@
           "GW18": 5.47,
           "GW19": 5.92
         },
-        "starts": 8,
+        "starts": 9,
         "captain_weeks": 4
       },
       {
@@ -996,7 +996,7 @@
         "now_cost": 63,
         "expected_minutes": 81.7,
         "gw_xp_map": {
-          "GW11": 5.01,
+          "GW11": 5.02,
           "GW12": 4.95,
           "GW13": 3.95,
           "GW14": 4.91,
@@ -1113,7 +1113,7 @@
           "GW18": 5.05,
           "GW19": 5.34
         },
-        "starts": 8,
+        "starts": 9,
         "captain_weeks": 0
       },
       {
@@ -1145,7 +1145,7 @@
           "GW18": 4.79,
           "GW19": 5.54
         },
-        "starts": 9,
+        "starts": 8,
         "captain_weeks": 0
       },
       {
@@ -1241,40 +1241,8 @@
           "GW18": 4.42,
           "GW19": 5.44
         },
-        "starts": 7,
+        "starts": 6,
         "captain_weeks": 2
-      },
-      {
-        "id": 366,
-        "web_name": "Wirtz",
-        "team_name": "Liverpool",
-        "element_type": 3,
-        "now_cost": 72,
-        "expected_minutes": 74.0,
-        "gw_xp_map": {
-          "GW11": 4.15,
-          "GW12": 3.87,
-          "GW13": 4.38,
-          "GW14": 3.41,
-          "GW15": 4.11,
-          "GW16": 4.11,
-          "GW17": 4.11,
-          "GW18": 3.83,
-          "GW19": 4.36
-        },
-        "optimizer_gw_xp_map": {
-          "GW11": 4.39,
-          "GW12": 4.16,
-          "GW13": 4.59,
-          "GW14": 3.77,
-          "GW15": 4.36,
-          "GW16": 4.36,
-          "GW17": 4.36,
-          "GW18": 4.12,
-          "GW19": 4.57
-        },
-        "starts": 2,
-        "captain_weeks": 0
       },
       {
         "id": 542,
@@ -1284,7 +1252,7 @@
         "now_cost": 57,
         "expected_minutes": 80.8,
         "gw_xp_map": {
-          "GW11": 4.07,
+          "GW11": 4.06,
           "GW12": 4.78,
           "GW13": 3.62,
           "GW14": 4.02,
@@ -1295,7 +1263,7 @@
           "GW19": 5.37
         },
         "optimizer_gw_xp_map": {
-          "GW11": 4.3,
+          "GW11": 4.29,
           "GW12": 4.9,
           "GW13": 3.92,
           "GW14": 4.26,
@@ -1305,7 +1273,39 @@
           "GW18": 4.33,
           "GW19": 5.39
         },
-        "starts": 4,
+        "starts": 5,
+        "captain_weeks": 0
+      },
+      {
+        "id": 1,
+        "web_name": "Raya",
+        "team_name": "Arsenal",
+        "element_type": 1,
+        "now_cost": 62,
+        "expected_minutes": 83.6,
+        "gw_xp_map": {
+          "GW11": 3.91,
+          "GW12": 3.91,
+          "GW13": 3.61,
+          "GW14": 3.85,
+          "GW15": 4.16,
+          "GW16": 4.26,
+          "GW17": 4.12,
+          "GW18": 3.86,
+          "GW19": 4.42
+        },
+        "optimizer_gw_xp_map": {
+          "GW11": 4.11,
+          "GW12": 4.11,
+          "GW13": 3.86,
+          "GW14": 4.06,
+          "GW15": 4.32,
+          "GW16": 4.41,
+          "GW17": 4.29,
+          "GW18": 4.07,
+          "GW19": 4.54
+        },
+        "starts": 8,
         "captain_weeks": 0
       },
       {
@@ -1337,39 +1337,39 @@
           "GW18": 4.29,
           "GW19": 4.25
         },
-        "starts": 4,
+        "starts": 1,
         "captain_weeks": 0
       },
       {
-        "id": 350,
-        "web_name": "A.Becker",
-        "team_name": "Liverpool",
-        "element_type": 1,
-        "now_cost": 55,
-        "expected_minutes": 83.6,
+        "id": 53,
+        "web_name": "Manzambi",
+        "team_name": "Aston Villa",
+        "element_type": 3,
+        "now_cost": 62,
+        "expected_minutes": 66.2,
         "gw_xp_map": {
-          "GW11": 3.43,
-          "GW12": 3.57,
-          "GW13": 4.04,
-          "GW14": 3.31,
-          "GW15": 3.81,
-          "GW16": 3.81,
-          "GW17": 3.81,
-          "GW18": 3.54,
-          "GW19": 4.04
+          "GW11": 3.18,
+          "GW12": 4.16,
+          "GW13": 4.1,
+          "GW14": 4.45,
+          "GW15": 4.16,
+          "GW16": 3.15,
+          "GW17": 4.08,
+          "GW18": 3.21,
+          "GW19": 3.12
         },
         "optimizer_gw_xp_map": {
-          "GW11": 3.49,
-          "GW12": 3.61,
-          "GW13": 4.01,
-          "GW14": 3.39,
-          "GW15": 3.81,
-          "GW16": 3.81,
-          "GW17": 3.81,
-          "GW18": 3.59,
-          "GW19": 4.01
+          "GW11": 3.68,
+          "GW12": 4.53,
+          "GW13": 4.48,
+          "GW14": 4.78,
+          "GW15": 4.53,
+          "GW16": 3.65,
+          "GW17": 4.47,
+          "GW18": 3.71,
+          "GW19": 3.62
         },
-        "starts": 5,
+        "starts": 1,
         "captain_weeks": 0
       }
     ],
@@ -1386,16 +1386,16 @@
           "Calafiori",
           "Tavernier",
           "McGinn",
-          "A.Becker"
+          "Raya"
         ],
         "bench": [
           "Barry",
-          "Wirtz",
           "E.Le Fée",
-          "Trafford"
+          "Trafford",
+          "Manzambi"
         ],
         "captain": "Haaland",
-        "base_xp": 54.4
+        "base_xp": 54.88
       },
       "GW12": {
         "xi": [
@@ -1408,40 +1408,40 @@
           "Calafiori",
           "Tavernier",
           "McGinn",
-          "Barry",
+          "E.Le Fée",
           "Trafford"
         ],
         "bench": [
           "Haaland",
-          "Wirtz",
-          "E.Le Fée",
-          "A.Becker"
+          "Barry",
+          "Raya",
+          "Manzambi"
         ],
         "captain": "De Cuyper",
-        "base_xp": 52.46
+        "base_xp": 53.21
       },
       "GW13": {
         "xi": [
           "Haaland",
+          "De Cuyper",
           "Van Hecke",
           "Groß",
           "Evanilson",
           "Gabriel",
-          "Calafiori",
+          "Vuskovic",
           "Tavernier",
           "McGinn",
           "Barry",
-          "Wirtz",
-          "A.Becker"
+          "Raya"
         ],
         "bench": [
-          "De Cuyper",
-          "Vuskovic",
+          "Calafiori",
           "E.Le Fée",
-          "Trafford"
+          "Trafford",
+          "Manzambi"
         ],
         "captain": "Haaland",
-        "base_xp": 50.0
+        "base_xp": 49.73
       },
       "GW14": {
         "xi": [
@@ -1455,16 +1455,16 @@
           "Tavernier",
           "McGinn",
           "Barry",
-          "Trafford"
+          "Raya"
         ],
         "bench": [
           "Van Hecke",
-          "Wirtz",
           "E.Le Fée",
-          "A.Becker"
+          "Trafford",
+          "Manzambi"
         ],
         "captain": "Barry",
-        "base_xp": 56.25
+        "base_xp": 55.82
       },
       "GW15": {
         "xi": [
@@ -1476,9 +1476,9 @@
           "Vuskovic",
           "Calafiori",
           "McGinn",
-          "Wirtz",
           "E.Le Fée",
-          "A.Becker"
+          "Raya",
+          "Manzambi"
         ],
         "bench": [
           "Evanilson",
@@ -1487,7 +1487,7 @@
           "Trafford"
         ],
         "captain": "De Cuyper",
-        "base_xp": 52.78
+        "base_xp": 53.18
       },
       "GW16": {
         "xi": [
@@ -1501,16 +1501,16 @@
           "Tavernier",
           "Barry",
           "E.Le Fée",
-          "Trafford"
+          "Raya"
         ],
         "bench": [
           "Van Hecke",
           "McGinn",
-          "Wirtz",
-          "A.Becker"
+          "Trafford",
+          "Manzambi"
         ],
         "captain": "De Cuyper",
-        "base_xp": 60.0
+        "base_xp": 60.05
       },
       "GW17": {
         "xi": [
@@ -1524,16 +1524,16 @@
           "Tavernier",
           "McGinn",
           "Barry",
-          "A.Becker"
+          "Raya"
         ],
         "bench": [
           "Van Hecke",
-          "Wirtz",
           "E.Le Fée",
-          "Trafford"
+          "Trafford",
+          "Manzambi"
         ],
         "captain": "Barry",
-        "base_xp": 54.33
+        "base_xp": 54.64
       },
       "GW18": {
         "xi": [
@@ -1547,16 +1547,16 @@
           "Tavernier",
           "Barry",
           "E.Le Fée",
-          "Trafford"
+          "Raya"
         ],
         "bench": [
           "Van Hecke",
           "McGinn",
-          "Wirtz",
-          "A.Becker"
+          "Trafford",
+          "Manzambi"
         ],
         "captain": "Evanilson",
-        "base_xp": 51.47
+        "base_xp": 51.36
       },
       "GW19": {
         "xi": [
@@ -1570,16 +1570,16 @@
           "Tavernier",
           "Barry",
           "E.Le Fée",
-          "A.Becker"
+          "Raya"
         ],
         "bench": [
           "Van Hecke",
           "McGinn",
-          "Wirtz",
-          "Trafford"
+          "Trafford",
+          "Manzambi"
         ],
         "captain": "De Cuyper",
-        "base_xp": 56.84
+        "base_xp": 57.22
       }
     }
   }

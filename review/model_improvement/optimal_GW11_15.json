@@ -1,12 +1,12 @@
 {
   "horizon": "GW11-15",
-  "generated_at_utc": "2026-11-19T13:01:39.555953+00:00",
+  "generated_at_utc": "2026-11-19T15:14:26.553093+00:00",
   "budget_millions": 100,
-  "squad_cost": 99.4,
-  "optimizer_method": "xp_first_captain_consistent_v35",
+  "squad_cost": 98.8,
+  "optimizer_method": "xp_first_soft_opposition_v36",
   "policy": "One fixed squad; weekly XI/captain; no transfers or chips",
-  "predicted_xi_total": 268.26,
-  "predicted_captain_adjusted_total": 297.31,
+  "predicted_xi_total": 269.3,
+  "predicted_captain_adjusted_total": 298.34,
   "squad": [
     {
       "id": 411,
@@ -97,6 +97,14 @@
       "now_cost": 57
     },
     {
+      "id": 183,
+      "web_name": "Rudoni",
+      "team_name": "Coventry City",
+      "position": "MID",
+      "element_type": 3,
+      "now_cost": 49
+    },
+    {
       "id": 542,
       "web_name": "E.Le Fée",
       "team_name": "Sunderland",
@@ -105,28 +113,20 @@
       "now_cost": 57
     },
     {
+      "id": 1,
+      "web_name": "Raya",
+      "team_name": "Arsenal",
+      "position": "GKP",
+      "element_type": 1,
+      "now_cost": 62
+    },
+    {
       "id": 385,
       "web_name": "Trafford",
       "team_name": "Leeds",
       "position": "GKP",
       "element_type": 1,
       "now_cost": 50
-    },
-    {
-      "id": 350,
-      "web_name": "A.Becker",
-      "team_name": "Liverpool",
-      "position": "GKP",
-      "element_type": 1,
-      "now_cost": 55
-    },
-    {
-      "id": 53,
-      "web_name": "Manzambi",
-      "team_name": "Aston Villa",
-      "position": "MID",
-      "element_type": 3,
-      "now_cost": 62
     }
   ],
   "weekly": {
@@ -143,21 +143,21 @@
         "Calafiori",
         "Tavernier",
         "McGinn",
-        "A.Becker"
+        "Raya"
       ],
       "bench": [
         "Barry",
+        "Rudoni",
         "E.Le Fée",
-        "Trafford",
-        "Manzambi"
+        "Trafford"
       ],
       "captain": "Haaland",
       "vice_captain": "De Cuyper",
-      "base_xi_xp": 54.58,
-      "captain_adjusted_xp": 60.56
+      "base_xi_xp": 55.07,
+      "captain_adjusted_xp": 61.04
     },
     "GW12": {
-      "formation": "5-3-2",
+      "formation": "5-4-1",
       "starting_xi": [
         "De Cuyper",
         "Van Hecke",
@@ -168,19 +168,19 @@
         "Calafiori",
         "Tavernier",
         "McGinn",
-        "Barry",
+        "E.Le Fée",
         "Trafford"
       ],
       "bench": [
         "Haaland",
-        "E.Le Fée",
-        "A.Becker",
-        "Manzambi"
+        "Barry",
+        "Rudoni",
+        "Raya"
       ],
       "captain": "De Cuyper",
       "vice_captain": "N.Jackson",
-      "base_xi_xp": 52.52,
-      "captain_adjusted_xp": 58.23
+      "base_xi_xp": 53.27,
+      "captain_adjusted_xp": 58.98
     },
     "GW13": {
       "formation": "4-3-3",
@@ -194,8 +194,8 @@
         "Vuskovic",
         "McGinn",
         "Barry",
-        "A.Becker",
-        "Manzambi"
+        "Rudoni",
+        "Raya"
       ],
       "bench": [
         "Calafiori",
@@ -205,8 +205,8 @@
       ],
       "captain": "Haaland",
       "vice_captain": "Van Hecke",
-      "base_xi_xp": 51.17,
-      "captain_adjusted_xp": 56.76
+      "base_xi_xp": 51.05,
+      "captain_adjusted_xp": 56.64
     },
     "GW14": {
       "formation": "4-3-3",
@@ -221,18 +221,18 @@
         "Tavernier",
         "McGinn",
         "Barry",
-        "Trafford"
+        "Raya"
       ],
       "bench": [
         "Van Hecke",
+        "Rudoni",
         "E.Le Fée",
-        "A.Becker",
-        "Manzambi"
+        "Trafford"
       ],
       "captain": "Barry",
       "vice_captain": "De Cuyper",
-      "base_xi_xp": 56.09,
-      "captain_adjusted_xp": 62.24
+      "base_xi_xp": 55.66,
+      "captain_adjusted_xp": 61.81
     },
     "GW15": {
       "formation": "5-3-2",
@@ -247,22 +247,22 @@
         "Calafiori",
         "McGinn",
         "E.Le Fée",
-        "A.Becker"
+        "Raya"
       ],
       "bench": [
         "Tavernier",
         "Barry",
-        "Trafford",
-        "Manzambi"
+        "Rudoni",
+        "Trafford"
       ],
       "captain": "De Cuyper",
       "vice_captain": "N.Jackson",
-      "base_xi_xp": 53.9,
-      "captain_adjusted_xp": 59.52
+      "base_xi_xp": 54.25,
+      "captain_adjusted_xp": 59.87
     }
   },
   "optimization_audit": {
-    "candidate_pool_size": 187,
+    "candidate_pool_size": 186,
     "stage1_squad": [
       "Haaland",
       "De Cuyper",
@@ -277,8 +277,8 @@
       "Barry",
       "Rudoni",
       "E.Le Fée",
-      "Trafford",
-      "A.Becker"
+      "Raya",
+      "Trafford"
     ],
     "stage2_squad": [
       "Haaland",
@@ -292,15 +292,15 @@
       "Tavernier",
       "McGinn",
       "Barry",
+      "Rudoni",
       "E.Le Fée",
-      "Trafford",
-      "A.Becker",
-      "Manzambi"
+      "Raya",
+      "Trafford"
     ],
-    "stage1_raw_objective": 297.6227,
-    "stage2_raw_objective": 297.2711,
-    "stage2_performance_objective": 473.2754,
-    "final_raw_objective": 297.2711,
+    "stage1_raw_objective": 298.8224,
+    "stage2_raw_objective": 298.3646,
+    "stage2_performance_objective": 482.343,
+    "final_raw_objective": 298.3315,
     "performance_sacrifice_limit": 0.5,
     "primary_objective_basis": "displayed_xi_and_captain_xp"
   }

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from utils.shared_team_optimizer import compute_model_optimal_target, horizon_weights
+from utils.shared_team_optimizer import compute_model_optimal_target, horizon_weights, load_all_players, solve_joint_squad_and_xi
 from utils import model_target_registry as registry
 
 
@@ -70,3 +70,19 @@ class OptimizerPolicyTests(unittest.TestCase):
             payload['targets']['11_15']['prediction_signature']['optimizer_policy']='old_policy'
             registry._REGISTRY_PATH.write_text(json.dumps(payload))
             self.assertIsNone(registry.load_model_optimal_target(11,15))
+
+    def test_opposing_keeper_and_forward_can_both_start_when_points_support_it(self):
+        raw=json.loads(Path('fpl_predictions_latest.json').read_text(encoding='utf-8'))
+        names={'Raya','Verbruggen','De Cuyper','Calafiori','Konsa','Van Hecke','Muharemović',
+               'Tavernier','Groß','Rogers','McGinn','Rudoni','Haaland','Isak','Evanilson'}
+        pool=load_all_players([p for p in raw if p['web_name'] in names],[12,13])
+        for p in pool:
+            value=100 if p['web_name']=='Raya' else 60 if p['web_name']=='Haaland' else 1
+            for mapping in ('gw_xp_map','optimizer_gw_xp_map','predicted_xp_by_gw','optimizer_xp_by_gw'):
+                p[mapping]={f'GW{g}':value for g in (12,13)}
+        # Their cached GW12 fixture has City playing Arsenal. Real FPL allows
+        # both; this deliberately strong forecast must beat a soft risk preference.
+        result,error=solve_joint_squad_and_xi(pool,[12,13],locked_player_ids=[p['id'] for p in pool],budget=1100)
+        self.assertIsNone(error)
+        xi=set(result['weekly_xi_ids']['GW12'])
+        self.assertTrue({p['id'] for p in pool if p['web_name'] in ('Raya','Haaland')}<=xi)

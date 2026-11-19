@@ -4,6 +4,7 @@ test_existing_role_weights_capture_suspension_without_changing_player_data (test
 test_market_only_rates_are_not_penalized_twice (test_fixture_availability.FixtureAvailabilityTests.test_market_only_rates_are_not_penalized_twice) ... ok
 test_missing_striker_reduces_own_goal_expectation (test_fixture_availability.FixtureAvailabilityTests.test_missing_striker_reduces_own_goal_expectation) ... ok
 test_neutral_input_reproduces_validated_grid_exactly (test_fixture_availability.FixtureAvailabilityTests.test_neutral_input_reproduces_validated_grid_exactly) ... ok
+test_pipeline_json_roundtrip_passes_but_real_modifier_changes_fail (test_fixture_availability.FixtureAvailabilityTests.test_pipeline_json_roundtrip_passes_but_real_modifier_changes_fail) ... ok
 test_production_is_coherent_offline_and_auditable (test_fixture_availability.FixtureAvailabilityTests.test_production_is_coherent_offline_and_auditable) ... ok
 test_correct_away_outcome (test_fixture_confidence.FixtureConfidenceTests.test_correct_away_outcome) ... ok
 test_draw_actual_scores_the_saved_distribution (test_fixture_confidence.FixtureConfidenceTests.test_draw_actual_scores_the_saved_distribution) ... ok
@@ -31,6 +32,7 @@ test_training_gain_cannot_promote_on_reversed_holdout (test_model_calibration_sa
 test_all_squads_and_weekly_captains_are_legal (test_optimizer_policy.OptimizerPolicyTests.test_all_squads_and_weekly_captains_are_legal) ... ok
 test_chip_scoring_uses_correct_captain_and_bench_copies (test_optimizer_policy.OptimizerPolicyTests.test_chip_scoring_uses_correct_captain_and_bench_copies) ... ok
 test_multigw_primary_matches_displayed_xi_and_captain_points (test_optimizer_policy.OptimizerPolicyTests.test_multigw_primary_matches_displayed_xi_and_captain_points) ... ok
+test_opposing_keeper_and_forward_can_both_start_when_points_support_it (test_optimizer_policy.OptimizerPolicyTests.test_opposing_keeper_and_forward_can_both_start_when_points_support_it) ... ok
 test_registry_rejects_a_previous_optimizer_policy (test_optimizer_policy.OptimizerPolicyTests.test_registry_rejects_a_previous_optimizer_policy) ... ok
 test_captain_badge_does_not_change_supplied_points (test_ui_components.SharedComponentTests.test_captain_badge_does_not_change_supplied_points) ... ok
 test_empty_table_has_same_feedback_for_all_callers (test_ui_components.SharedComponentTests.test_empty_table_has_same_feedback_for_all_callers) ... ok
@@ -39,6 +41,6 @@ test_summary_displays_supplied_totals_without_calculation (test_ui_components.Sh
 test_table_preserves_source_and_handles_nullable_values (test_ui_components.SharedComponentTests.test_table_preserves_source_and_handles_nullable_values) ... ok
 
 ----------------------------------------------------------------------
-Ran 39 tests in 51.398s
+Ran 41 tests in 37.291s
 
 OK

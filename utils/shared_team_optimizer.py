@@ -14,7 +14,7 @@ from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 
-OPTIMIZER_POLICY_VERSION = 'xp_first_captain_consistent_v35'
+OPTIMIZER_POLICY_VERSION = 'xp_first_soft_opposition_v36'
 
 
 def extract_gw_xp_map(p, target_gws, optimizer=False):
@@ -2197,101 +2197,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     lower_bounds = np.zeros(total_vars, dtype=float)
     upper_bounds = np.ones(total_vars, dtype=float)
 
-    # Generic club-slot opportunity-cost guard for goalkeepers.
-    #
-    # A keeper may be individually a fraction better while consuming the third
-    # slot of a club whose third outfielder is already a reliable recurring
-    # starter.  In a close keeper call, preserve that scarce outfield slot and
-    # let the MILP solve the complete squad with the alternative keeper.
-    #
-    # This is intentionally generic: no club/player names, and it activates only
-    # when the third outfielder has strong raw xP + reliability and the keeper
-    # edge is <=0.20 xP/GW.
-    keeper_slot_blocked_ids = set()
-    if len(target_gws) > 1 and not complete_user_owned_squad:
-        keeper_candidates = [p for p in players if p.get('element_type') == 1]
-
-        def _horizon_avg_xp(p):
-            vals = []
-            raw = p.get('gw_xp_map', {}) or p.get('predicted_xp_by_gw', {}) or {}
-            for _gw in target_gws:
-                try:
-                    vals.append(float(raw.get(f"GW{_gw}", 0.0) or 0.0))
-                except (TypeError, ValueError):
-                    vals.append(0.0)
-            return sum(vals) / max(1, len(vals))
-
-        def _decision_avg_xp(p):
-            vals = []
-            opt = p.get('optimizer_gw_xp_map', {}) or p.get('optimizer_xp_by_gw', {}) or {}
-            raw = p.get('gw_xp_map', {}) or p.get('predicted_xp_by_gw', {}) or {}
-            for _gw in target_gws:
-                key = f"GW{_gw}"
-                try:
-                    base = float(opt.get(key, raw.get(key, 0.0)) or 0.0)
-                except (TypeError, ValueError):
-                    base = 0.0
-                vals.append(max(0.0,
-                    base * live_role_reliability_multiplier(p, _gw, target_gws)
-                    + close_call_secondary_bonus(p, base, gw=_gw, target_gws=target_gws)
-                    + horizon_fixture_robustness_adjustment(p, _gw, target_gws)
-                ))
-            return sum(vals) / max(1, len(vals))
-
-        def _club_key(p):
-            return str(p.get('team_id') or p.get('team_name') or '').strip().lower()
-
-        raw_avg = {str(p.get('id')): _horizon_avg_xp(p) for p in players}
-        decision_avg = {str(p.get('id')): _decision_avg_xp(p) for p in players}
-
-        for keeper in keeper_candidates:
-            if float(keeper.get('expected_minutes', 0.0) or 0.0) < 70.0 or keeper.get('status') == 'i':
-                continue
-            team = _club_key(keeper)
-            outfield_options = []
-            for candidate in players:
-                if _club_key(candidate) != team or candidate.get('element_type') == 1:
-                    continue
-                try:
-                    mins = float(candidate.get('expected_minutes', 0.0) or 0.0)
-                    cost_m = float(candidate.get('now_cost_m', 0.0) or 0.0)
-                    if cost_m <= 0.0:
-                        raw_cost = float(candidate.get('now_cost', 0.0) or 0.0)
-                        cost_m = raw_cost / 10.0 if raw_cost > 20.0 else raw_cost
-                except (TypeError, ValueError):
-                    mins, cost_m = 0.0, 99.0
-                if mins < 60.0 or candidate.get('status') == 'i':
-                    continue
-                cid = str(candidate.get('id'))
-                outfield_options.append((
-                    decision_avg.get(cid, 0.0), raw_avg.get(cid, 0.0), cost_m, candidate
-                ))
-            outfield_options.sort(key=lambda x: (x[0], x[1]), reverse=True)
-            if len(outfield_options) < 3:
-                continue
-
-            third_dec, third_raw, third_cost, third_player = outfield_options[2]
-            third_rel = player_reliability_profile(third_player)
-            if (
-                third_raw < 4.00
-                or third_dec < 4.00
-                or float(third_rel.get('score', 0.0) or 0.0) < 68.0
-                or third_cost > 7.50
-            ):
-                continue
-
-            other_keeper_avgs = [
-                raw_avg.get(str(other.get('id')), 0.0)
-                for other in keeper_candidates
-                if _club_key(other) != team
-                and float(other.get('expected_minutes', 0.0) or 0.0) >= 70.0
-                and other.get('status') != 'i'
-            ]
-            if not other_keeper_avgs:
-                continue
-            this_keeper = raw_avg.get(str(keeper.get('id')), 0.0)
-            if this_keeper <= max(other_keeper_avgs) + 0.20:
-                keeper_slot_blocked_ids.add(str(keeper.get('id')))
+    # [KEYWORD: KEEPER_COMPETES_WITH_FULL_SQUAD] The three-per-club constraint
+    # prices scarce club slots in the joint solve. Do not pre-exclude keepers
+    # based on hypothetical outfield picks the final squad may never select.
 
     represented_gws = target_gws
     single_gw_mode = len(represented_gws) == 1
@@ -2301,12 +2209,6 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             str(p.get('id')).strip() in locked_set
             or str(p.get('web_name')).strip() in locked_set
         )
-
-        if (
-            str(p.get('id')).strip() in keeper_slot_blocked_ids
-            and not player_is_locked
-        ):
-            upper_bounds[i] = 0.0
 
         # For a complete imported/user-owned 15-man squad, availability affects
         # XI choice/xP but must NOT remove the player from ownership.  Otherwise
@@ -2494,16 +2396,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 coeff[starter_offset + gi*n + ai] = 1.0
                 coeff[variable_index] = -1.0
                 add_row(coeff, -np.inf, 1.0)
-        # No directly opposing attacker + goalkeeper/defender starting together.
-        # This is an XI risk-diversification rule, not an assertion that
-        # both players cannot deliver points.
-        for ai in attacking_indices:
-            coeff = np.zeros(total_vars)
-            for di in defensive_indices:
-                coeff[starter_offset + gi*n + di] = 1.0
-            coeff[starter_offset + gi*n + ai] = float(len(defensive_indices))
-            add_row(coeff, -np.inf, float(len(defensive_indices)))
-            
+        # [KEYWORD: OPPOSITION_IS_SOFT_PREFERENCE] FPL permits opposing players
+        # in one XI. Retain the bounded covariance preference below, without a
+        # hard ban that overrides the expected-points objective.
+
         ref = players[defensive_indices[0]]
         key = f"GW{target_gws[gi]}"
         cs = (ref.get('fixture_cs_prob_by_gw') or {}).get(key, .33)
