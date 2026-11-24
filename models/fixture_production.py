@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 from models.fixture_strength import load_matches,fit_strength,predict_rates,forecast,summarize,hda
 from models.fixture_availability import fixture_context, rate_modifiers
+from models.fixture_shadow import prepare_shadow, shadow_forecast
 
 MODEL_FILE = 'fixture_strength_model.json'
 
@@ -43,6 +44,7 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
     model = runtime_model(target_gw,root)
     if model is None:
         return rows
+    shadow,shadow_error=prepare_shadow(model,target_gw,root)
     output=[]
     for source in rows:
         row=dict(source)
@@ -56,6 +58,16 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         grid=forecast(model,row['home_team'],row['away_team'],market_rates if has_market else None,
                       market_probs if has_market else None,rw,ow,rate_modifiers=modifiers)
         stats=summarize(grid)
+        # [KEYWORD: SHADOW_DOES_NOT_SET_PREDICTIONS] Stored for future paired
+        # scoring only. All published fields below still use `grid` and `stats`.
+        venue_shadow = {'status':'unavailable','reason':shadow_error}
+        if shadow is not None:
+            try:
+                venue_shadow = shadow_forecast(shadow,row['home_team'],row['away_team'],
+                                               market_rates if has_market else None,
+                                               market_probs if has_market else None,rw,ow,modifiers)
+            except (ValueError,RuntimeError,KeyError,TypeError,FloatingPointError) as exc:
+                venue_shadow = {'status':'unavailable','reason':f'{type(exc).__name__}: {exc}'}
         independent_rates = [v*m for v,m in zip(predict_rates(model,row['home_team'],row['away_team']),modifiers)]
         base_probs = hda(forecast(model,row['home_team'],row['away_team'],
                                  market_rates if has_market else None,None,rw,0,rate_modifiers=modifiers))
@@ -66,6 +78,7 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         score='-'.join(map(str,stats['score']))
         row['legacy_fixture_forecast']=dict(source)
         row['fixture_availability'] = availability
+        row['fixture_venue_shadow'] = venue_shadow
         row['fixture_availability_rate_modifiers'] = list(modifiers)
         row['fixture_availability_validation'] = (
             'bounded_prospective; historical availability snapshots unavailable'

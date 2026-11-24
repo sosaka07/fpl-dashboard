@@ -75,6 +75,7 @@ def main():
                         custom_target = {str(p['id']) for p in app.session_state['squad_data']['squad']}
                         for name, content in protected.items():
                             assert (sandbox/name).read_bytes() == content, name+' changed for custom budget'
+                        assert not any(b.key=='compare_defensive_diversification' for b in app.button)
                     if page=='pages/2_Transfers.py':
                         for mode in ('Wildcard', 'Free Hit'):
                             app.radio(key='transfer_chip_mode').set_value(mode).run(timeout=60)
@@ -111,6 +112,10 @@ def main():
                             report['market_board_player_search']=[e.message for e in app.exception]
                             assert app.session_state['_market_board_last_search']==search_id
                     if page=='pages/3_History.py':
+                        app.selectbox[0].set_value(11).run(timeout=60)
+                        report['history_chance_quality_partial_week']=[e.message for e in app.exception]
+                        markup=''.join(m.value for m in app.markdown)
+                        assert 'Actual xG' in markup and 'Goals minus xG' in markup
                         app.selectbox[0].set_value(10).run(timeout=60)
                         report['history_completed_gameweek']=[e.message for e in app.exception]
                         markup=''.join(m.value for m in app.markdown)

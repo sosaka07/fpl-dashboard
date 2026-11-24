@@ -102,3 +102,65 @@ and their View all buttons have been removed.
 classifier, position/horizon filters, xP ordering and detailed table renderer remain
 authoritative. The native category selector wraps on mobile, and wide statistics
 scroll inside the table rather than expanding the page.
+
+## Chance review and optional risk comparison — 23 November 2026
+
+History's collapsed chance-quality review uses the shared responsive table for
+player xP/minutes/xG/xA versus actuals and team xG versus goals. It excludes
+pending fixtures rather than evaluating their placeholder zeroes. Raw-xP captain
+order is selected from the archive before attaching results; it is labelled
+separately from the Balanced decision score. Missing chance data stays missing.
+
+Captaincy explanations add strictly prior-GW venue and recent team records via
+`MATCHUP_CONTEXT_NOT_DOUBLE_COUNTED`; these never alter ranks or xP. The optional
+record button stores published, raw-xP and entered alternative orders without
+overwriting an earlier GW/strategy record. History grades recorded captains only
+when their timestamps can be checked against first kickoff; unknown/late timing
+is explicitly excluded. This is pre-kickoff verification, not a claim that the
+official FPL deadline has been independently verified.
+
+The defensive-diversification comparison was removed from Team at the user's
+request. The standard squad, budget, imports and captaincy flows are unchanged.
+The optional optimizer research constraint remains internal and is not enabled
+by Team or Transfers. Minutes logic is unchanged.
+
+`evaluate_fixture_venue.py` is an offline research replay, with output under
+`review/venue_review/validation.json`. The ridge-60 bounded home/away attack and
+concession candidate uses last season plus strictly earlier current GWs. Across
+GW2–10 it did not pass the score-distribution gate, so it has no production
+activation path. Current fixture and player predictions remain unchanged.
+
+`evaluate_joint_venue.py` tests `JOINT_CENTRED_VENUE_FIT`: jointly estimated
+opponent-adjusted team strength and centered home/away attack/concession
+contrasts. It uses the baseline's date decay, bounded contrasts and strong ridge.
+Shrinkage is selected only on last-season GW21–30; last-season GW31–38 and
+this-season GW2–10 are checks, not retuning sets. Locally observed GW11 fixtures
+without an archived kickoff date are exploratory and excluded from promotion.
+Results and football-rate previews are in `review/venue_review/joint_validation.json`.
+The candidate again failed the promotion gates; production is unchanged.
+
+Further fixture learning work — 23 November 2026:
+
+`CHANCES_BEFORE_FINISHING` tests a fixed 50/50 goals/xG training target using
+completed prior-GW player chance totals. Last-season goals retain the historical
+prior; incomplete chance coverage and double-GW aggregates fall back to goals.
+Dixon-Coles rho is still fitted on integer scores, not fractional targets.
+`evaluate_chance_venue.py` reports both the chance-only arm and its venue extension
+so chance improvements cannot be misattributed to venue. Results remain too small
+and inconsistent for promotion.
+
+`DATED_COMPLETED_RESULT_HANDOFF` preserves official kickoff time, fixture ID and
+completion provenance in dynamic updates. `PARTIAL_GW_TRAINING_HANDOFF` lets the
+strength fit consume those dated local results before the end-of-GW archive is
+complete. It excludes the target/future GW, deduplicates overlaps and rejects
+conflicting scores. Old undated updates are not assigned guessed dates. Existing
+live files are unchanged; the next normal pipeline run supplies the timestamps.
+
+`VENUE_PROSPECTIVE_SHADOW` and `SHADOW_DOES_NOT_SET_PREDICTIONS` attach a research
+chance/venue grid to each future fixture forecast, using identical market and
+availability inputs. Published scores, xG and downstream player forecasts still
+use the production grid. Research failures are recorded without breaking the
+production forecast. The existing full-row archiver preserves the paired grids.
+`evaluate_prospective_venue.py` evaluates only genuinely issued pre-kickoff pairs;
+it does not rebuild historical candidates after results or promote automatically.
+No new network calls, odds requests or minutes-model changes were introduced.

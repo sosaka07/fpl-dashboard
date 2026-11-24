@@ -1353,7 +1353,8 @@ def evidence_adjusted_decision_xp(player, forecast_xp, horizon_length):
     return max(0.0, base + correction)
 
 
-def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None):
+def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None,
+                             *, risk_preference='standard'):
     """
     Joint MILP:
       - chooses the legal 15-player squad;
@@ -1367,6 +1368,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     """
     if locked_player_ids is None:
         locked_player_ids = []
+    if risk_preference not in ('standard', 'diversified'):
+        raise ValueError('Unknown squad risk preference')
     chip_schedule = {
         int(gw): str(chip)
         for gw, chip in (chip_schedule or {}).items()
@@ -2359,6 +2362,11 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         coeff = np.zeros(total_vars)
         for player_index in defensive_indices:
             coeff[starter_offset + gi*n + player_index] = 1.0
+        # [KEYWORD: OPTIONAL_DEFENSIVE_DIVERSIFICATION] Comparison mode only:
+        # at most two same-club GK/DEF starters each week. Preserve the default
+        # objective and every standard squad/cache/history path exactly.
+        if risk_preference == 'diversified':
+            add_row(coeff.copy(), -np.inf, 2.0)
         coeff[index] = -2.0
         add_row(coeff, -np.inf, 1.0)
         ref = players[defensive_indices[0]]
@@ -2715,6 +2723,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
     return {
         "formation": formation,
+        "risk_preference": risk_preference,
         "total_xp": round(horizon_xp, 2),
         "captain_bonus_xp": round(horizon_captain_bonus_xp, 2),
         "captain_adjusted_total_xp": round(

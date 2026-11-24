@@ -1,0 +1,115 @@
+{
+  "hypothesis": "fixed_half_goals_half_xg_v1; venue ridge108 fixed from last-season selection",
+  "production_active": false,
+  "promotion_checks": {
+    "chance": false,
+    "chance_venue": false
+  },
+  "segments": {
+    "development": {
+      "baseline": {
+        "brier": 0.6049692931191664,
+        "score_log_loss": 3.0311554944426224,
+        "goal_mae": 0.9792389805820884,
+        "cs_brier": 0.1894565739064596,
+        "correct": 0.4666666666666667,
+        "exact": 0.11666666666666667
+      },
+      "chance": {
+        "brier": 0.6056904292438229,
+        "score_log_loss": 3.0302743468664537,
+        "goal_mae": 0.9791216276794933,
+        "cs_brier": 0.18952682684528788,
+        "correct": 0.4666666666666667,
+        "exact": 0.08333333333333333
+      },
+      "chance_venue": {
+        "brier": 0.6055469184381944,
+        "score_log_loss": 3.030926175366411,
+        "goal_mae": 0.9782410689764169,
+        "cs_brier": 0.1890710659221394,
+        "correct": 0.4666666666666667,
+        "exact": 0.1
+      }
+    },
+    "historical_check": {
+      "baseline": {
+        "brier": 0.6193398165147405,
+        "score_log_loss": 2.7852728479960374,
+        "goal_mae": 0.8773657446986602,
+        "cs_brier": 0.2087332756722695,
+        "correct": 0.5,
+        "exact": 0.1
+      },
+      "chance": {
+        "brier": 0.617858039489145,
+        "score_log_loss": 2.781999308212423,
+        "goal_mae": 0.8789534466177436,
+        "cs_brier": 0.2086370281022698,
+        "correct": 0.5,
+        "exact": 0.1
+      },
+      "chance_venue": {
+        "brier": 0.6189450558907518,
+        "score_log_loss": 2.7815982938487527,
+        "goal_mae": 0.8788665326976919,
+        "cs_brier": 0.20869121569605548,
+        "correct": 0.5,
+        "exact": 0.1
+      }
+    },
+    "verified_all": {
+      "baseline": {
+        "brier": 0.6097594675843577,
+        "score_log_loss": 2.949194612293761,
+        "goal_mae": 0.9452812352876123,
+        "cs_brier": 0.19588214116172956,
+        "correct": 0.4777777777777778,
+        "exact": 0.1111111111111111
+      },
+      "chance": {
+        "brier": 0.6097462993255969,
+        "score_log_loss": 2.9475160006484438,
+        "goal_mae": 0.9457322339922434,
+        "cs_brier": 0.19589689393094853,
+        "correct": 0.4777777777777778,
+        "exact": 0.08888888888888889
+      },
+      "chance_venue": {
+        "brier": 0.6100129642557135,
+        "score_log_loss": 2.9478168815271917,
+        "goal_mae": 0.9451162235501753,
+        "cs_brier": 0.1956111158467781,
+        "correct": 0.4777777777777778,
+        "exact": 0.1
+      }
+    }
+  },
+  "exploratory_undated": {
+    "baseline": {
+      "brier": 0.703338560526075,
+      "score_log_loss": 3.185699537832036,
+      "goal_mae": 1.087221066065582,
+      "cs_brier": 0.22142334048686266,
+      "correct": 0.4444444444444444,
+      "exact": 0
+    },
+    "chance": {
+      "brier": 0.7033389941264248,
+      "score_log_loss": 3.191873271349366,
+      "goal_mae": 1.0904348012189558,
+      "cs_brier": 0.22323837929283546,
+      "correct": 0.4444444444444444,
+      "exact": 0
+    },
+    "chance_venue": {
+      "brier": 0.7060566171250888,
+      "score_log_loss": 3.202321469508937,
+      "goal_mae": 1.0942774300723954,
+      "cs_brier": 0.22399748790552737,
+      "correct": 0.4444444444444444,
+      "exact": 0
+    }
+  },
+  "note": "Historical checks have already been examined in earlier research; no pristine holdout or significance claim."
+}

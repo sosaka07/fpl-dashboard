@@ -71,6 +71,21 @@ class OptimizerPolicyTests(unittest.TestCase):
             registry._REGISTRY_PATH.write_text(json.dumps(payload))
             self.assertIsNone(registry.load_model_optimal_target(11,15))
 
+    def test_optional_diversification_caps_each_week_without_mutating_pool(self):
+        from collections import Counter
+        raw=json.loads(Path('fpl_predictions_latest.json').read_text(encoding='utf8'))
+        start=int(raw[0]['next_gameweek'])
+        pool=load_all_players(raw,[start,start+1])
+        before=json.dumps(pool,sort_keys=True)
+        result,error=solve_joint_squad_and_xi(pool,[start,start+1],budget=1006,risk_preference='diversified')
+        self.assertIsNone(error)
+        self.assertLessEqual(result['squad_cost'],100.6)
+        by_id={str(p['id']):p for p in result['squad']}
+        for ids in result['weekly_xi_ids'].values():
+            clubs=Counter(str(by_id[str(pid)]['team_id']) for pid in ids if by_id[str(pid)]['element_type'] in (1,2))
+            self.assertLessEqual(max(clubs.values()),2)
+        self.assertEqual(before,json.dumps(pool,sort_keys=True))
+
     def test_opposing_keeper_and_forward_can_both_start_when_points_support_it(self):
         raw=json.loads(Path('fpl_predictions_latest.json').read_text(encoding='utf-8'))
         names={'Raya','Verbruggen','De Cuyper','Calafiori','Konsa','Van Hecke','Muharemović',

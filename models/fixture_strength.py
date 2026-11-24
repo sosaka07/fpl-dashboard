@@ -41,6 +41,37 @@ def load_matches(root=Path('.'), before_gw=11):
                             'home':normalize_team_name(item['home_team']),
                             'away':normalize_team_name(item['away_team']),
                             'hg':int(actual['home_goals']),'ag':int(actual['away_goals'])})
+    # [KEYWORD: PARTIAL_GW_TRAINING_HANDOFF] The dynamic stage already fetches
+    # official completed fixtures before prediction. Its dated local handoff
+    # avoids waiting for the end-of-GW history writer. Never infer dates from
+    # forecast timestamps, learn from the target GW, or double-count a match.
+    dynamic_path = root/'dynamic_team_ratings.json'
+    if dynamic_path.exists():
+        dynamic = json.loads(dynamic_path.read_text(encoding='utf8'))
+        known = {(r['season'],r['gw'],r['home'],r['away']):r for r in records}
+        for row in dynamic.get('prediction_updates', []):
+            if (row.get('actual_result_source') != 'official_fpl_api'
+                    or row.get('completed') is not True or not row.get('kickoff_time')):
+                continue
+            gw = int(row['gw'])
+            if gw >= int(before_gw):
+                continue
+            stamp = datetime.fromisoformat(row['kickoff_time'].replace('Z','+00:00'))
+            if stamp.tzinfo is None:
+                raise ValueError('Official completed-result handoff has an unzoned kickoff')
+            hg,ag = map(int,row['score'].split('-'))
+            candidate = {'season':1,'gw':gw,'date':row['kickoff_time'],
+                         'home':normalize_team_name(row['home_team']),
+                         'away':normalize_team_name(row['away_team']),'hg':hg,'ag':ag}
+            if min(hg,ag)<0 or not candidate['home'] or not candidate['away']:
+                raise ValueError('Invalid official completed-result handoff')
+            identity=(1,gw,candidate['home'],candidate['away'])
+            if identity in known:
+                old=known[identity]
+                if (old['hg'],old['ag']) != (hg,ag):
+                    raise ValueError('Conflicting completed fixture scores; refusing inconsistent training')
+                continue
+            records.append(candidate);known[identity]=candidate
     identities = [(r['season'],r['gw'],r['home'],r['away']) for r in records]
     if len(set(identities)) != len(identities):
         raise ValueError('Duplicate training fixture; refusing double-counted evidence')

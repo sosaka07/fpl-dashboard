@@ -47,11 +47,31 @@ def show_captaincy(players, gw, title='Captaincy Rankings', limit=10, key='capta
         st.write(f"xP {r['xp']:.2f} · Captain Score {r['decision_score']:.2f} · P20 {r['floor']:.2f} · P90 {r['ceiling']:.2f} · P(8+) {r['prob_8']:.1f}%")
         st.write('**Why captain:**', r['why'])
         st.write('**Why not:**', r['why_not'])
+        if r.get('matchup_context'):
+            st.caption(r['matchup_context'])
+    with st.expander('Track this captaincy ranking', expanded=False):
+        st.caption('Save the current order for future evaluation without changing any scores. Optional alternative names must be entered in rank order. Recorded timestamps must precede kickoff before results are graded.')
+        alternative_text = st.text_input('Alternative order (optional, comma-separated player names)',
+                                         key=f'{key}_alternative_captains')
+        if st.button('Record current captaincy ranking', key=f'{key}_record_captains'):
+            from utils.captaincy_tracking import record_ranking
+            lookup = {str(r['name']).casefold():r for r in all_candidates}
+            names = [n.strip().casefold() for n in alternative_text.split(',') if n.strip()]
+            if len(names)>10 or len(set(names))!=len(names) or any(n not in lookup for n in names):
+                st.error('Enter up to ten distinct eligible player names exactly as shown in the rankings.')
+            else:
+                try:
+                    record_ranking(gw, strategy, all_candidates, [lookup[n] for n in names])
+                    st.success('Ranking recorded. Existing predictions and captain choices are unchanged.')
+                except ValueError as exc:
+                    st.warning(str(exc))
     for i,r in enumerate(rows[:min(5,len(rows))],1):
         with st.expander(f"{i}. {r['name']} — {r['xp']:.2f} xP"):
             st.write('**Why captain:**',r['why'])
             st.caption(f"{strategy} adjustment: {r['risk_adjustment']:+.2f} pts versus optimizer weekly xP.")
             st.write('**Why not:**',r['why_not'])
+            if r.get('matchup_context'):
+                st.caption(r['matchup_context'])
     return rows
 
 

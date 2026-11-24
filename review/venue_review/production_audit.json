@@ -1,0 +1,31 @@
+{
+  "source_file": "fpl_fixture_predictions.json",
+  "fixtures": 10,
+  "gameweeks": [
+    12
+  ],
+  "passed": true,
+  "error_count": 0,
+  "warning_count": 0,
+  "info_count": 3,
+  "findings": [
+    {
+      "severity": "INFO",
+      "fixture": "Crystal Palace vs Hull City",
+      "check": "engine_disagreement",
+      "message": "Legitimate source disagreement: analytical=home, MC=away; final=home."
+    },
+    {
+      "severity": "INFO",
+      "fixture": "Fulham vs Bournemouth",
+      "check": "engine_disagreement",
+      "message": "Legitimate source disagreement: analytical=home, MC=away; final=home."
+    },
+    {
+      "severity": "INFO",
+      "fixture": "Sunderland vs Spurs",
+      "check": "engine_disagreement",
+      "message": "Legitimate source disagreement: analytical=away, MC=home; final=away."
+    }
+  ]
+}

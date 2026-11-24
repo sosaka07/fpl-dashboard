@@ -2182,6 +2182,38 @@ with st.expander(f"📊 All-player prediction audit — GW{selected_gw}", expand
 # ==============================================================================
 # FIXTURE / SCORELINE MODEL HISTORY
 # ==============================================================================
+with st.expander(f'Chance quality and captaincy review — GW{selected_gw}', expanded=False):
+    # [KEYWORD: HISTORY_CHANCE_QUALITY_REVIEW] Cached local audit, independent of
+    # points calibration. Pending teams remain missing, never zero-point misses.
+    from utils.prediction_review import gameweek_review
+    from pathlib import Path
+    @st.cache_data(show_spinner=False, max_entries=24)
+    def _chance_review(gw, signature):
+        return gameweek_review(gw)
+    review_signature = tuple((name, Path(name).stat().st_mtime_ns if Path(name).exists() else None)
+                            for name in ('player_prediction_history.json','fixture_prediction_history.json',
+                                         'fpl_actual_history_26_27.json','dynamic_team_ratings.json',
+                                         'captaincy_prediction_history.json'))
+    chance_review = _chance_review(selected_gw, review_signature)
+    st.caption(f"Completed fixtures: {chance_review['completed_fixtures']}/{chance_review['scheduled_fixtures']}. "
+               f"Player archive timestamp: {chance_review['snapshot_saved_at'] or 'unavailable'}. "
+               'Actual xG is the recorded chance estimate, not goals scored. Fixture xG is summed from player records. '
+               'Goals minus xG describes conversion; a single match does not establish finishing ability. Pending fixtures are excluded.')
+    if chance_review['fixtures']:
+        st.markdown('#### Team chances versus forecast')
+        render_neo_table(pd.DataFrame(chance_review['fixtures']), max_height=470, compact=True)
+    if chance_review['players']:
+        st.markdown('#### Player chances versus returns')
+        render_neo_table(pd.DataFrame(chance_review['players']).drop(columns=['id']), max_height=470, compact=True)
+        st.markdown('#### Archived captain candidates by raw xP')
+        st.caption('Order fixed by the archived forecast, before attaching actual points. This is raw xP order, not the Balanced captain score. Points are before captain doubling.')
+        render_neo_table(pd.DataFrame(chance_review['captain_xp_order']), max_height=420, compact=True)
+    if chance_review['recorded_captain_comparisons']:
+        st.markdown('#### Recorded captaincy comparisons')
+        render_neo_table(pd.DataFrame(chance_review['recorded_captain_comparisons']), max_height=400, compact=True)
+    else:
+        st.caption('No prospectively recorded alternative order for this Gameweek. Record future orders from Captaincy Rankings; they are never reconstructed from the winners afterwards.')
+
 if fixture_history:
     st.divider()
     st.markdown("## ⚽ Fixture Prediction History")

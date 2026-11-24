@@ -201,6 +201,8 @@ def ranked(players, gw, strategy='Balanced', limit=None):
         m.update(player=p, name=_field(p,'web_name','name',default='Player'),
                  why='; '.join(good) or 'Competitive fixture-adjusted forecast',
                  why_not=_specific_risks(p, m, gw))
+        from utils.matchup_context import player_context
+        m['matchup_context'] = player_context(p, gw)
         result.append(m)
     result.sort(key=lambda x:(-x['decision_score'],-x['xp'],str(x['name'])))
     return result[:limit] if limit else result

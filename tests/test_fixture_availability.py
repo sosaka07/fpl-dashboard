@@ -18,7 +18,12 @@ class FixtureAvailabilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = runtime_model(11)
-        rows=json.loads(Path('fpl_fixture_predictions.json').read_text(encoding='utf-8'))
+        # The live file advances each GW. This GW11 regression must retain its
+        # original fixture set instead of assuming Brentford is always at home.
+        bucket=json.loads(Path('fixture_prediction_history.json').read_text(encoding='utf-8'))['11']
+        rows=[max([r['prediction']]+r.get('prediction_reruns',[]),key=lambda p:p.get('saved_at_utc',''))
+              for r in bucket.values()]
+        cls.fixture_rows=rows
         row=next(r for r in rows if r['home_team']=='Brentford')
         cls.source=row.get('legacy_fixture_forecast',row)
         players=json.loads(Path('fpl_features.json').read_text(encoding='utf-8'))
@@ -83,7 +88,7 @@ class FixtureAvailabilityTests(unittest.TestCase):
     def test_pipeline_json_roundtrip_passes_but_real_modifier_changes_fail(self):
         # Exercise the same ten-decimal pandas writer used by predict_fixtures,
         # not merely the full-precision dictionaries returned in memory.
-        current=json.loads(Path('fpl_fixture_predictions.json').read_text(encoding='utf-8'))
+        current=self.fixture_rows
         sources=[r.get('legacy_fixture_forecast',r) for r in current]
         rows=apply_model(sources,11,availability_context=self.context)
         saved=json.loads(pd.DataFrame(rows).to_json(orient='records',indent=2))

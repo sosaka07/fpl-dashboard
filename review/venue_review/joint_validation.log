@@ -1,0 +1,83 @@
+{
+  "candidate": "joint_centered_venue_v2",
+  "production_active": false,
+  "selected_venue_ridge": 108.0,
+  "activation_eligible": false,
+  "selection_last_season_gws": [
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "last_season_check": {
+    "baseline": {
+      "brier": 0.6129590245862238,
+      "log_loss": 1.0248446610856166,
+      "score_log_loss": 2.903956935856237,
+      "goal_mae": 0.9098122170593725,
+      "cs_brier": 0.16984296839481033,
+      "correct": 0.5125,
+      "exact": 0.075
+    },
+    "candidate": {
+      "brier": 0.6138037964816604,
+      "log_loss": 1.025886587469248,
+      "score_log_loss": 2.9035103219192835,
+      "goal_mae": 0.9107491905805947,
+      "cs_brier": 0.1698118360211785,
+      "correct": 0.4875,
+      "exact": 0.075
+    }
+  },
+  "last_season_check_count": 80,
+  "current_verified_check": {
+    "baseline": {
+      "brier": 0.6097594675843577,
+      "log_loss": 1.0172917765164435,
+      "score_log_loss": 2.949194612293761,
+      "goal_mae": 0.9452812352876123,
+      "cs_brier": 0.19588214116172958,
+      "correct": 0.4777777777777778,
+      "exact": 0.1111111111111111
+    },
+    "candidate": {
+      "brier": 0.6103189889117127,
+      "log_loss": 1.018146643936093,
+      "score_log_loss": 2.949593160200485,
+      "goal_mae": 0.9451731891270386,
+      "cs_brier": 0.19552478363405554,
+      "correct": 0.4777777777777778,
+      "exact": 0.1
+    }
+  },
+  "current_verified_count": 90,
+  "current_all_observed": {
+    "baseline": {
+      "brier": 0.6182666578517866,
+      "log_loss": 1.0283762112569745,
+      "score_log_loss": 2.970695060069968,
+      "goal_mae": 0.9581848562674278,
+      "cs_brier": 0.19820406837310528,
+      "correct": 0.47474747474747475,
+      "exact": 0.10101010101010101
+    },
+    "candidate": {
+      "brier": 0.618945963114295,
+      "log_loss": 1.029360885803217,
+      "score_log_loss": 2.9722135052846617,
+      "goal_mae": 0.9586138616709593,
+      "cs_brier": 0.19799623118947463,
+      "correct": 0.47474747474747475,
+      "exact": 0.09090909090909091
+    }
+  },
+  "current_observed_count": 99,
+  "unverified_kickoff_note": "Locally completed but undated fixtures are exploratory only, excluded from the promotion gate.",
+  "validation_note": "The baseline recipe was previously selected on current-season data. These are comparative diagnostics, not a newly untouched baseline holdout."
+}

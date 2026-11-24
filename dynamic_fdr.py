@@ -908,6 +908,12 @@ def apply_result(
         "expectation_source": expectation_source,
         "prediction_snapshot_source": row.get("prediction_source", "unknown"),
         "actual_result_source": row.get("actual_source", "unknown"),
+        # [KEYWORD: DATED_COMPLETED_RESULT_HANDOFF] The fixture strength fit
+        # must be able to consume completed matches in a partially finished GW.
+        # Preserve official provenance/date instead of retaining only a score.
+        "kickoff_time": row.get("kickoff_time"),
+        "fixture_id": row.get("fixture_id"),
+        "completed": bool(row.get('actual_source') == 'official_fpl_api' and row.get('kickoff_time')),
         "expected_home_result": round(expected_home, 4),
         "actual_home_result": actual_home,
         "result_surprise": round(result_surprise, 4),
