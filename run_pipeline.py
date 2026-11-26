@@ -343,7 +343,7 @@ def _player_snapshot_xp(player: dict, gw: int) -> float:
     return 0.0
 
 
-def archive_pipeline_team_snapshot() -> str:
+def archive_pipeline_team_snapshot(*, write_immutable_snapshot=True) -> str:
     """
     Persist the Team-model result produced by THIS pipeline run.
 
@@ -468,10 +468,13 @@ def archive_pipeline_team_snapshot() -> str:
     snapshot["snapshot_id"] = sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:20]
     snapshot["snapshot_role"] = "pipeline_generated_team"
     archive_dir = ROOT / "team_prediction_snapshots" / f"GW{gw:02d}"
-    archive_dir.mkdir(parents=True, exist_ok=True)
     archive_file = archive_dir / (snapshot["snapshot_id"] + ".json")
-    if not archive_file.exists():
-        archive_file.write_text(json.dumps(snapshot, indent=2, ensure_ascii=False), encoding="utf-8")
+    if write_immutable_snapshot:
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        if not archive_file.exists():
+            archive_file.write_text(json.dumps(snapshot, indent=2, ensure_ascii=False), encoding="utf-8")
+    else:
+        snapshot['snapshot_role']='live_refresh_without_standalone_archive'
 
     history_path = ROOT / TEAM_HISTORY_FILE
     history = {}
@@ -1015,6 +1018,14 @@ def main() -> None:
 
     # Scoreline candidate gate runs after historical calibration, before the
     # upcoming fixtures. A failed gate leaves the existing model unchanged.
+    # [KEYWORD: AUTOMATIC_CAUSAL_FIXTURE_LEARNING] Reconstruct the finite
+    # candidate policy in memory; save only into existing policy/calibration.
+    run_step(
+        step,
+        total_steps,
+        "Learn fixture recipe from chronological prior Gameweeks",
+        [python, "train_fixture_strength.py", "--update-dynamic"],
+    )
     run_step(
         step,
         total_steps,

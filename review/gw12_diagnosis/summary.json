@@ -1,0 +1,43 @@
+{
+  "gameweek": 12,
+  "published_squad_cost": 86.0,
+  "published_xp": 57.8,
+  "raw_legal_ceiling_xp": 58.11,
+  "ceiling_gap": 0.31,
+  "source_replay_GW2_11": {
+    "production_replay": {
+      "brier": 0.6166971381744449,
+      "log_loss": 1.0261892280969227,
+      "score_log_loss": 2.9829859459911465,
+      "goal_mae": 0.9668496976903066,
+      "cs_brier": 0.19885264119359156,
+      "correct": 0.48,
+      "exact": 0.1
+    },
+    "football_only": {
+      "brier": 0.63415804550462,
+      "log_loss": 1.0505040021975258,
+      "score_log_loss": 3.0024623935810104,
+      "goal_mae": 0.9761615270149788,
+      "cs_brier": 0.20216299850002245,
+      "correct": 0.43,
+      "exact": 0.09
+    },
+    "market_only": {
+      "brier": 0.6176099810402574,
+      "log_loss": 1.0265672007425317,
+      "score_log_loss": 2.996225240239207,
+      "goal_mae": 0.9752646420048385,
+      "cs_brier": 0.1984541838452119,
+      "correct": 0.46,
+      "exact": 0.04
+    }
+  },
+  "cached_odds_updated_utc": "2026-11-21T06:26:47Z",
+  "paid_odds_refreshed": false,
+  "new_process_fdr_promoted": false,
+  "season_reset_promoted": false,
+  "live_predictions_overwritten": false,
+  "fixture_audit_errors": 0,
+  "interpretation": "Unused budget is not evidence of a broken optimizer. Current formula replay outperforms isolated sources on this historical sample; this is not independent prospective validation. No tested new scoring recipe met promotion safeguards."
+}

@@ -1,0 +1,136 @@
+{
+  "selected_on_last_season": {
+    "half_life": 180,
+    "ridge": 4,
+    "outcome_log_loss": 1.1006099942796712
+  },
+  "segments": {
+    "early": {
+      "baseline": {
+        "brier": 0.6049692931191664,
+        "log_loss": 1.0098723783145498,
+        "score_log_loss": 3.0311554944426224,
+        "cs_brier": 0.1894565739064596,
+        "correct": 0.4666666666666667,
+        "exact": 0.11666666666666667
+      },
+      "candidate": {
+        "brier": 0.6105756194624248,
+        "log_loss": 1.0186022630682332,
+        "score_log_loss": 3.039885379196306,
+        "cs_brier": 0.19038607840048663,
+        "correct": 0.5,
+        "exact": 0.11666666666666667
+      }
+    },
+    "later": {
+      "baseline": {
+        "brier": 0.6341391242673587,
+        "log_loss": 1.0504323076555795,
+        "score_log_loss": 2.910162939796496,
+        "cs_brier": 0.2128887533239061,
+        "correct": 0.5,
+        "exact": 0.075
+      },
+      "candidate": {
+        "brier": 0.6325333746889105,
+        "log_loss": 1.0485091342054553,
+        "score_log_loss": 2.9082397663463717,
+        "cs_brier": 0.21307308557633806,
+        "correct": 0.5,
+        "exact": 0.075
+      }
+    },
+    "all": {
+      "baseline": {
+        "brier": 0.6166372255784434,
+        "log_loss": 1.0260963500509617,
+        "score_log_loss": 2.982758472584172,
+        "cs_brier": 0.19882944567343822,
+        "correct": 0.48,
+        "exact": 0.1
+      },
+      "candidate": {
+        "brier": 0.6193587215530191,
+        "log_loss": 1.0305650115231222,
+        "score_log_loss": 2.987227134056332,
+        "cs_brier": 0.1994608812708272,
+        "correct": 0.5,
+        "exact": 0.1
+      }
+    }
+  },
+  "promotion_checks": {
+    "early": false,
+    "later": true,
+    "all": false
+  },
+  "activation_eligible": false,
+  "gated_segments": {
+    "early": {
+      "baseline": {
+        "brier": 0.6049692931191664,
+        "log_loss": 1.0098723783145498,
+        "score_log_loss": 3.0311554944426224,
+        "cs_brier": 0.1894565739064596,
+        "correct": 0.4666666666666667,
+        "exact": 0.11666666666666667
+      },
+      "candidate": {
+        "brier": 0.603184684886971,
+        "log_loss": 1.0073247155208143,
+        "score_log_loss": 3.028607831648887,
+        "cs_brier": 0.18932773898709432,
+        "correct": 0.5,
+        "exact": 0.11666666666666667
+      }
+    },
+    "later": {
+      "baseline": {
+        "brier": 0.6341391242673587,
+        "log_loss": 1.0504323076555795,
+        "score_log_loss": 2.910162939796496,
+        "cs_brier": 0.2128887533239061,
+        "correct": 0.5,
+        "exact": 0.075
+      },
+      "candidate": {
+        "brier": 0.6341753312415801,
+        "log_loss": 1.050439505185623,
+        "score_log_loss": 2.910170137326539,
+        "cs_brier": 0.2128544426628735,
+        "correct": 0.5,
+        "exact": 0.075
+      }
+    },
+    "all": {
+      "baseline": {
+        "brier": 0.6166372255784434,
+        "log_loss": 1.0260963500509617,
+        "score_log_loss": 2.982758472584172,
+        "cs_brier": 0.19882944567343822,
+        "correct": 0.48,
+        "exact": 0.1
+      },
+      "candidate": {
+        "brier": 0.6155809434288146,
+        "log_loss": 1.0245706313867378,
+        "score_log_loss": 2.9812327539199477,
+        "cs_brier": 0.19873842045740597,
+        "correct": 0.5,
+        "exact": 0.1
+      }
+    }
+  },
+  "gated_experimental_checks": {
+    "early": true,
+    "later": true,
+    "all": true,
+    "pooled_improvement": true
+  },
+  "gated_experimental_eligible": true,
+  "gated_experimental_note": "Five-point margin policy was formulated after inspecting broad-blend errors; these checks are exploratory, not an untouched holdout. User-authorized reversible experiment only.",
+  "blend_weight": 0.25,
+  "sample_count": 100,
+  "note": "Outcome recipe selected on prior season; current checks have been examined in earlier research, not pristine validation."
+}

@@ -1,0 +1,154 @@
+{
+  "version": 3,
+  "source": "final_pre_match_snapshots_strictly_before_kickoff",
+  "mode": "existing",
+  "active": false,
+  "completed_gameweeks": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "development_weeks": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "holdout_weeks": [
+    9,
+    10
+  ],
+  "development": {
+    "n": 70,
+    "saved_hits": 4,
+    "alternate_hits": 7,
+    "saved_exact_accuracy": 0.0571,
+    "alternate_exact_accuracy": 0.1,
+    "saved_goals_mae": 1.0071,
+    "alternate_goals_mae": 0.9429,
+    "alternate_top3_hits": 20,
+    "alternate_top3_rate": 0.2857,
+    "predicted_home_xg_bias": 0.1778,
+    "predicted_away_xg_bias": 0.0269,
+    "home_xg_mae": 1.0999,
+    "away_xg_mae": 0.8667,
+    "original_score_modes": [
+      [
+        "2-1",
+        23
+      ],
+      [
+        "1-2",
+        19
+      ],
+      [
+        "0-1",
+        8
+      ],
+      [
+        "2-0",
+        7
+      ],
+      [
+        "1-0",
+        7
+      ]
+    ],
+    "alternate_score_modes": [
+      [
+        "1-0",
+        17
+      ],
+      [
+        "1-2",
+        16
+      ],
+      [
+        "2-1",
+        15
+      ],
+      [
+        "0-1",
+        12
+      ],
+      [
+        "2-0",
+        6
+      ]
+    ]
+  },
+  "holdout": {
+    "n": 20,
+    "saved_hits": 1,
+    "alternate_hits": 1,
+    "saved_exact_accuracy": 0.05,
+    "alternate_exact_accuracy": 0.05,
+    "saved_goals_mae": 0.9,
+    "alternate_goals_mae": 0.9,
+    "alternate_top3_hits": 9,
+    "alternate_top3_rate": 0.45,
+    "predicted_home_xg_bias": -0.129,
+    "predicted_away_xg_bias": 0.3384,
+    "home_xg_mae": 0.914,
+    "away_xg_mae": 0.8283,
+    "original_score_modes": [
+      [
+        "2-1",
+        7
+      ],
+      [
+        "0-1",
+        6
+      ],
+      [
+        "1-0",
+        4
+      ],
+      [
+        "1-1",
+        2
+      ],
+      [
+        "2-0",
+        1
+      ]
+    ],
+    "alternate_score_modes": [
+      [
+        "1-0",
+        8
+      ],
+      [
+        "0-1",
+        6
+      ],
+      [
+        "2-1",
+        3
+      ],
+      [
+        "1-1",
+        2
+      ],
+      [
+        "2-0",
+        1
+      ]
+    ]
+  },
+  "skipped": {
+    "post_kickoff": 5,
+    "invalid_score": 5,
+    "missing_snapshot": 2
+  },
+  "reason": "Failed minimum sample or validation criteria; existing selector retained"
+}

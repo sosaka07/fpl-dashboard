@@ -1,0 +1,135 @@
+{
+  "sample_count": 100,
+  "source_comparison": {
+    "all": {
+      "production_replay": {
+        "brier": 0.6166971381744449,
+        "log_loss": 1.0261892280969227,
+        "score_log_loss": 2.9829859459911465,
+        "goal_mae": 0.9668496976903066,
+        "cs_brier": 0.19885264119359156,
+        "correct": 0.48,
+        "exact": 0.1
+      },
+      "football_only": {
+        "brier": 0.63415804550462,
+        "log_loss": 1.0505040021975258,
+        "score_log_loss": 3.0024623935810104,
+        "goal_mae": 0.9761615270149788,
+        "cs_brier": 0.20216299850002245,
+        "correct": 0.43,
+        "exact": 0.09
+      },
+      "market_only": {
+        "brier": 0.6176099810402574,
+        "log_loss": 1.0265672007425317,
+        "score_log_loss": 2.996225240239207,
+        "goal_mae": 0.9752646420048385,
+        "cs_brier": 0.1984541838452119,
+        "correct": 0.46,
+        "exact": 0.04
+      }
+    },
+    "early_GW2_7": {
+      "production_replay": {
+        "brier": 0.6049692931191664,
+        "log_loss": 1.0098723783145498,
+        "score_log_loss": 3.0311554944426224,
+        "goal_mae": 0.9792389805820884,
+        "cs_brier": 0.1894565739064596,
+        "correct": 0.4666666666666667,
+        "exact": 0.11666666666666667
+      },
+      "football_only": {
+        "brier": 0.6357339699194803,
+        "log_loss": 1.053218731615933,
+        "score_log_loss": 3.074219059798113,
+        "goal_mae": 0.9967540382569005,
+        "cs_brier": 0.19377054876423916,
+        "correct": 0.43333333333333335,
+        "exact": 0.1
+      },
+      "market_only": {
+        "brier": 0.6022110660670957,
+        "log_loss": 1.004467905761708,
+        "score_log_loss": 3.035923283127741,
+        "goal_mae": 0.985995452944543,
+        "cs_brier": 0.18853974985618438,
+        "correct": 0.45,
+        "exact": 0.03333333333333333
+      }
+    },
+    "later_GW8_11": {
+      "production_replay": {
+        "brier": 0.6342889057573629,
+        "log_loss": 1.0506645027704817,
+        "score_log_loss": 2.910731623313932,
+        "goal_mae": 0.948265773352634,
+        "cs_brier": 0.2129467421242895,
+        "correct": 0.5,
+        "exact": 0.075
+      },
+      "football_only": {
+        "brier": 0.6317941588823296,
+        "log_loss": 1.0464319080699154,
+        "score_log_loss": 2.894827394255356,
+        "goal_mae": 0.9452727601520963,
+        "cs_brier": 0.21475167310369742,
+        "correct": 0.425,
+        "exact": 0.075
+      },
+      "market_only": {
+        "brier": 0.6407083535,
+        "log_loss": 1.0597161432137672,
+        "score_log_loss": 2.936678175906406,
+        "goal_mae": 0.9591684255952818,
+        "cs_brier": 0.2133258348287532,
+        "correct": 0.475,
+        "exact": 0.05
+      }
+    }
+  },
+  "confidence_groups": [
+    {
+      "probability_band": [
+        0,
+        0.45
+      ],
+      "n": 40,
+      "mean_confidence": 0.4078481222360938,
+      "accuracy": 0.375
+    },
+    {
+      "probability_band": [
+        0.45,
+        0.55
+      ],
+      "n": 33,
+      "mean_confidence": 0.493589136807443,
+      "accuracy": 0.45454545454545453
+    },
+    {
+      "probability_band": [
+        0.55,
+        0.65
+      ],
+      "n": 21,
+      "mean_confidence": 0.5776644123935355,
+      "accuracy": 0.6666666666666666
+    },
+    {
+      "probability_band": [
+        0.65,
+        1.01
+      ],
+      "n": 6,
+      "mean_confidence": 0.7210733598358808,
+      "accuracy": 0.6666666666666666
+    }
+  ],
+  "draws": {
+    "predicted": 25.131264664023593,
+    "actual": 29
+  },
+  "note": "Current recipe replay uses strictly earlier results and archived pre-kickoff odds. Baseline recipe was previously selected on this season; this is diagnosis, not untouched validation."
+}

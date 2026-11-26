@@ -1,0 +1,1766 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800;900&display=swap');
+
+:root {
+    --fpl-bg: #e8e8e3;
+    --fpl-card: #f7f7f2;
+    --fpl-text: #111111;
+    --fpl-muted: #555555;
+    --fpl-border: #111111;
+    --fpl-border-soft: #dfdfd7;
+    --fpl-table-head: #e0e0d8;
+    --fpl-accent: #ff6b00;
+    --fpl-green: #00ff87;
+    --fpl-positive-bg: #d1fae5;
+    --fpl-positive-text: #065f46;
+    --fpl-fdr3-bg: #e7e7e7;
+
+    --bg-color: var(--fpl-bg);
+    --sidebar-bg: var(--fpl-bg);
+    --card-bg: var(--fpl-card);
+    --text-main: var(--fpl-text);
+    --border-main: var(--fpl-border);
+    --accent-orange: var(--fpl-accent);
+}
+
+/* --- Global Canvas Reset --- */
+html, body, .stApp, [data-testid="stAppViewContainer"] {
+    font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    background-color: var(--bg-color) !important;
+    color: var(--text-main) !important;
+    -webkit-font-smoothing: antialiased !important;
+}
+
+[data-testid="stHeader"] {
+    background-color: var(--bg-color) !important;
+}
+
+p, span, label, div, [data-testid="stMarkdownContainer"] p {
+    font-family: 'Space Grotesk', sans-serif !important;
+    color: var(--text-main) !important;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    letter-spacing: -0.5px !important;
+    color: var(--text-main) !important;
+}
+
+/* Material Icons fix */
+[data-testid="stIconMaterial"], .material-icons, [class*="material-symbols"] {
+    font-family: 'Material Symbols Rounded', 'Material Icons' !important;
+}
+
+/* --- Sidebar Reset --- */
+section[data-testid="stSidebar"],
+[data-testid="stSidebarContent"],
+[data-testid="stSidebarUserContent"] {
+    background-color: var(--sidebar-bg) !important;
+    border: none !important;
+}
+
+section[data-testid="stSidebar"] {
+    border-right: 3px solid var(--fpl-border) !important;
+}
+
+/* Desktop-only sidebar behavior.
+   Mobile already feels right, so leave Streamlit's mobile animation untouched.
+
+   On desktop, Streamlit renders the open sidebar and the collapsed arrow/control
+   as separate UI elements. Their state changes are not perfectly synchronized,
+   which causes the arrow to lag or briefly float after the panel moves.
+   The cleanest fix is to make the desktop state change instantaneous. */
+@media (min-width: 641px) {
+    section[data-testid="stSidebar"],
+    section[data-testid="stSidebar"] *,
+    [data-testid="stSidebarCollapseButton"],
+    [data-testid="stSidebarCollapseButton"] *,
+    [data-testid="stSidebarCollapsedControl"],
+    [data-testid="stSidebarCollapsedControl"] * {
+        transition: none !important;
+        animation: none !important;
+    }
+
+    section[data-testid="stSidebar"] {
+        will-change: auto !important;
+    }
+}
+
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] > div::before,
+[data-testid="stSidebar"] [data-testid="stSidebarNav"] {
+    border: none !important;
+}
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] h4,
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+[data-testid="stSidebar"] label {
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    color: var(--text-main) !important;
+    letter-spacing: -0.5px !important;
+    font-size: 1.1rem !important;
+}
+
+/* --- Native Streamlit widgets --- */
+/* Native selectboxes, open dropdowns and inputs are controlled by config.toml. */
+
+/* --- Sidebar Range Slider --- */
+[data-testid="stSidebar"] [data-testid="stSlider"] [role="slider"] {
+    background-color: var(--accent-orange) !important;
+    border: 2px solid var(--border-main) !important;
+    box-shadow: 2px 2px 0px var(--border-main) !important;
+    border-radius: 50% !important;
+    width: 20px !important;
+    height: 20px !important;
+    display: block !important;
+    visibility: visible !important;
+}
+
+[data-testid="stSidebar"] [data-testid="stSlider"] [data-baseweb="slider"] div[style*="background-color"] {
+    background-color: var(--accent-orange) !important;
+}
+
+[data-testid="stSidebar"] [data-testid="stSlider"] [data-baseweb="slider"] > div {
+    background-color: #cccccc !important;
+}
+
+[data-testid="stSidebar"] [data-testid="stSlider"] [data-testid="stTickBar"] *,
+[data-testid="stSidebar"] [data-testid="stSlider"] div[data-testid="stMarkdownContainer"] p,
+[data-testid="stSidebar"] [data-testid="stSlider"] span {
+    background: transparent !important;
+    background-color: transparent !important;
+    color: var(--text-main) !important;
+    font-weight: 800 !important;
+    font-size: 0.9rem !important;
+}
+
+/* --- Metric Cards --- */
+[data-testid="stMetric"] {
+    background-color: var(--card-bg) !important;
+    border: 2.5px solid var(--border-main) !important;
+    box-shadow: 4px 4px 0px var(--border-main) !important;
+    border-radius: 0px !important;
+    padding: 14px 18px !important;
+}
+
+[data-testid="stMetricLabel"], 
+[data-testid="stMetricLabel"] p {
+    font-size: 0.95rem !important;
+    font-weight: 700 !important;
+    color: var(--fpl-muted) !important;
+    margin-bottom: 4px !important;
+}
+
+[data-testid="stMetricValue"], 
+[data-testid="stMetricValue"] div {
+    font-size: 1.5rem !important;
+    font-weight: 800 !important;
+    color: var(--text-main) !important;
+}
+
+[data-testid="stMetricDelta"] {
+    background-color: var(--fpl-positive-bg) !important;
+    border: 1.5px solid var(--border-main) !important;
+    box-shadow: 2px 2px 0px var(--border-main) !important;
+    border-radius: 20px !important;
+    padding: 2px 10px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    margin-top: 8px !important;
+}
+
+[data-testid="stMetricDelta"] div, 
+[data-testid="stMetricDelta"] span {
+    font-weight: 800 !important;
+    font-size: 0.85rem !important;
+    color: var(--fpl-positive-text) !important;
+}
+
+[data-testid="stMetricDelta"] svg {
+    fill: var(--fpl-positive-text) !important;
+    color: var(--fpl-positive-text) !important;
+}
+
+/* --- Section Container Cards --- */
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: var(--card-bg) !important;
+    border: 3px solid var(--border-main) !important;
+    box-shadow: 6px 6px 0px var(--border-main) !important;
+    border-radius: 0px !important;
+    padding: 18px !important;
+    margin-bottom: 24px !important;
+}
+
+/* --- Tables & Dataframes --- */
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+    background-color: var(--fpl-card) !important;
+    border: 2.5px solid var(--border-main) !important;
+    box-shadow: 4px 4px 0px var(--border-main) !important;
+    border-radius: 0px !important;
+}
+
+[data-testid="stDataFrame"] [role="columnheader"],
+[data-testid="stDataFrame"] [data-testid="stTable"] th {
+    background-color: var(--fpl-table-head) !important;
+    color: var(--text-main) !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    border-bottom: 2.5px solid var(--border-main) !important;
+    font-size: 0.95rem !important;
+}
+
+[data-testid="stDataFrame"] [role="cell"],
+[data-testid="stDataFrame"] [data-testid="stTable"] td {
+    color: var(--text-main) !important;
+    font-weight: 700 !important;
+    border-bottom: 1px solid #dfdfd7 !important;
+}
+
+/* --- Match Prediction Expanders --- */
+[data-testid="stExpander"] {
+    background-color: var(--fpl-card) !important;
+    border: 2.5px solid var(--border-main) !important;
+    box-shadow: 4px 4px 0px var(--border-main) !important;
+    border-radius: 0px !important;
+    margin-bottom: 14px !important;
+}
+
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary:focus,
+[data-testid="stExpander"] summary:focus-visible,
+[data-testid="stExpander"] summary:active,
+[data-testid="stExpander"] details[open] > summary {
+    background-color: var(--fpl-card) !important;
+    color: var(--text-main) !important;
+    outline: none !important;
+    padding: 12px 16px !important;
+}
+
+[data-testid="stExpander"] summary:hover {
+    background-color: var(--fpl-card) !important;
+}
+
+[data-testid="stExpander"] summary p,
+[data-testid="stExpander"] summary span {
+    font-size: 1.2rem !important;
+    font-weight: 800 !important;
+    color: var(--text-main) !important;
+}
+
+[data-testid="stExpander"] summary code {
+    background-color: var(--accent-orange) !important;
+    color: #ffffff !important;
+    border: 2px solid var(--border-main) !important;
+    padding: 4px 12px !important;
+    font-size: 1.05rem !important;
+    font-weight: 900 !important;
+    border-radius: 0px !important;
+    box-shadow: 2px 2px 0px var(--border-main) !important;
+    font-family: 'Space Grotesk', sans-serif !important;
+    float: right !important;
+    margin-left: auto !important;
+}
+
+[data-testid="stExpander"] summary svg {
+    fill: var(--text-main) !important;
+    color: var(--text-main) !important;
+    width: 22px !important;
+    height: 22px !important;
+}
+
+hr {
+    border-top: 3px solid var(--border-main) !important;
+    opacity: 1 !important;
+    margin: 24px 0 !important;
+}
+
+/* --- Fixture Difficulty Rating (FDR) Badges --- */
+.fdr-badge {
+    display: inline-block;
+    padding: 3px 8px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    font-family: 'Space Grotesk', sans-serif;
+    border: 2px solid var(--fpl-border);
+    border-radius: 4px;
+    box-shadow: 2px 2px 0px var(--fpl-border);
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.fdr-1 { background-color: #007f98; color: #ffffff; }
+.fdr-2 { background-color: #00ff87; color: #111111; }
+.fdr-3 { background-color: #e7e7e7; color: #111111; }
+.fdr-4 { background-color: #ff005a; color: #ffffff; }
+.fdr-5 { background-color: #80072d; color: #ffffff; }
+
+/* Custom HTML Table Styling */
+table.neo-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    background-color: var(--fpl-card);
+    border: 2.5px solid var(--fpl-border);
+    box-shadow: 4px 4px 0px var(--fpl-border);
+    margin-bottom: 20px;
+}
+
+table.neo-table th {
+    background-color: var(--fpl-table-head);
+    color: #111111;
+    font-weight: 900;
+    text-transform: uppercase;
+    padding: 10px 14px;
+    border-bottom: 2.5px solid var(--fpl-border);
+    text-align: left;
+}
+
+table.neo-table td {
+    color: #111111;
+    font-weight: 700;
+    padding: 10px 14px;
+    border-bottom: 1px solid #dfdfd7;
+    vertical-align: middle;
+}
+
+/* ==========================================================================
+   UNIVERSAL RESPONSIVE OVERRIDES
+   Keeps the existing desktop design, while making tablets and phones usable.
+   ========================================================================== */
+
+/* Prevent accidental page-level horizontal overflow on every device. */
+html,
+body,
+.stApp,
+[data-testid="stAppViewContainer"] {
+    max-width: 100%;
+    overflow-x: hidden !important;
+}
+
+img,
+svg,
+canvas {
+    max-width: 100%;
+}
+
+/* Make buttons and inputs easier to tap. */
+button,
+[data-testid="stButton"] button,
+[data-testid="stBaseButton-primary"],
+[data-testid="stBaseButton-secondary"] {
+    min-height: 42px;
+}
+
+/* Tablets and smaller laptops */
+@media (max-width: 900px) {
+    .block-container,
+    [data-testid="stMainBlockContainer"] {
+        max-width: 100% !important;
+        padding-left: 1rem !important;
+        padding-right: 1rem !important;
+        padding-top: 1.25rem !important;
+    }
+
+    h1 {
+        font-size: clamp(1.65rem, 5vw, 2.25rem) !important;
+        line-height: 1.05 !important;
+    }
+
+    h2 {
+        font-size: clamp(1.25rem, 4vw, 1.7rem) !important;
+        line-height: 1.1 !important;
+    }
+
+    h3 {
+        font-size: clamp(1.05rem, 3.5vw, 1.35rem) !important;
+    }
+
+    [data-testid="stMetric"] {
+        padding: 12px 14px !important;
+        box-shadow: 3px 3px 0px var(--border-main) !important;
+    }
+
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricValue"] div {
+        font-size: 1.25rem !important;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 14px !important;
+        box-shadow: 4px 4px 0px var(--border-main) !important;
+        margin-bottom: 18px !important;
+    }
+
+    [data-testid="stExpander"] summary p,
+    [data-testid="stExpander"] summary span {
+        font-size: 1rem !important;
+        line-height: 1.25 !important;
+    }
+
+    [data-testid="stExpander"] summary code {
+        float: none !important;
+        display: inline-block !important;
+        margin-left: 6px !important;
+        font-size: 0.9rem !important;
+        padding: 3px 7px !important;
+    }
+
+    table.neo-table {
+        width: max-content;
+        min-width: 100%;
+        table-layout: auto;
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        padding: 8px 9px;
+        font-size: 0.78rem;
+        white-space: nowrap;
+    }
+
+    table.neo-table th:first-child,
+    table.neo-table td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 4;
+        background-color: var(--fpl-card);
+        box-shadow: 2px 0 0 var(--fpl-border);
+    }
+
+    table.neo-table th:first-child {
+        background-color: var(--fpl-table-head);
+        z-index: 12;
+    }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+    .block-container,
+    [data-testid="stMainBlockContainer"] {
+        padding-left: 0.65rem !important;
+        padding-right: 0.65rem !important;
+        padding-top: 0.8rem !important;
+        padding-bottom: 1.5rem !important;
+    }
+
+    p,
+    span,
+    label,
+    div,
+    [data-testid="stMarkdownContainer"] p {
+        line-height: 1.35;
+    }
+
+    h1 {
+        font-size: 1.55rem !important;
+        letter-spacing: -0.3px !important;
+    }
+
+    h2 {
+        font-size: 1.22rem !important;
+    }
+
+    h3 {
+        font-size: 1.05rem !important;
+    }
+
+    /* Streamlit columns naturally stack on phones; remove desktop-sized gaps. */
+    [data-testid="stHorizontalBlock"] {
+        gap: 0.65rem !important;
+    }
+
+    [data-testid="column"] {
+        min-width: 0 !important;
+    }
+
+    [data-testid="stMetric"] {
+        padding: 10px 11px !important;
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0px var(--border-main) !important;
+    }
+
+    [data-testid="stMetricLabel"],
+    [data-testid="stMetricLabel"] p {
+        font-size: 0.78rem !important;
+    }
+
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricValue"] div {
+        font-size: 1.1rem !important;
+        overflow-wrap: anywhere;
+    }
+
+    [data-testid="stMetricDelta"] {
+        margin-top: 5px !important;
+        padding: 2px 7px !important;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 10px !important;
+        border-width: 2px !important;
+        box-shadow: 3px 3px 0px var(--border-main) !important;
+        margin-bottom: 14px !important;
+    }
+
+    section[data-testid="stSidebar"] {
+        border-right-width: 2px !important;
+    }
+
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] h4,
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+    [data-testid="stSidebar"] label {
+        font-size: 0.92rem !important;
+    }
+
+    [data-baseweb="select"] > div {
+        min-height: 42px !important;
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0px var(--border-main) !important;
+    }
+
+    [data-testid="stExpander"] {
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0px var(--border-main) !important;
+        margin-bottom: 10px !important;
+    }
+
+    [data-testid="stExpander"] summary,
+    [data-testid="stExpander"] summary:focus,
+    [data-testid="stExpander"] summary:focus-visible,
+    [data-testid="stExpander"] summary:active,
+    [data-testid="stExpander"] details[open] > summary {
+        padding: 9px 9px !important;
+    }
+
+    [data-testid="stExpander"] summary p,
+    [data-testid="stExpander"] summary span {
+        font-size: 0.86rem !important;
+        line-height: 1.3 !important;
+    }
+
+    [data-testid="stExpander"] summary code {
+        font-size: 0.74rem !important;
+        padding: 2px 5px !important;
+        box-shadow: 1px 1px 0px var(--border-main) !important;
+    }
+
+    .fdr-badge {
+        padding: 2px 5px;
+        font-size: 0.70rem;
+        border-width: 1.5px;
+        box-shadow: 1px 1px 0px var(--fpl-border);
+    }
+
+    hr {
+        margin: 16px 0 !important;
+        border-top-width: 2px !important;
+    }
+
+    /* Custom player table: compact, horizontally scrollable, first column sticky. */
+    table.neo-table {
+        width: max-content;
+        min-width: 720px;
+        margin-bottom: 8px;
+        border-width: 2px;
+        box-shadow: 2px 2px 0px var(--fpl-border);
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        padding: 6px 7px;
+        font-size: 0.68rem;
+    }
+
+    /* Hide deep analytics on phone while preserving the key selection columns.
+       Visible: Player, Pos, Price, Team, Opponent, xP, xG, xA, xDC, DC/90,
+       Starts and Form. Desktop/tablet still show every column. */
+    table.neo-table th:nth-child(n+11),
+    table.neo-table td:nth-child(n+11) {
+        display: none;
+    }
+
+    table.neo-table th:nth-child(17),
+    table.neo-table td:nth-child(17),
+    table.neo-table th:nth-child(19),
+    table.neo-table td:nth-child(19) {
+        display: table-cell;
+    }
+}
+
+/* Very small phones: prioritise selection-critical information. */
+@media (max-width: 430px) {
+    table.neo-table {
+        min-width: 600px;
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        padding: 5px 6px;
+        font-size: 0.64rem;
+    }
+
+    /* Keep Player, Pos, Price, Team, Opponent, xP, Starts and Form. */
+    table.neo-table th:nth-child(7),
+    table.neo-table td:nth-child(7),
+    table.neo-table th:nth-child(8),
+    table.neo-table td:nth-child(8),
+    table.neo-table th:nth-child(9),
+    table.neo-table td:nth-child(9),
+    table.neo-table th:nth-child(10),
+    table.neo-table td:nth-child(10) {
+        display: none;
+    }
+
+    .fdr-badge {
+        font-size: 0.64rem;
+        padding: 2px 4px;
+    }
+}
+
+
+/* ==========================================================================
+   MOBILE TABLE QoL FIX
+   Show ALL player-analysis columns on phones.
+   The custom HTML table is intentionally wider than the viewport and scrolls
+   horizontally; no analytics columns are removed.
+   ========================================================================== */
+@media (max-width: 640px) {
+    table.neo-table {
+        width: max-content !important;
+        min-width: 1900px !important;
+        table-layout: auto !important;
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        display: table-cell !important;
+        white-space: nowrap !important;
+        padding: 6px 7px !important;
+        font-size: 0.68rem !important;
+    }
+
+    /* Keep Player sticky while the user scrolls through every metric. */
+    table.neo-table th:first-child,
+    table.neo-table td:first-child {
+        display: table-cell !important;
+        position: sticky !important;
+        left: 0 !important;
+    }
+}
+
+@media (max-width: 430px) {
+    table.neo-table {
+        min-width: 1850px !important;
+    }
+
+    table.neo-table th,
+    table.neo-table td {
+        display: table-cell !important;
+        padding: 5px 6px !important;
+        font-size: 0.64rem !important;
+    }
+}
+
+/* ==========================================================================
+   SHARED PAGE UI — TEAM / TRANSFERS / HISTORY
+   Uses the same neo-brutalist visual language as predictions.py.
+   ========================================================================== */
+
+/* Consistent readable body/caption text across every multipage screen. */
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] p,
+.stCaption,
+small {
+    font-family: 'Space Grotesk', sans-serif !important;
+    color: #66665f !important;
+    font-weight: 500 !important;
+    line-height: 1.45 !important;
+}
+
+[data-testid="stMarkdownContainer"] strong {
+    font-weight: 900 !important;
+}
+
+/* Page links / navigation buttons */
+[data-testid="stPageLink"] a {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 800 !important;
+    color: var(--text-main) !important;
+}
+
+/* Tabs match the hard-border app language instead of looking like defaults. */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 6px !important;
+    border-bottom: 3px solid var(--border-main) !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    color: var(--text-main) !important;
+    background: var(--fpl-card) !important;
+    border: 2px solid var(--border-main) !important;
+    border-bottom: none !important;
+    border-radius: 5px 5px 0 0 !important;
+    padding: 8px 14px !important;
+}
+
+[data-testid="stTabs"] [aria-selected="true"] {
+    background: var(--accent-orange) !important;
+    color: #ffffff !important;
+}
+
+/* Info / warning / success boxes keep the same hard-outline system. */
+[data-testid="stAlert"] {
+    font-family: 'Space Grotesk', sans-serif !important;
+    border: 2px solid var(--border-main) !important;
+    border-radius: 0 !important;
+    box-shadow: 3px 3px 0 var(--border-main) !important;
+}
+
+/* Number/text inputs used heavily on Team and Transfers. */
+[data-testid="stNumberInput"] input,
+[data-testid="stTextInput"] input {
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 700 !important;
+    color: var(--text-main) !important;
+    background: var(--fpl-card) !important;
+    border: 2px solid var(--border-main) !important;
+    border-radius: 5px !important;
+}
+
+/* --------------------------------------------------------------------------
+   UNIFIED HTML TABLES
+   -------------------------------------------------------------------------- */
+.neo-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    max-height: var(--neo-table-max-height, 520px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    background: var(--fpl-card);
+    border: 2.5px solid var(--border-main);
+    box-shadow: 4px 4px 0 var(--border-main);
+    margin: 8px 0 20px 0;
+    scrollbar-gutter: stable;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table {
+    width: max-content;
+    min-width: 100%;
+    margin: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    table-layout: auto;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table th,
+.neo-table-scroll table.neo-table.unified-page-table td {
+    font-family: 'Space Grotesk', sans-serif !important;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table th {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    background: var(--fpl-table-head) !important;
+    color: #111111 !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    letter-spacing: -0.15px;
+    padding: 9px 11px;
+    border-right: 1px solid #bdbdb6;
+    border-bottom: 2.5px solid var(--fpl-border);
+}
+
+.neo-table-scroll table.neo-table.unified-page-table td {
+    background: var(--fpl-card);
+    color: #111111 !important;
+    font-weight: 700 !important;
+    padding: 8px 11px;
+    border-right: 1px solid #deded7;
+    border-bottom: 1px solid #deded7;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table tbody tr:hover td {
+    background: #fff6ee !important;
+}
+
+/* Player/fixture/action column stays visible while horizontally scrolling. */
+.neo-table-scroll table.neo-table.unified-page-table th:first-child,
+.neo-table-scroll table.neo-table.unified-page-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 6;
+    box-shadow: 2px 0 0 var(--fpl-border);
+}
+
+.neo-table-scroll table.neo-table.unified-page-table th:first-child {
+    z-index: 12;
+    background: var(--fpl-table-head) !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table td:first-child {
+    background: var(--fpl-card) !important;
+    font-weight: 900 !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table tbody tr:hover td:first-child {
+    background: #fff6ee !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table-compact th,
+.neo-table-scroll table.neo-table.unified-page-table-compact td {
+    padding: 7px 9px;
+    font-size: 0.82rem;
+}
+
+/* Scrollbars are visible enough to communicate horizontal overflow. */
+.neo-table-scroll::-webkit-scrollbar {
+    height: 12px;
+    width: 12px;
+}
+
+.neo-table-scroll::-webkit-scrollbar-thumb {
+    background: #8f8f88;
+    border: 2px solid #ffffff;
+    border-radius: 10px;
+}
+
+.neo-table-scroll::-webkit-scrollbar-track {
+    background: #eeeeea;
+}
+
+/* --------------------------------------------------------------------------
+   RESPONSIVE PAGE BEHAVIOR
+   -------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+    .neo-table-scroll {
+        max-height: min(var(--neo-table-max-height, 520px), 500px);
+        border-width: 2px;
+        box-shadow: 3px 3px 0 var(--border-main);
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th {
+        padding: 7px 8px;
+        font-size: 0.75rem;
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table td {
+        padding: 7px 8px;
+        font-size: 0.75rem;
+    }
+
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        padding: 7px 9px !important;
+        font-size: 0.78rem !important;
+    }
+}
+
+@media (max-width: 640px) {
+    /* Let Streamlit columns stack naturally rather than forcing desktop widths. */
+    [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important;
+    }
+
+    [data-testid="column"] {
+        min-width: min(100%, 280px) !important;
+        flex: 1 1 280px !important;
+    }
+
+    .neo-table-scroll {
+        width: calc(100vw - 1.3rem);
+        max-width: 100%;
+        max-height: min(var(--neo-table-max-height, 520px), 430px);
+        margin-bottom: 14px;
+        border-width: 2px;
+        box-shadow: 2px 2px 0 var(--border-main);
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table {
+        min-width: max-content !important;
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th,
+    .neo-table-scroll table.neo-table.unified-page-table td {
+        display: table-cell !important;
+        white-space: nowrap !important;
+        padding: 6px 7px !important;
+        font-size: 0.68rem !important;
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th:first-child,
+    .neo-table-scroll table.neo-table.unified-page-table td:first-child {
+        min-width: 92px;
+    }
+
+    /* Long page titles remain readable without pushing the viewport wider. */
+    h1, h2, h3, h4 {
+        overflow-wrap: anywhere;
+    }
+
+    [data-testid="stPageLink"] a {
+        font-size: 0.82rem !important;
+    }
+}
+
+@media (max-width: 430px) {
+    .neo-table-scroll {
+        width: calc(100vw - 1.3rem);
+        max-height: min(var(--neo-table-max-height, 520px), 390px);
+    }
+
+    .neo-table-scroll table.neo-table.unified-page-table th,
+    .neo-table-scroll table.neo-table.unified-page-table td {
+        padding: 5px 6px !important;
+        font-size: 0.64rem !important;
+    }
+
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        padding: 6px 7px !important;
+        font-size: 0.70rem !important;
+    }
+}
+
+
+/* ==========================================================================
+   UI POLISH V2 — TRANSFER TABS / TEAM CONTAINERS
+   ========================================================================== */
+
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: var(--card-bg) !important;
+    border: 2.5px solid var(--border-main) !important;
+    box-shadow: 4px 4px 0 var(--border-main) !important;
+    border-radius: 0 !important;
+}
+
+[data-testid="stTabs"] {
+    margin-top: 0.25rem !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    border-bottom: 0 !important;
+    background: transparent !important;
+    padding: 0 0 8px 0 !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] {
+    display: none !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    height: auto !important;
+    min-height: 42px !important;
+    flex: 0 1 auto !important;
+    background: var(--card-bg) !important;
+    color: var(--text-main) !important;
+    border: 2px solid var(--border-main) !important;
+    border-radius: 4px !important;
+    box-shadow: 3px 3px 0 var(--border-main) !important;
+    padding: 8px 14px !important;
+    margin: 0 !important;
+    font-family: 'Space Grotesk', sans-serif !important;
+    font-weight: 800 !important;
+    text-transform: none !important;
+    white-space: nowrap !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"]:hover {
+    background: var(--fpl-card) !important;
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--border-main) !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] {
+    background: var(--accent-orange) !important;
+    color: #ffffff !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"][aria-selected="true"] * {
+    color: #ffffff !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-panel"] {
+    padding-top: 8px !important;
+}
+
+[data-testid="stTabs"] [data-testid="stCaptionContainer"],
+[data-testid="stTabs"] [data-testid="stCaptionContainer"] p {
+    color: #565650 !important;
+    font-weight: 600 !important;
+}
+
+.neo-table-scroll {
+    border: 2.5px solid var(--border-main) !important;
+    box-shadow: 4px 4px 0 var(--border-main) !important;
+    background: var(--fpl-card) !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table thead th {
+    background: var(--fpl-table-head) !important;
+    color: #111111 !important;
+}
+
+.neo-table-scroll table.neo-table.unified-page-table tbody td {
+    background: var(--fpl-card) !important;
+    color: #111111 !important;
+}
+
+@media (max-width: 640px) {
+    [data-testid="stTabs"] [data-baseweb="tab-list"] {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        gap: 7px !important;
+    }
+
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        width: 100% !important;
+        justify-content: flex-start !important;
+        min-height: 44px !important;
+        padding: 8px 11px !important;
+        font-size: 0.82rem !important;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 10px !important;
+        border-width: 2px !important;
+        box-shadow: 2px 2px 0 var(--border-main) !important;
+    }
+}
+
+
+/* ===== Custom surfaces synced to current Streamlit theme ===== */
+table.neo-table {
+    background: var(--fpl-card) !important;
+    border-color: var(--fpl-border) !important;
+    box-shadow: 4px 4px 0 var(--fpl-border) !important;
+}
+table.neo-table th {
+    background: var(--fpl-table-head) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+}
+table.neo-table td {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border-soft) !important;
+}
+table.neo-table tbody tr:hover td {
+    background: color-mix(in srgb, var(--fpl-card) 88%, var(--fpl-accent)) !important;
+}
+
+[data-testid="stMetric"] {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+    box-shadow: 4px 4px 0 var(--fpl-border) !important;
+}
+[data-testid="stMetricLabel"],
+[data-testid="stMetricLabel"] p {
+    color: var(--fpl-muted) !important;
+}
+[data-testid="stMetricDelta"] {
+    background: var(--fpl-positive-bg) !important;
+    border-color: var(--fpl-border) !important;
+}
+[data-testid="stMetricDelta"] *,
+[data-testid="stMetricDelta"] svg {
+    color: var(--fpl-positive-text) !important;
+    fill: var(--fpl-positive-text) !important;
+    -webkit-text-fill-color: var(--fpl-positive-text) !important;
+}
+
+/* Hide Streamlit's delta direction icon. The numeric delta text remains visible. */
+[data-testid="stMetricDelta"] svg {
+    display: none !important;
+}
+
+.fdr-3 {
+    background: var(--fpl-fdr3-bg) !important;
+    color: var(--fpl-text) !important;
+}
+.fdr-1 { color: #ffffff !important; }
+.fdr-2 { color: #111111 !important; }
+.fdr-4, .fdr-5 { color: #ffffff !important; }
+.availability-out { color: #ffffff !important; }
+.availability-doubt { color: #111111 !important; }
+
+
+/* ===== Readability fix: all Streamlit expanders follow active theme ===== */
+[data-testid="stExpander"],
+[data-testid="stExpander"] details {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+}
+
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary:focus,
+[data-testid="stExpander"] summary:focus-visible,
+[data-testid="stExpander"] summary:active,
+[data-testid="stExpander"] details[open] > summary {
+    background: var(--fpl-card) !important;
+    color: var(--fpl-text) !important;
+    border-color: var(--fpl-border) !important;
+}
+
+[data-testid="stExpander"] summary:hover {
+    background: color-mix(in srgb, var(--fpl-card) 90%, var(--fpl-text)) !important;
+}
+
+[data-testid="stExpander"] summary p,
+[data-testid="stExpander"] summary span,
+[data-testid="stExpander"] summary div {
+    color: var(--fpl-text) !important;
+    -webkit-text-fill-color: var(--fpl-text) !important;
+}
+
+[data-testid="stExpander"] summary svg {
+    fill: var(--fpl-text) !important;
+    color: var(--fpl-text) !important;
+}
+
+/* Streamlit helper/caption text: keep it subdued, but readable. */
+[data-testid="stCaptionContainer"],
+[data-testid="stCaptionContainer"] *,
+.stCaption,
+.stCaption * {
+    color: var(--fpl-muted) !important;
+}
+
+/* Generic markdown text using Streamlit's muted semantic classes. */
+[data-testid="stMarkdownContainer"] small {
+    color: var(--fpl-muted) !important;
+}
+
+
+/* v14b — preserve FDR colours, only standardise badge text contrast */
+.fdr-badge,
+.fdr-1,
+.fdr-2,
+.fdr-3,
+.fdr-4,
+.fdr-5 {
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+}
+
+
+/* v14c — FDR 3 remains grey in both light and dark modes */
+.fdr-3 {
+    background: #d9d9d9 !important;
+    background-color: #d9d9d9 !important;
+    color: #111111 !important;
+    -webkit-text-fill-color: #111111 !important;
+    border-color: #555555 !important;
+}
+
+
+/* v15 — uniform table body rows in both themes.
+   Header stays distinct; every normal data row uses the same card surface. */
+table.neo-table tbody tr td,
+table.neo-table tbody tr:nth-child(odd) td,
+table.neo-table tbody tr:nth-child(even) td {
+    background: var(--fpl-card) !important;
+}
+
+table.neo-table tbody tr td:first-child,
+table.neo-table tbody tr:nth-child(odd) td:first-child,
+table.neo-table tbody tr:nth-child(even) td:first-child {
+    background: var(--fpl-card) !important;
+}
+
+/* Headers remain visually separate from the data rows. */
+table.neo-table thead th {
+    background: var(--fpl-table-head) !important;
+}
+
+
+/* ==========================================================================
+   MOBILE APP DOCK
+   Visual matches the original perfect dock; navigation remains st.switch_page.
+   ========================================================================== */
+.st-key-fpl_mobile_bottom_dock {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    [data-testid="stSidebarNav"],
+    [data-testid="stSidebarNavSeparator"] {
+        display: none !important;
+    }
+
+    [data-testid="stPageLink"] {
+        display: none !important;
+    }
+
+    [data-testid="stMainBlockContainer"] {
+        padding-bottom: calc(6.25rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock {
+        display: block !important;
+        position: fixed !important;
+        z-index: 999999 !important;
+        left: 50% !important;
+        bottom: calc(0.55rem + env(safe-area-inset-bottom)) !important;
+        transform: translateX(-50%) !important;
+        width: min(calc(100vw - 1rem), 520px) !important;
+        min-height: 4.35rem !important;
+        padding: 0.42rem 0.45rem !important;
+        margin: 0 !important;
+
+        background: color-mix(in srgb, var(--fpl-card) 96%, transparent) !important;
+        color: var(--fpl-text) !important;
+        border: 1px solid color-mix(in srgb, var(--fpl-border) 42%, transparent) !important;
+        border-radius: 1.25rem !important;
+        box-shadow: 0 10px 30px color-mix(in srgb, var(--fpl-text) 18%, transparent) !important;
+        backdrop-filter: blur(18px) !important;
+        -webkit-backdrop-filter: blur(18px) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock > div,
+    .st-key-fpl_mobile_bottom_dock [data-testid="stVerticalBlock"] {
+        gap: 0 !important;
+    }
+
+    /* Force the dock to remain one equal four-item row even if global mobile
+       column CSS elsewhere in the app wraps Streamlit columns. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.28rem !important;
+        align-items: stretch !important;
+        width: 100% !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    /* Actual Streamlit buttons are used only as click targets. Their visible
+       face is rebuilt with pseudo-elements to reproduce the original dock. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        position: relative !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 3.50rem !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.10rem !important;
+
+        border: 1px solid transparent !important;
+        border-radius: 0.95rem !important;
+        background: transparent !important;
+        color: var(--fpl-text) !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+
+        -webkit-tap-highlight-color: transparent !important;
+        touch-action: manipulation !important;
+        transition:
+            transform 100ms ease,
+            background-color 120ms ease,
+            box-shadow 120ms ease !important;
+    }
+
+    /* Hide Streamlit's own text but keep it in the accessibility tree. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button p {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        padding: 0 !important;
+        margin: -1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        display: block !important;
+        font-size: 1.42rem !important;
+        line-height: 1 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        display: block !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        font-size: 0.64rem !important;
+        font-weight: 800 !important;
+        line-height: 1.05 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    .st-key-fpl_mobile_dock_predictions button::before { content: "📊"; }
+    .st-key-fpl_mobile_dock_predictions button::after  { content: "Predictions"; }
+
+    .st-key-fpl_mobile_dock_team button::before { content: "⚽"; }
+    .st-key-fpl_mobile_dock_team button::after  { content: "Team"; }
+
+    .st-key-fpl_mobile_dock_transfers button::before { content: "🔁"; }
+    .st-key-fpl_mobile_dock_transfers button::after  { content: "Transfers"; }
+
+    .st-key-fpl_mobile_dock_history button::before { content: "📚"; }
+    .st-key-fpl_mobile_dock_history button::after  { content: "History"; }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button:hover {
+        background: color-mix(
+            in srgb,
+            var(--fpl-card) 90%,
+            var(--fpl-accent) 10%
+        ) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button:active {
+        transform: scale(0.96) !important;
+    }
+
+    /* Active page reproduces the original orange rounded inner pill. */
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[kind="primary"],
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[data-testid="stBaseButton-primary"] {
+        background: color-mix(
+            in srgb,
+            var(--fpl-accent) 22%,
+            var(--fpl-card)
+        ) !important;
+        box-shadow: inset 0 0 0 1px color-mix(
+            in srgb,
+            var(--fpl-accent) 58%,
+            transparent
+        ) !important;
+        border-color: transparent !important;
+    }
+}
+
+
+
+/* =====================================================================
+   MOBILE DOCK — STREAMLIT CLOUD "MANAGE APP" CLEARANCE
+   Keeps the preferred dock unchanged locally; only lifts it when a hosted
+   Streamlit viewer/manage badge is present.
+   ===================================================================== */
+@media (max-width: 768px) {
+    /* Community Cloud has used viewerBadge-style wrappers for its Manage app
+       control. Support both the legacy class pattern and likely test IDs. */
+    body:has([class*="viewerBadge"]) .st-key-fpl_mobile_bottom_dock,
+    body:has([data-testid*="viewerBadge"]) .st-key-fpl_mobile_bottom_dock,
+    body:has([data-testid*="manageApp"]) .st-key-fpl_mobile_bottom_dock,
+    body:has([data-testid*="ManageApp"]) .st-key-fpl_mobile_bottom_dock {
+        bottom: calc(3.45rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    /* Give the page enough scroll clearance when the dock is lifted. */
+    body:has([class*="viewerBadge"]) [data-testid="stMainBlockContainer"],
+    body:has([data-testid*="viewerBadge"]) [data-testid="stMainBlockContainer"],
+    body:has([data-testid*="manageApp"]) [data-testid="stMainBlockContainer"],
+    body:has([data-testid*="ManageApp"]) [data-testid="stMainBlockContainer"] {
+        padding-bottom: calc(9rem + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+
+/* =====================================================================
+   MOBILE DOCK — BOTTOM-ANCHORED WITH STREAMLIT OVERLAY EXCLUSION ZONE
+   The dock stays a real bottom dock. On phones it reserves the lower-right
+   corner for Streamlit Community Cloud's floating viewer/manage controls.
+   ===================================================================== */
+@media (max-width: 640px) {
+    /* Try to suppress known/likely Streamlit Community Cloud floating badges
+       where their DOM is exposed to app CSS. */
+    [class*="viewerBadge"],
+    [class*="ViewerBadge"],
+    [class*="manageApp"],
+    [class*="ManageApp"],
+    [data-testid*="viewerBadge"],
+    [data-testid*="ViewerBadge"],
+    [data-testid*="manageApp"],
+    [data-testid*="ManageApp"],
+    [aria-label*="Manage app"],
+    [title*="Manage app"] {
+        display: none !important;
+    }
+
+    /* Reliable fallback: keep the dock at the bottom and leave a right-side
+       exclusion zone rather than lifting the whole dock upward. */
+    .st-key-fpl_mobile_bottom_dock {
+        left: 0.55rem !important;
+        right: 6.65rem !important;
+        width: auto !important;
+        max-width: none !important;
+        transform: none !important;
+        bottom: calc(0.48rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    /* Four items still remain equal. Tighten only typography slightly so
+       the shortened dock remains clean on iPhone-width screens. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.16rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        min-height: 3.45rem !important;
+        padding-left: 0.02rem !important;
+        padding-right: 0.02rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        font-size: 1.28rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: 0.56rem !important;
+    }
+
+    /* Normal bottom scroll clearance: dock is not lifted anymore. */
+    [data-testid="stMainBlockContainer"] {
+        padding-bottom: calc(6.35rem + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+/* Very narrow phones get a slightly smaller exclusion zone so labels keep
+   enough width, while still protecting the Streamlit corner overlay. */
+@media (max-width: 375px) {
+    .st-key-fpl_mobile_bottom_dock {
+        right: 6.15rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: 0.53rem !important;
+    }
+}
+
+
+/* =====================================================================
+   UNIVERSAL PHONE NORMALIZATION
+   Goal: one mobile visual scale across common 320–480 CSS-px phones.
+   Avoid device-brand breakpoints; use one shared content shell and fixed
+   readable type floors. Desktop/tablet remain unchanged.
+   ===================================================================== */
+@media (max-width: 480px) {
+    :root {
+        --fpl-phone-gutter: 12px;
+        --fpl-phone-shell-max: 392px;
+        --fpl-phone-base-font: 15px;
+    }
+
+    html {
+        -webkit-text-size-adjust: 100% !important;
+        text-size-adjust: 100% !important;
+    }
+
+    body,
+    .stApp {
+        font-size: var(--fpl-phone-base-font) !important;
+    }
+
+    /* One consistent app shell regardless of iPhone / Pixel / Galaxy width. */
+    [data-testid="stMainBlockContainer"] {
+        width: min(
+            calc(100vw - (2 * var(--fpl-phone-gutter))),
+            var(--fpl-phone-shell-max)
+        ) !important;
+        max-width: var(--fpl-phone-shell-max) !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Do not allow browser/device-specific tiny control text. */
+    button,
+    input,
+    select,
+    textarea,
+    [data-baseweb="select"] {
+        font-size: max(0.82rem, 13px) !important;
+    }
+
+    /* Keep common app captions readable across narrow and wide phones. */
+    [data-testid="stCaptionContainer"],
+    [data-testid="stCaptionContainer"] * {
+        font-size: max(0.68rem, 11px) !important;
+    }
+
+    /* Dock uses the same stable phone scale. Keep bottom anchored.
+       A right exclusion zone remains for Streamlit Community Cloud chrome. */
+    .st-key-fpl_mobile_bottom_dock {
+        left: max(0.45rem, env(safe-area-inset-left)) !important;
+        right: calc(5.95rem + env(safe-area-inset-right)) !important;
+        width: auto !important;
+        max-width: 360px !important;
+        transform: none !important;
+        bottom: calc(0.45rem + env(safe-area-inset-bottom)) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.14rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        min-height: 3.55rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        font-size: 1.30rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: max(0.56rem, 9px) !important;
+    }
+}
+
+
+/* =====================================================================
+   DESKTOP APP DOCK — SAME NAVIGATION, BOTTOM-LEFT POSITION
+   Reuses the existing st.button + st.switch_page dock.
+   ===================================================================== */
+@media (min-width: 769px) {
+    /* Sidebar remains controls-only on desktop too. */
+    [data-testid="stSidebarNav"],
+    [data-testid="stSidebarNavSeparator"] {
+        display: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock {
+        display: block !important;
+        position: fixed !important;
+        z-index: 999999 !important;
+        left: 1.10rem !important;
+        right: auto !important;
+        bottom: 1.00rem !important;
+        transform: none !important;
+
+        width: 390px !important;
+        max-width: 390px !important;
+        min-height: 4.15rem !important;
+        padding: 0.38rem 0.42rem !important;
+        margin: 0 !important;
+
+        background: color-mix(
+            in srgb,
+            var(--fpl-card) 96%,
+            transparent
+        ) !important;
+        color: var(--fpl-text) !important;
+        border: 1px solid color-mix(
+            in srgb,
+            var(--fpl-border) 42%,
+            transparent
+        ) !important;
+        border-radius: 1.18rem !important;
+        box-shadow: 0 10px 30px color-mix(
+            in srgb,
+            var(--fpl-text) 18%,
+            transparent
+        ) !important;
+        backdrop-filter: blur(18px) !important;
+        -webkit-backdrop-filter: blur(18px) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 0.24rem !important;
+        align-items: stretch !important;
+        width: 100% !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        flex: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        width: 100% !important;
+        min-width: 0 !important;
+        min-height: 3.35rem !important;
+        padding: 0 !important;
+        border-radius: 0.90rem !important;
+        border: 1px solid transparent !important;
+        background: transparent !important;
+        color: var(--fpl-text) !important;
+        box-shadow: none !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        font-size: 1.30rem !important;
+        line-height: 1 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        font-size: 0.62rem !important;
+        font-weight: 800 !important;
+        line-height: 1.05 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[kind="primary"],
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[data-testid="stBaseButton-primary"] {
+        background: color-mix(
+            in srgb,
+            var(--fpl-accent) 22%,
+            var(--fpl-card)
+        ) !important;
+        box-shadow: inset 0 0 0 1px color-mix(
+            in srgb,
+            var(--fpl-accent) 58%,
+            transparent
+        ) !important;
+    }
+
+    /* Prevent content from hiding behind the fixed desktop dock. */
+    [data-testid="stMainBlockContainer"] {
+        padding-bottom: 6.75rem !important;
+    }
+}
+
+
+/* =====================================================================
+   DESKTOP DOCK — MATCH MOBILE VISUAL LANGUAGE, PROPORTIONAL PC SCALE
+   Same st.button + st.switch_page functionality.
+   ===================================================================== */
+@media (min-width: 769px) {
+    .st-key-fpl_mobile_bottom_dock {
+        width: clamp(430px, 30vw, 560px) !important;
+        max-width: 560px !important;
+        min-height: 4.70rem !important;
+        padding: 0.44rem 0.48rem !important;
+        border-radius: 1.30rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stHorizontalBlock"] {
+        gap: 0.30rem !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button {
+        position: relative !important;
+        min-height: 3.78rem !important;
+        border-radius: 1.00rem !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.12rem !important;
+        overflow: hidden !important;
+    }
+
+    /* Hide Streamlit's native button label visually, as on mobile. */
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button p {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        padding: 0 !important;
+        margin: -1px !important;
+        overflow: hidden !important;
+        clip: rect(0, 0, 0, 0) !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::before {
+        display: block !important;
+        font-size: clamp(1.40rem, 1.35vw, 1.72rem) !important;
+        line-height: 1 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    .st-key-fpl_mobile_bottom_dock [data-testid="stButton"] button::after {
+        display: block !important;
+        max-width: 100% !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+        font-size: clamp(0.64rem, 0.58vw, 0.76rem) !important;
+        font-weight: 800 !important;
+        line-height: 1.05 !important;
+        color: var(--fpl-text) !important;
+        -webkit-text-fill-color: var(--fpl-text) !important;
+    }
+
+    /* Same icons and labels as the mobile dock. */
+    .st-key-fpl_mobile_dock_predictions button::before { content: "📊" !important; }
+    .st-key-fpl_mobile_dock_predictions button::after  { content: "Predictions" !important; }
+
+    .st-key-fpl_mobile_dock_team button::before { content: "⚽" !important; }
+    .st-key-fpl_mobile_dock_team button::after  { content: "Team" !important; }
+
+    .st-key-fpl_mobile_dock_transfers button::before { content: "🔁" !important; }
+    .st-key-fpl_mobile_dock_transfers button::after  { content: "Transfers" !important; }
+
+    .st-key-fpl_mobile_dock_history button::before { content: "📚" !important; }
+    .st-key-fpl_mobile_dock_history button::after  { content: "History" !important; }
+
+    /* Keep the same active-page orange inner pill. */
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[kind="primary"],
+    .st-key-fpl_mobile_bottom_dock
+    [data-testid="stButton"]
+    button[data-testid="stBaseButton-primary"] {
+        background: color-mix(
+            in srgb,
+            var(--fpl-accent) 22%,
+            var(--fpl-card)
+        ) !important;
+        box-shadow: inset 0 0 0 1px color-mix(
+            in srgb,
+            var(--fpl-accent) 58%,
+            transparent
+        ) !important;
+        border-color: transparent !important;
+    }
+}

@@ -164,3 +164,30 @@ production forecast. The existing full-row archiver preserves the paired grids.
 `evaluate_prospective_venue.py` evaluates only genuinely issued pre-kickoff pairs;
 it does not rebuild historical candidates after results or promote automatically.
 No new network calls, odds requests or minutes-model changes were introduced.
+
+Experimental fixture outcome refinement — 25 November 2026:
+
+`DIRECT_OUTCOME_LEARNING` fits a regularized Davidson H/D/A learner, with recipe
+selection on last-season GW21–30. The unrestricted 25% blend failed the full
+probability-score promotion criteria and remains rejected. Its restricted
+`BOUNDED_OUTCOME_TIEBREAKER` is explicitly experimental: only inside a five-point
+gap between the leading outcome probabilities, at up to 25% weight and an
+absolute three-percentage-point probability-shift cap. It preserves within-outcome
+conditional score probabilities and recomputes all xG/CS/concession marginals from
+the same final grid.
+
+Examined GW2–11 results: 48/100 to 50/100 outcome hits, 10/100 exact scores
+unchanged; pooled Brier about 0.61664 to 0.61558. Later GW8–11 outcome hits remain
+20/40; Brier is about 0.000036 worse, within the explicit 0.0001 experimental
+non-inferiority tolerance. The gate was formulated after inspecting earlier
+errors; these are exploratory results, not pristine holdout or proven future
+gains. No claim of 75% outcomes or 50% exact scores is supported.
+
+Activation is controlled by `fixture_outcome_tiebreaker.json`, after its validation
+GW only. `MODEL_PREDICTION_CACHE_SIGNATURE` refreshes the default Team squad after
+same-GW prediction-file updates while retaining owned squad identities. Offline
+staging, publication manifest and backups are under `review/outcome_activation`.
+Past histories and canonical snapshots are protected. To roll back, set `active`
+false and rebuild fixture/player/team outputs, or restore the publication backup.
+`evaluate_prospective_outcomes.py` grades only issued forecasts against the control
+grid archived at the same time; it never reconstructs a better past forecast.

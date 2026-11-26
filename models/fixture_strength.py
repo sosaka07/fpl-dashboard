@@ -8,7 +8,8 @@ import json
 import math
 import numpy as np
 from scipy.optimize import minimize, minimize_scalar
-from scipy.special import gammaln
+from scipy.special import gammaln, roots_genlaguerre, gamma, betaln
+from functools import lru_cache
 from dynamic_fdr import normalize_team_name
 
 
@@ -84,7 +85,7 @@ def load_matches(root=Path('.'), before_gw=11):
 # Penalized team effects shrink sparse/promoted teams toward the league prior.
 # Decay and penalty are selected on last season, then locked for current replay.
 # ==============================================================================
-def fit_strength(matches, half_life=365, ridge=10, rho_mode=False):
+def fit_strength(matches, half_life=365, ridge=10, rho_mode=False, *, current_season_weight=1.0):
     if len(matches)<30:
         raise ValueError('At least 30 completed training matches required')
     teams = sorted({r[k] for r in matches for k in ('home','away')})
@@ -94,6 +95,12 @@ def fit_strength(matches, half_life=365, ridge=10, rho_mode=False):
     gh = np.array([r['hg'] for r in matches]);ga = np.array([r['ag'] for r in matches])
     dates = np.array([datetime.fromisoformat(r['date'].replace('Z','+00:00')).timestamp()/86400 for r in matches])
     weights = np.exp2(-(dates.max()-dates)/half_life)
+    # [KEYWORD: SEASON_RESET_RESEARCH_WEIGHT] Default 1.0 is exactly the
+    # established model. A separately validated recipe may give current-season
+    # evidence more authority after summer squad/manager changes.
+    if not math.isfinite(current_season_weight) or not 1<=current_season_weight<=3:
+        raise ValueError('Current-season weight must be between 1 and 3')
+    weights *= np.array([current_season_weight if r['season']==1 else 1.0 for r in matches])
     def objective(x):
         lh = x[0]+x[1]+x[2+h]+x[2+n+a]
         la = x[0]+x[2+a]+x[2+n+h]
@@ -116,6 +123,7 @@ def fit_strength(matches, half_life=365, ridge=10, rho_mode=False):
     params = result.x
     model = {'schema':'two_season_poisson_ridge_v1','half_life':half_life,'ridge':ridge,
              'baseline':float(params[0]),'home_advantage':float(params[1]),
+             'current_season_weight':float(current_season_weight),
              'attack':dict(zip(teams,map(float,params[2:2+n]))),
              'defence':dict(zip(teams,map(float,params[2+n:]))), 'rho':0.0,
              'training_matches':len(matches),'last_training_date':matches[-1]['date'],
@@ -134,11 +142,18 @@ def fit_strength(matches, half_life=365, ridge=10, rho_mode=False):
 
 
 def predict_rates(model,home,away):
+    if model.get('ensemble_components'):
+        return tuple(sum(c['weight']*predict_rates(c['model'],home,away)[i]
+                         for c in model['ensemble_components']) for i in (0,1))
     home,away = normalize_team_name(home),normalize_team_name(away)
     attack,defence = model['attack'],model['defence']
     # Unknown teams use a population prior; no invented promoted-club strength.
     lh = math.exp(model['baseline']+model['home_advantage']+attack.get(home,0)+defence.get(away,0))
     la = math.exp(model['baseline']+attack.get(away,0)+defence.get(home,0))
+    if model.get('recent_response'):
+        from models.fixture_process import recent_rate_factors
+        factors=recent_rate_factors(model['recent_response'],model.get('recent_profiles',{}),home,away)
+        lh,la=lh*factors[0],la*factors[1]
     return min(5.5,max(.15,lh)),min(5.5,max(.15,la))
 
 
@@ -164,8 +179,87 @@ def hda(grid):
     return np.array([np.tril(grid,-1).sum(),np.trace(grid),np.triu(grid,1).sum()])
 
 
+def allocation_score_grid(lh,la,rho=0.,concentration=0.,max_goals=12):
+    # [KEYWORD: GOAL_ALLOCATION_CALIBRATION] A Poisson match total with a
+    # Beta-binomial allocation allows more one-sided games than independent
+    # scoring. Only the fixed research concentrations are eligible; zero is
+    # exactly the established distribution. Activation needs earlier-week
+    # evidence, never the realised score of the fixture being predicted.
+    if concentration==0:return score_grid(lh,la,rho,max_goals)
+    if concentration not in (8.,20.):
+        raise ValueError('Goal allocation concentration outside candidate family')
+    h,a=np.indices((max_goals+1,max_goals+1));total=h+a
+    mu=lh+la;share=lh/mu;k=float(concentration)
+    grid=np.exp(-mu+total*np.log(mu)-gammaln(h+1)-gammaln(a+1)
+                +betaln(h+share*k,a+(1-share)*k)-betaln(share*k,(1-share)*k))
+    grid[0,0]*=max(1e-8,1-lh*la*rho)
+    grid[0,1]*=max(1e-8,1+lh*rho)
+    grid[1,0]*=max(1e-8,1+la*rho)
+    grid[1,1]*=max(1e-8,1-rho)
+    return grid/grid.sum()
+
+
+def blend_conditional_scores(grid,football_grid,share=.5):
+    # [KEYWORD: CONDITIONAL_SCORE_SHAPE] Outcome probability and the score
+    # conditional on that outcome are different calibration tasks. Blend the
+    # football-only score shape INSIDE each H/D/A region, preserving the issued
+    # H/D/A masses. Goals, clean sheets and concession penalties still come
+    # from the single resulting grid. No fixture result is an input.
+    if share==0:return grid
+    if share!=.5:raise ValueError('Conditional score share outside candidate family')
+    base=np.asarray(grid,dtype=float);football=np.asarray(football_grid,dtype=float)
+    if (base.shape!=football.shape or base.ndim!=2 or base.shape[0]!=base.shape[1]
+            or not np.isfinite(base).all() or not np.isfinite(football).all()
+            or (base<0).any() or (football<0).any()
+            or abs(base.sum()-1)>1e-8 or abs(football.sum()-1)>1e-8):
+        raise ValueError('Invalid score grid for conditional blend')
+    result=base.copy();h,a=np.indices(base.shape)
+    for mask in (h>a,h==a,h<a):
+        mass=base[mask].sum();source_mass=football[mask].sum()
+        if source_mass<=0:raise ValueError('Football score shape has an empty outcome')
+        result[mask]=(1-share)*base[mask]+share*football[mask]*(mass/source_mass)
+    return result
+
+
+@lru_cache(maxsize=8)
+def _tempo_quadrature(alpha):
+    shape=1./alpha
+    nodes,weights=roots_genlaguerre(20,shape-1.)
+    return nodes/shape,weights/gamma(shape)
+
+
+def tempo_score_grid(lh,la,rho=0.,alpha=0.,max_goals=12):
+    # [KEYWORD: SHARED_MATCH_TEMPO] A latent mean-one Gamma pace captures
+    # both teams sharing a quiet/open match. Unlike independent Poissons this
+    # can represent correlated low/high totals. Alpha is selected on last
+    # season only; default zero reproduces the current grid exactly.
+    if alpha==0:return score_grid(lh,la,rho,max_goals)
+    if not math.isfinite(alpha) or not .02<=alpha<=.35:
+        raise ValueError('Match-tempo dispersion outside validated research bounds')
+    pace,weights=_tempo_quadrature(float(alpha))
+    goals=np.arange(max_goals+1)
+    hp=np.exp(-lh*pace[:,None]+goals[None,:]*np.log(lh*pace[:,None])-gammaln(goals+1))
+    ap=np.exp(-la*pace[:,None]+goals[None,:]*np.log(la*pace[:,None])-gammaln(goals+1))
+    grid=np.einsum('k,ki,kj->ij',weights,hp,ap)
+    grid[0,0]*=max(1e-8,1-lh*la*rho)
+    grid[0,1]*=max(1e-8,1+lh*rho)
+    grid[1,0]*=max(1e-8,1+la*rho)
+    grid[1,1]*=max(1e-8,1-rho)
+    return grid/grid.sum()
+
+
 def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0,outcome_weight=0.0,
              *, rate_modifiers=None):
+    # [KEYWORD: COHERENT_FIXTURE_ENSEMBLE] Average full distributions, not
+    # independently chosen winners, means or scorelines. Every component uses
+    # the same issued market/availability inputs and earlier training cutoff.
+    if model.get('ensemble_components'):
+        components=model['ensemble_components'];weights=[float(c['weight']) for c in components]
+        if any(not math.isfinite(w) or w<0 for w in weights) or abs(sum(weights)-1)>1e-8:
+            raise ValueError('Invalid fixture ensemble weights')
+        return sum(w*forecast(c['model'],home,away,market_rates,market_probs,
+                              c['model'].get('rate_weight',rate_weight),c['model'].get('outcome_weight',outcome_weight),
+                              rate_modifiers=rate_modifiers) for w,c in zip(weights,components))
     lh,la = predict_rates(model,home,away)
     # [KEYWORD: AVAILABILITY_BEFORE_MARKET] Neutral/default inputs reproduce the
     # validated baseline exactly. Never multiply market rates or final marginals.
@@ -174,9 +268,16 @@ def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0
                                           for v in rate_modifiers):
             raise ValueError('Availability rate modifiers must be bounded to +/-5%')
         lh, la = lh * rate_modifiers[0], la * rate_modifiers[1]
+    football_rates=(lh,la)
     if market_rates is not None and min(market_rates)>0:
         lh,la = ((1-rate_weight)*v+rate_weight*m for v,m in zip((lh,la),market_rates))
-    grid = score_grid(lh,la,model['rho'])
+    concentration=model.get('allocation_concentration',0.)
+    if concentration:
+        if model.get('tempo_alpha',0.):
+            raise ValueError('Joint tempo/allocation recipe has not been validated')
+        grid=allocation_score_grid(lh,la,model['rho'],concentration)
+    else:
+        grid = tempo_score_grid(lh,la,model['rho'],model.get('tempo_alpha',0.))
     if market_probs is not None and outcome_weight>0:
         raw = hda(grid)
         market = np.array(market_probs,dtype=float);market /= market.sum()
@@ -186,6 +287,19 @@ def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0
                 kind = 0 if h>a else 2 if h<a else 1
                 grid[h,a] *= target[kind]/raw[kind]
         grid /= grid.sum()
+    if model.get('outcome_tiebreaker'):
+        from models.fixture_outcomes import apply_tiebreaker
+        grid=apply_tiebreaker(grid,model['outcome_tiebreaker'],home,away)
+    if model.get('conditional_score_share',0.):
+        if concentration:raise ValueError('Combined allocation/conditional score recipe has not been validated')
+        football_grid=tempo_score_grid(*football_rates,model['rho'],model.get('tempo_alpha',0.))
+        grid=blend_conditional_scores(grid,football_grid,model['conditional_score_share'])
+    if model.get('draw_response'):
+        from models.fixture_outcomes import apply_draw_response
+        grid=apply_draw_response(grid,model['draw_response'],home,away)
+    if model.get('score_error_response'):
+        from models.fixture_head_calibration import apply_score_error_response
+        grid=apply_score_error_response(grid,model['score_error_response'])
     return grid
 
 

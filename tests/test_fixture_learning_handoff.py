@@ -25,6 +25,12 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(handoff['fixture_id'],101)
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.temporary_data(root)
+            # Recreate a partially archived GW explicitly. The live source file
+            # now contains completed GW11 and must not determine this scenario.
+            history=json.loads((root/'fixture_prediction_history.json').read_text(encoding='utf8'))
+            for record in history.get('11',{}).values():
+                record.pop('actual',None)
+            (root/'fixture_prediction_history.json').write_text(json.dumps(history),encoding='utf8')
             before=load_matches(root,before_gw=12)
             (root/'dynamic_team_ratings.json').write_text(json.dumps({'prediction_updates':[handoff,handoff]}))
             after=load_matches(root,before_gw=12)

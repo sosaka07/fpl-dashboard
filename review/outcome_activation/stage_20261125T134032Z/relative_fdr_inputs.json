@@ -1,0 +1,5448 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-11-25T13:40:41.981900+00:00",
+  "source": "fpl_features.json + dynamic_team_ratings.json (prediction-safe)",
+  "note": "Relative FDR substitutes for opponent difficulty in player FDR-sensitive components; not an additional xP multiplier. Match goal and CS forecast inputs remain unchanged.",
+  "teams": {
+    "Arsenal": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 4.101,
+        "symmetric_strength_gap_pct": 16.64
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 3.825,
+        "symmetric_strength_gap_pct": 10.51
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 33.9
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.307,
+        "symmetric_strength_gap_pct": 37.75
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 53.04
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 78.42
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 40.31
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 83.44
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.23,
+        "symmetric_strength_gap_pct": 39.99
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 65.64
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 48.4
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -9.96
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 4.063,
+        "symmetric_strength_gap_pct": 17.57
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 72.33
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 73.95
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 40.66
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 89.21
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 3.883,
+        "symmetric_strength_gap_pct": 9.03
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 77.09
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 70.51
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 45.36
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 3.902,
+        "symmetric_strength_gap_pct": 8.55
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 46.47
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 31.79
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 56.51
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 4.25,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 34.36
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 4.845,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 4.12,
+        "symmetric_strength_gap_pct": 16.18
+      }
+    },
+    "Aston Villa": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 42.05
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 1.65
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 48.79
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 40.06
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.836,
+        "symmetric_strength_gap_pct": -23.91
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.12,
+        "symmetric_strength_gap_pct": -1.0
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -28.36
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 4.877,
+        "symmetric_strength_gap_pct": -24.38
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 1.65
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 8.17
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 7.8
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 42.05
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 10.68
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.597,
+        "symmetric_strength_gap_pct": -7.95
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.12,
+        "symmetric_strength_gap_pct": -1.0
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.836,
+        "symmetric_strength_gap_pct": -23.91
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -28.36
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 34.74
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 36.31
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -29.73
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -45.36
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 40.06
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 48.79
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 4.713,
+        "symmetric_strength_gap_pct": -22.44
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 3.22
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -42.38
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 3.054,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 1.17
+      }
+    },
+    "Bournemouth": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 15.73
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 4.371,
+        "symmetric_strength_gap_pct": -5.44
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 57.9
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -37.75
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 62.9
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 9.12
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 56.2
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 24.38
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -21.9
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 64.78
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 43.95
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 54.55
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 6.95
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 7.95
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 71.06
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 47.63
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 25.53
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 27.55
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 4.422,
+        "symmetric_strength_gap_pct": -14.55
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 4.33,
+        "symmetric_strength_gap_pct": -4.98
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 9.6
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 4.651,
+        "symmetric_strength_gap_pct": -8.55
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 42.4
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 32.39
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 18.59
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 3.902,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 3.883,
+        "symmetric_strength_gap_pct": 0.48
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.307,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 4.932,
+        "symmetric_strength_gap_pct": -20.52
+      }
+    },
+    "Brentford": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 13.78
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 4.738,
+        "symmetric_strength_gap_pct": -10.51
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 4.417,
+        "symmetric_strength_gap_pct": -6.95
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 13.42
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 25.62
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 47.4
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 45.43
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 69.33
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -39.99
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 4.458,
+        "symmetric_strength_gap_pct": -7.41
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 7.27
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 30.47
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 41.73
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 54.05
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 61.12
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 8.85
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 63.01
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 16.28
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.307,
+        "symmetric_strength_gap_pct": 14.55
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 6.8
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 21.45
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 52.72
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -36.97
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 22.44
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -22.82
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.825,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 56.09
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 3.23,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.633,
+        "symmetric_strength_gap_pct": -18.34
+      }
+    },
+    "Brighton": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 32.87
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 3.902,
+        "symmetric_strength_gap_pct": 5.44
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 64.3
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 31.33
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 69.6
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 37.31
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 30.87
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 37.67
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.307,
+        "symmetric_strength_gap_pct": 21.9
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 3.825,
+        "symmetric_strength_gap_pct": 7.41
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 4.101,
+        "symmetric_strength_gap_pct": 0.46
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 32.87
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 62.84
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 37.67
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 30.87
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 69.6
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 59.55
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 28.74
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 67.76
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 29.73
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 3.883,
+        "symmetric_strength_gap_pct": 5.93
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 31.33
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 41.27
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 62.87
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 75.77
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 4.063,
+        "symmetric_strength_gap_pct": 1.4
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 4.12,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -16.18
+      }
+    },
+    "Chelsea": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 58.94
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 70.63
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 4.27,
+        "symmetric_strength_gap_pct": -4.53
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -18.96
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 23.91
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 62.47
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 64.34
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 27.07
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 70.63
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 57.48
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 22.92
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 35.57
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 31.92
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 27.07
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 64.34
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 23.91
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 62.47
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 4.673,
+        "symmetric_strength_gap_pct": -9.03
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 57.45
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 54.1
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 4.392,
+        "symmetric_strength_gap_pct": -5.93
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 4.351,
+        "symmetric_strength_gap_pct": -5.46
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 4.27,
+        "symmetric_strength_gap_pct": -4.53
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 25.06
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 25.53
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 3.923,
+        "symmetric_strength_gap_pct": -0.48
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 3.883,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.23,
+        "symmetric_strength_gap_pct": 18.34
+      }
+    },
+    "Coventry City": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.292,
+        "symmetric_strength_gap_pct": -41.02
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 2.09
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.71,
+        "symmetric_strength_gap_pct": -32.15
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.225,
+        "symmetric_strength_gap_pct": -40.06
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -62.9
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -62.47
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 4.606,
+        "symmetric_strength_gap_pct": -45.43
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -66.53
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 2.09
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 4.118,
+        "symmetric_strength_gap_pct": -38.47
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 3.56,
+        "symmetric_strength_gap_pct": -29.7
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.292,
+        "symmetric_strength_gap_pct": -41.02
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 9.18
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -66.53
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -61.12
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 4.769,
+        "symmetric_strength_gap_pct": -47.63
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -62.47
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -67.35
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -67.76
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -70.51
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.282,
+        "symmetric_strength_gap_pct": -5.51
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.225,
+        "symmetric_strength_gap_pct": -40.06
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.71,
+        "symmetric_strength_gap_pct": -32.15
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 4.017,
+        "symmetric_strength_gap_pct": -36.95
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 4.149,
+        "symmetric_strength_gap_pct": -38.93
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 3.733,
+        "symmetric_strength_gap_pct": -32.51
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 2.035,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 3.487,
+        "symmetric_strength_gap_pct": -28.48
+      }
+    },
+    "Crystal Palace": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.488,
+        "symmetric_strength_gap_pct": -14.67
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -70.63
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.431,
+        "symmetric_strength_gap_pct": -48.79
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.916,
+        "symmetric_strength_gap_pct": -41.03
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 3.766,
+        "symmetric_strength_gap_pct": -38.62
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -78.42
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 4.975,
+        "symmetric_strength_gap_pct": -56.2
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -69.33
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -70.63
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -74.57
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 4.355,
+        "symmetric_strength_gap_pct": -47.69
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.488,
+        "symmetric_strength_gap_pct": -14.67
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.24,
+        "symmetric_strength_gap_pct": -9.18
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 4.811,
+        "symmetric_strength_gap_pct": -54.05
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -71.06
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.486,
+        "symmetric_strength_gap_pct": -14.64
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -89.21
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.659,
+        "symmetric_strength_gap_pct": -18.28
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": -7.1
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 4.324,
+        "symmetric_strength_gap_pct": -47.24
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -86.69
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.916,
+        "symmetric_strength_gap_pct": -41.03
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.431,
+        "symmetric_strength_gap_pct": -48.79
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.413,
+        "symmetric_strength_gap_pct": -13.06
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -75.77
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 4.223,
+        "symmetric_strength_gap_pct": -45.75
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 1.856,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.497,
+        "symmetric_strength_gap_pct": -49.73
+      }
+    },
+    "Everton": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -29.97
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.111,
+        "symmetric_strength_gap_pct": -1.65
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 29.6
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -31.33
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 34.71
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 33.17
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -30.88
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.177,
+        "symmetric_strength_gap_pct": -2.65
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.111,
+        "symmetric_strength_gap_pct": -1.65
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 38.47
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.491,
+        "symmetric_strength_gap_pct": -7.27
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -29.97
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 1.57
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.177,
+        "symmetric_strength_gap_pct": -2.65
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 9.03
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 10.27
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -43.95
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 6.52
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.035,
+        "symmetric_strength_gap_pct": -0.48
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 47.24
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.655,
+        "symmetric_strength_gap_pct": -9.6
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -31.33
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 6.16
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 33.14
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.893,
+        "symmetric_strength_gap_pct": -25.53
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -34.36
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.004,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 40.48
+      }
+    },
+    "Fulham": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.861,
+        "symmetric_strength_gap_pct": -15.73
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.925,
+        "symmetric_strength_gap_pct": -30.06
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.894,
+        "symmetric_strength_gap_pct": -29.6
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.698,
+        "symmetric_strength_gap_pct": -13.42
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.068,
+        "symmetric_strength_gap_pct": -32.18
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -37.31
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -40.31
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 5.25
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.241,
+        "symmetric_strength_gap_pct": -6.63
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.793,
+        "symmetric_strength_gap_pct": -28.05
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.317,
+        "symmetric_strength_gap_pct": -7.8
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -54.55
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -36.86
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 4.12
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -73.95
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.383,
+        "symmetric_strength_gap_pct": -8.8
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -59.55
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 18.28
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -35.96
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -54.1
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 27.15
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -52.72
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.21,
+        "symmetric_strength_gap_pct": -6.16
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 34.54
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 3.63
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 2.824,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 32.51
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.229,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.486,
+        "symmetric_strength_gap_pct": -23.18
+      }
+    },
+    "Hull City": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 14.67
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 3.355,
+        "symmetric_strength_gap_pct": -23.06
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -57.9
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 4.017,
+        "symmetric_strength_gap_pct": -33.61
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -74.38
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -61.58
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.159,
+        "symmetric_strength_gap_pct": -35.71
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 3.428,
+        "symmetric_strength_gap_pct": -24.29
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 1.62
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -65.64
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 7.59
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 14.67
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -62.84
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 0.03
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -61.58
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -62.43
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.159,
+        "symmetric_strength_gap_pct": -35.71
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.093,
+        "symmetric_strength_gap_pct": -34.74
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -57.45
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.578,
+        "symmetric_strength_gap_pct": -26.76
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 5.51
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 4.017,
+        "symmetric_strength_gap_pct": -33.61
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 4.637,
+        "symmetric_strength_gap_pct": -42.4
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.986,
+        "symmetric_strength_gap_pct": -33.14
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.321,
+        "symmetric_strength_gap_pct": -3.63
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -56.09
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.15,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.885,
+        "symmetric_strength_gap_pct": -31.61
+      }
+    },
+    "Ipswich Town": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.274,
+        "symmetric_strength_gap_pct": -42.05
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.083,
+        "symmetric_strength_gap_pct": -2.09
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.34,
+        "symmetric_strength_gap_pct": -43.01
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 4.066,
+        "symmetric_strength_gap_pct": -38.97
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -69.6
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 4.654,
+        "symmetric_strength_gap_pct": -47.4
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -64.34
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -83.44
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.083,
+        "symmetric_strength_gap_pct": -2.09
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -64.78
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.331,
+        "symmetric_strength_gap_pct": -7.59
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.274,
+        "symmetric_strength_gap_pct": -42.05
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 4.197,
+        "symmetric_strength_gap_pct": -40.94
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -72.33
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -64.34
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -69.6
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -63.01
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -68.37
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 7.1
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 3.608,
+        "symmetric_strength_gap_pct": -31.73
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.759,
+        "symmetric_strength_gap_pct": -34.18
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 4.066,
+        "symmetric_strength_gap_pct": -38.97
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.34,
+        "symmetric_strength_gap_pct": -43.01
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 3.781,
+        "symmetric_strength_gap_pct": -34.54
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -69.2
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.256,
+        "symmetric_strength_gap_pct": -5.97
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 1.993,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 4.167,
+        "symmetric_strength_gap_pct": -40.48
+      }
+    },
+    "Leeds": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 41.02
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -41.42
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 43.01
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -27.37
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 32.18
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 1.0
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 35.71
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 2.65
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -28.29
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 2.17
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.801,
+        "symmetric_strength_gap_pct": -22.92
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 41.02
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.562,
+        "symmetric_strength_gap_pct": -6.95
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 2.65
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 1.0
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 8.8
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 35.71
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -28.74
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 4.22
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 12.91
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 4.678,
+        "symmetric_strength_gap_pct": -21.45
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -27.37
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 43.01
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -31.79
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 9.17
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 35.74
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.084,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 49.73
+      }
+    },
+    "Liverpool": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 29.97
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 61.61
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 3.883,
+        "symmetric_strength_gap_pct": 4.53
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 27.37
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 29.5
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 61.58
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 28.36
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 66.53
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 38.74
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 74.57
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 36.32
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 29.97
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -17.57
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 66.53
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 61.58
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 29.5
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 28.36
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 68.37
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 35.96
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 31.51
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 63.05
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 27.37
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 3.883,
+        "symmetric_strength_gap_pct": 4.53
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -14.46
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.23,
+        "symmetric_strength_gap_pct": 22.82
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 4.185,
+        "symmetric_strength_gap_pct": -1.4
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 4.063,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.307,
+        "symmetric_strength_gap_pct": 20.52
+      }
+    },
+    "Man City": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -16.64
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 41.42
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 3.825,
+        "symmetric_strength_gap_pct": 6.95
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 3.883,
+        "symmetric_strength_gap_pct": 18.96
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 74.38
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 32.42
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 30.88
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 43.5
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.084,
+        "symmetric_strength_gap_pct": 28.29
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 53.62
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 4.142,
+        "symmetric_strength_gap_pct": -0.46
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 4.25,
+        "symmetric_strength_gap_pct": 9.96
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 36.86
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.018,
+        "symmetric_strength_gap_pct": 30.42
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 45.45
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 62.43
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 43.95
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 67.35
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 50.12
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 3.902,
+        "symmetric_strength_gap_pct": 4.98
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 86.69
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 3.883,
+        "symmetric_strength_gap_pct": 5.46
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.23,
+        "symmetric_strength_gap_pct": 36.97
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 4.063,
+        "symmetric_strength_gap_pct": 14.46
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 69.2
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 4.696,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.054,
+        "symmetric_strength_gap_pct": 42.38
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 4.101,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 39.64
+      }
+    },
+    "Man Utd": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.71,
+        "symmetric_strength_gap_pct": -13.78
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.121,
+        "symmetric_strength_gap_pct": -4.95
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 32.15
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 41.03
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -53.04
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 3.76
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 26.79
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -37.67
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.121,
+        "symmetric_strength_gap_pct": -4.95
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.329,
+        "symmetric_strength_gap_pct": -8.17
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -36.32
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 4.989,
+        "symmetric_strength_gap_pct": -30.47
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -31.92
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -37.67
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 28.35
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -40.66
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 2.51
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.222,
+        "symmetric_strength_gap_pct": -6.52
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -50.12
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 26.76
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 34.18
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 41.03
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 32.15
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -32.39
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.395,
+        "symmetric_strength_gap_pct": -9.17
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.253,
+        "symmetric_strength_gap_pct": -7.0
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 2.814,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 23.18
+      }
+    },
+    "Newcastle": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -32.87
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 4.95
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 31.64
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 38.97
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Brentford",
+        "venue": "A",
+        "dynamic_fdr": 3.825,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.825,
+        "relative_fdr": 4.824,
+        "symmetric_strength_gap_pct": -25.62
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -32.42
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 8.7
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.947,
+        "symmetric_strength_gap_pct": -27.07
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 4.95
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 28.05
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -48.4
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -32.87
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.058,
+        "symmetric_strength_gap_pct": -1.57
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.947,
+        "symmetric_strength_gap_pct": -27.07
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -45.45
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.545,
+        "symmetric_strength_gap_pct": -8.85
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 33.19
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 4.988,
+        "symmetric_strength_gap_pct": -27.55
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.231,
+        "symmetric_strength_gap_pct": -4.22
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -31.51
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.089,
+        "symmetric_strength_gap_pct": -2.05
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 38.97
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 7.46
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 36.95
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.165,
+        "symmetric_strength_gap_pct": -3.22
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 45.75
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.957,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 31.61
+      }
+    },
+    "Nott'm Forest": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -58.94
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 23.06
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -64.3
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.783,
+        "symmetric_strength_gap_pct": -1.24
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 4.026,
+        "symmetric_strength_gap_pct": -34.71
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.933,
+        "symmetric_strength_gap_pct": -3.76
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.24,
+        "symmetric_strength_gap_pct": -8.7
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.361,
+        "symmetric_strength_gap_pct": -5.25
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.189,
+        "symmetric_strength_gap_pct": -1.62
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -53.62
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 4.677,
+        "symmetric_strength_gap_pct": -43.95
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -35.57
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 4.513,
+        "symmetric_strength_gap_pct": -41.73
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.956,
+        "symmetric_strength_gap_pct": -4.12
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.617,
+        "symmetric_strength_gap_pct": -28.35
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.341,
+        "symmetric_strength_gap_pct": -10.27
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.925,
+        "symmetric_strength_gap_pct": -33.19
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.372,
+        "symmetric_strength_gap_pct": -10.75
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 4.133,
+        "symmetric_strength_gap_pct": -36.31
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.515,
+        "symmetric_strength_gap_pct": -12.91
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -63.05
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.188,
+        "symmetric_strength_gap_pct": -1.59
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -41.27
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 13.06
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -56.51
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.115,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 5.97
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 2.71,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 28.48
+      }
+    },
+    "Spurs": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Sunderland",
+        "venue": "A",
+        "dynamic_fdr": 2.744,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.744,
+        "relative_fdr": 2.744,
+        "symmetric_strength_gap_pct": 9.51
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Fulham",
+        "venue": "H",
+        "dynamic_fdr": 2.229,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.229,
+        "relative_fdr": 2.229,
+        "symmetric_strength_gap_pct": 30.06
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Arsenal",
+        "venue": "H",
+        "dynamic_fdr": 4.25,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.25,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -33.9
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 33.61
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -29.5
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.638,
+        "symmetric_strength_gap_pct": -9.12
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Brighton",
+        "venue": "H",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -30.87
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Man City",
+        "venue": "A",
+        "dynamic_fdr": 4.696,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.696,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -43.5
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 2.824,
+        "symmetric_strength_gap_pct": 6.63
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Leeds",
+        "venue": "H",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 3.161,
+        "symmetric_strength_gap_pct": -2.17
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 47.69
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Sunderland",
+        "venue": "H",
+        "dynamic_fdr": 2.149,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.149,
+        "relative_fdr": 2.149,
+        "symmetric_strength_gap_pct": 33.63
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Ipswich Town",
+        "venue": "A",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 40.94
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -30.42
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -30.87
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -29.5
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Bournemouth",
+        "venue": "A",
+        "dynamic_fdr": 3.902,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 3.902,
+        "relative_fdr": 4.918,
+        "symmetric_strength_gap_pct": -25.53
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 10.75
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.004,
+        "symmetric_strength_gap_pct": 0.48
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.475,
+        "symmetric_strength_gap_pct": -6.8
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 2.957,
+        "symmetric_strength_gap_pct": 2.05
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 33.61
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -46.47
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Chelsea",
+        "venue": "H",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 4.877,
+        "symmetric_strength_gap_pct": -25.06
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Coventry City",
+        "venue": "A",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 38.93
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.814,
+        "symmetric_strength_gap_pct": 7.0
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Aston Villa",
+        "venue": "A",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 3.018,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.094,
+        "symmetric_strength_gap_pct": -1.17
+      }
+    },
+    "Sunderland": {
+      "GW12": {
+        "gw": 12,
+        "opponent": "Spurs",
+        "venue": "H",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 3.333,
+        "symmetric_strength_gap_pct": -9.51
+      },
+      "GW13": {
+        "gw": 13,
+        "opponent": "Liverpool",
+        "venue": "A",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -61.61
+      },
+      "GW14": {
+        "gw": 14,
+        "opponent": "Newcastle",
+        "venue": "A",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.886,
+        "symmetric_strength_gap_pct": -31.64
+      },
+      "GW15": {
+        "gw": 15,
+        "opponent": "Nott'm Forest",
+        "venue": "H",
+        "dynamic_fdr": 2.71,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 2.71,
+        "relative_fdr": 2.71,
+        "symmetric_strength_gap_pct": 1.24
+      },
+      "GW16": {
+        "gw": 16,
+        "opponent": "Crystal Palace",
+        "venue": "H",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 38.62
+      },
+      "GW17": {
+        "gw": 17,
+        "opponent": "Everton",
+        "venue": "A",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.987,
+        "symmetric_strength_gap_pct": -33.17
+      },
+      "GW18": {
+        "gw": 18,
+        "opponent": "Man Utd",
+        "venue": "A",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 3.578,
+        "symmetric_strength_gap_pct": -26.79
+      },
+      "GW19": {
+        "gw": 19,
+        "opponent": "Hull City",
+        "venue": "H",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.15,
+        "symmetric_strength_gap_pct": 24.29
+      },
+      "GW20": {
+        "gw": 20,
+        "opponent": "Liverpool",
+        "venue": "H",
+        "dynamic_fdr": 4.063,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 4.063,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -38.74
+      },
+      "GW21": {
+        "gw": 21,
+        "opponent": "Chelsea",
+        "venue": "A",
+        "dynamic_fdr": 3.883,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 3.883,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -57.48
+      },
+      "GW22": {
+        "gw": 22,
+        "opponent": "Coventry City",
+        "venue": "H",
+        "dynamic_fdr": 2.035,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 2.035,
+        "relative_fdr": 2.035,
+        "symmetric_strength_gap_pct": 29.7
+      },
+      "GW23": {
+        "gw": 23,
+        "opponent": "Spurs",
+        "venue": "A",
+        "dynamic_fdr": 3.018,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 3.018,
+        "relative_fdr": 4.017,
+        "symmetric_strength_gap_pct": -33.63
+      },
+      "GW24": {
+        "gw": 24,
+        "opponent": "Aston Villa",
+        "venue": "H",
+        "dynamic_fdr": 3.054,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 3.054,
+        "relative_fdr": 3.409,
+        "symmetric_strength_gap_pct": -10.68
+      },
+      "GW25": {
+        "gw": 25,
+        "opponent": "Hull City",
+        "venue": "A",
+        "dynamic_fdr": 2.15,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 2.15,
+        "relative_fdr": 2.151,
+        "symmetric_strength_gap_pct": -0.03
+      },
+      "GW26": {
+        "gw": 26,
+        "opponent": "Everton",
+        "venue": "H",
+        "dynamic_fdr": 3.004,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 3.004,
+        "relative_fdr": 3.302,
+        "symmetric_strength_gap_pct": -9.03
+      },
+      "GW27": {
+        "gw": 27,
+        "opponent": "Crystal Palace",
+        "venue": "A",
+        "dynamic_fdr": 1.856,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 1.856,
+        "relative_fdr": 1.856,
+        "symmetric_strength_gap_pct": 14.64
+      },
+      "GW28": {
+        "gw": 28,
+        "opponent": "Man Utd",
+        "venue": "H",
+        "dynamic_fdr": 2.814,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 2.814,
+        "relative_fdr": 2.894,
+        "symmetric_strength_gap_pct": -2.51
+      },
+      "GW29": {
+        "gw": 29,
+        "opponent": "Brentford",
+        "venue": "H",
+        "dynamic_fdr": 3.23,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 3.23,
+        "relative_fdr": 3.79,
+        "symmetric_strength_gap_pct": -16.28
+      },
+      "GW30": {
+        "gw": 30,
+        "opponent": "Arsenal",
+        "venue": "A",
+        "dynamic_fdr": 4.845,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 4.845,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -77.09
+      },
+      "GW31": {
+        "gw": 31,
+        "opponent": "Ipswich Town",
+        "venue": "H",
+        "dynamic_fdr": 1.993,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 1.993,
+        "relative_fdr": 1.993,
+        "symmetric_strength_gap_pct": 31.73
+      },
+      "GW32": {
+        "gw": 32,
+        "opponent": "Fulham",
+        "venue": "A",
+        "dynamic_fdr": 2.824,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 2.824,
+        "relative_fdr": 3.601,
+        "symmetric_strength_gap_pct": -27.15
+      },
+      "GW33": {
+        "gw": 33,
+        "opponent": "Nott'm Forest",
+        "venue": "A",
+        "dynamic_fdr": 2.115,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 2.115,
+        "relative_fdr": 2.115,
+        "symmetric_strength_gap_pct": 1.59
+      },
+      "GW34": {
+        "gw": 34,
+        "opponent": "Newcastle",
+        "venue": "H",
+        "dynamic_fdr": 2.957,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 2.957,
+        "relative_fdr": 3.201,
+        "symmetric_strength_gap_pct": -7.46
+      },
+      "GW35": {
+        "gw": 35,
+        "opponent": "Brighton",
+        "venue": "A",
+        "dynamic_fdr": 4.12,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 4.12,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -62.87
+      },
+      "GW36": {
+        "gw": 36,
+        "opponent": "Bournemouth",
+        "venue": "H",
+        "dynamic_fdr": 3.307,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 3.307,
+        "relative_fdr": 3.953,
+        "symmetric_strength_gap_pct": -18.59
+      },
+      "GW37": {
+        "gw": 37,
+        "opponent": "Leeds",
+        "venue": "A",
+        "dynamic_fdr": 3.084,
+        "own_strength_input": 2.149,
+        "opponent_strength_input": 3.084,
+        "relative_fdr": 4.16,
+        "symmetric_strength_gap_pct": -35.74
+      },
+      "GW38": {
+        "gw": 38,
+        "opponent": "Man City",
+        "venue": "H",
+        "dynamic_fdr": 4.101,
+        "own_strength_input": 2.744,
+        "opponent_strength_input": 4.101,
+        "relative_fdr": 5.0,
+        "symmetric_strength_gap_pct": -39.64
+      }
+    }
+  }
+}

@@ -6996,7 +6996,9 @@ team_squad_mode = st.session_state.get("team_squad_mode", "model")
 if team_squad_mode == 'model':
     # [KEYWORD: MODEL_POLICY_CACHE] Recompute model defaults after a policy
     # update; preserve user-owned squad identities and their normal workflow.
-    active_state_key += f'_{OPTIMIZER_POLICY_VERSION}_{team_build_budget}'
+    # [KEYWORD: MODEL_PREDICTION_CACHE_SIGNATURE] A new same-GW forecast must
+    # refresh the default squad too. User-owned squad identities stay preserved.
+    active_state_key += f'_{OPTIMIZER_POLICY_VERSION}_{team_build_budget}_{os.stat("fpl_predictions_latest.json").st_mtime_ns}'
 user_squad_ids = [
     pid
     for pid in (st.session_state.get("persisted_user_team_squad_ids", []) or [])

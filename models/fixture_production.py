@@ -31,6 +31,75 @@ def runtime_model(target_gw,root=Path('.')):
     model = fit_strength(matches,config['half_life'],config['ridge'],config['rho_mode'])
     model.update(rate_weight=config['rate_weight'],outcome_weight=config['outcome_weight'],
                  validation_gameweeks=config.get('validation_gameweeks',[8,9,10]))
+    policy_path=Path(root)/'fixture_outcome_tiebreaker.json'
+    selected=None;ensemble_weights=None
+    if policy_path.exists():
+        policy=json.loads(policy_path.read_text(encoding='utf8'))
+        automatic=policy.get('automatic_learning') or {}
+        automatic_applies=(automatic.get('enabled') is True and
+                           int(target_gw)>=int(automatic.get('selection_target_gw',int(target_gw)+1)))
+        if automatic_applies:
+            from models.fixture_outcomes import dynamic_recipe_family,configure_recipe
+            if int(automatic['training_through_gw'])>=int(target_gw):
+                raise ValueError('Automatic fixture policy includes target/future results')
+            family=dynamic_recipe_family(config['rate_weight'],config['outcome_weight'])
+            name=automatic.get('selected_recipe')
+            if name=='validated_ensemble':
+                ensemble_weights=automatic.get('ensemble_weights') or {}
+                if (not ensemble_weights or any(n not in family or not np.isfinite(w) or w<0 for n,w in ensemble_weights.items())
+                        or abs(sum(ensemble_weights.values())-1)>1e-8):
+                    raise ValueError('Invalid automatic fixture ensemble')
+                incumbent=automatic.get('selection',{}).get('ensemble_incumbent')
+                if any(w>.250001 and n!=incumbent and n in ('draw_score_shape','recent_score_shape','error_score_shape')
+                       for n,w in ensemble_weights.items()):raise ValueError('New fixture head exceeds ensemble safety bound')
+                selected=family['established']
+            else:
+                if name not in family:raise ValueError('Unknown automatic fixture recipe')
+                selected=family[name]
+            model.update(rate_weight=selected['rate_weight'],outcome_weight=selected['outcome_weight'],
+                         allocation_concentration=selected.get('allocation_concentration',0.),
+                         conditional_score_share=selected.get('conditional_score_share',0.),
+                         dynamic_fixture_learning={'version':automatic['version'],'recipe':name,
+                                                   'selection_target_gw':automatic['selection_target_gw'],
+                                                   'training_through_gw':automatic['training_through_gw'],
+                                                   'ensemble_weights':ensemble_weights or {},
+                                                   'established_rate_weight':config['rate_weight'],
+                                                   'established_outcome_weight':config['outcome_weight']})
+            use_tiebreaker=(any(family[n]['tiebreaker'] and w>0 for n,w in ensemble_weights.items())
+                           if ensemble_weights else selected['tiebreaker'])
+        elif automatic.get('enabled') is True:
+            # A later policy cannot be applied retrospectively to an earlier GW.
+            use_tiebreaker=False
+        else:
+            use_tiebreaker=bool(policy.get('active'))
+        if use_tiebreaker and int(target_gw)>int(policy['validation_through_gw']):
+            if (policy.get('status')!='experimental' or policy.get('weight')!=.25
+                    or policy.get('margin')!=.05 or not policy.get('bounded_checks_passed')):
+                raise ValueError('Invalid experimental outcome tie-breaker policy')
+            from models.fixture_outcomes import fit_outcomes
+            outcome=fit_outcomes(matches,policy['half_life'],policy['ridge'])
+            model['outcome_tiebreaker']={**policy,'model':outcome}
+        if selected is not None:
+            # [KEYWORD: SHARED_LEARNED_HEADS] Same construction and fitted
+            # earlier-round payloads as replay. Target/future head fits fail
+            # closed rather than silently changing the calibration contract.
+            requested=[family[n] for n,w in ensemble_weights.items() if w>0] if ensemble_weights else [selected]
+            for flag,key in (('draw_response','draw_model'),('recent_response','recent_response'),('score_error_response','score_error_response')):
+                if any(r.get(flag) for r in requested):
+                    payload=automatic.get(key)
+                    if not payload or int(payload.get('training_through_round',38+int(target_gw)))>=38+int(target_gw):
+                        raise ValueError('Missing or noncausal fixture head: '+key)
+            kwargs={'outcome_policy':model.get('outcome_tiebreaker'),'draw_response':automatic.get('draw_model'),
+                    'recent_response':automatic.get('recent_response'),'profiles':automatic.get('recent_profiles'),
+                    'score_response':automatic.get('score_error_response')}
+            if ensemble_weights:
+                components=[{'weight':weight,'model':configure_recipe(model,family[n],**kwargs)}
+                            for n,weight in ensemble_weights.items() if weight>0]
+                model=configure_recipe(model,family['established'])
+                model['ensemble_components']=components
+                for key in ('rate_weight','outcome_weight','conditional_score_share'):
+                    model[key]=sum(c['weight']*c['model'].get(key,0.) for c in components)
+            else:model=configure_recipe(model,selected,**kwargs)
     return model
 
 
@@ -79,6 +148,30 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         row['legacy_fixture_forecast']=dict(source)
         row['fixture_availability'] = availability
         row['fixture_venue_shadow'] = venue_shadow
+        if model.get('dynamic_fixture_learning'):
+            learning=model['dynamic_fixture_learning']
+            control={k:v for k,v in model.items() if k not in ('outcome_tiebreaker','dynamic_fixture_learning','allocation_concentration','conditional_score_share',
+                     'ensemble_components','draw_response','recent_response','recent_profiles','score_error_response')}
+            control_grid=forecast(control,row['home_team'],row['away_team'],
+                                  market_rates if has_market else None,market_probs if has_market else None,
+                                  learning['established_rate_weight'] if has_market else 0.,
+                                  learning['established_outcome_weight'] if has_market else 0.,rate_modifiers=modifiers)
+            row['fixture_dynamic_learning']={**learning,'baseline_joint_score_grid':control_grid.tolist()}
+        if model.get('outcome_tiebreaker') and not model.get('draw_response'):
+            policy=model['outcome_tiebreaker']
+            # Save whether this particular fixture changed, plus the original
+            # grid for later paired evaluation. This does not rewrite history.
+            control={k:v for k,v in model.items() if k!='outcome_tiebreaker'}
+            control_grid=forecast(control,row['home_team'],row['away_team'],
+                                  market_rates if has_market else None,market_probs if has_market else None,
+                                  rw,ow,rate_modifiers=modifiers)
+            row['fixture_outcome_tiebreaker']={
+                'version':policy['version'],'status':'experimental',
+                'weight':.25,'margin':.05,
+                'max_probability_shift':.03,
+                'applied':bool(not np.array_equal(control_grid,grid)),
+                'training_through_gw':policy['model']['training_through_gw'],
+                'baseline_joint_score_grid':control_grid.tolist()}
         row['fixture_availability_rate_modifiers'] = list(modifiers)
         row['fixture_availability_validation'] = (
             'bounded_prospective; historical availability snapshots unavailable'
@@ -96,6 +189,10 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                    fixture_model_training_through_gw=model['current_training_through_gw'],
                    fixture_model_half_life=model['half_life'],fixture_model_ridge=model['ridge'],
                    fixture_model_rho=model['rho'],fixture_model_rate_market_weight=rw,
+                   fixture_conditional_score_share=model.get('conditional_score_share',0.),
+                   fixture_ensemble_weights=(model.get('dynamic_fixture_learning') or {}).get('ensemble_weights',{}),
+                   fixture_draw_response_active=bool(model.get('draw_response') or any(c['model'].get('draw_response') for c in model.get('ensemble_components',[]))),
+                   fixture_recent_response_active=bool(model.get('recent_response') or any(c['model'].get('recent_response') for c in model.get('ensemble_components',[]))),
                    fixture_joint_score_grid=grid.tolist(),
                    score_distribution_family='regularized_two_season_poisson_dc_market_joint',
                    fixture_source_diagnostics='legacy components retained; production analytical output uses the joint score grid')
@@ -162,6 +259,14 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
             row[f'conditional_sim_top{i}_prob']=None
         row['key_factor']=(f"Two-season regularized attack/defence model ({model['training_matches']} prior matches); "
                            f"market rate/outcome weights {rw:.0%}/{ow:.0%}; one coherent score distribution.")
+        if model.get('outcome_tiebreaker'):
+            row['key_factor'] += ' Experimental outcome learner receives up to 25% weight only inside a five-percentage-point outcome tie, with a three-point probability-shift cap; prospective accuracy unproven.'
+        if model.get('dynamic_fixture_learning'):
+            row['key_factor'] += f" Chronological selector: {model['dynamic_fixture_learning']['recipe']}; selected using earlier completed GWs only."
+        if model.get('ensemble_components'):
+            row['key_factor'] += ' Full score grids use weights learned on earlier development rounds and checked on separate later rounds.'
+        elif model.get('conditional_score_share'):
+            row['key_factor'] += ' Score probabilities within each outcome blend 50% football-only shape; calibrated H/D/A masses are preserved.'
         if availability is not None:
             row['key_factor'] += ' Next-GW availability affects football rates only; bounded to +/-5%, under prospective evaluation.'
         output.append(row)

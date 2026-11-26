@@ -1,0 +1,68 @@
+{
+  "version": "causal_process_surprise_fdr_v1",
+  "production_active": false,
+  "promotion_checks": {
+    "development": false,
+    "later_check": false,
+    "all": false
+  },
+  "segments": {
+    "development": {
+      "baseline": {
+        "brier": 0.6049692931191664,
+        "score_log_loss": 3.0311554944426224,
+        "goal_mae": 0.9792389805820884,
+        "cs_brier": 0.1894565739064596,
+        "correct": 0.4666666666666667,
+        "exact": 0.11666666666666667
+      },
+      "candidate": {
+        "brier": 0.6061706563201175,
+        "score_log_loss": 3.0316554408177545,
+        "goal_mae": 0.981908703821349,
+        "cs_brier": 0.19035372735023867,
+        "correct": 0.4666666666666667,
+        "exact": 0.1
+      }
+    },
+    "later_check": {
+      "baseline": {
+        "brier": 0.6342889057573629,
+        "score_log_loss": 2.910731623313932,
+        "goal_mae": 0.948265773352634,
+        "cs_brier": 0.2129467421242895,
+        "correct": 0.5,
+        "exact": 0.075
+      },
+      "candidate": {
+        "brier": 0.6319163219836501,
+        "score_log_loss": 2.911204810526044,
+        "goal_mae": 0.9464226269686353,
+        "cs_brier": 0.21332749436596157,
+        "correct": 0.5,
+        "exact": 0.075
+      }
+    },
+    "all": {
+      "baseline": {
+        "brier": 0.6166971381744449,
+        "score_log_loss": 2.9829859459911465,
+        "goal_mae": 0.9668496976903066,
+        "cs_brier": 0.19885264119359156,
+        "correct": 0.48,
+        "exact": 0.1
+      },
+      "candidate": {
+        "brier": 0.6164689225855305,
+        "score_log_loss": 2.9834751887010706,
+        "goal_mae": 0.9677142730802636,
+        "cs_brier": 0.19954323415652783,
+        "correct": 0.48,
+        "exact": 0.09
+      }
+    }
+  },
+  "sample_count": 100,
+  "observed_process_matches": 110,
+  "note": "Fixed recipe, no target-GW observations. Previously examined historical data; prospective accuracy not established."
+}

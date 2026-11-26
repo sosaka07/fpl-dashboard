@@ -42,4 +42,6 @@ def fit_chance_strength(matches, actual_history, baseline, weight=.5):
     # fractional xG targets must never be used as observed 0-0/1-0 score cells.
     model=fit_strength(targets,baseline['half_life'],baseline['ridge'],False)
     model.update(rho=baseline['rho'],chance_weight=weight,chance_training_matches=coverage)
+    if baseline.get('outcome_tiebreaker'):
+        model['outcome_tiebreaker']=baseline['outcome_tiebreaker']
     return model,targets
