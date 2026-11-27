@@ -1,7 +1,7 @@
 """Publish the pipeline team using the same shared MILP as the Team page."""
 import json
 from pathlib import Path
-from utils.shared_team_optimizer import load_all_players, solve_joint_squad_and_xi
+from utils.shared_team_optimizer import load_all_players, solve_joint_squad_and_xi,choose_model_captain
 
 
 def build_shared_optimal_squad():
@@ -23,7 +23,7 @@ def build_shared_optimal_squad():
     cap = next((p for p in xi if str(p['id']) == str(cid)), None)
     if cap is None:
         raise RuntimeError('Captain is not among starting XI')
-    vice = max((p for p in xi if p is not cap), key=lambda p: float((p.get('gw_xp_map') or {}).get(f'GW{gw}', 0)))
+    vice = choose_model_captain([p for p in xi if p is not cap],gw)
     output = {
         'formation': result['formation'],
         'total_xp': result['total_xp'],
@@ -33,6 +33,8 @@ def build_shared_optimal_squad():
         'captain_id': cap['id'], 'captain_name': cap.get('web_name'),
         'vice_captain_id': vice['id'], 'vice_captain_name': vice.get('web_name'),
         'optimization_method': result['optimization_method'],
+        'optimization_audit': result.get('optimization_audit',{}),
+        'selection_policy_note': 'Bounded recent-involvement preference; published player xP is unchanged and totals use the selected captain.',
         'source_gameweek': gw, 'source': 'utils.shared_team_optimizer',
     }
     (root / 'fpl_optimal_team.json').write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')

@@ -4345,7 +4345,7 @@ def _transfer_lineup_conflict_penalty(xi, gw):
     return sum(0.9 for d in defenders for a in attackers
                if _transfer_opponent_match(a, d, gw))
 
-def best_gameweek_lineup(squad, gw, target_gws=None):
+def _legacy_partial_gameweek_lineup(squad, gw, target_gws=None):
     """Return the best legal XI for a fixed transfer-route squad.
 
     Weekly XI authority is the same canonical/displayed xP used by the Team page.
@@ -4431,6 +4431,18 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
         "base_xp": float(base_xp),
         "total_xp": float(base_xp + captain_xp),
     }
+
+
+def best_gameweek_lineup(squad, gw, target_gws=None):
+    # [KEYWORD: TRANSFER_TEAM_LINEUP_AUTHORITY] Route scores use the same
+    # bounded selection/captain preference as Team, never a second forecast.
+    from utils.shared_team_optimizer import choose_best_weekly_xi,choose_model_captain,player_gw_xp
+    if len(squad or [])!=15:return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
+    xi,bench,formation,base=choose_best_weekly_xi(squad,gw,min_midfielders=2)
+    if len(xi)!=11:return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
+    captain=choose_model_captain(xi,gw)
+    return {'xi':xi,'bench':bench,'captain':captain,'formation':formation,
+            'base_xp':float(base),'total_xp':float(base+player_gw_xp(captain,gw))}
 
 
 # ==============================================================================

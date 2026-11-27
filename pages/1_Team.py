@@ -3393,7 +3393,7 @@ def archive_single_gw_model_prediction(
         return False
 
     method = str(snapshot.get("model_version", "") or "")
-    is_official = "xi_first" in method.lower()
+    is_official = method==OPTIMIZER_POLICY_VERSION or "xi_first" in method.lower()
 
     # Keep all modes available for audit, but never let an alternative
     # budget-efficiency run silently replace the official XI-first model.
@@ -3762,55 +3762,11 @@ def fixed_squad_decision_xp(player, gw):
     return player_gw_xp(player, gw)
 
 def choose_best_weekly_xi(squad, gw):
-    """
-    Pick the best legal XI from an existing 15-player squad for one GW.
+    # [KEYWORD: SHARED_FIXED_SQUAD_SELECTION] Team and Transfers use the same
+    # legal XI preference; displayed xP stays the unchanged forecast sum.
+    from utils.shared_team_optimizer import choose_best_weekly_xi as shared_choose
+    return shared_choose(squad,gw,min_midfielders=2)
 
-    Selection uses displayed/raw xP only. Player price, bench-budget rebates and
-    squad-construction tie-breakers cannot change who starts once the squad exists.
-    """
-    if not squad:
-        return [], [], '', 0.0
-
-    gkps = [p for p in squad if p.get('element_type') == 1]
-    defs = [p for p in squad if p.get('element_type') == 2]
-    mids = [p for p in squad if p.get('element_type') == 3]
-    fwds = [p for p in squad if p.get('element_type') == 4]
-
-    if len(gkps) < 2 or len(defs) < 5 or len(mids) < 5 or len(fwds) < 3:
-        return [], [], '', 0.0
-
-    starting_gkp = max(gkps, key=lambda p: fixed_squad_decision_xp(p, gw))
-    bench_gkp = [p for p in gkps if p is not starting_gkp][0]
-
-    valid_formations = [
-        (3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1),
-        (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3),
-    ]
-
-    best_xi = []
-    best_bench = []
-    best_formation = ''
-    best_xp = -1.0
-
-    for d_count, m_count, f_count in valid_formations:
-        top_defs = sorted(defs, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:d_count]
-        top_mids = sorted(mids, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:m_count]
-        top_fwds = sorted(fwds, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)[:f_count]
-
-        xi = [starting_gkp] + top_defs + top_mids + top_fwds
-        decision_xp = sum(fixed_squad_decision_xp(p, gw) for p in xi)
-        xi_xp = sum(player_gw_xp(p, gw) for p in xi)
-
-        if decision_xp > best_xp:
-            best_xp = decision_xp
-            best_xi = xi
-            best_formation = f'{d_count}-{m_count}-{f_count}'
-            remaining = [p for p in squad if p not in xi and p is not bench_gkp]
-            remaining = sorted(remaining, key=lambda p: fixed_squad_decision_xp(p, gw), reverse=True)
-            best_bench = [bench_gkp] + remaining[:3]
-
-    display_xp = sum(player_gw_xp(p, gw) for p in best_xi)
-    return best_xi, best_bench, best_formation, max(0.0, display_xp)
 
 
 def players_for_horizon(player_pool, gws):
@@ -6124,12 +6080,24 @@ def player_swap_label(player, target_gws):
 # CAPTAIN / VICE-CAPTAIN PLANNER
 # -----------------------------------------------------------------------------
 def suggested_captaincy(starting_xi, gw):
-    """Shared xP/floor-ceiling captain ranking; no changes to team selection."""
-    from utils.captaincy_decisions import ranked
-    picks = ranked(starting_xi, gw, st.session_state.get('captaincy_shared_strategy', 'Balanced'), limit=2)
-    if not picks:
-        return None, None
-    return picks[0]['player'], picks[1]['player'] if len(picks)>1 else None
+    from utils.shared_team_optimizer import choose_model_captain
+    # Explicit risk preferences remain available alongside the balanced default.
+    strategy=st.session_state.get('captaincy_shared_strategy','Balanced')
+    if str(strategy).lower() in ('safe','aggressive'):
+        from utils.captaincy_decisions import ranked
+        picks=ranked(starting_xi,gw,strategy=strategy,limit=2)
+        if len(picks)>=2:
+            return picks[0]['player'],picks[1]['player']
+    # Respect the joint solve's raw-xP guardrail when this is its exact XI.
+    result=st.session_state.get('squad_data',{}) or {}
+    ids=(result.get('weekly_xi_ids') or {}).get(f'GW{gw}',[])
+    cid=(result.get('weekly_captain_ids') or {}).get(f'GW{gw}')
+    matches={str(p.get('id')) for p in starting_xi}==set(map(str,ids))
+    captain=next((p for p in starting_xi if matches and str(p.get('id'))==str(cid)),None)
+    captain=captain or choose_model_captain(starting_xi,gw)
+    vice=choose_model_captain([p for p in starting_xi if p is not captain],gw)
+    return captain,vice
+
 
 
 def resolve_captaincy_for_gw(starting_xi, gw, saved_choices):
@@ -6139,7 +6107,7 @@ def resolve_captaincy_for_gw(starting_xi, gw, saved_choices):
     saved = (saved_choices or {}).get(str(gw), {})
 
     captain = by_key.get(saved.get('captain_key')) or suggested_c
-    vice = by_key.get(saved.get('vice_key'))
+    vice = by_key.get(saved.get('vice_key')) or suggested_vc
 
     if vice is None or (
         captain is not None
@@ -7793,7 +7761,7 @@ if squad_data:
                 )
             else:
                 st.caption(
-                    f"🤖 Model-optimal XI active · Bench: **{active_bench_xp:.2f} xP**."
+                    f"🤖 Balanced model XI active · Bench: **{active_bench_xp:.2f} xP** · Forecast xP unchanged."
                 )
 
         # TEAM -> TRANSFERS handoff moved directly below the pitch.
@@ -8442,8 +8410,8 @@ if squad_data:
     captain_card = st.expander("©️ Advanced Captaincy Planner", expanded=False)
     captain_card.markdown("#### Captain & Vice-Captain")
     captain_card.caption(
-        "The model suggests the highest-xP starter as captain and the next-best "
-        "starter as vice-captain for every selected GW. You can override any week. "
+        "Balanced captaincy considers recent involvement among closely projected "
+        "starters. You can override captain and vice-captain for any week. "
         "Captain xP is doubled in the projected total; vice-captain is fallback only."
     )
 

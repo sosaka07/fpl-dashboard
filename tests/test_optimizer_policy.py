@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from utils.shared_team_optimizer import compute_model_optimal_target, horizon_weights, load_all_players, solve_joint_squad_and_xi
+from utils.shared_team_optimizer import (compute_model_optimal_target,horizon_weights,load_all_players,solve_joint_squad_and_xi,
+    involvement_selection_bonus,choose_model_captain,CAPTAIN_NEAR_TIE_XP,BALANCED_HORIZON_TOLERANCE_PER_GW)
 from utils import model_target_registry as registry
 
 
@@ -13,9 +14,11 @@ class OptimizerPolicyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.targets={}
+        raw=json.loads(Path('fpl_predictions_latest.json').read_text(encoding='utf8'))
+        cls.start=int(raw[0]['next_gameweek'])
         with patch('requests.get',side_effect=AssertionError('No HTTP')):
-            for end in (11,15,19):
-                target,error=compute_model_optimal_target(11,end)
+            for end in (cls.start,cls.start+4,cls.start+7):
+                target,error=compute_model_optimal_target(cls.start,end)
                 if error:raise AssertionError(error)
                 cls.targets[end]=target
 
@@ -28,15 +31,15 @@ class OptimizerPolicyTests(unittest.TestCase):
                 key=f'GW{gw}'
                 xi=[players[str(pid)] for pid in result['weekly_xi_ids'][key]]
                 cid=str(result['weekly_captain_ids'][key])
-                self.assertAlmostEqual(players[cid]['gw_xp_map'][key],
-                                       max(p['gw_xp_map'][key] for p in xi))
+                self.assertGreaterEqual(players[cid]['gw_xp_map'][key]+CAPTAIN_NEAR_TIE_XP+1e-8,
+                                        max(p['gw_xp_map'][key] for p in xi))
                 vice=next(p['id'] for p in xi if str(p['id'])!=cid)
                 validate({**result,'source_gameweek':gw,'starting_xi':xi,
                           'bench':[p for p in result['squad'] if p not in xi],
                           'captain_id':players[cid]['id'],'vice_captain_id':vice})
 
     def test_multigw_primary_matches_displayed_xi_and_captain_points(self):
-        for end in (15,19):
+        for end in (self.start+4,self.start+7):
             target=self.targets[end];result=target['result'];audit=result['optimization_audit']
             players={str(p['id']):p for p in result['squad']}
             weights=horizon_weights(target['gws']);total=0
@@ -47,18 +50,19 @@ class OptimizerPolicyTests(unittest.TestCase):
             self.assertAlmostEqual(total,audit['final_raw_objective'],places=3)
             self.assertLessEqual(audit['stage1_raw_objective']-audit['final_raw_objective'],
                                  audit['performance_sacrifice_limit']+.001)
-            self.assertAlmostEqual(audit['performance_sacrifice_limit'],.1*sum(weights.values()),places=3)
+            self.assertAlmostEqual(audit['performance_sacrifice_limit'],BALANCED_HORIZON_TOLERANCE_PER_GW*sum(weights.values()),places=3)
 
     def test_chip_scoring_uses_correct_captain_and_bench_copies(self):
-        target,error=compute_model_optimal_target(11,12,chip_schedule={11:'Triple Captain',12:'Bench Boost'})
+        start=self.start
+        target,error=compute_model_optimal_target(start,start+1,chip_schedule={start:'Triple Captain',start+1:'Bench Boost'})
         self.assertIsNone(error)
         result=target['result'];players={str(p['id']):p for p in result['squad']}
         expected=0
-        for gw in (11,12):
-            key=f'GW{gw}';ids=list(players) if gw==12 else result['weekly_xi_ids'][key]
+        for gw in (start,start+1):
+            key=f'GW{gw}';ids=list(players) if gw==start+1 else result['weekly_xi_ids'][key]
             expected+=sum(players[str(pid)]['gw_xp_map'][key] for pid in ids)
             cap=players[str(result['weekly_captain_ids'][key])]
-            expected+=cap['gw_xp_map'][key]*(2 if gw==11 else 1)
+            expected+=cap['gw_xp_map'][key]*(2 if gw==start else 1)
         self.assertAlmostEqual(expected,result['captain_adjusted_total_xp'],places=2)
 
     def test_registry_rejects_a_previous_optimizer_policy(self):
@@ -101,3 +105,23 @@ class OptimizerPolicyTests(unittest.TestCase):
         self.assertIsNone(error)
         xi=set(result['weekly_xi_ids']['GW12'])
         self.assertTrue({p['id'] for p in pool if p['web_name'] in ('Raya','Haaland')}<=xi)
+
+    def test_preference_is_name_independent_causal_and_does_not_mutate_forecasts(self):
+        import copy
+        player={'id':1,'web_name':'A','team_name':'X','element_type':3,'expected_minutes':80,'next_gameweek':12,
+                'predicted_xp_by_gw':{'GW12':4.8},'xp_components_by_gw':{'GW12':{'goal':1.,'assist':1.,'clean_sheet':.3}},
+                'current_season_history':[{'round':g,'minutes':90,'total_points':p,'expected_goals':.4,'expected_assists':.4}
+                                          for g,p in [(9,2),(10,12),(11,13)]]}
+        original=copy.deepcopy(player);value=involvement_selection_bonus(player,12,captain=True)
+        self.assertEqual(original,player)
+        changed={**copy.deepcopy(player),'web_name':'Other','team_name':'Other'}
+        changed['current_season_history'].append({'round':12,'minutes':90,'total_points':99,'expected_goals':9.,'expected_assists':9.})
+        self.assertEqual(value,involvement_selection_bonus(changed,12,captain=True))
+        self.assertEqual(involvement_selection_bonus({**player,'current_season_history':[]},12),0.)
+        self.assertLessEqual(abs(value),1.)
+
+    def test_captain_preference_cannot_override_a_clear_forecast_gap(self):
+        a={'id':1,'element_type':3,'expected_minutes':80,'next_gameweek':12,'predicted_xp_by_gw':{'GW12':7.},'current_season_history':[]}
+        b={**a,'id':2,'predicted_xp_by_gw':{'GW12':5.5},'current_season_history':[
+            {'round':g,'minutes':90,'total_points':15,'expected_goals':1.,'expected_assists':1.} for g in (9,10,11)]}
+        self.assertEqual(choose_model_captain([a,b],12)['id'],1)

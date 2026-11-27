@@ -177,12 +177,10 @@ def ranked(players, gw, strategy='Balanced', limit=None):
             factor = (0.095 * upside + 1.35 * chance - 0.15 * availability_penalty - 0.45)
             factor = max(-0.55, min(0.85, factor))
         else:
-            # Keep Balanced close to the mean; only resolve close decisions.
-            factor = (0.055 * downside + 0.040 * upside + 0.36 * chance
-                      - 0.20 * availability_penalty - 0.12)
-            factor = max(-0.30, min(0.30, factor))
+            from utils.shared_team_optimizer import involvement_selection_bonus
+            factor = involvement_selection_bonus(p,gw,captain=True)
         optimizer_map = p.get('optimizer_xp_by_gw') or {}
-        decision_base = _num(optimizer_map.get(f'GW{gw}'), m['xp'])
+        decision_base = m['xp'] if strategy=='balanced' else _num(optimizer_map.get(f'GW{gw}'), m['xp'])
         m['decision_score'] = round(decision_base + factor, 4)
         m['strategy'] = strategy.title()
         m['risk_adjustment'] = round(factor, 4)
@@ -204,5 +202,9 @@ def ranked(players, gw, strategy='Balanced', limit=None):
         from utils.matchup_context import player_context
         m['matchup_context'] = player_context(p, gw)
         result.append(m)
-    result.sort(key=lambda x:(-x['decision_score'],-x['xp'],str(x['name'])))
+    if strategy=='balanced' and result:
+        from utils.shared_team_optimizer import CAPTAIN_NEAR_TIE_XP
+        threshold=max(r['xp'] for r in result)-CAPTAIN_NEAR_TIE_XP
+        result.sort(key=lambda x:(x['xp']<threshold-1e-9,-x['decision_score'],-x['xp'],str(x['player'].get('id'))))
+    else:result.sort(key=lambda x:(-x['decision_score'],-x['xp'],str(x['name'])))
     return result[:limit] if limit else result
