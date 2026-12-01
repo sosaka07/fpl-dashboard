@@ -8,6 +8,90 @@ from unittest.mock import patch
 from utils.shared_team_optimizer import (compute_model_optimal_target,horizon_weights,load_all_players,solve_joint_squad_and_xi,
     involvement_selection_bonus,choose_model_captain,CAPTAIN_NEAR_TIE_XP,BALANCED_HORIZON_TOLERANCE_PER_GW)
 from utils import model_target_registry as registry
+from utils.shared_team_optimizer import close_call_profile, close_call_selection_values
+from utils.matchup_context import opponent_defence, defensive_records
+
+
+class CloseCallSelectionTests(unittest.TestCase):
+    def player(self, pid, xp=5., minutes=80., rates=(.3, .3, .3, .3, .3), opponent='Weak'):
+        return dict(id=pid, web_name=str(pid), element_type=3, expected_minutes=minutes,
+                    next_gameweek=13, predicted_xp_by_gw={'GW13': xp},
+                    current_season_history=[dict(round=i+8, minutes=90, total_points=2,
+                                                expected_goals=r, expected_assists=0.) for i, r in enumerate(rates)],
+                    upcoming_fixtures={'GW13': dict(team_display='Own (H)', opponent_display=opponent+' (A)')})
+
+    def values(self, players, records=()):
+        with patch('utils.shared_team_optimizer.defensive_records', return_value=records):
+            return close_call_selection_values(players, 13)[0]
+
+    def test_minutes_then_repeatable_involvement(self):
+        a = self.player(1, 5.05, 65, (.8,)*5)
+        b = self.player(2, 5., 83, (.3,)*5)
+        values = self.values([a,b])
+        self.assertGreater(values[id(b)], values[id(a)])
+        a['expected_minutes'] = 83
+        values = self.values([a,b])
+        self.assertGreater(values[id(a)], values[id(b)])
+
+    def test_one_haul_and_future_actuals_do_not_define_form(self):
+        a = self.player(1, rates=(.1,.1,.1,.1,3.))
+        b = self.player(2, rates=(.35,)*5)
+        values = self.values([a,b])
+        self.assertGreater(values[id(b)], values[id(a)])
+        before = close_call_profile(a,13,())
+        a['current_season_history'].append(dict(round=13,minutes=90,expected_goals=99,expected_assists=99))
+        self.assertEqual(before,close_call_profile(a,13,()))
+
+    def test_venue_defence_breaks_equal_process_and_missing_is_neutral(self):
+        records = tuple((g, 'own', opponent, goals, 0, float(goals), .3)
+                        for g in range(1,7) for opponent, goals in [('weak',3),('strong',0)])
+        a,b = self.player(1,5.02,opponent='Strong'), self.player(2,5.,opponent='Weak')
+        values = self.values([a,b],records)
+        self.assertGreater(values[id(b)],values[id(a)])
+        self.assertEqual(close_call_profile(b,13,records)['opponent_defence']['venue_ga'],18)
+        self.assertFalse(close_call_profile(b,13,records)['opponent_home'])
+        # Missing evidence on either candidate must not be treated as zero GA.
+        b['upcoming_fixtures'] = {}
+        values = self.values([a,b],records)
+        self.assertGreater(values[id(a)],values[id(b)])
+
+    def test_clear_xp_gap_and_inputs_are_preserved(self):
+        a,b = self.player(1,5.2),self.player(2,5.,rates=(1.,)*5)
+        before = json.dumps([a,b],sort_keys=True)
+        values = self.values([a,b])
+        self.assertEqual(values[id(a)],5.2+involvement_selection_bonus(a,13))
+        self.assertEqual(values[id(b)],5.+involvement_selection_bonus(b,13))
+        self.assertEqual(before,json.dumps([a,b],sort_keys=True))
+
+    def test_defensive_players_do_not_prefer_conceding_opponents(self):
+        a,b = self.player(1),self.player(2)
+        for p,cs in [(a,20),(b,50)]:
+            p['element_type']=2
+            p['fixture_cs_prob_by_gw']={'GW13':cs}
+        values=self.values([a,b])
+        self.assertGreater(values[id(b)],values[id(a)])
+
+    def test_defence_excludes_current_week_and_requires_venue_sample(self):
+        rows=tuple((g,'own','weak',2,0,1.5,.2) for g in range(1,7))
+        self.assertEqual(opponent_defence(rows,'weak',7,False),
+                         opponent_defence(rows+((7,'own','weak',99,0,99.,0.),),'weak',7,False))
+        self.assertIsNone(opponent_defence(rows,'weak',7,True))
+
+    def test_event_xg_is_not_reused_across_double_gameweek_fixtures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def match(h,a):
+                return dict(home_team=h,away_team=a,actual=dict(finished=True,home_goals=1,away_goals=0))
+            fixtures={'1':{'a':match('own','weak'),'b':match('own','other')}}
+            actuals={'1':{str(i):dict(team_name='own',minutes=90,expected_goals=.1) for i in range(11)}}
+            (root/'fixture_prediction_history.json').write_text(json.dumps(fixtures),encoding='utf8')
+            (root/'fpl_actual_history_26_27.json').write_text(json.dumps(actuals),encoding='utf8')
+            records=defensive_records(root)
+            self.assertEqual(len(records),2)
+            self.assertTrue(all(r[5] is None for r in records))
+            fixtures['1'].pop('b')
+            (root/'fixture_prediction_history.json').write_text(json.dumps(fixtures),encoding='utf8')
+            self.assertAlmostEqual(defensive_records(root)[0][5],1.1)
 
 
 class OptimizerPolicyTests(unittest.TestCase):
@@ -125,3 +209,32 @@ class OptimizerPolicyTests(unittest.TestCase):
         b={**a,'id':2,'predicted_xp_by_gw':{'GW12':5.5},'current_season_history':[
             {'round':g,'minutes':90,'total_points':15,'expected_goals':1.,'expected_assists':1.} for g in (9,10,11)]}
         self.assertEqual(choose_model_captain([a,b],12)['id'],1)
+
+
+class SingleWeekBenchBudgetTests(unittest.TestCase):
+    def test_reserve_season_leader_quota_cannot_block_a_starting_upgrade(self):
+        # Three expensive defenders lead season totals but offer little in this
+        # fixture. A cheap playing reserve releases the exact budget needed for
+        # a stronger fourth midfielder. No player/club names enter the rule.
+        rows=[]
+        def add(pid,pos,cost,xp,points):
+            rows.append(dict(id=pid,web_name=str(pid),team_name='Club'+str(pid),team_id=pid,
+                element_type=pos,now_cost=cost,expected_minutes=90.,status='a',
+                availability_multiplier=1.,total_points=points,form=4.,points_per_match=4.,
+                next_gameweek=6,minutes=450,starts=5,
+                predicted_xp_by_gw={'GW6':xp},optimizer_xp_by_gw={'GW6':xp},
+                current_season_history=[dict(round=g,minutes=90,starts=1,total_points=4,
+                    expected_goals=.1,expected_assists=.1) for g in range(1,6)]))
+        add(1,1,40,2.,20);add(2,1,40,1.5,10)
+        for pid,pts in zip((10,11,12),(100,90,80)):add(pid,2,70,1.,pts)
+        add(13,2,45,4.,70);add(14,2,45,4.,60)
+        for pid,pts in zip((15,16,17),(10,9,8)):add(pid,2,40,3.9,pts)
+        for pid,xp,pts in ((20,8.,200),(21,7.5,190),(22,7.,180)):add(pid,3,100,xp,pts)
+        add(23,3,45,1.,150);add(24,3,80,6.,140);add(25,3,50,3.,130)
+        for pid in (30,31,32):add(pid,4,95,7.,100)
+        result,error=solve_joint_squad_and_xi(load_all_players(rows,[6]),[6],budget=1000)
+        self.assertIsNone(error)
+        ids={int(p['id']) for p in result['starting_xi']}
+        self.assertTrue({20,21,22,24}<=ids)
+        self.assertLessEqual(result['squad_cost'],100.)
+        self.assertLessEqual(sum(int(p['id']) in (10,11,12,13,14) for p in result['squad']),2)

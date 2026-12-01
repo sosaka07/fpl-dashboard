@@ -24,7 +24,7 @@ import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 from utils.model_target_registry import load_model_optimal_target, save_model_optimal_target
 from utils.shared_team_optimizer import compute_model_optimal_target
-from utils.chip_transfer_plan import build_chip_transfer_plan
+from utils.chip_transfer_plan import build_chip_transfer_plan, owned_transfer_evidence, owned_repair_package
 
 
 st.set_page_config(
@@ -2841,7 +2841,8 @@ def _active_team_target_keys(gws):
     # same deterministic target with the shared Team optimizer, persist it, and
     # continue planning from the user's OWN loaded squad toward that destination.
     # This computation is horizon/snapshot specific and runs only on a cache miss.
-    _compute_key = f"{start_gw}_{end_gw}_{OPTIMIZER_POLICY_VERSION}"
+    # [KEYWORD: RESTORED_TRANSFER_CACHE] Rebuild targets after refreshed forecasts.
+    _compute_key = f"{start_gw}_{end_gw}_{OPTIMIZER_POLICY_VERSION}_{os.path.getmtime('fpl_predictions_latest.json')}"
     _attempted = st.session_state.setdefault("_transfer_target_compute_attempted", set())
     if _compute_key not in _attempted:
         _attempted.add(_compute_key)
@@ -3061,7 +3062,7 @@ def _fixed_squad_best_gw_objective(squad, gw, target_gws, gw_weight, total_weigh
     return float(best if best is not None else base)
 
 def fixed_squad_horizon_objective_raw(squad, gws):
-    """Team-aligned objective for an already-fixed legal 15-player squad."""
+    """Published XI + captain xP, using the same lineup selection as Team."""
     gws = tuple(int(gw) for gw in (gws or []))
     squad_sig = tuple(sorted(player_key(p) for p in (squad or [])))
     cache_key = (squad_sig, gws)
@@ -3070,16 +3071,10 @@ def fixed_squad_horizon_objective_raw(squad, gws):
     if not gws:
         return 0.0
 
-    weights = _team_horizon_weights_for_transfers(gws)
-    total_weight = sum(weights.values()) or 1.0
-
-    # Team's full bench-budget penalty is charged once per squad member.
-    luxury_penalty = sum(transfer_team_bench_budget_rebate(p) for p in squad)
-    total = -luxury_penalty
-    for gw in gws:
-        total += _fixed_squad_best_gw_objective(
-            squad, gw, list(gws), weights.get(gw, 1.0), total_weight
-        )
+    # [KEYWORD: ONE_PUBLISHED_XP_ACCOUNTING] Do not reprice player xP with
+    # hidden role multipliers, bench-budget deductions or a second captain
+    # objective. Ownership/form/risk belong to explicit decision preferences.
+    total = sum(float(best_gameweek_lineup(squad,gw,[gw])['total_xp']) for gw in gws)
 
     _FIXED_SQUAD_OBJECTIVE_CACHE[cache_key] = float(total)
     return float(total)
@@ -3170,8 +3165,8 @@ def transfer_risk_adjusted_fixed_squad_objective(squad, gws):
 
 
 def fixed_squad_horizon_objective(squad, gws):
-    """Transfer Planner objective with short-lived injury/doubt persistence risk."""
-    return transfer_risk_adjusted_fixed_squad_objective(squad, gws)
+    """Forecast totals stay on published xP; urgency is ranked separately."""
+    return fixed_squad_horizon_objective_raw(squad, gws)
 
 
 
@@ -3719,18 +3714,11 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
 
     candidates = coherent
 
-    # If Team's exact same-horizon optimal 15 contains a legal positive-gain
-    # replacement for a non-target owned slot, prefer moving toward that destination
-    # rather than selecting a different player that Team itself would not choose.
-    # This keeps one-GW and multi-GW transfer recommendations aligned with Team.
-    candidates = _prefer_same_horizon_team_destinations(candidates, gws)
-
-    # Same-horizon Team is the destination source of truth. First protect healthy
-    # assets already in that target, then prefer legal moves that increase target
-    # overlap. Weak-slot ordering still decides which non-target slot to repair first
-    # among those directionally consistent moves.
-    candidates = _protect_same_horizon_team_core(candidates, gws)
-    candidates = _prefer_team_target_progress(candidates, gws)
+    # [KEYWORD: TEAM_TARGET_IS_SOFT_FOR_OWNED_SQUADS] best_replacement_for_player
+    # already includes a bounded target_adjustment in decision score. Do not
+    # additionally discard legal repairs because the outgoing player belongs to
+    # a fresh optimal 15, or force a particular incoming target. Existing managers
+    # have different ownership, bank, bench coverage and transfer opportunity cost.
 
     # Do NOT prune outgoing slots here by generic sell priority alone.
     # The first transfer happens before the next deadline, so best_one_transfer()
@@ -4436,13 +4424,9 @@ def _legacy_partial_gameweek_lineup(squad, gw, target_gws=None):
 def best_gameweek_lineup(squad, gw, target_gws=None):
     # [KEYWORD: TRANSFER_TEAM_LINEUP_AUTHORITY] Route scores use the same
     # bounded selection/captain preference as Team, never a second forecast.
-    from utils.shared_team_optimizer import choose_best_weekly_xi,choose_model_captain,player_gw_xp
+    from utils.shared_team_optimizer import weekly_lineup_projection
     if len(squad or [])!=15:return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
-    xi,bench,formation,base=choose_best_weekly_xi(squad,gw,min_midfielders=2)
-    if len(xi)!=11:return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
-    captain=choose_model_captain(xi,gw)
-    return {'xi':xi,'bench':bench,'captain':captain,'formation':formation,
-            'base_xp':float(base),'total_xp':float(base+player_gw_xp(captain,gw))}
+    return weekly_lineup_projection(squad,gw) or _legacy_partial_gameweek_lineup(squad,gw,target_gws)
 
 
 # ==============================================================================
@@ -4548,6 +4532,7 @@ def _build_transfer_route_core(
     paid_transfer_extra_margin=0.20,
     progress_callback=None,
     recent_purchases=None,
+    recent_sales=None,
 ):
     """
     Stateful FREE-transfer route. Paid-transfer logic is handled only by the public wrapper.
@@ -4578,7 +4563,7 @@ def _build_transfer_route_core(
     ft_bank = max(0, int(starting_ft))
     hit_cost_points = max(0.0, float(hit_cost_points))
     route = []
-    recently_sold = {}  # player_key -> GW sold
+    recently_sold = dict(recent_sales or {})  # player_key -> GW sold
     recent_purchases = dict(recent_purchases or {})  # player_key -> purchase GW
 
     total_route_gws = max(1, len(target_gws))
@@ -4778,7 +4763,10 @@ def _build_transfer_route_core(
             # replacing him delivers a material real XI gain over holding him.
             # This is a general opportunity-cost safeguard, not a player ban.
             purchase_gw = recent_purchases.get(player_key(out_p))
-            if purchase_gw is not None and 0 < int(gw) - int(purchase_gw) <= 1:
+            # [KEYWORD: KEEPER_TRANSFER_OPPORTUNITY_COST] Give a newly bought
+            # fit keeper a four-GW runway; exceptional XI gains can still override.
+            cooldown = 4 if get_position_id(out_p)==1 else 1
+            if purchase_gw is not None and 0 < int(gw) - int(purchase_gw) <= cooldown:
                 hold_xi = float(before_lineup["total_xp"])
                 switch_xi = float(best_gameweek_lineup(preview_squad, gw, [gw])["total_xp"])
                 near_gws = decision_gws[:min(3, len(decision_gws))]
@@ -5343,7 +5331,7 @@ def build_transfer_route(
               free_transfer_min_gain=free_transfer_min_gain,
               paid_transfer_extra_margin=paid_transfer_extra_margin,
               progress_callback=progress_callback)
-    if not horizon or (ft == 1 and requested_hits <= 1):
+    if not horizon:
         return _build_transfer_route_multi_hit_reference(
             **kw, starting_ft=ft, max_hits_per_gw=requested_hits)
 
@@ -5355,6 +5343,45 @@ def build_transfer_route(
         **kw, starting_ft=1, max_hits_per_gw=capacity-1)
     if not reference:
         return reference
+    # [KEYWORD: OWNED_SQUAD_REPAIR_BEFORE_TARGET_CHURN] A fresh optimal 15 is
+    # context, not compulsory transfers for a manager with a strong existing
+    # squad. Check weak form/role slots and funding pairs before selling a
+    # proven asset or switching a fit keeper. No forecast xP is changed.
+    repair = owned_repair_package(
+        starting_squad, pool, horizon, starting_bank_m, capacity,
+        lambda squad, gw: float(best_gameweek_lineup(squad,gw,[gw])['total_xp']),
+        transfer_is_legal, get_cost_m)
+    if repair:
+        existing = reference[0]
+        evidence = repair['evidence']
+        core_sale = any(evidence.get(str(t['out']['id']),{}).get('proven_core')
+                        for t in existing.get('transfers',[]))
+        fit_keepers = [p for p in starting_squad if get_position_id(p)==1
+                       and availability_ok(p) and get_expected_minutes(p)>=70]
+        keeper_churn = len(fit_keepers)==2 and any(get_position_id(t['out'])==1
+                                                   for t in existing.get('transfers',[]))
+        hold_scores = [float(best_gameweek_lineup(starting_squad,g,[g])['total_xp']) for g in horizon]
+        ref_scores = [float(best_gameweek_lineup(existing['squad'],g,[g])['total_xp']) for g in horizon]
+        ref_utility = ref_scores[0]-hold_scores[0] + .30*(sum(ref_scores)-sum(hold_scores))
+        repair_utility = repair['current_gain'] + .30*repair['horizon_gain']
+        # Proven players are a preference, never an ownership lock. A clearly
+        # larger real XI upgrade can override retention; no season-rank quota.
+        material_override = (ref_scores[0]-hold_scores[0] >= repair['current_gain']+1.5
+                             or sum(ref_scores)-sum(hold_scores) >= repair['horizon_gain']+5.)
+        if ((core_sale or keeper_churn) and not material_override) or repair_utility > ref_utility+1e-8:
+            first = copy.deepcopy(existing)
+            first['squad'] = repair['squad']
+            first['bank_after'] = repair['bank']
+            first['gw_before'] = hold_scores[0]
+            first['gw_after'] = hold_scores[0]+repair['current_gain']
+            first['gross_gain'] = _full_horizon_gain_for_move(starting_squad,repair['squad'],horizon)
+            first['gain'] = first['gross_gain']
+            first['hit_cost'] = 0.
+            first['transfers'] = [{'out':a,'in':b,'paid':False,'gain':0.}
+                                  for a,b in repair['moves']]
+            first['decision_reason'] = 'Repair repeated role/form weakness; retain proven core and usable keepers.'
+            first['owned_asset_evidence'] = evidence
+            reference = [first]
     result = copy.deepcopy(reference)
     first = result[0]
     transfers = first.get('transfers', [])
@@ -5386,6 +5413,7 @@ def build_transfer_route(
             target_gws=horizon[1:], starting_bank_m=float(first['bank_after']),
             starting_ft=int(first['ft_for_next_gw']), saved_ft_cap=saved_ft_cap,
             recent_purchases={player_key(t['in']): int(horizon[0]) for t in transfers},
+            recent_sales={player_key(t['out']): int(horizon[0]) for t in transfers},
             hit_cost_points=hit_cost_points,
             free_transfer_min_gain=free_transfer_min_gain,
             paid_transfer_extra_margin=paid_transfer_extra_margin,
@@ -7706,6 +7734,8 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             progress_text.caption("Transfer route complete")
         st.session_state["transfer_route"] = route
         st.session_state["transfer_route_signature"] = (
+            "shared_xp_accounting_v41",
+            os.path.getmtime("fpl_predictions_latest.json"),
             tuple(sorted(player_key(p) for p in my_squad)),
             tuple(target_gws),
             float(starting_itb),
@@ -7802,6 +7832,8 @@ shadow_hit_advantage = 0.0
 route = st.session_state.get("transfer_route") if transfer_chip_mode == 'Normal transfers' else None
 signature = st.session_state.get("transfer_route_signature")
 current_signature = (
+    "shared_xp_accounting_v41",
+    os.path.getmtime("fpl_predictions_latest.json"),
     tuple(sorted(player_key(p) for p in my_squad)),
     tuple(target_gws),
     float(starting_itb),

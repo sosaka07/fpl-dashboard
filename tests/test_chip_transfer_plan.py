@@ -1,6 +1,9 @@
 import unittest
+import copy
+import ast
+from pathlib import Path
 from unittest.mock import patch
-from utils.chip_transfer_plan import build_chip_transfer_plan
+from utils.chip_transfer_plan import build_chip_transfer_plan, owned_transfer_evidence, owned_repair_package
 
 
 class ChipPlanTests(unittest.TestCase):
@@ -28,3 +31,103 @@ class ChipPlanTests(unittest.TestCase):
     def test_incomplete_squad_rejected(self):
         with self.assertRaises(ValueError):
             build_chip_transfer_plan(self.squad[:-1], [11], 'Wildcard', 100)
+
+
+class OwnedSquadRepairTests(unittest.TestCase):
+    def player(self,pid,pos,cost,xp,minutes=85,points=50,blanks=False):
+        return dict(id=pid,web_name=str(pid),element_type=pos,team_name=str(pid),now_cost=cost,
+                    predicted_xp_by_gw={'GW13':xp,'GW14':xp,'GW15':xp},next_gameweek=13,
+                    expected_minutes=minutes,total_points=points,form=5.,status='a',
+                    dynamic_opponent_fdr_by_gw={'GW13':2.,'GW14':2.,'GW15':2.},
+                    current_season_history=[dict(round=g,minutes=minutes,total_points=1 if blanks else 5,
+                                                expected_goals=.3,expected_assists=.2) for g in (10,11,12)])
+
+    def test_bad_fixture_is_benchable_and_two_blanks_need_other_evidence(self):
+        p=self.player(1,3,60,5)
+        p['dynamic_opponent_fdr_by_gw']['GW13']=4.5
+        e=owned_transfer_evidence(p,[p],[13,14,15])
+        self.assertTrue(e['proven_core']);self.assertTrue(e['benchable_fixture'])
+        for r in p['current_season_history']:r['total_points']=1
+        self.assertFalse(owned_transfer_evidence(p,[p],[13,14,15])['repair_priority'])
+        p['expected_minutes']=65
+        self.assertTrue(owned_transfer_evidence(p,[p],[13,14,15])['repair_priority'])
+
+    def test_funding_pair_is_legal_as_a_package_and_does_not_mutate(self):
+        mid=self.player(1,3,55,2,65,blanks=True)
+        defender=self.player(2,2,58,2,65,blanks=True)
+        upgrade=self.player(3,3,77,6)
+        funding=self.player(4,2,51,2.3)
+        squad=[mid,defender];pool=squad+[upgrade,funding];before=copy.deepcopy(pool)
+        cost=lambda p:p['now_cost']/10
+        score=lambda s,g:sum(p['predicted_xp_by_gw'][f'GW{g}'] for p in s)
+        def legal(s,a,b,bank):
+            return b['id'] not in {p['id'] for p in s} and cost(b)<=cost(a)+bank+1e-9
+        result=owned_repair_package(squad,pool,[13,14,15],2.1,2,score,legal,cost)
+        self.assertEqual([(a['id'],b['id']) for a,b in result['moves']],[(2,4),(1,3)])
+        self.assertAlmostEqual(result['bank'],.6)
+        self.assertGreater(result['current_gain'],0)
+        self.assertEqual(pool,before)
+        self.assertIsNone(owned_repair_package(squad,pool,[13],-5,2,score,legal,cost))
+
+    def test_persistent_unavailability_does_not_get_season_rank_protection(self):
+        p=self.player(1,1,50,5)
+        p['status']='i'
+        e=owned_transfer_evidence(p,[p],[13])
+        self.assertTrue(e['repair_priority']);self.assertFalse(e['proven_core'])
+        self.assertFalse(e['incoming_good'])
+
+    def test_route_preserves_requested_hit_and_two_ft_equivalence(self):
+        # Exercise the real wrapper without executing the Streamlit page/UI.
+        tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='build_transfer_route')
+        a,b,c,d=[self.player(i,3 if i%2 else 2,50,5) for i in range(1,5)]
+        first=dict(gw=13,squad=[a,b],transfers=[],bank_after=2.,gw_after=10.,hit_cost=0.,gain=0.)
+        repair=dict(squad=[c,d],bank=1.,current_gain=2.,horizon_gain=2.,evidence={},moves=[(a,c),(b,d)])
+        env={'owned_repair_package':lambda *args:copy.deepcopy(repair),
+             '_build_transfer_route_multi_hit_reference':lambda **kw:[copy.deepcopy(first)],
+             'best_gameweek_lineup':lambda s,g,t:{'total_xp':sum(p['predicted_xp_by_gw']['GW13'] for p in s)},
+             'transfer_is_legal':lambda *a:True,'get_cost_m':lambda p:5.,
+             'get_position_id':lambda p:p['element_type'],'availability_ok':lambda p:True,
+             'get_expected_minutes':lambda p:85.,'_full_horizon_gain_for_move':lambda *a:2.}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),'transfer_wrapper','exec'),env)
+        paid=env['build_transfer_route']([a,b],[a,b,c,d],[13],starting_ft=1,max_hits_per_gw=1)
+        free=env['build_transfer_route']([a,b],[a,b,c,d],[13],starting_ft=2,max_hits_per_gw=0)
+        self.assertEqual(paid[0]['squad'],free[0]['squad'])
+        self.assertEqual(paid[0]['hit_cost'],4.)
+        self.assertEqual(paid[0]['hits_used'],1)
+        self.assertEqual(free[0]['hit_cost'],0.)
+        self.assertEqual(free[0]['free_transfers_used'],2)
+        self.assertEqual(paid[0]['gw_after_net'],free[0]['gw_after_net']-4.)
+        # A proven-core preference must never hide a clearly superior upgrade.
+        e,f=self.player(5,3,50,20),self.player(6,2,50,20)
+        first.update(squad=[e,f],transfers=[dict(out=a,**{'in':e}),dict(out=b,**{'in':f})],
+                     gw_after=40.,gain=30.)
+        repair['evidence']={str(a['id']):dict(proven_core=True)}
+        superior=env['build_transfer_route']([a,b],[a,b,e,f],[13],starting_ft=2,max_hits_per_gw=0)
+        self.assertEqual([p['id'] for p in superior[0]['squad']],[5,6])
+        # Replanning the tail must retain initial sales, preventing an immediate
+        # buyback of the weak asset that was just removed.
+        tail_args={}
+        env['player_key']=lambda p:str(p['id'])
+        env['_build_transfer_route_core']=lambda **kw:tail_args.update(kw) or []
+        env['build_transfer_route']([a,b],[a,b,e,f],[13,14],starting_ft=2,max_hits_per_gw=0)
+        self.assertEqual(tail_args['recent_sales'],{'1':13,'2':13})
+
+    def test_fresh_target_membership_does_not_discard_legal_repairs(self):
+        tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        names={'_single_transfer_candidates','_protect_same_horizon_team_core',
+               '_prefer_same_horizon_team_destinations','_prefer_team_target_progress'}
+        nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
+        a,b=self.player(1,3,50,4),self.player(2,3,50,4,65,blanks=True)
+        c,d=self.player(3,3,50,5),self.player(4,3,50,5)
+        env={'player_key':lambda p:str(p['id']),
+             'best_replacement_for_player':lambda out,*args,**kw:[dict(player=c if out['id']==1 else d,
+                   gain=2.,score=2.,team_target_in=out['id']==1,team_target_out=out['id']==2)],
+             'sell_urgency_score':lambda p:0.,'_availability_chance':lambda p:100.,
+             'planner_owned_decision_tier':lambda *a:(1,'Hold'),
+             'squad_role_context':lambda *a:dict(role='CORE XI',priority_weight=1.,current_starter=True),
+             '_active_team_target_keys':lambda *a:{'2','3'},
+             'TEAM_CORE_SELL_PRIORITY_OVERRIDE':1.6,'TEAM_CORE_SELL_URGENCY_OVERRIDE':1.05}
+        exec(compile(ast.Module(body=nodes,type_ignores=[]),'candidate_logic','exec'),env)
+        result=env['_single_transfer_candidates']([a,b],[a,b,c,d],2.,[13,14])
+        self.assertEqual({r['out']['id'] for r in result},{1,2})

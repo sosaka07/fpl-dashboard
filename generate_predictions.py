@@ -492,6 +492,26 @@ def normalize_team_name(name: str) -> str:
 # [KEYWORD: LIVE_MATCH_HISTORY_PROFILE]
 # Recency-weighted profile from official current-season element-summary history.
 # ==============================================================================
+def robust_recent_attack_rate(history, metric, season_rate, recent_rate, target_gw):
+    """Trust a recent attacking surge in proportion to independent evidence."""
+    # [KEYWORD: DEFENDER_RECENCY_EVIDENCE_BREADTH] Preserve every observed xG/xA
+    # event. Reduce only the EXTRA recency premium when one match dominates it.
+    # Repeated chances retain authority; a weaker recent rate is never raised.
+    # Target/future matches cannot inform the estimate.
+    season=max(0.,float(season_rate or 0.))
+    recent=max(0.,float(recent_rate or 0.))
+    rows=sorted([r for r in (history or []) if isinstance(r,dict)
+                 and float(r.get('round',target_gw) or target_gw)<target_gw
+                 and float(r.get('minutes',0) or 0)>0],key=lambda r:float(r['round']))[-5:]
+    if len(rows)<3 or recent<=season:return recent,1.
+    contributions=[(i+1)*max(0.,float(r.get(metric,0) or 0)) for i,r in enumerate(rows)]
+    total=sum(contributions)
+    if total<=0:return recent,1.
+    effective_matches=total*total/max(sum(v*v for v in contributions),1e-12)
+    authority=max(0.,min(1.,(effective_matches-1.)/(len(rows)-1.)))
+    return season+authority*(recent-season),authority
+
+
 def build_live_history_profile(history):
     """
     Build two related live-season views from FPL element-summary history.
@@ -3498,6 +3518,16 @@ def generate_predictions(start_gw=None, max_horizon=None):
             float(row.get("expected_assists_per_90", 0.0) or 0.0)
         )
 
+        defender_recent_xg_authority=1.0
+        defender_recent_xa_authority=1.0
+        recent_xg_rate=history_profile['recent_xg90']
+        recent_xa_rate=history_profile['recent_xa90']
+        if pos=="DEF" and has_current_data:
+            recent_xg_rate,defender_recent_xg_authority=robust_recent_attack_rate(
+                live_history,'expected_goals',current_xg_90,history_profile['recent_xg90'],start_gw)
+            recent_xa_rate,defender_recent_xa_authority=robust_recent_attack_rate(
+                live_history,'expected_assists',current_xa_90,history_profile['recent_xa90'],start_gw)
+
         # Recent xG/xA adds recency without allowing early-season noise to take
         # over. Even with a full recent sample it is at most 35% of the LIVE rate.
         if has_current_data and history_profile["matches"] > 0:
@@ -3509,11 +3539,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
             )
             current_xg_90 = (
                 current_xg_90 * (1.0 - recent_rate_weight)
-                + history_profile["recent_xg90"] * recent_rate_weight
+                + recent_xg_rate * recent_rate_weight
             )
             current_xa_90 = (
                 current_xa_90 * (1.0 - recent_rate_weight)
-                + history_profile["recent_xa90"] * recent_rate_weight
+                + recent_xa_rate * recent_rate_weight
             )
 
         # ----------------------------------------------------------------------
@@ -3702,8 +3732,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
         #
         #   1) shrinks highly concentrated current-season xG/xA toward the
         #      recency-weighted rate;
-        #   2) reduces that shrink when goals/assists have been produced across
-        #      multiple separate matches.
+        #   2) leaves finishing/creation evidence to its separate bounded layer,
+        #      rather than adding realized returns directly to expected chances.
         #
         # It is deliberately DEF-only and bounded. No player/team names or
         # tactical labels are hardcoded. The historical/preseason/live blend
@@ -3833,38 +3863,18 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
                 current_xg_90 = _shrink_concentrated_rate(
                     current_xg_90,
-                    history_profile["recent_xg90"],
+                    recent_xg_rate,
                     _xg_concentration,
                 )
                 current_xa_90 = _shrink_concentrated_rate(
                     current_xa_90,
-                    history_profile["recent_xa90"],
+                    recent_xa_rate,
                     _xa_concentration,
                 )
 
-                # Repeated actual attacking returns across separate matches are
-                # evidence of a persistent attacking role. This matters most for
-                # defenders because a full-back/wing-back can repeatedly arrive in
-                # dangerous zones while still posting modest raw xG/xA in a four-GW
-                # sample. Keep the effect bounded and sample-gated so this cannot
-                # turn ordinary finishing luck into an elite attacking projection.
-                #
-                # NOTE: a clean sheet is absolutely an FPL return for a defender,
-                # but it is deliberately not counted here because this block is
-                # estimating ATTACKING role persistence. CS value is already handled
-                # by the team defensive model and by form/points in decision logic.
-                if _return_games >= 2:
-                    _actual_gi90 = max(0.0, history_profile.get("recent_goals90", 0.0)) + max(
-                        0.0, history_profile.get("recent_assists90", 0.0)
-                    )
-                    _support = min(1.0, ((_return_games - 1) / 2.0)) * _persistence_authority
-                    _support_cap = 0.12 * _support
-                    if _actual_gi90 > 0.0:
-                        _g90 = max(0.0, history_profile.get("recent_goals90", 0.0))
-                        _a90 = max(0.0, history_profile.get("recent_assists90", 0.0))
-                        _mix_den = max(_g90 + _a90, 1e-9)
-                        current_xg_90 += _support_cap * (_g90 / _mix_den)
-                        current_xa_90 += _support_cap * (_a90 / _mix_den)
+                # [KEYWORD: DEFENDER_RETURN_DOUBLE_COUNT_GUARD] Actual goals
+                # must not invent additional expected chances. Repeated returns
+                # already enter the bounded finishing/creation layer below.
 
         # ----------------------------------------------------------------------
         # [KEYWORD: REALIZED_ATTACKING_RETURNS]
@@ -5924,6 +5934,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     6,
                 ) if pos != "GKP" else 0.0,
                 "defender_xg_concentration_factor": round(float(defender_xg_concentration_factor), 4),
+                "defender_recent_xg_authority": round(float(defender_recent_xg_authority),4),
+                "defender_recent_xa_authority": round(float(defender_recent_xa_authority),4),
+                "defender_robust_recent_xg90": round(float(recent_xg_rate),4) if pos=="DEF" else None,
+                "defender_robust_recent_xa90": round(float(recent_xa_rate),4) if pos=="DEF" else None,
                 "defender_xg_largest_match_share": round(float(defender_xg_largest_share), 4),
                 "xg_calibration_factor": round(float(xg_calibration_factor), 4),
                 "xa_calibration_factor": round(float(xa_calibration_factor), 4),

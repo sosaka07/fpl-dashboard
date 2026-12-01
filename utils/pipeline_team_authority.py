@@ -34,7 +34,7 @@ def build_shared_optimal_squad():
         'vice_captain_id': vice['id'], 'vice_captain_name': vice.get('web_name'),
         'optimization_method': result['optimization_method'],
         'optimization_audit': result.get('optimization_audit',{}),
-        'selection_policy_note': 'Bounded recent-involvement preference; published player xP is unchanged and totals use the selected captain.',
+        'selection_policy_note': 'Bounded involvement preference; close same-position calls use minutes, repeatable xGI and position-specific opponent context. Published xP is unchanged; totals use the selected captain.',
         'source_gameweek': gw, 'source': 'utils.shared_team_optimizer',
     }
     (root / 'fpl_optimal_team.json').write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
