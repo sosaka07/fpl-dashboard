@@ -15,7 +15,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, opponent_defence
 
-OPTIMIZER_POLICY_VERSION = 'shared_player_evidence_v40'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v41'
 
 # [KEYWORD: BOUNDED_MANAGER_PREFERENCE] Decision preferences, not calibrated
 # points. No names, clubs or formations are prescribed. Protect the raw XI +
@@ -3026,7 +3026,7 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     def xi_utility(p):
         return xi_values[id(p)]
 
-    starting_gkp = max(gkps, key=xi_utility)
+    starting_gkp = max(gkps, key=lambda p:(raw_xp[id(p)],xi_utility(p)))
     bench_gkp = next(p for p in gkps if p is not starting_gkp)
 
     formations = [
@@ -3095,10 +3095,15 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
                     value=sum(xi_values[id(p)] for p in xi)+captain_values[id(captain)]-matchup_concentration_cost(xi)
                     actual=raw+raw_xp[id(captain)]
                     reference=raw+highest
-                    evaluated.append((value, xi, f'{d_count}-{m_count}-{f_count}',actual,reference))
+                    evaluated.append((value, xi, f'{d_count}-{m_count}-{f_count}',actual,reference,raw))
 
     best_xi, best_formation = [], ''
     if evaluated:
+        # [KEYWORD: PUBLISHED_XP_BEFORE_LINEUP_PREFERENCE] A fixed squad must
+        # not bench a materially higher-xP legal alternative for a hidden form
+        # boost. Evidence can decide only within the agreed 0.10-point XI band.
+        highest_base = max(row[5] for row in evaluated)
+        evaluated = [row for row in evaluated if row[5] >= highest_base-.10-1e-9]
         # The preference cannot hide a large expected-points sacrifice.
         reference=max(row[4] for row in evaluated)
         floor=max(reference-BALANCED_SINGLE_WEEK_TOLERANCE,minimum_total_xp or 0.)

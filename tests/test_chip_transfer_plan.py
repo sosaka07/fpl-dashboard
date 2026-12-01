@@ -42,6 +42,34 @@ class OwnedSquadRepairTests(unittest.TestCase):
                     current_season_history=[dict(round=g,minutes=minutes,total_points=1 if blanks else 5,
                                                 expected_goals=.3,expected_assists=.2) for g in (10,11,12)])
 
+    def test_lineup_and_horizon_use_published_xp_before_form_preferences(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection, player_gw_xp, player_selection_evidence
+        values=[(1,3),(1,2),(2,4),(2,4),(2,4),(2,1),(2,1),
+                (3,8),(3,7),(3,6),(3,4.09),(3,4.26),(4,8),(4,7),(4,5)]
+        squad=[self.player(i+1,pos,50,xp) for i,(pos,xp) in enumerate(values)]
+        low,high=squad[10],squad[11]
+        for p,points in ((low,20),(high,1)):
+            for row in p['current_season_history']:row['total_points']=points
+            p['xp_components_by_gw']={'GW13':dict(goal=1.,assist=1.,clean_sheet=.3)}
+        before=copy.deepcopy(squad)
+        result=weekly_lineup_projection(squad,13)
+        self.assertIn(high,result['xi']);self.assertIn(low,result['bench'])
+        expected=sum(player_gw_xp(p,13) for p in result['xi'])+player_gw_xp(result['captain'],13)
+        self.assertAlmostEqual(result['total_xp'],expected)
+        for p in squad:
+            self.assertEqual(owned_transfer_evidence(p,squad,[13,14]),player_selection_evidence(p,squad,[13,14]))
+            p['optimizer_xp_by_gw']={'GW13':999.,'GW14':999.}
+        tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        names={'best_gameweek_lineup','fixed_squad_horizon_objective_raw','fixed_squad_horizon_objective'}
+        nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
+        env={'player_key':lambda p:str(p['id']),'_FIXED_SQUAD_OBJECTIVE_CACHE':{}}
+        exec(compile(ast.Module(body=nodes,type_ignores=[]),'published_xp_accounting','exec'),env)
+        self.assertAlmostEqual(env['best_gameweek_lineup'](squad,13)['total_xp'],expected)
+        horizon=sum(weekly_lineup_projection(squad,g)['total_xp'] for g in (13,14))
+        self.assertAlmostEqual(env['fixed_squad_horizon_objective'](squad,[13,14]),horizon)
+        for p in squad:p.pop('optimizer_xp_by_gw')
+        self.assertEqual(squad,before)
+
     def test_bad_fixture_is_benchable_and_two_blanks_need_other_evidence(self):
         p=self.player(1,3,60,5)
         p['dynamic_opponent_fdr_by_gw']['GW13']=4.5
