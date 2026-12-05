@@ -4,23 +4,23 @@
   "causality": "immutable snapshots saved strictly before official kickoff",
   "selection_gate_active": false,
   "development": {
-    "n": 90,
+    "n": 100,
     "saved_hits": 5,
     "alternate_hits": 8,
-    "saved_exact_accuracy": 0.0556,
-    "alternate_exact_accuracy": 0.0889,
-    "saved_goals_mae": 0.9833,
-    "alternate_goals_mae": 0.9333,
-    "alternate_top3_hits": 29,
-    "alternate_top3_rate": 0.3222,
-    "predicted_home_xg_bias": 0.1096,
-    "predicted_away_xg_bias": 0.0962,
-    "home_xg_mae": 1.0586,
-    "away_xg_mae": 0.8582,
+    "saved_exact_accuracy": 0.05,
+    "alternate_exact_accuracy": 0.08,
+    "saved_goals_mae": 0.995,
+    "alternate_goals_mae": 0.955,
+    "alternate_top3_hits": 31,
+    "alternate_top3_rate": 0.31,
+    "predicted_home_xg_bias": 0.0488,
+    "predicted_away_xg_bias": 0.1225,
+    "home_xg_mae": 1.0734,
+    "away_xg_mae": 0.8838,
     "original_score_modes": [
       [
         "2-1",
-        30
+        34
       ],
       [
         "1-2",
@@ -28,11 +28,11 @@
       ],
       [
         "0-1",
-        14
+        16
       ],
       [
         "1-0",
-        11
+        15
       ],
       [
         "2-0",
@@ -42,15 +42,15 @@
     "alternate_score_modes": [
       [
         "1-0",
-        25
-      ],
-      [
-        "0-1",
-        18
+        29
       ],
       [
         "2-1",
-        18
+        21
+      ],
+      [
+        "0-1",
+        20
       ],
       [
         "1-2",
@@ -58,113 +58,117 @@
       ],
       [
         "2-0",
-        7
+        8
       ]
     ]
   },
   "holdout": {
     "n": 20,
-    "saved_hits": 0,
-    "alternate_hits": 0,
-    "saved_exact_accuracy": 0.0,
-    "alternate_exact_accuracy": 0.0,
-    "saved_goals_mae": 1.125,
-    "alternate_goals_mae": 1.2,
-    "alternate_top3_hits": 4,
-    "alternate_top3_rate": 0.2,
-    "predicted_home_xg_bias": -0.1949,
-    "predicted_away_xg_bias": -0.1288,
-    "home_xg_mae": 1.0645,
-    "away_xg_mae": 1.0234,
+    "saved_hits": 3,
+    "alternate_hits": 2,
+    "saved_exact_accuracy": 0.15,
+    "alternate_exact_accuracy": 0.1,
+    "saved_goals_mae": 0.8,
+    "alternate_goals_mae": 0.9,
+    "alternate_top3_hits": 8,
+    "alternate_top3_rate": 0.4,
+    "predicted_home_xg_bias": 0.1404,
+    "predicted_away_xg_bias": -0.04,
+    "home_xg_mae": 0.6556,
+    "away_xg_mae": 0.7554,
     "original_score_modes": [
       [
-        "1-0",
-        7
-      ],
-      [
         "2-1",
-        7
+        9
       ],
       [
         "0-1",
         5
       ],
       [
+        "1-0",
+        4
+      ],
+      [
         "1-2",
+        1
+      ],
+      [
+        "2-0",
         1
       ]
     ],
     "alternate_score_modes": [
       [
-        "1-0",
-        8
+        "2-1",
+        7
       ],
       [
-        "2-1",
-        5
+        "1-0",
+        6
       ],
       [
         "0-1",
         5
       ],
       [
-        "2-0",
+        "1-2",
         1
       ],
       [
-        "1-2",
+        "2-0",
         1
       ]
     ]
   },
   "overall": {
-    "n": 110,
-    "saved_hits": 5,
-    "alternate_hits": 8,
-    "saved_exact_accuracy": 0.0455,
-    "alternate_exact_accuracy": 0.0727,
-    "saved_goals_mae": 1.0091,
-    "alternate_goals_mae": 0.9818,
-    "alternate_top3_hits": 33,
-    "alternate_top3_rate": 0.3,
-    "predicted_home_xg_bias": 0.0543,
-    "predicted_away_xg_bias": 0.0553,
-    "home_xg_mae": 1.0597,
-    "away_xg_mae": 0.8882,
+    "n": 120,
+    "saved_hits": 8,
+    "alternate_hits": 10,
+    "saved_exact_accuracy": 0.0667,
+    "alternate_exact_accuracy": 0.0833,
+    "saved_goals_mae": 0.9625,
+    "alternate_goals_mae": 0.9458,
+    "alternate_top3_hits": 39,
+    "alternate_top3_rate": 0.325,
+    "predicted_home_xg_bias": 0.0641,
+    "predicted_away_xg_bias": 0.0954,
+    "home_xg_mae": 1.0038,
+    "away_xg_mae": 0.8624,
     "original_score_modes": [
       [
         "2-1",
-        37
+        43
+      ],
+      [
+        "0-1",
+        21
       ],
       [
         "1-2",
         20
       ],
       [
-        "0-1",
+        "1-0",
         19
       ],
       [
-        "1-0",
-        18
-      ],
-      [
         "2-0",
-        8
+        9
       ]
     ],
     "alternate_score_modes": [
       [
         "1-0",
-        33
-      ],
-      [
-        "0-1",
-        23
+        35
       ],
       [
         "2-1",
-        23
+        28
+      ],
+      [
+        "0-1",
+        25
       ],
       [
         "1-2",
@@ -172,7 +176,7 @@
       ],
       [
         "2-0",
-        8
+        9
       ]
     ]
   },
@@ -785,6 +789,57 @@
           1
         ]
       ]
+    },
+    "13": {
+      "n": 10,
+      "saved_hits": 3,
+      "alternate_hits": 2,
+      "saved_exact_accuracy": 0.3,
+      "alternate_exact_accuracy": 0.2,
+      "saved_goals_mae": 0.45,
+      "alternate_goals_mae": 0.55,
+      "alternate_top3_hits": 6,
+      "alternate_top3_rate": 0.6,
+      "predicted_home_xg_bias": 0.1718,
+      "predicted_away_xg_bias": 0.5367,
+      "home_xg_mae": 0.3886,
+      "away_xg_mae": 0.5789,
+      "original_score_modes": [
+        [
+          "2-1",
+          6
+        ],
+        [
+          "0-1",
+          2
+        ],
+        [
+          "2-0",
+          1
+        ],
+        [
+          "1-0",
+          1
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "2-1",
+          5
+        ],
+        [
+          "1-0",
+          2
+        ],
+        [
+          "0-1",
+          2
+        ],
+        [
+          "2-0",
+          1
+        ]
+      ]
     }
   },
   "future_scoreline_preview": [
@@ -799,8 +854,8 @@
         "0-1",
         "0-2"
       ],
-      "home_xg": 1.488,
-      "away_xg": 1.706
+      "home_xg": 1.449,
+      "away_xg": 1.731
     },
     {
       "gameweek": 14,
@@ -810,11 +865,11 @@
       "proposed_score": "2-1",
       "top_three_same_outcome": [
         "2-1",
-        "2-0",
-        "1-0"
+        "1-0",
+        "2-0"
       ],
-      "home_xg": 2.049,
-      "away_xg": 1.126
+      "home_xg": 1.994,
+      "away_xg": 1.105
     },
     {
       "gameweek": 14,
@@ -827,8 +882,8 @@
         "2-0",
         "2-1"
       ],
-      "home_xg": 1.981,
-      "away_xg": 0.906
+      "home_xg": 1.964,
+      "away_xg": 0.873
     },
     {
       "gameweek": 14,
@@ -841,8 +896,8 @@
         "2-0",
         "2-1"
       ],
-      "home_xg": 1.942,
-      "away_xg": 0.952
+      "home_xg": 1.984,
+      "away_xg": 0.899
     },
     {
       "gameweek": 14,
@@ -855,8 +910,8 @@
         "2-0",
         "1-0"
       ],
-      "home_xg": 2.157,
-      "away_xg": 1.147
+      "home_xg": 2.102,
+      "away_xg": 1.196
     },
     {
       "gameweek": 14,
@@ -869,8 +924,8 @@
         "1-2",
         "0-2"
       ],
-      "home_xg": 1.274,
-      "away_xg": 1.366
+      "home_xg": 1.191,
+      "away_xg": 1.381
     },
     {
       "gameweek": 14,
@@ -883,8 +938,8 @@
         "0-1",
         "0-2"
       ],
-      "home_xg": 1.417,
-      "away_xg": 1.691
+      "home_xg": 1.438,
+      "away_xg": 1.659
     },
     {
       "gameweek": 14,
@@ -897,8 +952,8 @@
         "2-1",
         "2-0"
       ],
-      "home_xg": 1.374,
-      "away_xg": 1.167
+      "home_xg": 1.355,
+      "away_xg": 1.144
     },
     {
       "gameweek": 14,
@@ -908,11 +963,11 @@
       "proposed_score": "1-0",
       "top_three_same_outcome": [
         "1-0",
-        "2-1",
-        "2-0"
+        "2-0",
+        "2-1"
       ],
-      "home_xg": 1.643,
-      "away_xg": 1.055
+      "home_xg": 1.666,
+      "away_xg": 0.998
     },
     {
       "gameweek": 14,
@@ -925,14 +980,14 @@
         "1-2",
         "0-2"
       ],
-      "home_xg": 1.089,
-      "away_xg": 1.456
+      "home_xg": 1.061,
+      "away_xg": 1.464
     }
   ],
   "skipped": {
     "post_kickoff": 5,
     "invalid_score": 5,
-    "missing_snapshot": 2
+    "missing_snapshot": 1
   },
   "note": "GW10 preview reuses saved xG and outcome; recomputing pipeline may change its underlying inputs. Top-three are conditional on chosen outcome, not probabilities of the entire match."
 }
