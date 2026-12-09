@@ -7,6 +7,8 @@ and live team form. Market information remains the strongest external anchor, wi
 Do not add player-, team- or fixture-specific prediction hacks here. Aliases and
 historical recovery metadata are acceptable; prediction logic must stay generic."""
 
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
+
 import os
 import json
 import re
@@ -4009,8 +4011,7 @@ def archive_fixture_predictions(df_output, history_file=FIXTURE_HISTORY_FILE):
                 fixture_store.setdefault("prediction_reruns", []).append(prediction_snapshot)
 
     try:
-        with open(history_file, "w", encoding="utf-8") as f:
-            json.dump(history, f, indent=2, ensure_ascii=False)
+        _atomic_write_json(history_file, history, indent=2, ensure_ascii=False)
     except Exception as exc:
         print(f"⚠️ Could not save fixture prediction history: {exc}")
         return 0
@@ -7734,11 +7735,7 @@ def predict_team_match_outcomes(*, local_only=False, availability_enabled=True):
         # SAVE LIVE JSON
         # ----------------------------------------------------
 
-        df_output.to_json(
-            OUTPUT_FILE,
-            orient="records",
-            indent=2,
-        )
+        _atomic_write_text(OUTPUT_FILE, df_output.to_json(orient="records", indent=2))
 
         # ----------------------------------------------------
         # TERMINAL OUTPUT

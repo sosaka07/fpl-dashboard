@@ -8,6 +8,93 @@ from utils.matchup_context import team_record, player_context
 from utils.captaincy_tracking import record_ranking
 
 
+class CaptainHistoryTests(unittest.TestCase):
+    def test_sparse_dataframe_rows_can_be_archived_without_changing_valid_scores(self):
+        import copy
+        import pandas as pd
+        from utils.captaincy_tracking import snapshot_captaincy_orders
+        from utils.captaincy_decisions import ranked
+        complete=dict(id=1,web_name='Complete',team_name='A',element_type=3,
+            position='MID',expected_minutes=85,status='a',next_gameweek=15,
+            predicted_xp_by_gw={'GW15':5.},xp_components_by_gw={'GW15':{'goal':1.,'assist':1.}},
+            current_season_history=[],upcoming_fixtures={},fixture_cs_prob_by_gw={'GW15':30.})
+        sparse=dict(id=2,web_name='Sparse',team_name='B',element_type=4,
+            position='FWD',expected_minutes=70,status='a',next_gameweek=15,predicted_xP=3.)
+        frame=pd.DataFrame([complete,sparse]);original=frame.copy(deep=True)
+        # This is the exact failing boundary used by pipeline snapshot building.
+        records=frame.to_dict('records')
+        orders=snapshot_captaincy_orders(records,15)
+        self.assertEqual(set(orders),{'Balanced','Safe','Aggressive'})
+        for strategy,order in orders.items():
+            self.assertEqual(len(order),2)
+            before=next(r for r in ranked([copy.deepcopy(complete)],15,strategy) if r['name']=='Complete')
+            after=next(r for r in order if r['name']=='Complete')
+            self.assertEqual(after['xp'],before['xp'])
+            self.assertEqual(after['decision_score'],before['decision_score'])
+        pd.testing.assert_frame_equal(frame,original)
+        json.dumps(orders,allow_nan=False)
+
+    def stores(self):
+        snapshot={'saved_at_utc':'2026-11-01T10:00:00Z','players':{
+            '1':{'id':1,'web_name':'Higher forecast','team_name':'A','predicted_xp':6},
+            '2':{'id':2,'web_name':'Saved captain','team_name':'B','predicted_xp':5}},
+            'captaincy_orders':{'Balanced':[dict(id='2',name='Saved captain',xp=5),
+                                             dict(id='1',name='Higher forecast',xp=6)]}}
+        fixtures={'1':{'match':dict(home_team='A',away_team='B',deadline_time='2026-11-02T10:00:00Z',
+            actual=dict(finished=True,kickoff_time='2026-11-02T12:00:00Z'))}}
+        actual={'1':{'1':dict(team_name='A',total_points=12,minutes=90),
+                     '2':dict(team_name='B',total_points=2,minutes=90)}}
+        return {'1':{'canonical':snapshot}},fixtures,actual
+
+    def test_saved_order_is_preserved_before_actuals_are_attached(self):
+        import copy
+        from utils.captaincy_tracking import captaincy_history_review
+        stores=self.stores();before=copy.deepcopy(stores)
+        result=captaincy_history_review(1,*stores)
+        self.assertTrue(result['verified']);self.assertTrue(result['complete'])
+        self.assertEqual([r['Player'] for r in result['rows']],['Saved captain','Higher forecast'])
+        self.assertEqual(result['rows'][0]['Captain pts (2x)'],4)
+        self.assertEqual(result['rows'][0]['Error'],-3)
+        self.assertEqual(result['shortlist_best'],12)
+        self.assertEqual(stores,before)
+
+    def test_legacy_order_is_labelled_and_late_rerun_excluded(self):
+        from utils.captaincy_tracking import captaincy_history_review
+        players,fixtures,actual=self.stores()
+        del players['1']['canonical']['captaincy_orders']
+        players['1']['latest']={'saved_at_utc':'2026-11-03T10:00:00Z','players':{}}
+        result=captaincy_history_review(1,players,fixtures,actual)
+        self.assertIn('raw xP',result['source'])
+        self.assertEqual(result['rows'][0]['Player'],'Higher forecast')
+        self.assertEqual(result['saved_at'],'2026-11-01T10:00:00Z')
+
+    def test_pending_fixture_does_not_become_a_zero_or_completed_shortlist(self):
+        from utils.captaincy_tracking import captaincy_history_review
+        players,fixtures,actual=self.stores()
+        fixtures['1']['another']=dict(home_team='A',away_team='C',actual={'finished':False})
+        result=captaincy_history_review(1,players,fixtures,actual)
+        self.assertIsNone(result['rows'][1]['Actual pts'])
+        self.assertIsNone(result['rows'][1]['Error'])
+        self.assertFalse(result['complete']);self.assertIsNone(result['shortlist_best'])
+
+    def test_unknown_timing_excludes_grading_even_with_actuals(self):
+        from utils.captaincy_tracking import captaincy_history_review
+        players,fixtures,actual=self.stores()
+        players['1']['canonical']['saved_at_utc']='2026-11-03T10:00:00Z'
+        result=captaincy_history_review(1,players,fixtures,actual)
+        self.assertFalse(result['verified']);self.assertFalse(result['complete'])
+        self.assertTrue(all(r['Error'] is None for r in result['rows']))
+
+    def test_team_captain_is_reported_separately_from_global_order(self):
+        from utils.captaincy_tracking import captaincy_history_review
+        players,fixtures,actual=self.stores()
+        team={'1':{'canonical':dict(saved_at_utc='2026-11-01T10:00:00Z',
+              captain_id=1,captain_name='Higher forecast',captain_xp=6)}}
+        result=captaincy_history_review(1,players,fixtures,actual,team_history=team)
+        self.assertEqual(result['rows'][0]['Player'],'Saved captain')
+        self.assertEqual(result['team_captain'],dict(name='Higher forecast',xp=6,actual=12))
+
+
 class ReviewTests(unittest.TestCase):
     def write(self, root, name, value):
         (root/name).write_text(json.dumps(value), encoding='utf8')

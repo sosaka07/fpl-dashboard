@@ -1,4 +1,6 @@
 """Offline model selection on last season, then chronological current-season evaluation."""
+
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
 import json
 from pathlib import Path
 from statistics import mean
@@ -198,7 +200,7 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
             calibration=json.loads(calibration_path.read_text(encoding='utf8'))
             if calibration.get('dynamic_fixture_learning')!=cached:
                 calibration['dynamic_fixture_learning']=cached
-                calibration_path.write_text(json.dumps(calibration,indent=2),encoding='utf8')
+                _atomic_write_text(calibration_path, json.dumps(calibration,indent=2))
         return cached
     evaluated=[];decisions=[];learning=[];observations=[]
     for season,gw in sorted({(r['season'],r['gw']) for r in matches if r['season']==1 or r['gw']>=4}):
@@ -299,11 +301,11 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
         policy['bounded_checks_passed']=True
         policy['evidence']='Automatic chronological selection; see automatic_learning. No accuracy target is guaranteed.'
         policy['rollback']='Set automatic_learning.enabled=false and active=false, then rebuild fixture/player/team outputs.'
-        policy_path.write_text(json.dumps(policy,indent=2),encoding='utf8')
+        _atomic_write_text(policy_path, json.dumps(policy,indent=2))
         calibration_path=root/'fixture_model_calibration.json'
         calibration=json.loads(calibration_path.read_text(encoding='utf8'))
         calibration['dynamic_fixture_learning']=report
-        calibration_path.write_text(json.dumps(calibration,indent=2),encoding='utf8')
+        _atomic_write_text(calibration_path, json.dumps(calibration,indent=2))
     return report
 
 
@@ -405,14 +407,14 @@ def train_and_validate():
     report['brier_delta_clustered_95_interval']=list(map(float,np.quantile(boot,[.025,.975])))
     output=ROOT/'review/fixture_strength'
     output.mkdir(parents=True,exist_ok=True)
-    (output/'validation.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
-    (output/'paired_predictions.json').write_text(json.dumps(predictions,indent=2),encoding='utf-8')
+    _atomic_write_text(output/'validation.json', json.dumps(report,indent=2))
+    _atomic_write_text(output/'paired_predictions.json', json.dumps(predictions,indent=2))
     deployment = fit_strength(matches,best['half_life'],best['ridge'],best['rho_mode'])
     rw,ow = recipes[list(results).index(chosen)]
     deployment.update(rate_weight=rw,outcome_weight=ow,rho_mode=best['rho_mode'],active=passed,
                       validation_gameweeks=[8,9,10],
                       validation=report,training_target_gw=11)
-    (output/'candidate_model.json').write_text(json.dumps(deployment,indent=2),encoding='utf-8')
+    _atomic_write_text(output/'candidate_model.json', json.dumps(deployment,indent=2))
     print(json.dumps({'chosen':chosen,'passed':passed,'baseline':comparison,'candidate':candidate},indent=2),flush=True)
     return deployment
 
@@ -432,4 +434,4 @@ if __name__ == '__main__':
     if args.promote:
         if not model['active']:
             raise SystemExit('Candidate failed validation; installed model preserved')
-        (ROOT/'fixture_strength_model.json').write_text(json.dumps(model,indent=2),encoding='utf-8')
+        _atomic_write_text(ROOT/'fixture_strength_model.json', json.dumps(model,indent=2))

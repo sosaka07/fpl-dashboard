@@ -8,6 +8,8 @@ Responsibilities:
 This file is data ingestion only. Prediction weights and xP formulas do not
 belong here."""
 
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
+
 import json
 import os
 import pandas as pd
@@ -446,15 +448,7 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                     merged_completed_rows += 1
 
             try:
-                with open(
-                    live_event_history_file, "w", encoding="utf-8"
-                ) as f:
-                    json.dump(
-                        live_event_history,
-                        f,
-                        indent=2,
-                        ensure_ascii=False,
-                    )
+                _atomic_write_json(live_event_history_file, live_event_history, indent=2, ensure_ascii=False)
             except Exception as live_write_err:
                 print(
                     f"⚠️ Could not save {live_event_history_file}: "
@@ -708,8 +702,7 @@ def fetch_fpl_data(output_file="fpl_features.json"):
                     updated += 1
 
             try:
-                with open(fixture_history_file, "w", encoding="utf-8") as f:
-                    json.dump(history, f, indent=2, ensure_ascii=False)
+                _atomic_write_json(fixture_history_file, history, indent=2, ensure_ascii=False)
             except Exception as write_err:
                 print(
                     f"⚠️ Could not save fixture result history: {write_err}"
@@ -1349,21 +1342,14 @@ def fetch_fpl_data(output_file="fpl_features.json"):
         df['value_xGI'] = (df['xGI_per_90'] / df['now_cost_m']).round(4)
         
         if output_file:
-            df.to_json(output_file, orient="records", indent=4)
+            _atomic_write_text(output_file, df.to_json(orient="records", indent=4))
 
-            with open(actual_history_file, "w", encoding="utf-8") as f:
-                json.dump(actual_history, f, indent=2, ensure_ascii=False)
+            _atomic_write_json(actual_history_file, actual_history, indent=2, ensure_ascii=False)
 
             # fetch_live_event_actuals normally writes this immediately after
             # retrieval.  Write once more at the end so any future in-process
             # enrichment remains durable even if no live request was required.
-            with open(live_event_history_file, "w", encoding="utf-8") as f:
-                json.dump(
-                    live_event_history,
-                    f,
-                    indent=2,
-                    ensure_ascii=False,
-                )
+            _atomic_write_json(live_event_history_file, live_event_history, indent=2, ensure_ascii=False)
 
             total_elapsed = time.time() - progress_start
             if total_elapsed >= 60:

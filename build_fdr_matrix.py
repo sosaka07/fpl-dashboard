@@ -1,6 +1,8 @@
 """Build a reusable, prediction-derived fixture matrix after player forecasting.
 No external data fetching; preserves the same model ratings used by player xP.
 """
+
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,7 +97,7 @@ def build(root=ROOT):
 
     output={'schema_version':2,'generated_at_utc':datetime.now(timezone.utc).isoformat(),'source':'relative_fdr_inputs.json + fpl_predictions_latest.json + fpl_fixture_predictions.json','note':'FDR and strength inputs copied unchanged from pre-player relative_fdr_inputs.json. Goal forecasts derived from player/fixture engines; no extra Relative FDR penalty is applied here.','teams':rows}
     target=root/'fdr_horizon_matrix.json'
-    target.write_text(json.dumps(output,ensure_ascii=False,indent=2),encoding='utf-8')
+    _atomic_write_text(target, json.dumps(output,ensure_ascii=False,indent=2))
     return target,output
 
 if __name__=='__main__':

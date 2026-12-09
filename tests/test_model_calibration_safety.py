@@ -12,6 +12,84 @@ from utils.local_model_inputs import load_local_fixture_inputs
 from audit_fixture_model import audit_row
 
 
+class FeaturePublicationTests(unittest.TestCase):
+    def frame(self):
+        return pd.DataFrame([dict(id=1,minutes=180,now_cost=50,expected_goals='.6',
+            expected_assists='.2',form='4.0',custom_upstream={'keep':[1,2,3]})])
+
+    def test_transient_windows_error_retries_and_preserves_upstream_fields(self):
+        import os
+        from generate_features import generate_features
+        replace=os.replace
+        with tempfile.TemporaryDirectory() as tmp:
+            destination=Path(tmp)/'fpl_features.json';destination.write_text('[{"previous":true}]')
+            before=destination.read_bytes();attempts=[]
+            def transient(source,target):
+                attempts.append(1)
+                self.assertEqual(destination.read_bytes(),before)
+                self.assertEqual(len(json.loads(Path(source).read_text(encoding='utf8'))),1)
+                if len(attempts)==1:raise OSError(22,'Invalid argument')
+                return replace(source,target)
+            with patch('utils.common.os.replace',side_effect=transient),patch('utils.common.time.sleep'):
+                result=generate_features(self.frame(),destination)
+            saved=json.loads(destination.read_text(encoding='utf8'))
+            self.assertEqual(len(attempts),2)
+            self.assertEqual(saved[0]['custom_upstream'],{'keep':[1,2,3]})
+            self.assertAlmostEqual(saved[0]['xGI_per_90'],.4)
+            self.assertAlmostEqual(result.iloc[0]['value_xGI'],.08)
+            self.assertEqual(list(Path(tmp).iterdir()),[destination])
+
+    def test_persistent_write_failure_preserves_last_valid_file(self):
+        from generate_features import generate_features
+        with tempfile.TemporaryDirectory() as tmp:
+            destination=Path(tmp)/'fpl_features.json';destination.write_text('[{"previous":true}]')
+            before=destination.read_bytes()
+            with patch('utils.common.os.replace',side_effect=OSError(22,'Invalid argument')) as replace,patch('utils.common.time.sleep'):
+                with self.assertRaises(OSError):generate_features(self.frame(),destination)
+            self.assertEqual(replace.call_count,6)
+            self.assertEqual(destination.read_bytes(),before)
+            self.assertEqual(list(Path(tmp).iterdir()),[destination])
+
+
+class CachedPipelineTests(unittest.TestCase):
+    def test_cached_mode_skips_fetch_and_passes_local_flags_to_all_fpl_consumers(self):
+        import argparse
+        import contextlib
+        import io
+        import run_pipeline as pipeline
+        args=argparse.Namespace(skip_fpl=True,skip_odds=True,no_app=True)
+        commands=[]
+        with patch.object(pipeline,'parse_args',return_value=args),patch.object(pipeline,'interactive_menu',side_effect=lambda a:a),\
+             patch.object(pipeline,'ensure_required_files'),patch.object(pipeline,'validate_or_stop'),\
+             patch.object(pipeline,'run_step',side_effect=lambda n,t,l,c,**kw:commands.append(c) or True),\
+             patch.object(pipeline,'archive_pipeline_team_snapshot',return_value='test'),\
+             patch.object(pipeline,'infer_current_prediction_gw',return_value=15),contextlib.redirect_stdout(io.StringIO()):
+            pipeline.main()
+        self.assertFalse(any('fetch_fpl_data.py' in c or 'odds_calibration.py' in c for c in commands))
+        for script in ('dynamic_fdr.py','update_fixture_calibration.py','predict_fixtures.py'):
+            self.assertIn('--local-only',next(c for c in commands if script in c))
+
+    def test_menu_six_sets_all_cached_test_flags(self):
+        import argparse,sys,io,contextlib
+        from run_pipeline import interactive_menu
+        args=argparse.Namespace(skip_fpl=False,skip_odds=False,no_app=False)
+        with patch.object(sys,'argv',['run_pipeline.py']),patch('builtins.input',return_value='6'),contextlib.redirect_stdout(io.StringIO()):
+            selected=interactive_menu(args)
+        self.assertTrue(selected.skip_fpl and selected.skip_odds and selected.no_app)
+
+    def test_cached_dynamic_fdr_never_attempts_official_request(self):
+        import dynamic_fdr
+        with patch.object(dynamic_fdr,'fetch_official_completed_results',side_effect=AssertionError('HTTP')) as fetch:
+            rows,source=dynamic_fdr.completed_history_rows({},local_only=True)
+        fetch.assert_not_called();self.assertEqual(rows,[])
+
+    def test_missing_cached_inputs_fail_without_a_network_fallback(self):
+        from utils.local_model_inputs import load_local_fixture_inputs
+        with tempfile.TemporaryDirectory() as tmp,patch('requests.sessions.Session.request',side_effect=AssertionError('HTTP')) as request:
+            with self.assertRaises(FileNotFoundError):load_local_fixture_inputs(Path(tmp))
+        request.assert_not_called()
+
+
 class ArchiveSafetyTests(unittest.TestCase):
     def test_late_rerun_cannot_replace_pre_match_forecast(self):
         early = {'saved_at_utc':'2026-10-01T10:00:00Z', 'final_predicted_score':'1-0'}

@@ -6,8 +6,9 @@ derived fields. It must not silently drop newly fetched fields.
 This stage does not calculate the final player xP."""
 
 import pandas as pd
+from utils.common import atomic_write_text
 
-def generate_features(df):
+def generate_features(df,output_file='fpl_features.json'):
     """
     Processes the DataFrame loaded by fetch_fpl_data.py to calculate predictive features, 
     ensuring all original metrics are kept and enhanced with new derived values.
@@ -61,8 +62,10 @@ def generate_features(df):
     # Feature engineering is additive: keep the complete upstream dataframe and
     # only append/normalize the derived values calculated above.
     output_df = df.copy()
-    output_df.to_json("fpl_features.json", orient="records", indent=2)
-    print(f"\n[Phase 1 SUCCESS] Feature dataset saved ({len(output_df)} records): fpl_features.json")
+    # [KEYWORD: ATOMIC_FEATURE_PUBLICATION] Share the same Windows-safe writer
+    # as fetching, calibration, prediction and archive publication.
+    atomic_write_text(output_file,output_df.to_json(orient='records',indent=2))
+    print(f"\n[Phase 1 SUCCESS] Feature dataset saved ({len(output_df)} records): {output_file}")
     return output_df
 
 def main():

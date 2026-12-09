@@ -7736,7 +7736,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             progress_text.caption("Transfer route complete")
         st.session_state["transfer_route"] = route
         st.session_state["transfer_route_signature"] = (
-            "shared_xp_accounting_v43_keeper_authority",
+            "shared_xp_accounting_v44_proven_core",
             os.path.getmtime("fpl_predictions_latest.json"),
             tuple(sorted(player_key(p) for p in my_squad)),
             tuple(target_gws),
@@ -7834,7 +7834,7 @@ shadow_hit_advantage = 0.0
 route = st.session_state.get("transfer_route") if transfer_chip_mode == 'Normal transfers' else None
 signature = st.session_state.get("transfer_route_signature")
 current_signature = (
-    "shared_xp_accounting_v43_keeper_authority",
+    "shared_xp_accounting_v44_proven_core",
     os.path.getmtime("fpl_predictions_latest.json"),
     tuple(sorted(player_key(p) for p in my_squad)),
     tuple(target_gws),

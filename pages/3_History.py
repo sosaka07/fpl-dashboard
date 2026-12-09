@@ -1446,12 +1446,13 @@ st.caption(
     "how that exact XI actually scored, and the perfect-hindsight best legal team."
 )
 
+history_view=st.segmented_control('History view',['Overview','Captaincy'],default='Overview',
+    required=True,key='model_history_view',width='stretch',wrap=False)
+
 pred_history = load_json("fpl_prediction_history.json", {})
 player_pred_history = load_json("player_prediction_history.json", {})
 actual_history = load_json("fpl_actual_history_26_27.json", {})
 fixture_history = load_json("fixture_prediction_history.json", {})
-official_fixture_results = load_official_fpl_results()
-current_fixture_predictions = load_current_fixture_predictions()
 
 pred_gws = {int(k) for k in pred_history.keys() if str(k).isdigit()}
 player_pred_gws = {int(k) for k in player_pred_history.keys() if str(k).isdigit()}
@@ -1483,6 +1484,46 @@ selected_gw = st.selectbox(
     format_func=lambda x: f"Gameweek {x}",
 )
 
+if history_view=='Captaincy':
+    # [KEYWORD: CAPTAINCY_HISTORY_SUBPAGE] Read-only local archive review. Keep
+    # this branch ahead of the overview's optional live FPL/history backfills.
+    from utils.captaincy_tracking import captaincy_history_review
+    strategy=st.selectbox('Archived captaincy approach',['Balanced','Safe','Aggressive'],
+                          key='history_captain_strategy')
+    review=captaincy_history_review(selected_gw,player_pred_history,fixture_history,actual_history,
+        strategy=strategy,recorded=load_json('captaincy_prediction_history.json',{}),team_history=pred_history)
+    st.markdown(f'### Captaincy prediction history · GW{selected_gw}')
+    st.caption(f"{review['source']} · Saved: {review['saved_at'] or 'unavailable'}")
+    if review['team_captain']:
+        captain=review['team_captain']
+        st.caption(f"Frozen Team captain: {captain['name']} · Predicted {captain['xp']} xP · "
+                   f"Actual {captain['actual'] if captain['actual'] is not None else 'pending'} raw points")
+    if not review['verified']:
+        st.warning('The snapshot cannot be verified against a stored deadline or kickoff. Actuals may be shown, but prediction errors and shortlist grading are excluded.')
+    if 'raw xP' in review['source']:
+        st.info('This week has no saved strategy ranking. The table uses its archived raw xP order; it does not recreate Balanced, Safe or Aggressive advice with today’s model.')
+    if not review['rows']:
+        st.info('No archived captain candidates for this Gameweek.')
+    else:
+        frame=pd.DataFrame(review['rows']).round(3)
+        render_neo_table(frame[['Rank','Player','Pred xP','Actual pts','Captain pts (2x)','Error','Status']],
+                         max_height=430)
+        st.caption('Order stays as forecast. Actual pts are before doubling; Error = actual minus predicted xP. Pending matches are blank, not zero. Captain totals exclude chips and vice-captain substitutions.')
+        if review['complete']:
+            first=review['rows'][0];best=review['shortlist_best']
+            c1,c2,c3=st.columns(3)
+            c1.metric('Top pick · actual pts',f"{first['Actual pts']:g}")
+            c2.metric('Best in shortlist · actual pts',f'{best:g}')
+            c3.metric('Shortlist gap · raw pts',f"{best-first['Actual pts']:+g}")
+        else:
+            st.caption('Full-shortlist comparison waits for complete, verified results.')
+        with st.expander('Minutes and chance quality'):
+            render_neo_table(frame[['Rank','Player','Team','Captain score','Pred mins','Actual mins',
+                                   'Pred xG','Actual xG','Pred xA','Actual xA']],max_height=430)
+    st.stop()
+
+official_fixture_results = load_official_fpl_results()
+current_fixture_predictions = load_current_fixture_predictions()
 gw_complete = gameweek_is_complete(selected_gw, fixture_history)
 
 snapshot_container = pred_history.get(str(selected_gw), {})

@@ -3,6 +3,8 @@
 This stage is calibration/audit infrastructure. It must use only completed
 fixtures and must not introduce target leakage into the current Gameweek."""
 
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
+
 # ==============================================================================
 # STEP 6 — FIXTURE MODEL CALIBRATION / AUDIT
 # ==============================================================================
@@ -2077,8 +2079,7 @@ def append_calibration_history(output):
             return False
 
     history.append(checkpoint)
-    with open(CALIBRATION_HISTORY_FILE, 'w', encoding='utf-8') as f:
-        json.dump(history, f, indent=2, ensure_ascii=False)
+    _atomic_write_json(CALIBRATION_HISTORY_FILE, history, indent=2, ensure_ascii=False)
     return True
 
 
@@ -2350,8 +2351,7 @@ def main(local_only=False, before_gw=None):
         'per_gameweek': by_gw,
     }
 
-    with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
-        json.dump(output, f, indent=2, ensure_ascii=False)
+    _atomic_write_json(OUTPUT_FILE, output, indent=2, ensure_ascii=False)
 
     history_updated = append_calibration_history(output)
 

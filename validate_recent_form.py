@@ -4,6 +4,8 @@ Runs in the weekly pipeline before Dynamic FDR; selects a recency decay only
 when a conservative later-GW holdout gate passes, otherwise retains equal weights.
 """
 from __future__ import annotations
+
+from utils.common import atomic_write_text as _atomic_write_text
 import json
 from pathlib import Path
 from datetime import datetime, timezone
@@ -93,7 +95,7 @@ def main():
     report['production_component_decay'] = selected
     report['production_gate'] = 'enabled only after >=30 holdout fixtures in >=3 GWs, >0.035 goal MAE gain, no material winner-accuracy loss'
     report['recommendation'] = ('validated_recency_weighting' if selected<1.0 else 'retain_production_weights')
-    OUTPUT.write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n",encoding='utf-8')
+    _atomic_write_text(OUTPUT, json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     print('Recent-form walk-forward audit: ', ', '.join(f"{c['decay']}: MAE={c['goal_mae']}" for c in report['candidates']))
     print('Selected production component decay:', selected)
 

@@ -1,3 +1,5 @@
+
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
 import os
 import json
 import math
@@ -2376,6 +2378,11 @@ def build_player_prediction_snapshot(predictions_df, gameweek):
 
     missing_id_count = len(players) - numeric_id_count
 
+    # [KEYWORD: ARCHIVE_CAPTAIN_STRATEGIES] Preserve the exact published orders
+    # alongside this forecast; future History must not rerank with newer code.
+    from utils.captaincy_tracking import snapshot_captaincy_orders
+    captaincy_orders=snapshot_captaincy_orders(predictions_df.to_dict('records'),gw)
+
     return {
         "gameweek": gw,
         "saved_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -2383,6 +2390,7 @@ def build_player_prediction_snapshot(predictions_df, gameweek):
         "numeric_id_count": numeric_id_count,
         "missing_id_count": missing_id_count,
         "players": players,
+        "captaincy_orders": captaincy_orders,
     }
 
 
@@ -2448,13 +2456,7 @@ def archive_player_predictions(
     gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
 
     try:
-        with open(history_file, "w", encoding="utf-8") as f:
-            json.dump(
-                history,
-                f,
-                indent=2,
-                ensure_ascii=False,
-            )
+        _atomic_write_json(history_file, history, indent=2, ensure_ascii=False)
 
         print(
             f"[History] Saved GW{gameweek} prediction snapshot for "
@@ -6686,13 +6688,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
     # --------------------------------------------------------------------------
     from pathlib import Path
     output_path = Path("fpl_predictions_latest.json")
-    pending_path = output_path.with_suffix(".pending.json")
-    predictions_df.to_json(
-        pending_path,
-        orient="records",
-        indent=2
-    )
-    pending_path.replace(output_path)
+    _atomic_write_text(output_path, predictions_df.to_json(orient="records", indent=2))
     archive_player_predictions(predictions_df, start_gw)
 
     print(

@@ -233,10 +233,10 @@ class KeeperAuthorityTests(unittest.TestCase):
 
 
 class SingleWeekBenchBudgetTests(unittest.TestCase):
-    def test_reserve_season_leader_quota_cannot_block_a_starting_upgrade(self):
-        # Three expensive defenders lead season totals but offer little in this
-        # fixture. A cheap playing reserve releases the exact budget needed for
-        # a stronger fourth midfielder. No player/club names enter the rule.
+    def test_single_week_keeps_the_requested_core_despite_a_cheaper_unproven_bench(self):
+        # Three expensive leaders offer little in this fixture. Even when a
+        # cheap unproven bench could fund a stronger midfielder, the generated
+        # squad must retain its requested proven core. No names enter the rule.
         rows=[]
         def add(pid,pos,cost,xp,points):
             rows.append(dict(id=pid,web_name=str(pid),team_name='Club'+str(pid),team_id=pid,
@@ -256,6 +256,41 @@ class SingleWeekBenchBudgetTests(unittest.TestCase):
         result,error=solve_joint_squad_and_xi(load_all_players(rows,[6]),[6],budget=1000)
         self.assertIsNone(error)
         ids={int(p['id']) for p in result['starting_xi']}
-        self.assertTrue({20,21,22,24}<=ids)
+        self.assertTrue({20,21,22}<=ids)
         self.assertLessEqual(result['squad_cost'],100.)
-        self.assertLessEqual(sum(int(p['id']) in (10,11,12,13,14) for p in result['squad']),2)
+        self.assertGreaterEqual(sum(int(p['id']) in (10,11,12,13,14) for p in result['squad']),3)
+
+
+class ProvenCorePolicyTests(unittest.TestCase):
+    def test_core_and_usable_reserves_survive_every_horizon(self):
+        import copy
+        rows=[]
+        def add(pid,pos,cost,points,xp,minutes=85):
+            rows.append(dict(id=pid,web_name=str(pid),team_name='Club'+str(pid),team_id=pid,
+                element_type=pos,now_cost=cost,total_points=points,expected_minutes=minutes,
+                status='a',availability_multiplier=1.,form=4.,minutes=450,starts=5,next_gameweek=6,
+                predicted_xp_by_gw={f'GW{g}':xp for g in range(6,11)},
+                current_season_history=[dict(round=g,minutes=90,starts=1,total_points=4,
+                    expected_goals=.1,expected_assists=.1) for g in range(1,6)]))
+        add(1,1,40,50,4);add(2,1,38,0,.1,18)
+        for i in range(5):add(10+i,2,55,100-i*10,2.5)
+        for i in range(4):add(15+i,2,40,10-i,5)
+        for i in range(5):add(20+i,3,60,100-i*10,4)
+        add(25,3,40,10,6);add(26,3,40,0,8,.5)
+        for i in range(3):add(30+i,4,75-i*5,100-i*10,3)
+        add(33,4,45,20,6);add(34,4,40,0,8,.5)
+        original=copy.deepcopy(rows)
+        for end in (6,8,10):
+            with self.subTest(end=end):
+                result,error=solve_joint_squad_and_xi(load_all_players(rows,list(range(6,end+1))),
+                                                     list(range(6,end+1)),budget=1000)
+                self.assertIsNone(error)
+                ids={int(p['id']) for p in result['squad']}
+                self.assertGreaterEqual(len(ids & set(range(10,15))),3)
+                self.assertGreaterEqual(len(ids & set(range(20,25))),4)
+                self.assertGreaterEqual(len(ids & set(range(30,33))),2)
+                self.assertTrue({26,34}.isdisjoint(ids))
+                self.assertIn(2,ids)
+                self.assertEqual(len(ids),15)
+                self.assertLessEqual(result['squad_cost'],100.)
+        self.assertEqual(rows,original)

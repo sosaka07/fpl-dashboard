@@ -21,6 +21,8 @@ Anti-leakage rules:
 
 from __future__ import annotations
 
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
+
 import json
 import math
 import os
@@ -725,7 +727,7 @@ def find_history_record(history: dict, gw: int, home_team: str, away_team: str) 
     return f"{h_key}__{a_key}", {}
 
 
-def completed_history_rows(history: dict) -> tuple[list[dict], str]:
+def completed_history_rows(history: dict,*,local_only=False) -> tuple[list[dict], str]:
     """Build rating rows using official live results + archived pre-match predictions.
 
     Official FPL results are preferred so a match becomes eligible as soon as it is
@@ -735,7 +737,7 @@ def completed_history_rows(history: dict) -> tuple[list[dict], str]:
     rows = []
 
     try:
-        official_rows = fetch_official_completed_results()
+        official_rows = [] if local_only else fetch_official_completed_results()
     except Exception as exc:
         official_rows = []
         print(f"[Dynamic FDR Warning] Official FPL result fetch failed: {exc}")
@@ -1049,7 +1051,7 @@ def build_prediction_attack_defence_components(
     }
     return out, meta
 
-def build_rating_payload() -> dict:
+def build_rating_payload(*,local_only=False) -> dict:
     features = load_json(FEATURES_FILE, [])
     history = load_json(FIXTURE_HISTORY_FILE, {})
 
@@ -1058,7 +1060,7 @@ def build_rating_payload() -> dict:
 
     target_gw = resolve_target_gameweek(features)
     priors, display_names = build_official_priors(features)
-    history_rows, result_source = completed_history_rows(history)
+    history_rows, result_source = completed_history_rows(history,local_only=local_only)
 
     # Ensure teams seen only in archived history still receive a neutral prior.
     for row in history_rows:
@@ -1354,10 +1356,9 @@ def effective_fdr(
     return clamp(blended, RATING_MIN, RATING_MAX), model_rating, matches, weight
 
 
-def main() -> None:
-    payload = build_rating_payload()
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+def main(*,local_only=False) -> None:
+    payload = build_rating_payload(local_only=local_only)
+    _atomic_write_json(OUTPUT_FILE, payload, indent=2, ensure_ascii=False)
 
     teams = payload.get("teams", {})
     target_gw = payload.get("target_gameweek")
@@ -1460,4 +1461,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--local-only',action='store_true',help='Use archived results; never call the FPL API')
+    main(local_only=parser.parse_args().local_only)

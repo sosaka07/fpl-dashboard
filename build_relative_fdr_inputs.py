@@ -1,6 +1,8 @@
 """Pre-player Relative FDR inputs. Uses prediction-safe Dynamic FDR and official fixtures.
 No player forecast dependency. Runs before generate_predictions.py.
 """
+
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
 import json
 from pathlib import Path
 from datetime import datetime, timezone
@@ -45,7 +47,7 @@ def build(root=ROOT):
         'note':'Relative FDR substitutes for opponent difficulty in player FDR-sensitive components; not an additional xP multiplier. Match goal and CS forecast inputs remain unchanged.',
         'teams':games}
     target=root/'relative_fdr_inputs.json'
-    target.write_text(json.dumps(output,indent=2,ensure_ascii=False),encoding='utf-8')
+    _atomic_write_text(target, json.dumps(output,indent=2,ensure_ascii=False))
     print(f'[OK] {target.name}: {len(games)} clubs, {sum(map(len,games.values()))} GW records')
     return target, output
 

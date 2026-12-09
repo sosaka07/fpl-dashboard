@@ -23,6 +23,8 @@ This script does not alter fixture_prediction_history.json or prediction logic.
 
 from __future__ import annotations
 
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
+
 import argparse
 import json
 import shutil
@@ -49,8 +51,7 @@ def load_json(path: Path, default):
 def save_json(path: Path, data: Any):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+    _atomic_write_json(tmp, data, indent=2, ensure_ascii=False)
     tmp.replace(path)
 
 

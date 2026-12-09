@@ -15,7 +15,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, opponent_defence
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v43_keeper_authority'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v44_proven_core'
 
 # [KEYWORD: BOUNDED_MANAGER_PREFERENCE] Decision preferences, not calibrated
 # points. No names, clubs or formations are prescribed. Protect the raw XI +
@@ -1587,14 +1587,25 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             else "not_applied"
         )
     }
-    # Select the backup on merit, including rotation potential. Never lock a
-    # £4.0m goalkeeper before comparing him with affordable usable backups.
-    # Complete user-owned squads remain preserved by the existing locks.
-    # A second keeper can now compete for remaining budget.
+    locked_keepers=[p for p in players if p.get('element_type')==1 and str(p.get('id')) in locked_identity_set]
+    if not complete_user_owned_squad and len(locked_keepers)<2 and not any(v=='Bench Boost' for v in chip_schedule.values()):
+        backup_keeper_id,keeper_pair_audit=choose_keeper_backup(players)
+
+    # [KEYWORD: CORE_RANK_BEFORE_PRUNING] Rank the complete player universe.
+    # A Pareto shortlist must never promote its surviving low-scoring reserves
+    # into artificial top-five/top-ten season leaders.
+    season_rank_by_id={}
+    for pos in (1,2,3,4):
+        positional=[p for p in players if int(p.get('element_type',0) or 0)==pos]
+        for p in positional:
+            points=float(p.get('total_points',0) or 0)
+            season_rank_by_id[str(p['id'])]=1+sum(float(q.get('total_points',0) or 0)>points for q in positional)
 
     # Multi-GW MILP speed: solve over the broad Pareto frontier rather than every
     # deep reserve in the raw API pool. Preserve locks and the chosen backup GK.
     _preserve_optimizer_ids = list(locked_identity_set)
+    _preserve_optimizer_ids.extend(str(p['id']) for p in players
+        if season_rank_by_id[str(p['id'])]<={1:2,2:10,3:5,4:3}.get(int(p.get('element_type',0) or 0),0))
     if backup_keeper_id is not None:
         _preserve_optimizer_ids.append(str(backup_keeper_id))
     if not complete_user_owned_squad:
@@ -2235,31 +2246,53 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # time the data pipeline refreshes. It applies to model-built squads only;
     # imported/locked user squads must remain possible.
     # Eligibility protects against unavailable players and one-match outliers.
-    core_targets = {1: (2, 1), 2: (5, 3), 3: (5, 3), 4: (3, 2)}
+    # [KEYWORD: CONSISTENT_PROVEN_CORE] Every horizon keeps a proven core:
+    # max two differential DEF, one MID and one FWD. Points rank establishes
+    # the core; xP still chooses the squad/XI and rotation within that policy.
+    # User-owned locked squads remain legal and are never rebuilt by this rule.
+    core_targets = {1: (2, 1), 2: (5, 3), 3: (5, 4), 4: (3, 2)}
+    enforced_core_ids={}
     if not complete_user_owned_squad:
+        # A differential is a usable player, not a near-zero-minute cash slot.
+        for i,p in enumerate(players):
+            if str(p.get('id')) not in locked_identity_set and int(p.get('element_type',0) or 0)!=1 and float(p.get('expected_minutes',0) or 0)<60:
+                row=np.zeros(total_vars);row[i]=1.;add_row(row,0.,0.)
         for pos, (rank_count, required) in core_targets.items():
             pool = [ (i, p) for i, p in enumerate(players)
                      if int(p.get('element_type', 0) or 0) == pos
-                     and float(p.get('expected_minutes', 0) or 0) >= 58
-                     and p.get('status') != 'i'
+                     and float(p.get('expected_minutes', 0) or 0) >= 60
+                     and p.get('status') not in ('i','s','u')
                      and int(player_reliability_profile(p).get('meaningful_apps', 0) or 0) >= 3 ]
             pool.sort(key=lambda item: (
                 float(item[1].get('total_points', 0) or 0),
                 float(item[1].get('points_per_match', 0) or 0),
                 float(item[1].get('form', 0) or 0)), reverse=True)
-            leaders = pool[:rank_count]
+            # Equal season points share a rank; rank is from the original pool.
+            leaders=[(i,p) for i,p in pool if season_rank_by_id[str(p['id'])]<=rank_count]
+            if pos==2:
+                # [KEYWORD: TOP_TEN_FIXTURE_CORE] A top-ten defender can count
+                # toward the proven core when reliable minutes and an actual
+                # favourable fixture support him. No named-player exceptions.
+                for i,p in pool:
+                    fixtures=p.get('dynamic_opponent_fdr_by_gw') or {}
+                    favourable=any(float(fixtures.get(f'GW{g}',5.))<=3.25 for g in target_gws)
+                    if season_rank_by_id[str(p['id'])]<=10 and float(p.get('expected_minutes',0) or 0)>=70 and favourable and all(j!=i for j,_ in leaders):
+                        leaders.append((i,p))
+                # Low-ranked defensive punts need both a viable starting role
+                # and a playable fixture during the selected horizon. This
+                # excludes rotation gambles and cheap all-red bench occupants.
+                for i,p in pool:
+                    if season_rank_by_id[str(p['id'])]<=10:continue
+                    if str(p.get('id')) in locked_identity_set:continue
+                    fixtures=p.get('dynamic_opponent_fdr_by_gw') or {}
+                    if float(p.get('expected_minutes',0) or 0)<70 or (fixtures and not any(float(fixtures.get(f'GW{g}',5.))<=3.25 for g in target_gws)):
+                        row=np.zeros(total_vars);row[i]=1.;add_row(row,0.,0.)
             if len(leaders) >= required:
                 row = np.zeros(total_vars)
                 for i, _ in leaders:
                     row[i] = 1.0
-                # [KEYWORD: SINGLE_GW_STARTERS_BEFORE_BENCH] Normal single-GW
-                # squads score with eleven players. Forcing season leaders onto
-                # the reserve bench can prevent an affordable starting upgrade.
-                # The existing Stage-3 leader preference still breaks close ties;
-                # preserve the previous multiweek and Bench Boost behaviour.
-                normal_single_week=(len(target_gws)==1 and chip_schedule.get(target_gws[0])!='Bench Boost')
-                if len(target_gws) < 5 and not normal_single_week:
-                    add_row(row, required, np.inf)
+                add_row(row, required, np.inf)
+                enforced_core_ids[pos]={str(p['id']) for _,p in leaders}
 
     # Keeper architecture:
     # one minimum-price backup is fixed; the MAIN goalkeeper is selected by the
@@ -2762,6 +2795,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
+    final_ids={str(p['id']) for p in squad}
+    if any(len(final_ids & ids)<core_targets[pos][1] for pos,ids in enforced_core_ids.items()):
+        raise RuntimeError('Final squad violates the proven-core construction policy')
 
     # Use the actual joint-MILP decision for every multiweek XI. Previously
     # choose_best_weekly_xi() discarded the optimized weekly starter binaries,
@@ -2794,86 +2830,13 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             horizon_length=1,minimum_total_xp=weekly_raw_floor,
         )
 
-    # Free Hit: the XI and captain are selected first. Reinvest remaining budget
-    # in the most useful legal bench without changing those eleven players.
-    # No named-player or team-specific preferences are used.
-    if (len(target_gws) == 1 and chip_schedule.get(first_gw) != 'Bench Boost'
-            and not complete_user_owned_squad and not locked_player_ids):
-        from collections import Counter
-        from scipy.optimize import milp as _bench_milp
-        xi_ids = {str(p.get('id')) for p in first_xi}
-        xi_cost = sum(float(p.get('now_cost', 0) or 0) for p in first_xi)
-        availability = max(0.0, budget - xi_cost)
-        positions = Counter(int(p.get('element_type', 0)) for p in first_xi)
-        needed = {pos: required - positions[pos] for pos, required in ((1,2),(2,5),(3,5),(4,3))}
-        club_limits = Counter(str(p.get('team_id') or p.get('team')) for p in first_xi)
-        bench_candidates = []
-        for candidate in players:
-            pos = int(candidate.get('element_type', 0) or 0)
-            if pos not in needed or needed[pos] <= 0 or str(candidate.get('id')) in xi_ids:
-                continue
-            if str(candidate.get('status', 'a')).strip().lower() != 'a':
-                continue
-            club = str(candidate.get('team_id') or candidate.get('team'))
-            if club_limits[club] >= 3:
-                continue
-            cost = float(candidate.get('now_cost', 0) or 0)
-            if cost <= 0 or cost > availability:
-                continue
-            minutes = float(candidate.get('expected_minutes', 0) or 0)
-            appearance = candidate.get('smoothed_appearance_probability')
-            if appearance is None:
-                appearance = min(1.0, max(0.0, minutes / 80.0))
-            appearance = float(appearance or 0)
-            if appearance > 1: appearance /= 100.0
-            appearance = max(0.0, min(1.0, appearance))
-            xp = fixed_squad_decision_xp(candidate, first_gw)
-            # First substitute has genuine appearance and fixture value;
-            # other places provide fallback. A £1m upgrade must earn its cost.
-            # Keeper is normally a budget enabler, unless valuable enough to
-            # compensate for its higher price in the free-hit bench role.
-            reliability = min(1.0, minutes / 75.0)
-            value = (0.02 if pos == 1 else 0.56) * xp * (0.55 + 0.45 * appearance)
-            value += (0.25 if pos == 1 else 0.22) * reliability
-            value -= (0.26 if pos == 1 else 0.10) * max(0.0, (cost - (40 if pos == 1 else 40)) / 10.0)
-            bench_candidates.append((candidate, pos, club, cost, value, appearance, xp))
-        count = len(bench_candidates)
-        if count >= 4:
-            import numpy as _np
-            from scipy.optimize import Bounds as _Bounds, LinearConstraint as _LC
-            cs = _np.array([r[3] for r in bench_candidates], dtype=float)
-            objective = -_np.array([r[4] for r in bench_candidates], dtype=float)
-            constraints = [_LC(cs.reshape(1, -1), [-_np.inf], [availability])]
-            for pos, amount in needed.items():
-                if amount > 0:
-                    row = _np.array([1.0 if r[1] == pos else 0.0 for r in bench_candidates]).reshape(1,-1)
-                    constraints.append(_LC(row, [amount], [amount]))
-            for club in set(r[2] for r in bench_candidates):
-                row = _np.array([1.0 if r[2] == club else 0.0 for r in bench_candidates]).reshape(1,-1)
-                constraints.append(_LC(row, [-_np.inf], [3 - club_limits[club]]))
-            bench_result = _bench_milp(objective, integrality=_np.ones(count),
-                bounds=_Bounds(_np.zeros(count), _np.ones(count)),
-                constraints=constraints, options={'time_limit': 15, 'mip_rel_gap': 0.005})
-            if bench_result.x is not None:
-                chosen = [r for j,r in enumerate(bench_candidates) if bench_result.x[j] > 0.5]
-                if len(chosen) == 4:
-                    # GK is bench slot 4; outfield order follows expected
-                    # usefulness/availability, not cost or alphabetical order.
-                    chosen.sort(key=lambda r: (r[1] != 1, -r[4], -r[5], -r[6]))
-                    selected_bench = [r[0] for r in chosen]
-                    candidate_squad = list(first_xi) + selected_bench
-                    if sum(float(q.get('now_cost', 0) or 0) for q in candidate_squad) <= budget:
-                        squad = candidate_squad
-                        bench = selected_bench
-        # Bench reinvestment may acquire a better GW starter than the
-        # originally solved XI. Reconcile the FINAL 15 across every legal
-        # formation, rather than freezing the preliminary XI.
-        first_xi, bench, formation, _ = choose_best_weekly_xi(
-            squad, first_gw, min_midfielders=3, horizon_length=1,minimum_total_xp=weekly_raw_floor
-        )
-        frozen_free_hit_xi = list(first_xi)
-    else:
-        frozen_free_hit_xi = None
+    # [KEYWORD: FINAL_SQUAD_PRESERVES_CORE] The joint MILP already chooses all
+    # fifteen players. A separate bench rebuild used to replace proven players,
+    # undoing the squad constraints after a successful solve. Keep its legal
+    # final squad and use the shared selector only to arrange that squad's XI.
+    frozen_free_hit_xi=(list(first_xi) if len(target_gws)==1
+        and chip_schedule.get(first_gw)!='Bench Boost'
+        and not complete_user_owned_squad and not locked_player_ids else None)
 
     # Real, unweighted horizon XI + captain xP for audit/display.
     horizon_xp = 0.0
@@ -2973,10 +2936,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "close_call_policy": 'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
             "player_evidence_source": 'utils.shared_team_optimizer.player_selection_evidence',
             "close_call_evidence": close_call_selection_values(squad, target_gws[0])[1],
-            "single_week_reserve_leader_quota": (
-                'preference_only' if len(target_gws)==1 and chip_schedule.get(target_gws[0])!='Bench Boost'
-                else 'existing_horizon_policy'
-            ),
+            "single_week_reserve_leader_quota": 'enforced_for_all_horizons' if not complete_user_owned_squad else 'user_owned_squad_preserved',
+            "proven_core": {str(pos):{'minimum':core_targets[pos][1],
+                'selected':len(final_ids & ids),'rank_source':'full_unpruned_player_pool'}
+                for pos,ids in enforced_core_ids.items()},
         },
         "keeper_pair_audit": keeper_pair_audit,
         "keeper_planning_gws": keeper_future_gws,

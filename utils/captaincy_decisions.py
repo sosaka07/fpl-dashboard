@@ -156,6 +156,17 @@ def ranked(players, gw, strategy='Balanced', limit=None):
     result = []
     for player in players:
         p = player.to_dict() if hasattr(player,'to_dict') else dict(player)
+        # [KEYWORD: SPARSE_CAPTAINCY_INPUTS] DataFrame rows turn absent nested
+        # maps/lists into NaN floats. Normalize only the local copy before any
+        # profile, optimizer or matchup reader accesses these structured fields.
+        # Valid forecast components and canonical xP remain untouched.
+        for key in ('xp_components_by_gw','fixture_cs_prob_by_gw','upcoming_fixtures',
+                    'predicted_xp_by_gw','gw_xp_map','optimizer_xp_by_gw',
+                    'dynamic_opponent_fdr_by_gw','fixture_team_xg_by_gw','projected_opponent_xg_by_gw'):
+            if not isinstance(p.get(key),dict):p[key]={}
+        for key in ('xp_components_by_gw','upcoming_fixtures'):
+            p[key]={k:v for k,v in p[key].items() if isinstance(v,dict)}
+        if not isinstance(p.get('current_season_history'),list):p['current_season_history']=[]
         if str(p.get('status', 'a')).lower() in ('u','i','s'):
             continue
         m = _profile(p, gw)

@@ -19,6 +19,7 @@ Run with no command-line flags to open an interactive menu.
 
 Available command-line flags:
 - --skip-odds       Reuse existing market_odds.json instead of refreshing live odds.
+- --skip-fpl        Reuse cached FPL inputs/results throughout the pipeline.
 - --no-app          Run the model pipeline without launching Streamlit.
 
 Flags can still be combined directly from PowerShell, for example:
@@ -29,6 +30,8 @@ reuse an existing valid cache."""
 
 
 from __future__ import annotations
+
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
 
 import argparse
 import json
@@ -472,7 +475,7 @@ def archive_pipeline_team_snapshot(*, write_immutable_snapshot=True) -> str:
     if write_immutable_snapshot:
         archive_dir.mkdir(parents=True, exist_ok=True)
         if not archive_file.exists():
-            archive_file.write_text(json.dumps(snapshot, indent=2, ensure_ascii=False), encoding="utf-8")
+            _atomic_write_text(archive_file, json.dumps(snapshot, indent=2, ensure_ascii=False))
     else:
         snapshot['snapshot_role']='live_refresh_without_standalone_archive'
 
@@ -548,8 +551,7 @@ def archive_pipeline_team_snapshot(*, write_immutable_snapshot=True) -> str:
         gw_store["canonical"] = snapshot
     gw_store["run_count"] = int(gw_store.get("run_count", 0) or 0) + 1
 
-    with history_path.open("w", encoding="utf-8") as f:
-        json.dump(history, f, indent=2, ensure_ascii=False)
+    _atomic_write_json(history_path, history, indent=2, ensure_ascii=False)
 
     if rollover_frozen:
         frozen_label = ", ".join(f"GW{x}" for x in sorted(rollover_frozen))
@@ -656,6 +658,10 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--skip-fpl",action="store_true",
+        help="Skip all FPL API requests; use existing local features and actual results.",
+    )
+    parser.add_argument(
         "--no-app",
         action="store_true",
         help="Finish after gen_team.py instead of launching Streamlit.",
@@ -687,22 +693,24 @@ def interactive_menu(args: argparse.Namespace) -> argparse.Namespace:
         print("3. Run all without Streamlit        (--no-app)")
         print("4. Run without live odds or app     (--skip-odds --no-app)")
         print("5. Show command-line help")
+        print("6. Test with cached FPL + odds, no app (--skip-fpl --skip-odds --no-app)")
         print("0. Exit")
         print()
         print("Tip: you can still type any --flag combination directly in PowerShell.")
         print()
 
         try:
-            choice = input("Select an option [0-5]: ").strip()
+            choice = input("Select an option [0-6]: ").strip()
         except (EOFError, KeyboardInterrupt):
             print("\nPipeline cancelled.")
             raise SystemExit(0)
 
         presets = {
-            "1": (False, False),
-            "2": (True,  False),
-            "3": (False, True),
-            "4": (True,  True),
+            "1": (False, False, False),
+            "2": (True,  False, False),
+            "3": (False, True, False),
+            "4": (True,  True, False),
+            "6": (True, True, True),
         }
 
         if choice == "0":
@@ -725,15 +733,18 @@ def interactive_menu(args: argparse.Namespace) -> argparse.Namespace:
             print()
             print("Flags can be combined, e.g.:")
             print("python run_pipeline.py --skip-odds --no-app")
+            print("python run_pipeline.py --skip-fpl --skip-odds --no-app")
+            print("    Recompute from local FPL data; no FPL or odds requests.")
             print()
             input("Press Enter to return to the menu...")
             continue
 
         if choice not in presets:
-            print("Invalid selection. Choose a number from 0 to 5.")
+            print("Invalid selection. Choose a number from 0 to 6.")
             continue
 
-        skip_odds, no_app = presets[choice]
+        skip_odds, no_app, skip_fpl = presets[choice]
+        args.skip_fpl = skip_fpl
         args.skip_odds = skip_odds
         args.no_app = no_app
 
@@ -742,6 +753,7 @@ def interactive_menu(args: argparse.Namespace) -> argparse.Namespace:
         print("SELECTED PIPELINE MODE")
         divider("-")
         print(f"Live odds refresh : {'NO — use cache' if args.skip_odds else 'YES'}")
+        print(f"FPL API refresh   : {'NO — use cache' if args.skip_fpl else 'YES'}")
         print(f"Launch Streamlit  : {'NO' if args.no_app else 'YES'}")
         divider("-")
         return args
@@ -827,6 +839,7 @@ def main() -> None:
     heading("FPL PREDICTOR — WEEKLY PIPELINE")
     print(f"Project folder : {ROOT}", flush=True)
     print(f"Python         : {python}", flush=True)
+    print(f"FPL data       : {'CACHED — no FPL requests' if args.skip_fpl else 'LIVE'}",flush=True)
     print(
         f"Odds refresh   : {'SKIPPED — cached market_odds.json' if args.skip_odds else 'YES'}",
         flush=True,
@@ -850,19 +863,21 @@ def main() -> None:
     # 1. OFFICIAL FPL DATA + ACTUAL RESULTS
     # -------------------------------------------------------------------------
     before_features = file_signature(FEATURES_FILE)
-    run_step(
-        step,
-        total_steps,
-        "Fetch official FPL data and archive completed results",
-        [python, "fetch_fpl_data.py"],
-    )
+    # [KEYWORD: CACHED_FPL_PIPELINE] Explicit local mode applies to every FPL
+    # consumer, not only the first fetch. Validate caches; never silently fetch.
+    if args.skip_fpl:
+        ensure_required_files((FEATURES_FILE,'fpl_actual_history_26_27.json','fixture_prediction_history.json'))
+        print(f'[{step}/{total_steps}] FPL fetch SKIPPED — using cached features/results. New results, injuries and prices are not fetched.',flush=True)
+    else:
+        run_step(step,total_steps,"Fetch official FPL data and archive completed results",
+                 [python,"fetch_fpl_data.py"])
     validate_or_stop(
         FEATURES_FILE,
         "Official FPL data",
         expected_type=list,
         min_items=1,
         previous_signature=before_features,
-        require_changed=True,
+        require_changed=not args.skip_fpl,
     )
     step += 1
 
@@ -982,7 +997,7 @@ def main() -> None:
         step,
         total_steps,
         "Update Dynamic FDR / team-strength ratings",
-        [python, "dynamic_fdr.py"],
+        [python, "dynamic_fdr.py"]+(['--local-only'] if args.skip_fpl else []),
     )
     validate_or_stop(
         DYNAMIC_FDR_FILE,
@@ -1004,7 +1019,7 @@ def main() -> None:
         step,
         total_steps,
         "Update fixture-model calibration / learning",
-        [python, "update_fixture_calibration.py"],
+        [python, "update_fixture_calibration.py"]+(['--local-only'] if args.skip_fpl else []),
     )
     validate_or_stop(
         FIXTURE_CALIBRATION_FILE,
@@ -1052,7 +1067,7 @@ def main() -> None:
         step,
         total_steps,
         "Generate next-GW fixture predictions",
-        [python, "predict_fixtures.py"],
+        [python, "predict_fixtures.py"]+(['--local-only'] if args.skip_fpl else []),
     )
     validate_or_stop(
         FIXTURE_PREDICTIONS_FILE,

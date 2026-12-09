@@ -4,6 +4,8 @@ This module creates population-level calibration diagnostics from pre-deadline
 predictions and official actuals. Early-season evidence is deliberately gated so
 one or two Gameweeks cannot aggressively retune the model."""
 
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
+
 
 import json
 import math
@@ -1700,13 +1702,7 @@ def main():
         "season_to_date": season_to_date,
     }
 
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(
-            output,
-            f,
-            indent=2,
-            ensure_ascii=False,
-        )
+    _atomic_write_json(OUTPUT_FILE, output, indent=2, ensure_ascii=False)
 
     print()
     print(f"Saved calibration audit -> {OUTPUT_FILE}")

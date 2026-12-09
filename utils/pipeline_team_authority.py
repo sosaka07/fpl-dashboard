@@ -1,4 +1,6 @@
 """Publish the pipeline team using the same shared MILP as the Team page."""
+
+from utils.common import atomic_write_json as _atomic_write_json, atomic_write_text as _atomic_write_text
 import json
 from pathlib import Path
 from utils.shared_team_optimizer import load_all_players, solve_joint_squad_and_xi,choose_model_captain
@@ -37,6 +39,6 @@ def build_shared_optimal_squad():
         'selection_policy_note': 'Bounded involvement preference; close same-position calls use minutes, repeatable xGI and position-specific opponent context. Published xP is unchanged; totals use the selected captain.',
         'source_gameweek': gw, 'source': 'utils.shared_team_optimizer',
     }
-    (root / 'fpl_optimal_team.json').write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
+    _atomic_write_text(root / 'fpl_optimal_team.json', json.dumps(output, ensure_ascii=False, indent=2))
     print(f"GW{gw} shared optimizer: {output['formation']} £{output['squad_cost']}m {output['captain_adjusted_total_xp']} xP")
     return output

@@ -19,6 +19,8 @@ alternative and leave the existing fixture model as the active selector.
 """
 from __future__ import annotations
 
+from utils.common import atomic_write_text as _atomic_write_text
+
 import csv
 import json
 import math
@@ -262,14 +264,14 @@ def main():
         "skipped":skipped,
         "reason":"Passed development and chronological holdout tests" if accepted else "Failed minimum sample or validation criteria; existing selector retained"
     }
-    OUTPUT.write_text(json.dumps(payload, indent=2)+"\n", encoding="utf-8")
+    _atomic_write_text(OUTPUT, json.dumps(payload, indent=2)+"\n")
     report={"version":1,"purpose":"scoreline-only diagnostic; no fixture or player xG model refit",
             "causality":"immutable snapshots saved strictly before official kickoff",
             "selection_gate_active":accepted,"development":dev,"holdout":holdout,
             "overall":overall,"weekly":{str(gw):summarize([r for r in records if r["gameweek"]==gw]) for gw in weeks},
             "future_scoreline_preview":preview_upcoming(),"skipped":skipped,
             "note":"GW10 preview reuses saved xG and outcome; recomputing pipeline may change its underlying inputs. Top-three are conditional on chosen outcome, not probabilities of the entire match."}
-    REPORT.write_text(json.dumps(report,indent=2)+"\n", encoding="utf-8")
+    _atomic_write_text(REPORT, json.dumps(report,indent=2)+"\n")
     with ROWS.open("w",newline="",encoding="utf-8") as f:
         fields=["gameweek","home_team","away_team","original","alternative","actual","original_exact","alternate_exact","alternative_top3_exact","original_goals_abs","alternate_goals_abs","xg_home","xg_away"]
         writer=csv.DictWriter(f,fieldnames=fields,extrasaction="ignore");writer.writeheader();writer.writerows(records)
