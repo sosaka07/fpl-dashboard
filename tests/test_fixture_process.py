@@ -34,6 +34,31 @@ class ProcessTests(unittest.TestCase):
         for bad in (0,float('nan'),4):
             with self.assertRaises(ValueError):fit_strength(matches,current_season_weight=bad)
 
+    def test_joint_venue_refit_retains_current_season_authority(self):
+        from datetime import datetime,timedelta,timezone
+        from models.fixture_venue import fit_joint_venue,joint_venue_rates
+        start=datetime(2025,8,1,tzinfo=timezone.utc)
+        matches=[]
+        for i in range(40):
+            current=i>=30;home_a=i%2==0
+            ga,gb=(3,0) if current else (0,2)
+            matches.append(dict(season=int(current),gw=i+1,
+                home='a' if home_a else 'b',away='b' if home_a else 'a',
+                hg=ga if home_a else gb,ag=gb if home_a else ga,
+                date=(start+timedelta(days=i)).isoformat()))
+        baseline=fit_strength(matches)
+        original=copy.deepcopy(baseline)
+        neutral=fit_joint_venue(matches,baseline)
+        explicit=fit_joint_venue(matches,{**baseline,'current_season_weight':1.})
+        np.testing.assert_array_equal(joint_venue_rates(neutral,'a','b'),
+                                      joint_venue_rates(explicit,'a','b'))
+        weighted=fit_joint_venue(matches,{**baseline,'current_season_weight':3.})
+        self.assertGreater(joint_venue_rates(weighted,'a','b')[0],
+                           joint_venue_rates(neutral,'a','b')[0]+.01)
+        self.assertEqual(baseline,original)
+        with self.assertRaises(ValueError):
+            fit_joint_venue(matches,{**baseline,'current_season_weight':float('nan')})
+
 
 class DefenderRecencyTests(unittest.TestCase):
     def test_one_spike_cannot_create_a_recency_premium(self):

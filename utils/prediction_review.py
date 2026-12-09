@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from dynamic_fdr import normalize_team_name
 from utils.matchup_context import completed_results
+from utils.prediction_archive import gameweek_cutoff, select_player_snapshot
 
 
 def read_json(root, name, default):
@@ -42,10 +43,12 @@ def gameweek_review(gw, root=Path('.')):
         result = r.get('actual') or {}
         if result.get('finished') is True and result.get('home_goals') is not None and result.get('away_goals') is not None:
             finished[(normalize_team_name(r['home_team']),normalize_team_name(r['away_team']))] = (result['home_goals'],result['away_goals'])
-    cutoffs = [r.get('actual', {}).get('kickoff_time') for r in bucket.values()]
-    cutoffs = [c for c in cutoffs if c]
-    cutoff = min(cutoffs) if cutoffs else None
-    snapshot = last_snapshot([player_bucket.get(k) for k in ('canonical','latest')], cutoff)
+    # [KEYWORD: REVIEW_SAME_DEADLINE_AS_CALIBRATION] A rerun between the FPL
+    # deadline and kickoff is not the manager's original selection evidence.
+    # Reuse the production calibration selector, including verified reruns.
+    cutoff_time = gameweek_cutoff(bucket)
+    cutoff = cutoff_time.isoformat() if cutoff_time else None
+    snapshot = select_player_snapshot(player_bucket, bucket)
     players = (snapshot or {}).get('players', {})
     teams = {t for fixture in finished for t in fixture}
     rows = []
@@ -110,7 +113,34 @@ def gameweek_review(gw, root=Path('.')):
                                 'Actual captain pts':points.get(str(order[0]['id'])) if eligible else None,
                                 'Saved at UTC':saved.get('saved_at_utc'),
                                 'Timing':'Verified before first kickoff' if eligible else 'Unverified or late; excluded from grading'})
+    # [KEYWORD: XI_AND_CAPTAIN_ERROR_ATTRIBUTION] Grade the frozen decision,
+    # not today's optimal team. Do not invent autosubs for non-appearances.
+    team_bucket = read_json(root,'fpl_prediction_history.json',{}).get(str(gw),{})
+    team_snapshot = select_player_snapshot(team_bucket,bucket) or {}
+    team_review = {'status':'no_verified_pre_deadline_team'}
+    xi = team_snapshot.get('starting_xi') or []
+    if len(xi)==11:
+        actual_xi = [actual.get(str(p.get('id'))) for p in xi]
+        complete = all(a and normalize_team_name(a.get('team_name')) in teams for a in actual_xi)
+        played = complete and all(float(a.get('minutes',0) or 0)>0 for a in actual_xi)
+        team_review = {'status':'complete' if played else 'pending_results_or_autosub_evaluation',
+                       'snapshot_saved_at':team_snapshot.get('saved_at_utc'),
+                       'captain':team_snapshot.get('captain_name')}
+        if played:
+            actual_captain = actual.get(str(team_snapshot.get('captain_id')))
+            if actual_captain:
+                base = sum(float(a.get('total_points',0) or 0) for a in actual_xi)
+                predicted_base = float(team_snapshot.get('base_xi_xp',0) or 0)
+                predicted_captain = float(team_snapshot.get('captain_xp',0) or 0)
+                extra = float(actual_captain.get('total_points',0) or 0)
+                team_review.update(predicted_base_xp=predicted_base, actual_base_points=base,
+                                   base_error=round(base-predicted_base,3),
+                                   predicted_captain_extra=predicted_captain, actual_captain_extra=extra,
+                                   captain_error=round(extra-predicted_captain,3),
+                                   predicted_total=round(predicted_base+predicted_captain,3),
+                                   actual_total=base+extra,
+                                   total_error=round(base+extra-predicted_base-predicted_captain,3))
     return {'gw':gw,'completed_fixtures':len(finished),'scheduled_fixtures':len(bucket),
             'snapshot_saved_at':(snapshot or {}).get('saved_at_utc'),
             'players':ranked,'fixtures':fixtures,'captain_xp_order':captain,
-            'recorded_captain_comparisons':comparisons}
+            'recorded_captain_comparisons':comparisons,'team_review':team_review}

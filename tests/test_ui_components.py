@@ -44,13 +44,43 @@ class SharedComponentTests(unittest.TestCase):
         self.assertNotIn('<script>',target.html)
         self.assertIn('data-fpl-shared-table="true"',target.html)
         self.assertIn('aria-sort="none"',target.html)
-        self.assertIn('history-mobile-card',target.html)
+        self.assertIn('history-mobile-direct-table',target.html)
+        self.assertNotIn('<article class="history-mobile-card"',target.html)
+        self.assertIn('--neo-table-max-height:300px',target.html)
         self.assertIn('—',target.html)
 
     def test_empty_table_has_same_feedback_for_all_callers(self):
         target=OutputTarget();render_neo_table([],target=target,empty_message='Empty')
         self.assertEqual(target.messages,['Empty'])
         self.assertEqual(target.html,'')
+
+    def test_transfer_renderer_emits_one_table_after_horizon_changes(self):
+        # Execute the actual renderer without importing the page's app/model
+        # side effects. A CSS-only hide is insufficient: emit one table total.
+        import ast
+        from pathlib import Path
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+        page=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        function=next(n for n in page.body if isinstance(n,ast.FunctionDef)
+                      and n.name=='render_sortable_transfer_table')
+        surface=Mock()
+        surface.container.side_effect=lambda **kw:nullcontext()
+        duplicate_renderer=Mock(side_effect=AssertionError('Second table rendered'))
+        scope=dict(st=surface,pd=pd,_TRANSFER_TABLE_INSTANCE=0,
+                   render_neo_table=duplicate_renderer)
+        exec(compile(ast.Module(body=[function],type_ignores=[]),'transfer_renderer','exec'),scope)
+        for weeks in ([15],list(range(15,20))):
+            surface.reset_mock()
+            source=pd.DataFrame({'GW':weeks,'Recommendation':['Roll']*len(weeks)})
+            original=source.copy(deep=True)
+            scope['render_sortable_transfer_table'](source,height=300)
+            surface.iframe.assert_called_once()
+            markup=surface.iframe.call_args.args[0]
+            self.assertEqual(markup.count('<table '),1)
+            self.assertIn('overflow: auto',markup)
+            duplicate_renderer.assert_not_called()
+            assert_frame_equal(source,original)
 
 
 if __name__=='__main__': unittest.main()

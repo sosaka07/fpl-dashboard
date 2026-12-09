@@ -15,7 +15,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, opponent_defence
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v41'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v43_keeper_authority'
 
 # [KEYWORD: BOUNDED_MANAGER_PREFERENCE] Decision preferences, not calibrated
 # points. No names, clubs or formations are prescribed. Protect the raw XI +
@@ -80,19 +80,30 @@ def player_selection_evidence(player, pool, gws):
     fixtures = [fdr(g) for g in gws[:3]]
     profile = close_call_profile(player, gws[0], records=())
     repeated_blanks = len(recent) >= 2 and all(float(r.get('total_points', 0) or 0) <= 2 for r in recent[-2:])
+    consecutive_blanks = 0
+    for row in reversed(recent):
+        if float(row.get('total_points',0) or 0)>2:
+            break
+        consecutive_blanks += 1
     gi = profile['repeatable_xgi90']
     # [KEYWORD: OWNED_CORE_NOT_WEEKLY_TARGET] Season totals are corroboration,
     # never a quota or xP boost. Two blanks need role/process deterioration too.
     process_weak = gi is not None and gi < .15 and position in (3, 4)
-    repair = (not fit or minutes < 55 or (repeated_blanks and (minutes < 72 or process_weak)))
+    # [KEYWORD: SUSTAINED_ATTACKER_BLANK_REVIEW] Normal minutes must not hide
+    # three consecutive low returns. This is a repair priority, not a change
+    # to forecast xP or an automatic sale: a legal positive upgrade is required.
+    sustained_attack_blank = position in (3,4) and consecutive_blanks >= 3
+    repair = (not fit or minutes < 55 or sustained_attack_blank
+              or (repeated_blanks and (minutes < 72 or process_weak)))
     proven = len(history) >= 3 and points > 0 and rank <= {1:2, 2:5, 3:5, 4:3}.get(position, 0)
     core = proven and fit and minutes >= 75 and not repair
     form = float(player.get('form', 0) or 0)
-    incoming_good = (fit and minutes >= 75 and fixtures[0] <= 3.25
+    incoming_good = (fit and not repair and minutes >= 75 and fixtures[0] <= 3.25
                      and sum(fixtures)/len(fixtures) <= 3.6 and len(history) >= 3
                      and (form >= 4 or (gi is not None and gi >= .25)))
     return {'season_position_rank':rank, 'proven_core':core, 'repair_priority':repair,
             'repeated_blanks':repeated_blanks, 'expected_minutes':minutes,
+            'consecutive_blanks':consecutive_blanks,
             'repeatable_xgi90':gi, 'upcoming_fdr':fixtures, 'incoming_good':incoming_good,
             'benchable_fixture':core and fixtures[0] >= 3.5 and any(f <= 3.25 for f in fixtures[1:])}
 
@@ -2199,6 +2210,25 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     for pos, required in [(1,2),(2,5),(3,5),(4,3)]:
         coeff = np.zeros(total_vars); coeff[squad_slice] = pos_masks[pos]
         add_row(coeff, required, required)
+
+    # [KEYWORD: OWNED_KEEPER_PUBLISHED_XP_AUTHORITY] The horizon MILP must
+    # agree with the shared fixed-squad selector: with two owned keepers, start
+    # the higher published weekly xP. Keeper-planning/form preferences cannot
+    # quietly reverse it. One bound per keeper avoids quadratic pair rows.
+    if risk_preference == 'standard':
+        keeper_indices = [i for i,p in enumerate(players) if p.get('element_type')==1]
+        for gi,gw in enumerate(target_gws):
+            if chip_schedule.get(gw)=='Bench Boost':
+                continue
+            maximum = max((float(xp_by_gw[gi,i]) for i in keeper_indices),default=0.)
+            if maximum<=0:
+                continue
+            for i in keeper_indices:
+                coeff=np.zeros(total_vars)
+                for j in keeper_indices:
+                    coeff[starter_offset+gi*n+j]=xp_by_gw[gi,j]
+                coeff[i]-=maximum
+                add_row(coeff,float(xp_by_gw[gi,i])-maximum-1e-8,np.inf)
 
     # Season-leader checklist: select the established top-scoring core within
     # each position. Unlike a fixed-name list, this updates automatically each

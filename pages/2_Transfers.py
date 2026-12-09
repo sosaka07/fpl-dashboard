@@ -2426,6 +2426,9 @@ def render_sortable_transfer_table(
 
     with st.container(key=f"transfer_predictions_style_table_{_TRANSFER_TABLE_INSTANCE}"):
         st.iframe(full_html, height=int(height))
+    # [KEYWORD: SINGLE_TRANSFER_TABLE_RENDER] The same sortable, touch-scrollable
+    # iframe serves every viewport. Do not emit a second device-specific copy:
+    # container visibility overrides can otherwise expose both after reruns.
 
 def load_players():
     # Single authoritative source. Never fall back to an old numbered export,
@@ -7459,9 +7462,8 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
     if len(my_squad) == 15:
         st.markdown("### 🧭 Squad Decision Board")
         st.caption(
-            f"Keep / Hold / Sell assessment for GW{target_gws[0]}–GW{target_gws[-1]} "
-            "using your existing xP, form, minutes, availability, fixtures and squad role. "
-            "A SELL-labelled DEADSPOT is a low-priority bench enabler; a SELL-labelled BENCH COVER remains a real repair candidate."
+            f"GW{target_gws[0]}–GW{target_gws[-1]} · xP, form, minutes and fixtures. "
+            "Starting-XI repairs take priority over bench-only sales."
         )
 
         board = [
@@ -7505,28 +7507,28 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         hold_df = _decision_df("HOLD")
         sell_df = _decision_df("SELL")
 
-        keep_col, hold_col, sell_col = st.columns(3)
-        with keep_col:
-            with st.container(key="transfer_decision_keep"):
-                st.markdown(f"#### ✅ Keep ({len(keep_df)})")
-                if keep_df.empty:
-                    st.caption("No players classified as Keep.")
-                else:
-                    render_neo_table(keep_df, max_height=380, compact=True, extra_class="transfer-decision-table")
-        with hold_col:
-            with st.container(key="transfer_decision_hold"):
-                st.markdown(f"#### 🟠 Hold / Monitor ({len(hold_df)})")
-                if hold_df.empty:
-                    st.caption("No players classified as Hold / Monitor.")
-                else:
-                    render_neo_table(hold_df, max_height=380, compact=True, extra_class="transfer-decision-table")
-        with sell_col:
-            with st.container(key="transfer_decision_sell"):
-                st.markdown(f"#### 🔴 Sell ({len(sell_df)})")
-                if sell_df.empty:
-                    st.caption("No immediate Sell candidates.")
-                else:
-                    render_neo_table(sell_df, max_height=380, compact=True, extra_class="transfer-decision-table")
+        # [KEYWORD: COMPACT_MOBILE_DECISION_BOARD] One category-filtered board on
+        # every device; never render a second desktop copy below the same data.
+        with st.container(key="transfer_decision_board"):
+            selected = st.segmented_control(
+                "Squad decisions", ["All", "Keep", "Hold", "Sell"], default="All",
+                required=True, key="transfer_decision_mobile_filter",
+                format_func=lambda value: f"{value} ({len(board) if value=='All' else sum(item.get('decision')==value.upper() for item in board)})",
+                label_visibility="collapsed", width="stretch", wrap=False,
+            )
+            frames = [frame.assign(Decision=label) for frame,label in
+                      ((keep_df,"Keep"),(hold_df,"Hold"),(sell_df,"Sell")) if not frame.empty]
+            mobile_board = pd.concat(frames,ignore_index=True) if frames else pd.DataFrame()
+            if not mobile_board.empty:
+                if selected and selected != "All":
+                    mobile_board = mobile_board[mobile_board["Decision"]==selected]
+                compact_board = mobile_board.rename(columns={"Horizon xP":"xP","Next opp":"Next"})
+                render_neo_table(compact_board[["Player","Decision","xP","Next"]],
+                                 max_height=320, compact=False, extra_class="transfer-decision-mobile-table")
+                with st.expander("Reasons, minutes and replacements"):
+                    render_neo_table(mobile_board,max_height=330,compact=True)
+            else:
+                st.caption("No players in this category.")
 
         st.divider()
 
@@ -7734,7 +7736,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             progress_text.caption("Transfer route complete")
         st.session_state["transfer_route"] = route
         st.session_state["transfer_route_signature"] = (
-            "shared_xp_accounting_v41",
+            "shared_xp_accounting_v43_keeper_authority",
             os.path.getmtime("fpl_predictions_latest.json"),
             tuple(sorted(player_key(p) for p in my_squad)),
             tuple(target_gws),
@@ -7832,7 +7834,7 @@ shadow_hit_advantage = 0.0
 route = st.session_state.get("transfer_route") if transfer_chip_mode == 'Normal transfers' else None
 signature = st.session_state.get("transfer_route_signature")
 current_signature = (
-    "shared_xp_accounting_v41",
+    "shared_xp_accounting_v43_keeper_authority",
     os.path.getmtime("fpl_predictions_latest.json"),
     tuple(sorted(player_key(p) for p in my_squad)),
     tuple(target_gws),

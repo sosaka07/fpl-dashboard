@@ -211,6 +211,27 @@ class OptimizerPolicyTests(unittest.TestCase):
         self.assertEqual(choose_model_captain([a,b],12)['id'],1)
 
 
+class KeeperAuthorityTests(unittest.TestCase):
+    def test_owned_keeper_rotation_follows_published_xp_in_each_week(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        raw=json.loads(Path('fpl_optimal_team.json').read_text(encoding='utf8'))['squad']
+        gws=[15,16];pool=load_all_players(raw,gws)
+        keepers=[p for p in pool if p['element_type']==1]
+        self.assertEqual(len(keepers),2)
+        for p in pool:
+            p.update(expected_minutes=85.,availability_multiplier=1.,status='a')
+            for mapping in ('gw_xp_map','optimizer_gw_xp_map','predicted_xp_by_gw','optimizer_xp_by_gw'):
+                p[mapping]={f'GW{g}':(8. if p['element_type']==3 else 2.) for g in gws}
+        for index,p in enumerate(keepers):
+            for mapping in ('gw_xp_map','optimizer_gw_xp_map','predicted_xp_by_gw','optimizer_xp_by_gw'):
+                p[mapping]={'GW15':4.05 if index==0 else 4.,'GW16':4. if index==0 else 4.05}
+        result,error=solve_joint_squad_and_xi(pool,gws,locked_player_ids=[p['id'] for p in pool],budget=1100)
+        self.assertIsNone(error)
+        for index,gw in enumerate(gws):
+            self.assertIn(keepers[index]['id'],result['weekly_xi_ids'][f'GW{gw}'])
+            self.assertEqual(weekly_lineup_projection(pool,gw)['xi'][0]['id'],keepers[index]['id'])
+
+
 class SingleWeekBenchBudgetTests(unittest.TestCase):
     def test_reserve_season_leader_quota_cannot_block_a_starting_upgrade(self):
         # Three expensive defenders lead season totals but offer little in this

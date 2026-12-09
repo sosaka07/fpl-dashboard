@@ -587,5 +587,39 @@
       0.004638915642185226
     ]
   },
-  "training_target_gw": 11
+  "training_target_gw": 11,
+  "score_selection": "outcome_conditioned",
+  "score_selection_start_gw": 15,
+  "score_selection_validation": {
+    "type": "chronological_reconstruction_not_prospective",
+    "evaluated_through_gw": 14,
+    "development": {
+      "gameweeks": [
+        1,
+        10
+      ],
+      "fixtures": 100,
+      "baseline_exact": 11,
+      "candidate_exact": 11
+    },
+    "later_check": {
+      "gameweeks": [
+        11,
+        14
+      ],
+      "fixtures": 40,
+      "baseline_exact": 3,
+      "candidate_exact": 7
+    },
+    "unchanged": [
+      "joint_score_grid",
+      "hda_probabilities",
+      "winner_accuracy",
+      "xg",
+      "clean_sheets",
+      "gc_penalties"
+    ],
+    "note": "Exact-score decoder only; no claim of improved probability forecasts or player xP. GW1 replay has no archived market inputs.",
+    "status": "research_only; default withdrawn after review; not an improvement to underlying probabilities"
+  }
 }

@@ -10,6 +10,62 @@ from models.fixture_outcomes import fit_outcomes,predict_outcomes,blend_outcome_
 
 
 class OutcomeTests(unittest.TestCase):
+    def test_venue_context_is_causal_neutral_and_coherent(self):
+        from models.fixture_process import (venue_result_profiles,venue_context_features,
+            fit_venue_context_response,apply_venue_context_response)
+        records=self.learned_records()
+        for r in records:
+            r['candidates']={'established':r['base']}
+        earlier=venue_result_profiles(records,6)
+        future={'round':99,'home':'a','away':'b','hg':20,'ag':0,
+                'candidates':{'established':{'probs':[.4,.3,.3]}}}
+        self.assertEqual(earlier,venue_result_profiles(records+[future],6))
+        self.assertEqual(venue_context_features({}, {},'A','B'),[0.,0.,0.,0.,0.])
+        for r in records:
+            prior=venue_result_profiles(records,r['round'])
+            r['venue_context_features']=venue_context_features(prior,{},r['home'],r['away'])
+        fitted=fit_venue_context_response(records)
+        self.assertEqual(fitted,fit_venue_context_response(records))
+        self.assertIsNone(fit_venue_context_response(records[:10]))
+        grid=score_grid(1.4,1.1);original=grid.copy()
+        extreme={'a':{'all':[.9,.9,99.],'home':[1.,1.,99.]},
+                 'b':{'all':[-.9,.9,99.],'away':[-1.,1.,99.]}}
+        changed=apply_venue_context_response(grid,{**fitted,'coefficients':[2.]*5},extreme,{},'a','b')
+        self.assertAlmostEqual(changed.sum(),1.)
+        self.assertTrue((changed>=0).all())
+        self.assertLessEqual(float(np.max(abs(hda(changed)-hda(grid)))),.05000001)
+        np.testing.assert_array_equal(grid,original)
+        # Rescaling outcome regions keeps each conditional score shape intact.
+        self.assertAlmostEqual(changed[2,1]/changed[1,0],grid[2,1]/grid[1,0])
+        with self.assertRaises(ValueError):
+            apply_venue_context_response(grid,{**fitted,'coefficients':[3.]*5},extreme,{},'a','b')
+
+    def test_venue_form_values_a_win_against_a_stronger_forecast_more(self):
+        from models.fixture_process import venue_result_profiles
+        records=[dict(round=1,home='favoured',away='other1',hg=1,ag=0,
+                      candidates={'established':{'probs':[.8,.1,.1]}}),
+                 dict(round=1,home='underdog',away='other2',hg=1,ag=0,
+                      candidates={'established':{'probs':[.2,.2,.6]}})]
+        profiles=venue_result_profiles(records,2)
+        self.assertGreater(profiles['underdog']['home'][0],profiles['favoured']['home'][0])
+        # The four-game prior prevents one upset becoming a large form premium.
+        self.assertLess(profiles['underdog']['home'][0],.2)
+
+    def test_source_candidates_cover_rates_and_probabilities_without_changing_baseline(self):
+        from models.fixture_outcomes import dynamic_recipe_family,configure_recipe
+        recipes=dynamic_recipe_family(.5,.5)
+        self.assertEqual(recipes['established']['rate_weight'],.5)
+        self.assertEqual(recipes['established']['outcome_weight'],.5)
+        self.assertEqual(recipes['less_rate_market']['rate_weight'],.25)
+        self.assertEqual(recipes['less_rate_market']['outcome_weight'],.5)
+        recipe=recipes['football_only']
+        self.assertEqual((recipe['rate_weight'],recipe['outcome_weight']),(0.,0.))
+        base={'baseline':0.,'home_advantage':.2,'attack':{},'defence':{},'rho':0.}
+        model=configure_recipe(base,recipe)
+        # The football-only challenger must ignore both odds inputs entirely.
+        a=forecast(model,'A','B',[4.,.2],[.9,.05,.05],model['rate_weight'],model['outcome_weight'])
+        b=forecast(base,'A','B')
+        np.testing.assert_allclose(a,b)
     @staticmethod
     def learned_records():
         records=[];grid=score_grid(1.4,1.1)

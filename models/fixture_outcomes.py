@@ -135,6 +135,13 @@ def dynamic_recipe_family(rate_weight=.5,outcome_weight=.5):
         'near_tie':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,'tiebreaker':True},
         'less_outcome_market':{'rate_weight':rate_weight,'outcome_weight':max(0.,outcome_weight-.25),'tiebreaker':False},
         'more_outcome_market':{'rate_weight':rate_weight,'outcome_weight':min(1.,outcome_weight+.25),'tiebreaker':False},
+        # [KEYWORD: SOURCE_RELIABILITY_CANDIDATES] Previously the selector could
+        # change outcome odds but not their influence on goal rates. Keep two
+        # fixed alternatives so source reliability is tested on BOTH channels.
+        # No automatic switch: the same earlier-development/later-check gate applies.
+        'less_rate_market':{'rate_weight':max(0.,rate_weight-.25),'outcome_weight':outcome_weight,'tiebreaker':False},
+        'football_only':{'rate_weight':0.,'outcome_weight':0.,'tiebreaker':False},
+        'venue_context':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,'tiebreaker':False,'venue_context':True},
         'allocation_8':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,'tiebreaker':False,'allocation_concentration':8.},
         'allocation_20':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,'tiebreaker':False,'allocation_concentration':20.},
         'score_shape_half':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,'tiebreaker':False,'conditional_score_share':.5},
@@ -145,10 +152,12 @@ def dynamic_recipe_family(rate_weight=.5,outcome_weight=.5):
     }
 
 
-def configure_recipe(base,recipe,*,outcome_policy=None,draw_response=None,recent_response=None,profiles=None,score_response=None):
+def configure_recipe(base,recipe,*,outcome_policy=None,draw_response=None,recent_response=None,profiles=None,score_response=None,
+                     venue_response=None,result_profiles=None):
     """One construction path shared by chronological replay and production."""
     optional=('outcome_tiebreaker','allocation_concentration','conditional_score_share',
-              'draw_response','recent_response','recent_profiles','ensemble_components','score_error_response')
+              'draw_response','recent_response','recent_profiles','ensemble_components','score_error_response',
+              'venue_context_response','venue_result_profiles')
     model={k:v for k,v in base.items() if k not in optional}
     model.update(allocation_concentration=recipe.get('allocation_concentration',0.),
                  conditional_score_share=recipe.get('conditional_score_share',0.),
@@ -158,4 +167,7 @@ def configure_recipe(base,recipe,*,outcome_policy=None,draw_response=None,recent
     if recipe.get('recent_response') and recent_response:
         model.update(recent_response=recent_response,recent_profiles=profiles or {})
     if recipe.get('score_error_response') and score_response:model['score_error_response']=score_response
+    if recipe.get('venue_context') and venue_response:
+        model.update(venue_context_response=venue_response,venue_result_profiles=result_profiles or {},
+                     recent_profiles=profiles or {})
     return model

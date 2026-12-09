@@ -68,6 +68,13 @@ def fit_joint_venue(matches, baseline, venue_ridge=36.0):
     hg = np.array([r['hg'] for r in matches]); ag = np.array([r['ag'] for r in matches])
     dates = np.array([datetime.fromisoformat(r['date'].replace('Z','+00:00')).timestamp()/86400 for r in matches])
     weights = np.exp2(-(dates.max()-dates)/float(baseline['half_life']))
+    # [KEYWORD: VENUE_PRESERVES_SEASON_WEIGHTS] Joint venue refitting must
+    # retain the baseline's season authority. Otherwise a chance/form model
+    # fitted with extra current-season evidence silently reverts to 1x here.
+    current_weight=float(baseline.get('current_season_weight',1.))
+    if not math.isfinite(current_weight) or not 1<=current_weight<=3:
+        raise ValueError('Current-season weight must be between 1 and 3')
+    weights *= np.array([current_weight if r['season']==1 else 1. for r in matches])
     ridge = float(baseline['ridge'])
     def objective(x):
         attack, defence, va, vd = (x[2+j*n:2+(j+1)*n] for j in range(4))

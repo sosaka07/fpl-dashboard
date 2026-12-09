@@ -45,6 +45,38 @@ class ReviewTests(unittest.TestCase):
         earlier={'saved_at_utc':'2026-11-02T12:59:00+01:00'}
         self.assertEqual(last_snapshot([earlier], '2026-11-02T12:00:00Z'), earlier)
 
+    def test_deadline_selector_and_captain_error_attribution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            early='2026-11-01T10:00:00Z'
+            late='2026-11-02T11:30:00Z'
+            players={str(i):dict(id=i,web_name=str(i),team_name='A',predicted_xp=5,expected_minutes=90)
+                     for i in range(1,12)}
+            snapshot=dict(saved_at_utc=early,players=players)
+            self.write(root,'player_prediction_history.json',{'1':dict(canonical=snapshot,
+                       latest=dict(saved_at_utc=late,players={}))})
+            self.write(root,'fixture_prediction_history.json',{'1':{'a_b':dict(home_team='A',away_team='B',
+                deadline_time='2026-11-02T11:00:00Z',actual=dict(finished=True,
+                kickoff_time='2026-11-02T12:00:00Z',home_goals=1,away_goals=0))}})
+            actual={str(i):dict(id=i,web_name=str(i),team_name='A',minutes=90,total_points=6) for i in range(1,12)}
+            actual['1']['total_points']=2
+            self.write(root,'fpl_actual_history_26_27.json',{'1':actual})
+            team=dict(saved_at_utc=early,starting_xi=list(players.values()),base_xi_xp=55,
+                      captain_id=1,captain_name='1',captain_xp=6)
+            self.write(root,'fpl_prediction_history.json',{'1':dict(canonical=team)})
+            before={p.name:p.read_bytes() for p in root.glob('*.json')}
+            result=gameweek_review(1,root)
+            self.assertEqual(result['snapshot_saved_at'],early)
+            self.assertEqual(result['team_review']['actual_base_points'],62)
+            self.assertEqual(result['team_review']['base_error'],7)
+            self.assertEqual(result['team_review']['captain_error'],-4)
+            self.assertEqual(result['team_review']['total_error'],3)
+            self.assertIsInstance(result['captain_xp_order'],list)
+            self.assertEqual(before,{p.name:p.read_bytes() for p in root.glob('*.json')})
+            actual['2']['minutes']=0
+            self.write(root,'fpl_actual_history_26_27.json',{'1':actual})
+            self.assertNotIn('actual_total',gameweek_review(1,root)['team_review'])
+
     def test_recording_preserves_first_order_and_rejects_completed_week(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

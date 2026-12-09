@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 
 # [KEYWORD: LEARNING_CACHE_VERSION] Bump when selection/gate logic changes;
 # candidate values and data are also fingerprinted before reusing any decision.
-DYNAMIC_LEARNING_VERSION='causal_candidate_controller_v4'
+DYNAMIC_LEARNING_VERSION='causal_candidate_controller_v6'
 
 
 def select_dynamic_recipe(evaluations,target_gw):
@@ -95,7 +95,9 @@ def select_weighted_recipe(evaluations,target_round,fallback):
     val=[r for r in prior if r['round'] in validation_rounds]
     if len(dev)<60 or len(val)<20:return fallback
     incumbent=fallback['recipe']
-    names=list(dict.fromkeys([incumbent,'score_shape_half_near_tie','draw_score_shape','recent_score_shape','error_score_shape']))
+    names=list(dict.fromkeys([incumbent,'score_shape_half_near_tie','draw_score_shape','recent_score_shape','error_score_shape',
+                              'less_rate_market','football_only']))
+    names=[name for name in names if name in dev[0]['candidates']]
     if len(names)<2:return fallback
     # [KEYWORD: PRIOR_ONLY_STACKING] A fixed 14-round window limits stale
     # evidence; regularization anchors the prior recipe. Each new learned head
@@ -141,7 +143,8 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
     """Reconstruct GW1 onward in memory; update existing policy/calibration only."""
     import hashlib
     from models.fixture_outcomes import dynamic_recipe_family,fit_outcomes,fit_draw_response,configure_recipe
-    from models.fixture_process import recent_profiles,recent_feature_pair,fit_recent_response
+    from models.fixture_process import (recent_profiles,recent_feature_pair,fit_recent_response,
+        venue_result_profiles,venue_context_features,fit_venue_context_response)
     from models.fixture_head_calibration import fit_score_error_response
     from models.fixture_strength import predict_rates
     from models.fixture_chances import chance_targets
@@ -208,6 +211,8 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
         earlier=[r for r in learning if r['round']<number and known(r)]
         earlier_observations=[r for r in observations if r['round']<number and known(r)]
         profiles=recent_profiles(earlier_observations,number)
+        result_profiles=venue_result_profiles(earlier,number)
+        venue_response=fit_venue_context_response(earlier)
         draw=fit_draw_response(earlier);response=fit_recent_response(earlier);score_response=fit_score_error_response(earlier)
         decision=select_dynamic_recipe(evaluated,gw) if season else {'recipe':'established','reason':'last_season_learning','development_weeks':[],'validation_weeks':[]}
         if season:decision=select_weighted_recipe(earlier,number,decision)
@@ -222,7 +227,8 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
             candidates={};grids={}
             for name,recipe in recipes.items():
                 candidate_model=configure_recipe(model,recipe,outcome_policy={'weight':.25,'margin':.05,'model':outcome},
-                                                 draw_response=draw,recent_response=response,profiles=profiles,score_response=score_response)
+                                                 draw_response=draw,recent_response=response,profiles=profiles,score_response=score_response,
+                                                 venue_response=venue_response,result_profiles=result_profiles)
                 grid=forecast(candidate_model,r['home'],r['away'],mr if market else None,mp if market else None,
                               recipe['rate_weight'] if market else 0.,recipe['outcome_weight'] if market else 0.,
                               rate_modifiers=snap.get('fixture_availability_rate_modifiers'))
@@ -234,6 +240,7 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
             week.append({**r,'round':number,'complete_week':complete[gw] if season else len(fixtures)==10,
                          'candidates':candidates,'grids':grids,'base':candidates['score_shape_half_near_tie'],
                          'rates':rates,'recent_features':recent_feature_pair(profiles,r['home'],r['away']),
+                         'venue_context_features':venue_context_features(result_profiles,profiles,r['home'],r['away']),
                          'selected':decision['recipe'],'selected_stats':summarize(selected_grid,r['hg'],r['ag']),
                          'archived_input_available':bool(snap)})
             pending.append({**r,'round':number,'rates':rates,
@@ -252,6 +259,7 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
                           'exact_scores_correct':sum(r['exact'] for r in chosen)})
     next_decision=select_weighted_recipe(learning,38+target,select_dynamic_recipe(evaluated,target))
     draw=fit_draw_response(learning);response=fit_recent_response(learning);profiles=recent_profiles(observations,38+target);score_response=fit_score_error_response(learning)
+    venue_response=fit_venue_context_response(learning);result_profiles=venue_result_profiles(learning,38+target)
     def summary(name=None):
         scores=[r['candidates'][name] if name else r['selected_stats'] for r in evaluated]
         if not scores:return {'fixtures':0}
@@ -265,6 +273,7 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
             'ensemble_weights':next_decision.get('ensemble_weights',{}),
             'draw_model':draw,'recent_response':response,'recent_profiles':profiles,
             'score_error_response':score_response,
+            'venue_context_response':venue_response,'venue_result_profiles':result_profiles,
             'learning_matches':len(learning),'process_xg_matches':process_coverage,
             'established_summary':summary('established'),
             'candidate_summaries':{name:summary(name) for name in recipes},

@@ -377,9 +377,12 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
                                       market_probs if available else None,rw,ow)
                 if not np.allclose(baseline['joint_score_grid'],unadjusted,atol=1e-10,rtol=0):
                     raise ValueError('Saved no-availability comparison grid is inconsistent')
-            stats = summarize(grid)
+            selection=row.get('fixture_score_selection','outcome_conditioned')
+            if selection!=joint_model.get('score_selection','outcome_conditioned'):
+                raise ValueError('Saved exact-score policy does not match the target model')
+            stats = summarize(grid,score_selection=selection)
             if selected != '-'.join(map(str,stats['score'])):
-                raise ValueError('Headline is not the conditional joint mode')
+                raise ValueError('Headline does not match the declared joint-score selector')
             for field,value,tolerance in [
                 ('predicted_home_xg',stats['home_xg'],.001),('predicted_away_xg',stats['away_xg'],.001),
                 ('home_cs_prob',100*stats['home_cs'],.01),('away_cs_prob',100*stats['away_cs'],.01),

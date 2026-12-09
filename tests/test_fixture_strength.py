@@ -53,6 +53,52 @@ class FixtureStrengthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             runtime_model(10)
 
+    def test_modal_draw_decoder_preserves_every_probability_and_expectation(self):
+        grid=np.zeros((13,13))
+        grid[1,1]=.30;grid[1,0]=.25;grid[2,0]=.20;grid[0,1]=.15;grid[0,2]=.10
+        original=grid.copy()
+        before=summarize(grid,1,1)
+        after=summarize(grid,1,1,score_selection='joint_modal_draw_v1')
+        self.assertEqual(before['score'],[1,0])
+        self.assertEqual(after['score'],[1,1])
+        self.assertEqual(before['correct'],after['correct'])
+        self.assertEqual(after['exact'],1)
+        for key in ('probs','home_xg','away_xg','home_cs','away_cs',
+                    'home_gc_penalty','away_gc_penalty','brier','score_log_loss'):
+            self.assertEqual(before[key],after[key])
+        np.testing.assert_array_equal(grid,original)
+        with self.assertRaises(ValueError):summarize(grid,score_selection='unknown')
+
+    def test_modal_draw_production_is_auditable_without_changing_xp_inputs(self):
+        rows=json.loads(Path('fpl_fixture_predictions.json').read_text(encoding='utf8'))
+        gw=int(rows[0]['event']);model=runtime_model(gw)
+        sources=[r.get('legacy_fixture_forecast',r) for r in rows]
+        with patch('models.fixture_production.runtime_model',return_value={**model,'score_selection':'outcome_conditioned'}):
+            baseline=apply_model(sources,gw)
+        challenger={**model,'score_selection':'joint_modal_draw_v1'}
+        with patch('models.fixture_production.runtime_model',return_value=challenger):
+            candidate=apply_model(sources,gw)
+        for before,after in zip(baseline,candidate):
+            for key in ('fixture_joint_score_grid','predicted_home_xg','predicted_away_xg',
+                        'home_cs_prob','away_cs_prob','home_expected_gc_penalty','away_expected_gc_penalty',
+                        'home_win_prob','draw_prob','away_win_prob'):
+                self.assertEqual(before[key],after[key])
+            self.assertFalse([f for f in audit_row(after,0,{},challenger) if f.severity=='ERROR'])
+        self.assertTrue(any(r['representative_is_explicit_double_chance_exception'] for r in candidate))
+
+    def test_venue_context_candidate_uses_the_same_audited_production_path(self):
+        from models.fixture_outcomes import configure_recipe,dynamic_recipe_family
+        rows=json.loads(Path('fpl_fixture_predictions.json').read_text(encoding='utf8'))
+        gw=int(rows[0]['event']);base=runtime_model(gw)
+        response=dict(coefficients=[.1]*5,training_through_round=38+gw-1)
+        candidate=configure_recipe(base,dynamic_recipe_family()['venue_context'],
+            venue_response=response,result_profiles={},profiles={})
+        with patch('models.fixture_production.runtime_model',return_value=candidate):
+            generated=apply_model([r.get('legacy_fixture_forecast',r) for r in rows[:2]],gw)
+        for row in generated:
+            self.assertTrue(row['fixture_venue_context_active'])
+            self.assertFalse([f for f in audit_row(row,0,{},candidate) if f.severity=='ERROR'])
+
     def test_production_has_no_http_and_audit_rejects_tampered_grid(self):
         rows=json.loads(Path('fpl_fixture_predictions.json').read_text(encoding='utf-8'))
         source=rows[0].get('legacy_fixture_forecast',rows[0])

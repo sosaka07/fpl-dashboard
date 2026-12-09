@@ -17,7 +17,7 @@ def evaluate(root=Path('.')):
             pred,_=select_fixture_snapshot(record)
             if not pred:continue
             policy=pred.get('fixture_dynamic_learning') or pred.get('fixture_outcome_tiebreaker') or {}
-            if (policy.get('version') not in ('bounded_davidson_tiebreaker_v1','causal_candidate_controller_v1','causal_candidate_controller_v2','causal_candidate_controller_v3','causal_candidate_controller_v4')
+            if (policy.get('version') not in ('bounded_davidson_tiebreaker_v1','causal_candidate_controller_v1','causal_candidate_controller_v2','causal_candidate_controller_v3','causal_candidate_controller_v4','causal_candidate_controller_v5','causal_candidate_controller_v6')
                     or int(policy.get('training_through_gw',int(gw)))>=int(gw)):
                 continue
             grids=[np.asarray(policy.get('baseline_joint_score_grid'),dtype=float),
@@ -28,7 +28,11 @@ def evaluate(root=Path('.')):
             hg,ag=int(actual['home_goals']),int(actual['away_goals'])
             rows.append({'gw':int(gw),'home':record['home_team'],'away':record['away_team'],
                          'applied':bool(policy.get('applied',policy.get('recipe')!='established')),
-                         'control':summarize(grids[0],hg,ag),'experimental':summarize(grids[1],hg,ag)})
+                         'control':summarize(grids[0],hg,ag),
+                         # Grade the score selector actually issued with the
+                         # prediction, while keeping the simultaneous control.
+                         'experimental':summarize(grids[1],hg,ag,
+                             score_selection=pred.get('fixture_score_selection','outcome_conditioned'))})
     metrics=('correct','exact','brier','log_loss','score_log_loss','cs_brier')
     aggregate={arm:{m:mean(r[arm][m] for r in rows) for m in metrics}
                for arm in ('control','experimental')} if rows else {}

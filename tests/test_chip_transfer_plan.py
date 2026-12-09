@@ -75,10 +75,27 @@ class OwnedSquadRepairTests(unittest.TestCase):
         p['dynamic_opponent_fdr_by_gw']['GW13']=4.5
         e=owned_transfer_evidence(p,[p],[13,14,15])
         self.assertTrue(e['proven_core']);self.assertTrue(e['benchable_fixture'])
-        for r in p['current_season_history']:r['total_points']=1
+        for r in p['current_season_history'][-2:]:r['total_points']=1
         self.assertFalse(owned_transfer_evidence(p,[p],[13,14,15])['repair_priority'])
         p['expected_minutes']=65
         self.assertTrue(owned_transfer_evidence(p,[p],[13,14,15])['repair_priority'])
+
+    def test_three_attacker_blanks_are_reviewed_with_normal_minutes(self):
+        p=self.player(1,4,72,4.52,76,blanks=True)
+        before=copy.deepcopy(p)
+        e=owned_transfer_evidence(p,[p],[13])
+        self.assertEqual(e['consecutive_blanks'],3)
+        self.assertTrue(e['repair_priority'])
+        self.assertFalse(e['incoming_good'])
+        self.assertEqual(p,before)
+        # Future outcomes cannot create a pre-deadline repair signal.
+        p['current_season_history'][0]['total_points']=5
+        p['current_season_history'].append(dict(round=13,minutes=90,total_points=0,
+                                               expected_goals=0,expected_assists=0))
+        self.assertFalse(owned_transfer_evidence(p,[p],[13])['repair_priority'])
+        # A defender's run of lost clean sheets is not an attacker blank rule.
+        p=before;p['element_type']=2
+        self.assertFalse(owned_transfer_evidence(p,[p],[13])['repair_priority'])
 
     def test_funding_pair_is_legal_as_a_package_and_does_not_mutate(self):
         mid=self.player(1,3,55,2,65,blanks=True)

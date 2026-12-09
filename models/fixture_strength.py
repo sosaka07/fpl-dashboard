@@ -300,15 +300,30 @@ def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0
     if model.get('score_error_response'):
         from models.fixture_head_calibration import apply_score_error_response
         grid=apply_score_error_response(grid,model['score_error_response'])
+    if model.get('venue_context_response'):
+        from models.fixture_process import apply_venue_context_response
+        grid=apply_venue_context_response(grid,model['venue_context_response'],
+            model.get('venue_result_profiles',{}),model.get('recent_profiles',{}),home,away)
     return grid
 
 
-def summarize(grid,hg=None,ag=None):
+def summarize(grid,hg=None,ag=None,*,score_selection='outcome_conditioned'):
+    if score_selection not in ('outcome_conditioned','joint_modal_draw_v1'):
+        raise ValueError('Unknown exact-score selection policy')
     probs = hda(grid)
     leader = int(np.argmax(probs))
     scores = [(float(grid[h,a]),h,a) for h in range(grid.shape[0]) for a in range(grid.shape[1])]
     conditional = sorted((v,h,a) for v,h,a in scores if (0 if h>a else 2 if h<a else 1)==leader)[::-1]
     best = conditional[0]
+    # [KEYWORD: SCORE_MODE_BEFORE_RESULT_FAMILY] A draw can be the most likely
+    # individual score while the sum of all home/away wins is larger. Do not
+    # discard that score merely to mirror the H/D/A favourite. This decoder
+    # changes no grid probabilities, xG, clean sheets or player-point inputs.
+    # Default preserves historical replay/calibration and existing callers.
+    modal=max(scores)
+    if score_selection=='joint_modal_draw_v1' and modal[1]==modal[2] and modal[0]>best[0]:
+        conditional=sorted((v,h,a) for v,h,a in scores if h==a)[::-1]
+        best=conditional[0]
     result = {'probs':probs.tolist(),'score':[best[1],best[2]],'score_probability':best[0],
               'home_xg':float(sum(h*v for v,h,a in scores)),'away_xg':float(sum(a*v for v,h,a in scores)),
               'home_cs':float(grid[:,0].sum()),'away_cs':float(grid[0,:].sum()),

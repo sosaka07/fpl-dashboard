@@ -41,7 +41,13 @@ class FixtureAvailabilityTests(unittest.TestCase):
         self.assertIsNone(fixture_context(self.context,'Brentford','Everton',12))
 
     def test_existing_role_weights_capture_suspension_without_changing_player_data(self):
-        players=json.loads(Path('fpl_features.json').read_text(encoding='utf-8'))
+        # A fixed suspension scenario must not depend on today's rolling flags.
+        players=[dict(id=1,web_name='Thiago',team_name='Brentford',element_type=4,
+                      minutes=900,starts=10,expected_goals=5.,expected_assists=1.,
+                      status='s',chance_of_playing_next_round=0),
+                 dict(id=2,web_name='Available',team_name='Brentford',element_type=3,
+                      minutes=900,starts=10,expected_goals=2.,expected_assists=2.,
+                      status='a',chance_of_playing_next_round=100)]
         original=copy.deepcopy(players)
         factors=compute_lineup_availability_factors(players)
         snapshot=fixture_context(build_context(factors,11,11,source='test',players=players),

@@ -269,7 +269,7 @@ def render_neo_table(
     max_height=520,
     compact=False,
     empty_message="No data available.",
-    mobile_direct_table=False,
+    mobile_direct_table=True,
     target=None,
     extra_class=None,
 ):
@@ -326,8 +326,6 @@ def render_neo_table(
     table_html = re.sub(r'<thead>[\s\S]*?</thead>',
                         lambda match: re.sub(r'<th(?!ead)([^>]*)>',
                             r'<th\1 tabindex="0" aria-sort="none">',match.group()),table_html,count=1)
-    mobile_cards_html = _history_mobile_cards_html(display_df, max_height)
-
     if mobile_direct_table:
         mobile_view_html = (
             '<div class="history-mobile-direct-table">'
@@ -336,6 +334,7 @@ def render_neo_table(
             '</div></div>'
         )
     else:
+        mobile_cards_html = _history_mobile_cards_html(display_df, max_height)
         mobile_view_html = (
             f'{mobile_cards_html}'
             '<details class="history-mobile-card-view history-mobile-full-table">'
@@ -346,7 +345,8 @@ def render_neo_table(
         )
 
     table_wrapper = (
-        '<div class="history-responsive-table fpl-responsive-table">'
+        '<div class="history-responsive-table fpl-responsive-table" '
+        f'style="--neo-table-max-height:{int(max_height)}px;">'
         '<div class="history-desktop-table">'
         '<div class="neo-table-scroll" '
         f'style="--neo-table-max-height:{int(max_height)}px;">'

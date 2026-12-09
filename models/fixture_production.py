@@ -31,6 +31,10 @@ def runtime_model(target_gw,root=Path('.')):
     model = fit_strength(matches,config['half_life'],config['ridge'],config['rho_mode'])
     model.update(rate_weight=config['rate_weight'],outcome_weight=config['outcome_weight'],
                  validation_gameweeks=config.get('validation_gameweeks',[8,9,10]))
+    # [KEYWORD: PROSPECTIVE_SCORE_DECODER] Never apply a newly selected headline
+    # policy to old GWs. Strength fitting and every probability remain identical.
+    if int(target_gw)>=int(config.get('score_selection_start_gw',10**9)):
+        model['score_selection']=config.get('score_selection','outcome_conditioned')
     policy_path=Path(root)/'fixture_outcome_tiebreaker.json'
     selected=None;ensemble_weights=None
     if policy_path.exists():
@@ -84,14 +88,19 @@ def runtime_model(target_gw,root=Path('.')):
             # earlier-round payloads as replay. Target/future head fits fail
             # closed rather than silently changing the calibration contract.
             requested=[family[n] for n,w in ensemble_weights.items() if w>0] if ensemble_weights else [selected]
-            for flag,key in (('draw_response','draw_model'),('recent_response','recent_response'),('score_error_response','score_error_response')):
+            for flag,key in (('draw_response','draw_model'),('recent_response','recent_response'),('score_error_response','score_error_response'),
+                             ('venue_context','venue_context_response')):
                 if any(r.get(flag) for r in requested):
                     payload=automatic.get(key)
                     if not payload or int(payload.get('training_through_round',38+int(target_gw)))>=38+int(target_gw):
                         raise ValueError('Missing or noncausal fixture head: '+key)
             kwargs={'outcome_policy':model.get('outcome_tiebreaker'),'draw_response':automatic.get('draw_model'),
                     'recent_response':automatic.get('recent_response'),'profiles':automatic.get('recent_profiles'),
-                    'score_response':automatic.get('score_error_response')}
+                    'score_response':automatic.get('score_error_response'),
+                    'venue_response':automatic.get('venue_context_response'),'result_profiles':automatic.get('venue_result_profiles')}
+            if any(r.get('venue_context') for r in requested):
+                if not isinstance(kwargs['result_profiles'],dict) or not isinstance(kwargs['profiles'],dict):
+                    raise ValueError('Missing venue/result context profiles')
             if ensemble_weights:
                 components=[{'weight':weight,'model':configure_recipe(model,family[n],**kwargs)}
                             for n,weight in ensemble_weights.items() if weight>0]
@@ -126,7 +135,8 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         modifiers = rate_modifiers(availability,target_gw)
         grid=forecast(model,row['home_team'],row['away_team'],market_rates if has_market else None,
                       market_probs if has_market else None,rw,ow,rate_modifiers=modifiers)
-        stats=summarize(grid)
+        score_selection=model.get('score_selection','outcome_conditioned')
+        stats=summarize(grid,score_selection=score_selection)
         # [KEYWORD: SHADOW_DOES_NOT_SET_PREDICTIONS] Stored for future paired
         # scoring only. All published fields below still use `grid` and `stats`.
         venue_shadow = {'status':'unavailable','reason':shadow_error}
@@ -145,13 +155,20 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         label=('Very High' if selected>=70 and margin>=30 else 'High' if selected>=55 and margin>=15
                else 'Medium' if selected>=40 and margin>=8 else 'Low')
         score='-'.join(map(str,stats['score']))
+        score_outcome=('home' if stats['score'][0]>stats['score'][1] else
+                       'away' if stats['score'][0]<stats['score'][1] else 'draw')
+        draw_exception=score_outcome=='draw' and outcome!='draw'
+        if draw_exception:
+            label='Low'
+        score_selected=100*probs[('home','draw','away').index(score_outcome)]
         row['legacy_fixture_forecast']=dict(source)
         row['fixture_availability'] = availability
         row['fixture_venue_shadow'] = venue_shadow
         if model.get('dynamic_fixture_learning'):
             learning=model['dynamic_fixture_learning']
             control={k:v for k,v in model.items() if k not in ('outcome_tiebreaker','dynamic_fixture_learning','allocation_concentration','conditional_score_share',
-                     'ensemble_components','draw_response','recent_response','recent_profiles','score_error_response')}
+                     'ensemble_components','draw_response','recent_response','recent_profiles','score_error_response',
+                     'venue_context_response','venue_result_profiles')}
             control_grid=forecast(control,row['home_team'],row['away_team'],
                                   market_rates if has_market else None,market_probs if has_market else None,
                                   learning['established_rate_weight'] if has_market else 0.,
@@ -193,6 +210,7 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                    fixture_ensemble_weights=(model.get('dynamic_fixture_learning') or {}).get('ensemble_weights',{}),
                    fixture_draw_response_active=bool(model.get('draw_response') or any(c['model'].get('draw_response') for c in model.get('ensemble_components',[]))),
                    fixture_recent_response_active=bool(model.get('recent_response') or any(c['model'].get('recent_response') for c in model.get('ensemble_components',[]))),
+                   fixture_venue_context_active=bool(model.get('venue_context_response') or any(c['model'].get('venue_context_response') for c in model.get('ensemble_components',[]))),
                    fixture_joint_score_grid=grid.tolist(),
                    score_distribution_family='regularized_two_season_poisson_dc_market_joint',
                    fixture_source_diagnostics='legacy components retained; production analytical output uses the joint score grid')
@@ -216,15 +234,17 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                    final_confidence=round(100*stats['score_probability'],2),
                    most_likely_prob=round(100*stats['score_probability'],2),
                    exact_score_prob=round(100*stats['score_probability'],2),
-                   outcome_confidence=round(selected,2),raw_outcome_confidence=round(selected,2),
+                   outcome_confidence=round(score_selected,2),raw_outcome_confidence=round(selected,2),
                    outcome_confidence_margin=round(margin,2),confidence_label=label,
                    confidence_calibration_scale=1.0,
-                   representative_outcome=outcome,representative_matches_final_hda_leader=True,
-                   representative_is_explicit_double_chance_exception=False,
-                   representative_reason='Leading outcome from validated two-season joint distribution',
-                   conditioned_score_selection_method='validated_two_season_joint_mode',
-                   representative_score_method='validated_two_season_joint_mode',
-                   representative_score_top_candidates=[{**c,'outcome':outcome} for c in stats['top_scores']],
+                   fixture_score_selection=score_selection,
+                   representative_outcome=score_outcome,representative_matches_final_hda_leader=score_outcome==outcome,
+                   representative_is_explicit_double_chance_exception=draw_exception,
+                   representative_reason=('Draw is the highest-probability individual score; H/D/A favourite is unchanged'
+                                          if draw_exception else 'Leading outcome from validated two-season joint distribution'),
+                   conditioned_score_selection_method=score_selection if score_selection!='outcome_conditioned' else 'validated_two_season_joint_mode',
+                   representative_score_method=score_selection if score_selection!='outcome_conditioned' else 'validated_two_season_joint_mode',
+                   representative_score_top_candidates=[{**c,'outcome':score_outcome} for c in stats['top_scores']],
                    outcome_market_weight=ow,outcome_model_weight=1-ow,
                    effective_market_weight=ow,
                    outcome_calibration_active=False,totals_dispersion_calibration_factor=1.0,
@@ -247,11 +267,11 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         row['analytic_most_likely_prob']=round(100*stats['score_probability'],2)
         row['analytic_home_cs_prob']=row['home_cs_prob']
         row['analytic_away_cs_prob']=row['away_cs_prob']
-        row['raw_analytic_outcome']=outcome
+        row['raw_analytic_outcome']=score_outcome
         row['conditioned_engine_score_consensus']=False
-        row['conditional_analytic_outcome']=outcome
-        row['conditional_analytic_outcome_mass']=round(selected,2)
-        row['conditional_sim_outcome']=outcome
+        row['conditional_analytic_outcome']=score_outcome
+        row['conditional_analytic_outcome_mass']=round(score_selected,2)
+        row['conditional_sim_outcome']=score_outcome
         for i,c in enumerate(stats['top_scores'][:3],1):
             row[f'conditional_analytic_top{i}_score']=c['score']
             row[f'conditional_analytic_top{i}_prob']=round(100*c['probability'],2)
@@ -259,10 +279,14 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
             row[f'conditional_sim_top{i}_prob']=None
         row['key_factor']=(f"Two-season regularized attack/defence model ({model['training_matches']} prior matches); "
                            f"market rate/outcome weights {rw:.0%}/{ow:.0%}; one coherent score distribution.")
+        if score_selection=='joint_modal_draw_v1':
+            row['key_factor'] += ' Exact-score selection allows the highest-probability draw cell; aggregate H/D/A probabilities remain separate.'
         if model.get('outcome_tiebreaker'):
             row['key_factor'] += ' Experimental outcome learner receives up to 25% weight only inside a five-percentage-point outcome tie, with a three-point probability-shift cap; prospective accuracy unproven.'
         if model.get('dynamic_fixture_learning'):
             row['key_factor'] += f" Chronological selector: {model['dynamic_fixture_learning']['recipe']}; selected using earlier completed GWs only."
+        if row['fixture_venue_context_active']:
+            row['key_factor'] += ' Opponent-adjusted recent results, home/away context and chance quality shift outcome probabilities by at most five percentage points.'
         if model.get('ensemble_components'):
             row['key_factor'] += ' Full score grids use weights learned on earlier development rounds and checked on separate later rounds.'
         elif model.get('conditional_score_share'):
