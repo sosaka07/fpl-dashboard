@@ -233,10 +233,9 @@ class KeeperAuthorityTests(unittest.TestCase):
 
 
 class SingleWeekBenchBudgetTests(unittest.TestCase):
-    def test_single_week_keeps_the_requested_core_despite_a_cheaper_unproven_bench(self):
-        # Three expensive leaders offer little in this fixture. Even when a
-        # cheap unproven bench could fund a stronger midfielder, the generated
-        # squad must retain its requested proven core. No names enter the rule.
+    def test_single_week_core_has_a_controlled_exception_for_a_stronger_xi(self):
+        # Expensive season leaders must not automatically displace the attack
+        # merely to sit on the bench. Two established defenders remain required.
         rows=[]
         def add(pid,pos,cost,xp,points):
             rows.append(dict(id=pid,web_name=str(pid),team_name='Club'+str(pid),team_id=pid,
@@ -258,10 +257,32 @@ class SingleWeekBenchBudgetTests(unittest.TestCase):
         ids={int(p['id']) for p in result['starting_xi']}
         self.assertTrue({20,21,22}<=ids)
         self.assertLessEqual(result['squad_cost'],100.)
-        self.assertGreaterEqual(sum(int(p['id']) in (10,11,12,13,14) for p in result['squad']),3)
+        self.assertGreaterEqual(sum(int(p['id']) in (10,11,12,13,14) for p in result['squad']),2)
+        self.assertEqual(result['optimization_audit']['proven_core']['2']['target'],3)
 
 
 class ProvenCorePolicyTests(unittest.TestCase):
+    def test_bench_cover_tracks_missing_starters_and_applies_availability_once(self):
+        import copy
+        from utils.shared_team_optimizer import bench_cover_weights,appearance_probability
+        players=[]
+        for pos,n in ((1,2),(2,5),(3,5),(4,3)):
+            for i in range(n):
+                players.append(dict(id=len(players)+1,element_type=pos,next_gameweek=6,
+                    expected_minutes=90.,predicted_xp_by_gw={'GW6':4.},
+                    xp_components_by_gw={'GW6':dict(availability_multiplier=1.,
+                        minutes_probabilities_if_available=dict(play=1.))}))
+        before=copy.deepcopy(players)
+        self.assertEqual(bench_cover_weights(players,6),{1:0.,2:0.,3:0.,4:0.})
+        for p in players:p['xp_components_by_gw']['GW6']['minutes_probabilities_if_available']['play']=.8
+        risk=bench_cover_weights(players,6)
+        self.assertGreater(risk[2],0.)
+        p=players[0];p['availability_multiplier']=.5
+        p['xp_components_by_gw']['GW6']['availability_multiplier']=.5
+        self.assertAlmostEqual(appearance_probability(p,6),.4)
+        p=before[0];p.pop('xp_components_by_gw');p['current_season_history']=[dict(round=6,minutes=0)]
+        self.assertEqual(appearance_probability(p,6),.98)
+
     def test_core_and_usable_reserves_survive_every_horizon(self):
         import copy
         rows=[]
@@ -270,6 +291,9 @@ class ProvenCorePolicyTests(unittest.TestCase):
                 element_type=pos,now_cost=cost,total_points=points,expected_minutes=minutes,
                 status='a',availability_multiplier=1.,form=4.,minutes=450,starts=5,next_gameweek=6,
                 predicted_xp_by_gw={f'GW{g}':xp for g in range(6,11)},
+                # Ranks 6-9 have easier fixtures and higher xP below. They must
+                # remain rotation options rather than count as top-five core.
+                dynamic_opponent_fdr_by_gw={f'GW{g}':2. for g in range(6,11)},
                 current_season_history=[dict(round=g,minutes=90,starts=1,total_points=4,
                     expected_goals=.1,expected_assists=.1) for g in range(1,6)]))
         add(1,1,40,50,4);add(2,1,38,0,.1,18)
@@ -286,7 +310,7 @@ class ProvenCorePolicyTests(unittest.TestCase):
                                                      list(range(6,end+1)),budget=1000)
                 self.assertIsNone(error)
                 ids={int(p['id']) for p in result['squad']}
-                self.assertGreaterEqual(len(ids & set(range(10,15))),3)
+                self.assertGreaterEqual(len(ids & set(range(10,15))),2)
                 self.assertGreaterEqual(len(ids & set(range(20,25))),4)
                 self.assertGreaterEqual(len(ids & set(range(30,33))),2)
                 self.assertTrue({26,34}.isdisjoint(ids))

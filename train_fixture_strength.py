@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 # [KEYWORD: LEARNING_CACHE_VERSION] Bump when selection/gate logic changes;
 # candidate values and data are also fingerprinted before reusing any decision.
-DYNAMIC_LEARNING_VERSION='causal_candidate_controller_v6'
+DYNAMIC_LEARNING_VERSION='causal_candidate_controller_v7'
 
 
 def select_dynamic_recipe(evaluations,target_gw):
@@ -144,7 +144,7 @@ def select_weighted_recipe(evaluations,target_round,fallback):
 def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
     """Reconstruct GW1 onward in memory; update existing policy/calibration only."""
     import hashlib
-    from models.fixture_outcomes import dynamic_recipe_family,fit_outcomes,fit_draw_response,configure_recipe
+    from models.fixture_outcomes import dynamic_recipe_family,fit_outcomes,fit_draw_response,configure_recipe,market_evidence_freshness
     from models.fixture_process import (recent_profiles,recent_feature_pair,fit_recent_response,
         venue_result_profiles,venue_context_features,fit_venue_context_response)
     from models.fixture_head_calibration import fit_score_error_response
@@ -190,7 +190,7 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
             'outcome':[policy.get('half_life',180),policy.get('ridge',4)],
             'snapshots':{str(key):{k:(snap or {}).get(k) for k in (
                 'market_lam_h','market_lam_a','market_home_win_prob','market_draw_prob',
-                'market_away_win_prob','fixture_availability_rate_modifiers','saved_at_utc')}
+                'market_away_win_prob','fixture_availability_rate_modifiers','saved_at_utc','market_last_update')}
                 for key,snap in snapshots.items()}}
     signature=hashlib.sha256(json.dumps(inputs,sort_keys=True).encode()).hexdigest()
     cached=policy.get('automatic_learning') or {}
@@ -226,6 +226,7 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
             mr=[snap.get('market_lam_h') or 0,snap.get('market_lam_a') or 0]
             mp=[snap.get(k) or 0 for k in ('market_home_win_prob','market_draw_prob','market_away_win_prob')]
             market=min(mr)>0 and sum(mp)>0
+            freshness=market_evidence_freshness(train,r['home'],r['away'],snap.get('market_last_update'),cutoff.isoformat())
             candidates={};grids={}
             for name,recipe in recipes.items():
                 candidate_model=configure_recipe(model,recipe,outcome_policy={'weight':.25,'margin':.05,'model':outcome},
@@ -233,7 +234,7 @@ def refresh_dynamic_fixture_policy(root=ROOT,persist=True):
                                                  venue_response=venue_response,result_profiles=result_profiles)
                 grid=forecast(candidate_model,r['home'],r['away'],mr if market else None,mp if market else None,
                               recipe['rate_weight'] if market else 0.,recipe['outcome_weight'] if market else 0.,
-                              rate_modifiers=snap.get('fixture_availability_rate_modifiers'))
+                              rate_modifiers=snap.get('fixture_availability_rate_modifiers'),market_freshness=freshness)
                 grids[name]=grid
                 candidates[name]=summarize(grid,r['hg'],r['ag'])
             rates=predict_rates(model,r['home'],r['away'])

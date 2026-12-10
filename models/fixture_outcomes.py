@@ -132,6 +132,8 @@ def dynamic_recipe_family(rate_weight=.5,outcome_weight=.5):
     # manufacture new rules until a chosen historical hit-rate target is met.
     return {
         'established':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,'tiebreaker':False},
+        'post_market_results':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,
+                               'tiebreaker':False,'post_market_results':True},
         'near_tie':{'rate_weight':rate_weight,'outcome_weight':outcome_weight,'tiebreaker':True},
         'less_outcome_market':{'rate_weight':rate_weight,'outcome_weight':max(0.,outcome_weight-.25),'tiebreaker':False},
         'more_outcome_market':{'rate_weight':rate_weight,'outcome_weight':min(1.,outcome_weight+.25),'tiebreaker':False},
@@ -157,11 +159,12 @@ def configure_recipe(base,recipe,*,outcome_policy=None,draw_response=None,recent
     """One construction path shared by chronological replay and production."""
     optional=('outcome_tiebreaker','allocation_concentration','conditional_score_share',
               'draw_response','recent_response','recent_profiles','ensemble_components','score_error_response',
-              'venue_context_response','venue_result_profiles')
+              'venue_context_response','venue_result_profiles','post_market_results')
     model={k:v for k,v in base.items() if k not in optional}
     model.update(allocation_concentration=recipe.get('allocation_concentration',0.),
                  conditional_score_share=recipe.get('conditional_score_share',0.),
                  rate_weight=recipe['rate_weight'],outcome_weight=recipe['outcome_weight'])
+    model['post_market_results'] = bool(recipe.get('post_market_results'))
     if recipe.get('tiebreaker') and outcome_policy:model['outcome_tiebreaker']=outcome_policy
     if recipe.get('draw_response') and draw_response:model['draw_response']=draw_response
     if recipe.get('recent_response') and recent_response:
@@ -171,3 +174,35 @@ def configure_recipe(base,recipe,*,outcome_policy=None,draw_response=None,recent
         model.update(venue_context_response=venue_response,venue_result_profiles=result_profiles or {},
                      recent_profiles=profiles or {})
     return model
+
+
+def market_evidence_freshness(matches, home, away, updated_at, cutoff):
+    """Downweight stale odds only when new completed team results exist.
+
+    Unknown timestamps remain neutral. Wall-clock age alone is not evidence.
+    The caller supplies matches known at the forecast cutoff, including the
+    three-hour result-completion buffer used by chronological replay.
+    """
+    from datetime import timedelta, timezone
+    def parse(value):
+        d = datetime.fromisoformat(str(value).replace('Z','+00:00'))
+        return d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d
+    try:
+        updated, boundary = parse(updated_at), parse(cutoff)
+    except (ValueError,TypeError):
+        return 1.
+    if updated >= boundary:
+        return 1.
+    teams = {normalize_team_name(home),normalize_team_name(away)}
+    counts = {t:0 for t in teams}
+    for row in matches:
+        try:
+            finished = parse(row['date'])+timedelta(hours=3)
+        except (KeyError,ValueError,TypeError):
+            continue
+        if updated < finished < boundary:
+            for team in teams.intersection((row['home'],row['away'])):
+                counts[team] += 1
+    # One new game halves the market's authority; a fixed floor prevents a
+    # short run of goals from replacing independent market information entirely.
+    return max(.25, .5 ** max(counts.values(),default=0))

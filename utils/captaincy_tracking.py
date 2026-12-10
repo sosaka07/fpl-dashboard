@@ -1,9 +1,89 @@
-"""Append-only prospective captain orders; never feeds production scores."""
+"""Frozen captain orders and causal validation of bounded captain preferences."""
 import json
 import os
 from pathlib import Path
 from datetime import datetime, timezone
+from functools import lru_cache
 from utils.matchup_context import completed_results
+
+CAPTAIN_POLICIES=('balanced','raw_xp','attack_routes')
+
+
+@lru_cache(maxsize=4)
+def _captain_learning_payload(path,stamp,size):
+    try:return json.loads(Path(path).read_text(encoding='utf8')).get('captaincy_learning') or {}
+    except (OSError,ValueError):return {}
+
+
+def active_captain_policy(gw,root=Path(__file__).resolve().parents[1]):
+    path=Path(root)/'model_calibration.json'
+    try:
+        stat=path.stat();report=_captain_learning_payload(str(path),stat.st_mtime_ns,stat.st_size)
+    except OSError:return 'balanced'
+    name=report.get('selected_policy','balanced')
+    if not report.get('validation_passed') or int(report.get('training_through_gw',gw))>=int(gw):return 'balanced'
+    return name if name in CAPTAIN_POLICIES else 'balanced'
+
+
+def select_captain_policy(records,target_gw):
+    """One development choice, one later check; no target-week outcomes."""
+    rows=sorted((r for r in records if int(r['gw'])<int(target_gw)),key=lambda r:r['gw'])
+    fallback=dict(selected_policy='balanced',validation_passed=False,reason='insufficient_prior_weeks',
+                  training_through_gw=max((r['gw'] for r in rows),default=0))
+    if len(rows)<7:return fallback
+    development,validation=rows[:-3],rows[-3:]
+    def metrics(group,name):
+        values=[r['policies'][name] for r in group]
+        return dict(points=sum(v['actual'] for v in values),blanks=sum(v['actual']<=2 for v in values),
+                    forecast_sum=sum(v['xp'] for v in values),weeks=len(group))
+    dev={name:metrics(development,name) for name in CAPTAIN_POLICIES}
+    chosen=max(CAPTAIN_POLICIES,key=lambda n:(dev[n]['points'],-dev[n]['blanks'],n=='balanced'))
+    control=metrics(validation,'balanced');candidate=metrics(validation,chosen)
+    passed=(chosen!='balanced' and dev[chosen]['points']>dev['balanced']['points']
+            and dev[chosen]['blanks']<=dev['balanced']['blanks']
+            and candidate['points']>control['points'] and candidate['blanks']<=control['blanks'])
+    return dict(selected_policy=chosen if passed else 'balanced',validation_passed=passed,
+                reason='prior_development_and_later_check_passed' if passed else 'balanced_retained',
+                training_through_gw=max(r['gw'] for r in rows),development_choice=chosen,
+                development_weeks=[r['gw'] for r in development],validation_weeks=[r['gw'] for r in validation],
+                development=dev,validation={name:metrics(validation,name) for name in CAPTAIN_POLICIES})
+
+
+def learn_captaincy_policy(target_gw,root=Path('.')):
+    from utils.prediction_review import historical_selection_pool,read_json
+    from utils.shared_team_optimizer import player_gw_xp,captain_selection_bonus
+    root=Path(root)
+    archives=tuple(read_json(root,name,{}) for name in (
+        'player_prediction_history.json','fixture_prediction_history.json','fpl_actual_history_26_27.json'))
+    ph,fh,ah=archives;records=[];skipped=[]
+    for gw in range(1,int(target_gw)):
+        fixtures=fh.get(str(gw),{})
+        if not fixtures or any(not (r.get('actual') or {}).get('finished') for r in fixtures.values()):
+            skipped.append(gw);continue
+        players=[p for p in historical_selection_pool(gw,root,archives) if p.get('status') not in ('i','s','u')]
+        if not players:skipped.append(gw);continue
+        top=max(player_gw_xp(p,gw) for p in players)
+        eligible=[p for p in players if player_gw_xp(p,gw)>=top-1.-1e-9]
+        policies={}
+        for name in CAPTAIN_POLICIES:
+            captain=max(eligible,key=lambda p:(player_gw_xp(p,gw)+captain_selection_bonus(p,gw,name),
+                                               player_gw_xp(p,gw),str(p['id'])))
+            actual=ah.get(str(gw),{}).get(str(captain['id']))
+            if actual is None:break
+            policies[name]=dict(id=str(captain['id']),name=captain['web_name'],xp=player_gw_xp(captain,gw),
+                                actual=float(actual['total_points']))
+        if len(policies)==len(CAPTAIN_POLICIES):
+            top10=sorted(players,key=lambda p:(-player_gw_xp(p,gw),str(p['id'])))[:10]
+            graded=[dict(id=str(p['id']),name=p['web_name'],xp=player_gw_xp(p,gw),
+                         actual=float(ah[str(gw)][str(p['id'])]['total_points']))
+                    for p in top10 if str(p['id']) in ah.get(str(gw),{})]
+            records.append(dict(gw=gw,policies=policies,frozen_xp_top10=graded,
+                hindsight_diagnostic_only=max(graded,key=lambda p:p['actual']) if graded else None))
+    report=select_captain_policy(records,target_gw)
+    report.update(version='bounded_captain_policy_v1',target_gw=int(target_gw),records=records,skipped=skipped,
+                  evidence='Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.',
+                  walk_forward=[dict(gw=r['gw'],**select_captain_policy(records,r['gw'])) for r in records])
+    return report
 
 
 def snapshot_captaincy_orders(players,gw):

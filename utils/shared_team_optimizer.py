@@ -15,7 +15,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, opponent_defence
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v44_proven_core'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v47_flexible_core_usable_cover'
 
 # [KEYWORD: BOUNDED_MANAGER_PREFERENCE] Decision preferences, not calibrated
 # points. No names, clubs or formations are prescribed. Protect the raw XI +
@@ -60,6 +60,37 @@ def close_call_profile(player, gw, records=None):
             'opponent_defence': defence}
 
 
+def emerging_player_evidence(player, gw):
+    """Identify repeatable opportunity growth, not a points haul or a name.
+
+    This is selection evidence, not extra forecast points. The fixture gate is
+    supplied by the caller so good process alone cannot force a difficult buy.
+    """
+    cutoff = min(int(gw), int(_fh_float(player.get('next_gameweek'), gw)))
+    rows = sorted((r for r in (player.get('current_season_history') or [])
+                   if isinstance(r, dict) and 0 < _fh_float(r.get('round'),999) < cutoff),
+                  key=lambda r: r['round'])[-6:]
+    latest = rows[-3:]
+    full = len(latest) == 3 and all(_fh_float(r.get('minutes')) >= 60 for r in latest)
+    starts = full and all(_fh_float(r.get('starts'), 1.) > 0 for r in latest)
+    complete = starts and all(r.get('expected_goals') is not None
+                              and r.get('expected_assists') is not None for r in latest)
+    rates = [90*(_fh_float(r.get('expected_goals'))+_fh_float(r.get('expected_assists')))
+             /max(60.,_fh_float(r.get('minutes'))) for r in latest] if complete else []
+    # Median plus a winsorised mean excludes a lone high-xGI appearance.
+    ordered = sorted(rates)
+    repeatable = (.5*ordered[1]+.5*(ordered[0]+2*ordered[1])/3.) if rates else None
+    now = sum(_fh_float(r.get('minutes')) for r in latest)/3. if len(latest)==3 else 0.
+    previous = rows[:-3]
+    before = (sum(_fh_float(r.get('minutes')) for r in previous)/len(previous)) if previous else None
+    rising_role = bool(starts and now >= 75 and before is not None and now-before >= 15)
+    emerging = bool(rising_role and repeatable is not None and repeatable >= .25
+                    and sum(v >= .20 for v in rates) >= 2)
+    return {'emerging': emerging, 'rising_role': rising_role,
+            'recent_minutes': now, 'previous_minutes': before,
+            'recent_repeatable_xgi90': repeatable}
+
+
 def player_selection_evidence(player, pool, gws):
     """Separate a proven asset's benchable fixture from persistent role/form risk."""
     position = int(player.get('element_type', 0))
@@ -98,13 +129,16 @@ def player_selection_evidence(player, pool, gws):
     proven = len(history) >= 3 and points > 0 and rank <= {1:2, 2:5, 3:5, 4:3}.get(position, 0)
     core = proven and fit and minutes >= 75 and not repair
     form = float(player.get('form', 0) or 0)
-    incoming_good = (fit and not repair and minutes >= 75 and fixtures[0] <= 3.25
+    emerging = emerging_player_evidence(player, gws[0])
+    secure_role = minutes >= 75 or (minutes >= 65 and emerging['emerging'])
+    incoming_good = (fit and not repair and secure_role and fixtures[0] <= 3.25
                      and sum(fixtures)/len(fixtures) <= 3.6 and len(history) >= 3
                      and (form >= 4 or (gi is not None and gi >= .25)))
     return {'season_position_rank':rank, 'proven_core':core, 'repair_priority':repair,
             'repeated_blanks':repeated_blanks, 'expected_minutes':minutes,
             'consecutive_blanks':consecutive_blanks,
             'repeatable_xgi90':gi, 'upcoming_fdr':fixtures, 'incoming_good':incoming_good,
+            'emerging_evidence':emerging,
             'benchable_fixture':core and fixtures[0] >= 3.5 and any(f <= 3.25 for f in fixtures[1:])}
 
 
@@ -144,7 +178,8 @@ def close_call_selection_values(players, gw):
                     matchup = profile['opponent_defence']['defensive_weakness'] if complete_defence else 0.
                 else:
                     matchup = _fh_float((p.get('fixture_cs_prob_by_gw') or {}).get(f'GW{gw}'))
-                return (not assessments[id(p)]['repair_priority'], minutes_band, gi_band,
+                emerging = assessments[id(p)]['emerging_evidence']['emerging']
+                return (not assessments[id(p)]['repair_priority'], minutes_band, gi_band, emerging,
                         matchup, player_gw_xp(p, gw), str(p.get('id')))
             ranked = sorted(group, key=priority, reverse=True)
             # Reassign, rather than add another form/fixture bonus. The group's
@@ -176,8 +211,10 @@ def involvement_selection_bonus(player,gw,*,captain=False):
     comp=(player.get('xp_components_by_gw') or {}).get(f'GW{gw}') or player.get('xp_components') or {}
     forecast_gi=(_fh_float(comp.get('goal'))/goal_points+_fh_float(comp.get('assist'))/3.)
     minutes=max(0.,min(90.,_fh_float(player.get('expected_minutes'),80.)))
-    recent_gi=sum(w*min(1.5,90*(_fh_float(r.get('expected_goals'))+_fh_float(r.get('expected_assists')))/max(60.,_fh_float(r.get('minutes'))))
-                  for w,r in zip(weights,history))*minutes/90. if complete else forecast_gi
+    rates=[min(1.5,90*(_fh_float(r.get('expected_goals'))+_fh_float(r.get('expected_assists')))
+               /max(60.,_fh_float(r.get('minutes')))) for r in history] if complete else []
+    cap=sorted(rates)[-2] if rates else 0.
+    recent_gi=sum(w*min(rate,cap) for w,rate in zip(weights,rates))*minutes/90. if complete else forecast_gi
     # Three observations receive half authority. Today's evidence decays for
     # future fixtures; no future actuals or current price enters this signal.
     authority=len(history)/(len(history)+3.) * .8**max(0,int(gw)-known)
@@ -197,8 +234,22 @@ def choose_model_captain(xi,gw,*,minimum_raw=None):
     eligible=[p for p in xi if player_gw_xp(p,gw)>=highest-CAPTAIN_NEAR_TIE_XP-1e-9
               and (minimum_raw is None or player_gw_xp(p,gw)>=minimum_raw-1e-9)]
     if not eligible:eligible=list(xi)
-    return max(eligible,key=lambda p:(player_gw_xp(p,gw)+involvement_selection_bonus(p,gw,captain=True),
+    return max(eligible,key=lambda p:(player_gw_xp(p,gw)+captain_selection_bonus(p,gw),
                                      player_gw_xp(p,gw),str(p.get('id'))))
+
+
+def captain_selection_bonus(player, gw, policy=None):
+    """Shared, bounded captain preference; never changes published player xP."""
+    if policy is None:
+        from utils.captaincy_tracking import active_captain_policy
+        policy=active_captain_policy(min(int(gw),int(_fh_float(player.get('next_gameweek'),gw))))
+    if policy=='raw_xp':return 0.
+    if policy=='attack_routes':
+        comp=((player.get('xp_components_by_gw') or {}).get(f'GW{gw}')
+              or player.get('xp_components') or {})
+        return max(-.75,min(.75,.25*(_fh_float(comp.get('goal'))+_fh_float(comp.get('assist')))
+                           -.5*_fh_float(comp.get('clean_sheet'))))
+    return involvement_selection_bonus(player,gw,captain=True)
 
 
 def extract_gw_xp_map(p, target_gws, optimizer=False):
@@ -543,6 +594,56 @@ def bench_insurance_weight(player):
     # player earn too much objective value merely by sitting on the bench.
     base = 0.005 if pos == 1 else 0.02
     return base * availability
+
+
+def appearance_probability(player,gw):
+    """P(appears), with fitness applied once and no target/future observations."""
+    comp=((player.get('xp_components_by_gw') or {}).get(f'GW{gw}') or {})
+    model=comp.get('minutes_probabilities_if_available') or {}
+    if isinstance(model,dict) and model.get('play') is not None:
+        probability=_fh_float(model['play'])
+    elif player.get('smoothed_appearance_probability') is not None:
+        probability=_fh_float(player['smoothed_appearance_probability'])
+    else:
+        cutoff=min(int(gw),int(_fh_float(player.get('next_gameweek'),gw)))
+        rows=sorted((r for r in (player.get('current_season_history') or [])
+                     if isinstance(r,dict) and 0<_fh_float(r.get('round'),999)<cutoff),
+                    key=lambda r:r['round'])[-6:]
+        weights=[.85**(len(rows)-1-i) for i in range(len(rows))]
+        prior=max(0.,min(.98,_fh_float(player.get('expected_minutes'))/60.))
+        probability=(2*prior+sum(w*(_fh_float(r.get('minutes'))>0) for w,r in zip(weights,rows)))/(2+sum(weights))
+    availability=_fh_float(comp.get('availability_multiplier'),
+                            _fh_float(player.get('availability_multiplier'),1.))
+    return max(0.,min(1.,probability))*max(0.,min(1.,availability))
+
+
+def bench_cover_weights(players,gw):
+    """Approximate autosub opportunity per reserve, not a bonus for buying points.
+
+    A legal forecast XI supplies the risk reference. Expected missing compatible
+    starters are shared over three outfield reserve slots. Actual weekly starts
+    elsewhere in the horizon already earn full xP in the squad solver.
+    """
+    bypos={pos:sorted((p for p in players if p.get('element_type')==pos),
+                     key=lambda p:(-player_gw_xp(p,gw),str(p.get('id')))) for pos in (1,2,3,4)}
+    candidates=[]
+    for d in range(3,6):
+        for m in range(2,6):
+            f=10-d-m
+            if not 1<=f<=3:continue
+            if any(len(bypos[pos])<n for pos,n in ((1,1),(2,d),(3,m),(4,f))):continue
+            xi=bypos[1][:1]+bypos[2][:d]+bypos[3][:m]+bypos[4][:f]
+            candidates.append((sum(player_gw_xp(p,gw) for p in xi),xi,{2:d,3:m,4:f}))
+    if not candidates:return {p:0. for p in (1,2,3,4)}
+    _,xi,counts=max(candidates,key=lambda r:r[0]);result={1:1-appearance_probability(xi[0],gw)}
+    for pos in (2,3,4):
+        opportunities=0.
+        for starter in xi[1:]:
+            final=dict(counts);final[starter['element_type']]-=1;final[pos]+=1
+            if 3<=final[2]<=5 and 2<=final[3]<=5 and 1<=final[4]<=3:
+                opportunities+=1-appearance_probability(starter,gw)
+        result[pos]=min(1.,max(0.,opportunities/3.))
+    return result
 
 def value_above_replacement(players):
     """
@@ -1538,7 +1639,7 @@ def evidence_adjusted_decision_xp(player, forecast_xp, horizon_length):
 
 
 def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None,
-                             *, risk_preference='standard'):
+                             *, risk_preference='standard', core_policy='flexible', bench_policy=None):
     """
     Joint MILP:
       - chooses the legal 15-player squad;
@@ -1554,6 +1655,11 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         locked_player_ids = []
     if risk_preference not in ('standard', 'diversified'):
         raise ValueError('Unknown squad risk preference')
+    if bench_policy is None:
+        from utils.prediction_review import active_bench_policy
+        bench_policy=active_bench_policy(int(target_gws[0])) if target_gws else 'legacy'
+    if core_policy not in ('flexible','strict') or bench_policy not in ('usable','legacy'):
+        raise ValueError('Unknown construction policy')
     chip_schedule = {
         int(gw): str(chip)
         for gw, chip in (chip_schedule or {}).items()
@@ -1681,7 +1787,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 opposing_groups[k] = (defensive_indices, attacking_indices)
     opposing_offset = covariance_offset + len(covariance_keys)
     opposing_var = {key: opposing_offset + j for j, key in enumerate(opposing_keys)}
-    total_vars = opposing_offset + len(opposing_keys)
+    core_exception_offset = opposing_offset + len(opposing_keys)
+    total_vars = core_exception_offset + 1
 
     # Raw xP is retained for display/reporting.
     # Selection utility additionally accounts for credible realised scoring.
@@ -1816,11 +1923,16 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         planned_chip = chip_schedule.get(gw)
 
         close_values, _ = close_call_selection_values(players, gw)
+        cover=bench_cover_weights(players,gw) if bench_policy=='usable' else None
 
         for i, p in enumerate(players):
             xp_val = optimizer_xp_by_gw[gi, i]
             bench_w = bench_insurance_weight(p)
-            if len(target_gws) == 1 and planned_chip != 'Bench Boost':
+            if bench_policy=='usable':
+                # Forecast xP already includes reserve availability. Do not
+                # discount that availability a second time here.
+                bench_w=cover.get(int(p.get('element_type',0)),0.)
+            elif len(target_gws) == 1 and planned_chip != 'Bench Boost':
                 # One-GW squad: preserve the XI + captain raw-xP optimum while
                 # valuing usable automatic substitutes more than banked cash.
                 # These weights act ONLY in the Stage-3 tie-break objective;
@@ -1871,7 +1983,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 primary_xp * gw_w * captain_multiplier
             )
             performance_xi_coeff[captain_start + i] += (
-                (xp_by_gw[gi,i]+involvement_selection_bonus(p,gw,captain=True)) * gw_w * captain_multiplier
+                (xp_by_gw[gi,i]+captain_selection_bonus(p,gw)) * gw_w * captain_multiplier
             )
 
     # ------------------------------------------------------------------
@@ -1931,7 +2043,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         sum(float(weights.get(f"GW{gw}", 1.0)) for gw in target_gws),
     )
     cheap_baseline_m = {1: 4.0, 2: 4.0, 3: 4.5, 4: 4.5}
-    bench_budget_penalty_per_m = 0.22
+    # The budget constraint already prices money diverted from the XI. Under
+    # probability-based cover, an additional arbitrary reserve-price charge
+    # double-counts that cost and rewards unused cash over affordable cover.
+    bench_budget_penalty_per_m = 0.22 if bench_policy=='legacy' else 0.
 
     for i, p in enumerate(players):
         pos = int(p.get('element_type', 0) or 0)
@@ -1969,7 +2084,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     #   - a £6m+ rotation asset pays more than a £4.0-4.5m bench enabler;
     #   - Stage 1 still protects raw XI + captain xP with an explicit floor.
     # ------------------------------------------------------------------
-    if len(target_gws) > 1:
+    if len(target_gws) > 1 and bench_policy=='legacy':
         # A recurring rotation starter is not an idle luxury reserve: charge
         # only half the former penalty for a bench week, while preserving the
         # ownership/starter credit accounting and Stage-1 raw-xP constraint.
@@ -2173,7 +2288,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
 
     # Reserves have genuine injury/rotation insurance value across longer
     # horizons. Count credible forecast and role, not merely purchase price.
-    if len(target_gws) > 1:
+    if len(target_gws) > 1 and bench_policy=='legacy':
         for i, player in enumerate(players):
             role = max(0.0, min(1.0, float(player.get('expected_minutes', 0.0) or 0.0) / 85.0))
             avg = sum(float(optimizer_xp_by_gw[gi, i]) for gi in range(g)) / g
@@ -2247,11 +2362,14 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # imported/locked user squads must remain possible.
     # Eligibility protects against unavailable players and one-match outliers.
     # [KEYWORD: CONSISTENT_PROVEN_CORE] Every horizon keeps a proven core:
-    # max two differential DEF, one MID and one FWD. Points rank establishes
+    # target two differential DEF, one MID and one FWD. One controlled defender
+    # exception prevents a third core purchase from overruling XI/bench value.
+    # Points rank establishes
     # the core; xP still chooses the squad/XI and rotation within that policy.
     # User-owned locked squads remain legal and are never rebuilt by this rule.
     core_targets = {1: (2, 1), 2: (5, 3), 3: (5, 4), 4: (3, 2)}
     enforced_core_ids={}
+    core_minimums={}
     if not complete_user_owned_squad:
         # A differential is a usable player, not a near-zero-minute cash slot.
         for i,p in enumerate(players):
@@ -2270,14 +2388,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             # Equal season points share a rank; rank is from the original pool.
             leaders=[(i,p) for i,p in pool if season_rank_by_id[str(p['id'])]<=rank_count]
             if pos==2:
-                # [KEYWORD: TOP_TEN_FIXTURE_CORE] A top-ten defender can count
-                # toward the proven core when reliable minutes and an actual
-                # favourable fixture support him. No named-player exceptions.
-                for i,p in pool:
-                    fixtures=p.get('dynamic_opponent_fdr_by_gw') or {}
-                    favourable=any(float(fixtures.get(f'GW{g}',5.))<=3.25 for g in target_gws)
-                    if season_rank_by_id[str(p['id'])]<=10 and float(p.get('expected_minutes',0) or 0)>=70 and favourable and all(j!=i for j,_ in leaders):
-                        leaders.append((i,p))
+                # [KEYWORD: STRICT_TOP_FIVE_DEFENDER_CORE] Ranks 6-10 remain
+                # rotation options, but cannot replace the three top-five core
+                # defenders. Rank uses the full original pool for every horizon.
                 # Low-ranked defensive punts need both a viable starting role
                 # and a playable fixture during the selected horizon. This
                 # excludes rotation gambles and cheap all-red bench occupants.
@@ -2291,8 +2404,20 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 row = np.zeros(total_vars)
                 for i, _ in leaders:
                     row[i] = 1.0
+                minimum=required
+                if pos==2 and core_policy=='flexible':
+                    # Keep two top-five defenders as a foundation. The third
+                    # is a bounded preference, so club/budget cascades cannot
+                    # make him an unconditional purchase for the bench.
+                    hard=row.copy();add_row(hard,required-1,np.inf)
+                    row[core_exception_offset]=1.
+                    minimum=required-1
+                    penalty=.25*total_horizon_weight
+                    performance_xi_coeff[core_exception_offset]-=penalty
+                    weighted_xi_coeff[core_exception_offset]-=penalty
                 add_row(row, required, np.inf)
                 enforced_core_ids[pos]={str(p['id']) for _,p in leaders}
+                core_minimums[pos]=minimum
 
     # Keeper architecture:
     # one minimum-price backup is fixed; the MAIN goalkeeper is selected by the
@@ -2438,6 +2563,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     }
     lower_bounds = np.zeros(total_vars, dtype=float)
     upper_bounds = np.ones(total_vars, dtype=float)
+    if core_policy=='strict' or complete_user_owned_squad:
+        upper_bounds[core_exception_offset]=0.
 
     # [KEYWORD: KEEPER_COMPETES_WITH_FULL_SQUAD] The three-per-club constraint
     # prices scarce club slots in the joint solve. Do not pre-exclude keepers
@@ -2720,7 +2847,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # The primary solve above remains an unrestricted expectation reference.
     captain_preference_rows=[]
     for gi,gw in enumerate(target_gws):
-        utility=np.array([max(0.,xp_by_gw[gi,i]+involvement_selection_bonus(p,gw,captain=True))
+        utility=np.array([max(0.,xp_by_gw[gi,i]+captain_selection_bonus(p,gw))
                           for i,p in enumerate(players)])
         relaxation=float(utility.max()+1.)
         for i in range(n):
@@ -2796,7 +2923,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
     final_ids={str(p['id']) for p in squad}
-    if any(len(final_ids & ids)<core_targets[pos][1] for pos,ids in enforced_core_ids.items()):
+    if any(len(final_ids & ids)<core_minimums[pos] for pos,ids in enforced_core_ids.items()):
         raise RuntimeError('Final squad violates the proven-core construction policy')
 
     # Use the actual joint-MILP decision for every multiweek XI. Previously
@@ -2936,8 +3063,13 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "close_call_policy": 'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
             "player_evidence_source": 'utils.shared_team_optimizer.player_selection_evidence',
             "close_call_evidence": close_call_selection_values(squad, target_gws[0])[1],
-            "single_week_reserve_leader_quota": 'enforced_for_all_horizons' if not complete_user_owned_squad else 'user_owned_squad_preserved',
-            "proven_core": {str(pos):{'minimum':core_targets[pos][1],
+            "single_week_reserve_leader_quota": core_policy if not complete_user_owned_squad else 'user_owned_squad_preserved',
+            "core_exception_used":bool(res.x[core_exception_offset]>.5),
+            "bench_policy":bench_policy,
+            "bench_cover_reference":'legal_forecast_XI; compatible vacancies shared over three reserve slots',
+            "bench_cover_weights_used":{f'GW{gw}':bench_cover_weights(players,gw) for gw in target_gws},
+            "selected_squad_cover_weights":{f'GW{gw}':bench_cover_weights(squad,gw) for gw in target_gws},
+            "proven_core": {str(pos):{'minimum':core_minimums[pos],'target':core_targets[pos][1],
                 'selected':len(final_ids & ids),'rank_source':'full_unpruned_player_pool'}
                 for pos,ids in enforced_core_ids.items()},
         },
@@ -3015,7 +3147,7 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     # once per squad instead of rereading history for every combination.
     raw_xp={id(p):player_gw_xp(p,gw) for p in squad}
     xi_values, close_evidence = close_call_selection_values(squad, gw)
-    captain_values={id(p):raw_xp[id(p)]+involvement_selection_bonus(p,gw,captain=True) for p in squad}
+    captain_values={id(p):raw_xp[id(p)]+captain_selection_bonus(p,gw) for p in squad}
     def xi_utility(p):
         return xi_values[id(p)]
 

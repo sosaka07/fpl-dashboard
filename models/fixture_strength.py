@@ -249,7 +249,7 @@ def tempo_score_grid(lh,la,rho=0.,alpha=0.,max_goals=12):
 
 
 def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0,outcome_weight=0.0,
-             *, rate_modifiers=None):
+             *, rate_modifiers=None, market_freshness=1.):
     # [KEYWORD: COHERENT_FIXTURE_ENSEMBLE] Average full distributions, not
     # independently chosen winners, means or scorelines. Every component uses
     # the same issued market/availability inputs and earlier training cutoff.
@@ -259,7 +259,12 @@ def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0
             raise ValueError('Invalid fixture ensemble weights')
         return sum(w*forecast(c['model'],home,away,market_rates,market_probs,
                               c['model'].get('rate_weight',rate_weight),c['model'].get('outcome_weight',outcome_weight),
-                              rate_modifiers=rate_modifiers) for w,c in zip(weights,components))
+                              rate_modifiers=rate_modifiers,market_freshness=market_freshness) for w,c in zip(weights,components))
+    if model.get('post_market_results'):
+        if not math.isfinite(market_freshness) or not .25 <= market_freshness <= 1.:
+            raise ValueError('Market freshness outside validated candidate bounds')
+        rate_weight *= market_freshness
+        outcome_weight *= market_freshness
     lh,la = predict_rates(model,home,away)
     # [KEYWORD: AVAILABILITY_BEFORE_MARKET] Neutral/default inputs reproduce the
     # validated baseline exactly. Never multiply market rates or final marginals.

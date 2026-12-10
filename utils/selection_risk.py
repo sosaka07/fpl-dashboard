@@ -93,6 +93,24 @@ def _floor_ceiling_diagnostics(row, safe_num):
         - safe_num(comp.get("discipline_penalty"))
     )
 
+    minutes_model = comp.get('minutes_probabilities_if_available')
+    if isinstance(minutes_model, dict):
+        availability = max(0.,min(1.,safe_num(comp.get('availability_multiplier'),1.)))
+        play = availability*max(0.,min(1.,safe_num(minutes_model.get('play'))))
+        sixty = min(play,availability*max(0.,min(1.,safe_num(minutes_model.get('sixty_plus')))))
+        # Condition event rates on playing: no goals/assists/CS on a DNP.
+        # Expected component totals are unchanged, including availability.
+        appearance_states = [(0.,1.-play,False),(1.,play-sixty,False),(2.,sixty,True)]
+        appearance_states = [(score,prob,eligible) for score,prob,eligible in appearance_states if prob>0.]
+        static_score = (static_score-safe_num(comp.get('appearance')))/play if play>0 else 0.
+        goal_lambda = goal_lambda/play if play>0 else 0.
+        assist_lambda = assist_lambda/play if play>0 else 0.
+        cs_probability = (max(0.,min(1.,safe_num(comp.get('clean_sheet'))/(cs_points*sixty)))
+                          if cs_points>0 and sixty>0 else 0.)
+    else:
+        # Frozen older forecasts keep their original diagnostic interpretation.
+        appearance_states = [(None,1.,True)]
+
     states = []
     goal_states = (
         _poisson_states(goal_lambda, safe_num)
@@ -111,28 +129,36 @@ def _floor_ceiling_diagnostics(row, safe_num):
             (1, cs_probability),
         ]
 
-    for goals, pg in goal_states:
-        for assists, pa in assist_states:
-            for clean_sheet, pcs in cs_states:
-                prob = pg * pa * pcs
-                if prob <= 0.0:
-                    continue
-                score = (
-                    static_score
-                    + goals * goal_points
-                    + assists * 3.0
-                    + clean_sheet * cs_points
-                )
-                states.append((score, prob))
+    dnp_mass = 0.
+    for appearance, pm, eligible in appearance_states:
+        if appearance == 0.:
+            states.append((0.,pm));dnp_mass+=pm
+            continue
+        for goals, pg in goal_states:
+            for assists, pa in assist_states:
+                for clean_sheet, pcs in (cs_states if eligible else [(0,1.)]):
+                    prob = pm * pg * pa * pcs
+                    if prob <= 0.0:
+                        continue
+                    score = (
+                        static_score + (appearance if appearance is not None else 0.)
+                        + goals * goal_points
+                        + assists * 3.0
+                        + clean_sheet * cs_points
+                    )
+                    states.append((score, prob))
 
     total_prob = sum(prob for _, prob in states) or 1.0
     states = [(score, prob / total_prob) for score, prob in states]
     raw_mean = sum(score * prob for score, prob in states)
-    mean_shift = predicted_xp - raw_mean
-    aligned_states = [
-        (max(0.0, score + mean_shift), prob)
-        for score, prob in states
-    ]
+    mean_shift = (predicted_xp - raw_mean)/max(1e-12,1.-dnp_mass)
+    aligned_states = [(0.,dnp_mass)] if dnp_mass else []
+    # Preserve the explicit DNP atom instead of shifting it above zero.
+    remaining_dnp=dnp_mass
+    for score,prob in states:
+        if score==0. and remaining_dnp>0:
+            removed=min(remaining_dnp,prob);prob-=removed;remaining_dnp-=removed
+        if prob>0:aligned_states.append((max(0.,score+mean_shift),prob))
 
     def chance_at_least(threshold):
         return 100.0 * sum(

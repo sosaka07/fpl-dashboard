@@ -9,6 +9,69 @@ from utils.captaincy_tracking import record_ranking
 
 
 class CaptainHistoryTests(unittest.TestCase):
+    def test_new_bench_method_must_survive_later_weeks_without_seeing_target(self):
+        from utils.prediction_review import select_bench_policy
+        records=[dict(gw=g,candidates={name:dict(actual=(10. if g<8 else 1.) if name=='usable' else 5.)
+                                      for name in ('legacy','usable')}) for g in range(2,12)]
+        report=select_bench_policy(records,12)
+        self.assertEqual(report['selected_bench_policy'],'legacy')
+        self.assertFalse(report['validation_passed'])
+        self.assertEqual(report,select_bench_policy(records+[dict(gw=12,candidates={
+            'legacy':dict(actual=0.),'usable':dict(actual=1000.)})],12))
+
+    def test_replay_pool_keeps_frozen_prices_ranks_and_excludes_future_process(self):
+        import copy
+        from utils.prediction_review import historical_selection_pool
+        player=dict(id=1,web_name='A',team_name='Club',element_type=3,position='MID',
+                    now_cost=50,predicted_xp=5.,expected_minutes=85.,live_total_points=7,
+                    live_minutes=180,availability_multiplier=1.)
+        ph={'3':{'canonical':dict(saved_at_utc='2026-08-21T12:00:00Z',players={'1':player})}}
+        fh={'1':{'f':{'actual':dict(kickoff_time='2026-08-01T12:00:00Z')}},
+            '2':{'f':{'actual':dict(kickoff_time='2026-08-08T12:00:00Z')}},
+            '3':{'f':dict(deadline_time='2026-08-22T12:00:00Z')}}
+        ah={str(g):{'1':dict(id=1,minutes=90,total_points=99 if g>=3 else g,
+                             expected_goals=99 if g>=3 else .1)} for g in (1,2,3,4)}
+        original=copy.deepcopy((ph,fh,ah));p=historical_selection_pool(3,archives=(ph,fh,ah))[0]
+        self.assertEqual(p['now_cost'],50);self.assertEqual(p['total_points'],7)
+        self.assertEqual([r['round'] for r in p['current_season_history']],[1,2])
+        self.assertEqual(p['predicted_xp_by_gw'],{'GW3':5.})
+        self.assertEqual((ph,fh,ah),original)
+
+    def test_policy_selection_cannot_see_target_or_future_results(self):
+        from utils.captaincy_tracking import select_captain_policy
+        records=[dict(gw=g,policies={name:dict(actual=(5 if name=='balanced' else 4),xp=5.)
+                    for name in ('balanced','raw_xp','attack_routes')}) for g in range(2,11)]
+        expected=select_captain_policy(records,11)
+        self.assertEqual(expected['selected_policy'],'balanced')
+        future=dict(gw=11,policies={name:dict(actual=(100 if name=='raw_xp' else 0),xp=5.)
+                                   for name in ('balanced','raw_xp','attack_routes')})
+        self.assertEqual(expected,select_captain_policy(records+[future],11))
+
+    def test_development_winner_cannot_be_promoted_after_failing_later_check(self):
+        from utils.captaincy_tracking import select_captain_policy
+        records=[]
+        for g in range(2,12):
+            policies={name:dict(actual=5.,xp=5.) for name in ('balanced','raw_xp','attack_routes')}
+            policies['raw_xp']['actual']=10. if g<9 else 1.
+            records.append(dict(gw=g,policies=policies))
+        result=select_captain_policy(records,12)
+        self.assertEqual(result['development_choice'],'raw_xp')
+        self.assertEqual(result['selected_policy'],'balanced')
+        self.assertFalse(result['validation_passed'])
+
+    def test_policy_promotion_is_used_only_for_future_weeks(self):
+        import tempfile,json
+        from utils.captaincy_tracking import select_captain_policy,active_captain_policy
+        records=[dict(gw=g,policies={name:dict(actual=(6. if name=='raw_xp' else 5.),xp=5.)
+                    for name in ('balanced','raw_xp','attack_routes')}) for g in range(2,12)]
+        report=select_captain_policy(records,12)
+        self.assertTrue(report['validation_passed'])
+        self.assertEqual(report['selected_policy'],'raw_xp')
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'model_calibration.json').write_text(json.dumps(dict(captaincy_learning=report)),encoding='utf8')
+            self.assertEqual(active_captain_policy(12,root),'raw_xp')
+            self.assertEqual(active_captain_policy(11,root),'balanced')
+
     def test_sparse_dataframe_rows_can_be_archived_without_changing_valid_scores(self):
         import copy
         import pandas as pd

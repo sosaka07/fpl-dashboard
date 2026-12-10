@@ -1,10 +1,12 @@
 """Validated two-season fixture head; preserves the existing public JSON contract."""
 import json
+from datetime import datetime,timezone
 from pathlib import Path
 import numpy as np
 from models.fixture_strength import load_matches,fit_strength,predict_rates,forecast,summarize,hda
 from models.fixture_availability import fixture_context, rate_modifiers
 from models.fixture_shadow import prepare_shadow, shadow_forecast
+from models.fixture_outcomes import market_evidence_freshness
 
 MODEL_FILE = 'fixture_strength_model.json'
 
@@ -123,6 +125,8 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
     if model is None:
         return rows
     shadow,shadow_error=prepare_shadow(model,target_gw,root)
+    prior_matches=load_matches(root,before_gw=int(target_gw))
+    forecast_cutoff=datetime.now(timezone.utc).isoformat()
     output=[]
     for source in rows:
         row=dict(source)
@@ -133,8 +137,10 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         ow = model['outcome_weight'] if has_market else 0.0
         availability = fixture_context(availability_context,row['home_team'],row['away_team'],target_gw)
         modifiers = rate_modifiers(availability,target_gw)
+        freshness=market_evidence_freshness(prior_matches,row['home_team'],row['away_team'],
+                                            row.get('market_last_update'),forecast_cutoff)
         grid=forecast(model,row['home_team'],row['away_team'],market_rates if has_market else None,
-                      market_probs if has_market else None,rw,ow,rate_modifiers=modifiers)
+                      market_probs if has_market else None,rw,ow,rate_modifiers=modifiers,market_freshness=freshness)
         score_selection=model.get('score_selection','outcome_conditioned')
         stats=summarize(grid,score_selection=score_selection)
         # [KEYWORD: SHADOW_DOES_NOT_SET_PREDICTIONS] Stored for future paired
@@ -149,7 +155,7 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                 venue_shadow = {'status':'unavailable','reason':f'{type(exc).__name__}: {exc}'}
         independent_rates = [v*m for v,m in zip(predict_rates(model,row['home_team'],row['away_team']),modifiers)]
         base_probs = hda(forecast(model,row['home_team'],row['away_team'],
-                                 market_rates if has_market else None,None,rw,0,rate_modifiers=modifiers))
+                                 market_rates if has_market else None,None,rw,0,rate_modifiers=modifiers,market_freshness=freshness))
         probs=stats['probs'];leader=int(np.argmax(probs));outcome=('home','draw','away')[leader]
         selected=100*probs[leader];ordered=sorted(probs,reverse=True);margin=100*(ordered[0]-ordered[1])
         label=('Very High' if selected>=70 and margin>=30 else 'High' if selected>=55 and margin>=15
@@ -198,14 +204,21 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         # Never compare this extension with a baseline refitted after the result.
         baseline_grid = forecast(model,row['home_team'],row['away_team'],
                                  market_rates if has_market else None,
-                                 market_probs if has_market else None,rw,ow)
+                                 market_probs if has_market else None,rw,ow,market_freshness=freshness)
         row['fixture_availability_baseline'] = (
             {**summarize(baseline_grid),'joint_score_grid':baseline_grid.tolist()}
             if availability is not None else None)
+        components=model.get('ensemble_components') or [{'weight':1.,'model':model}]
+        actual_rw=sum(c['weight']*c['model'].get('rate_weight',rw)*
+                      (freshness if c['model'].get('post_market_results') else 1.) for c in components) if has_market else 0.
+        actual_ow=sum(c['weight']*c['model'].get('outcome_weight',ow)*
+                      (freshness if c['model'].get('post_market_results') else 1.) for c in components) if has_market else 0.
+        row['fixture_market_freshness_evidence']=freshness
+        row['fixture_market_freshness_active']=any(c['model'].get('post_market_results') for c in components)
         row.update(fixture_model_version=model['schema'],fixture_model_training_matches=model['training_matches'],
                    fixture_model_training_through_gw=model['current_training_through_gw'],
                    fixture_model_half_life=model['half_life'],fixture_model_ridge=model['ridge'],
-                   fixture_model_rho=model['rho'],fixture_model_rate_market_weight=rw,
+                   fixture_model_rho=model['rho'],fixture_model_rate_market_weight=actual_rw,
                    fixture_conditional_score_share=model.get('conditional_score_share',0.),
                    fixture_ensemble_weights=(model.get('dynamic_fixture_learning') or {}).get('ensemble_weights',{}),
                    fixture_draw_response_active=bool(model.get('draw_response') or any(c['model'].get('draw_response') for c in model.get('ensemble_components',[]))),
@@ -245,8 +258,8 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                    conditioned_score_selection_method=score_selection if score_selection!='outcome_conditioned' else 'validated_two_season_joint_mode',
                    representative_score_method=score_selection if score_selection!='outcome_conditioned' else 'validated_two_season_joint_mode',
                    representative_score_top_candidates=[{**c,'outcome':score_outcome} for c in stats['top_scores']],
-                   outcome_market_weight=ow,outcome_model_weight=1-ow,
-                   effective_market_weight=ow,
+                   outcome_market_weight=actual_ow,outcome_model_weight=1-actual_ow,
+                   effective_market_weight=actual_ow,
                    outcome_calibration_active=False,totals_dispersion_calibration_factor=1.0,
                    outcome_calibration_home_factor=1.0,outcome_calibration_draw_factor=1.0,
                    outcome_calibration_away_factor=1.0,

@@ -16,6 +16,38 @@ from dynamic_fdr import load_dynamic_team_ratings, effective_fdr
 TRANSPARENT_COMPONENT_XP = True
 
 
+def minutes_probabilities(history, expected_minutes, before_gw, *, play_probability=None,
+                          start_probability=None):
+    """Conditional on fitness: P(play), P(start), P(60+) from prior opportunities.
+
+    A two-opportunity prior stabilises sparse histories. Separate availability
+    is applied by the caller, once. Do not multiply already minute-scaled xG/xA.
+    """
+    minutes = max(0., min(90., float(expected_minutes)))
+    rows = sorted((r for r in (history or []) if isinstance(r, dict)
+                   and 0 < int(r.get('round', 0) or 0) < int(before_gw)),
+                  key=lambda r: int(r['round']))[-6:]
+    weights = [.85 ** (len(rows)-1-i) for i in range(len(rows))]
+    observed = [max(0., min(90., float(r.get('minutes', 0) or 0))) for r in rows]
+    def posterior(prior, flags):
+        return (2.*prior + sum(w*f for w,f in zip(weights, flags))) / (2.+sum(weights))
+    play = posterior(min(1., minutes/60.), [m > 0 for m in observed])
+    start = posterior(min(1., minutes/80.),
+                      [bool(float(r.get('starts', m >= 60) or 0)) for r,m in zip(rows,observed)])
+    sixty = posterior(max(0., min(1., (minutes-15.)/70.)), [m >= 60 for m in observed])
+    if play_probability is not None:
+        play = max(0., min(1., float(play_probability)))
+    if start_probability is not None:
+        start = max(0., min(1., float(start_probability)))
+    if minutes <= 0:
+        play = start = sixty = 0.
+    play = max(play, start)
+    sixty = min(play, sixty)
+    return dict(play=play, start=min(play,start), sixty_plus=sixty,
+                cameo=max(0.,play-start), dnp=1.-play,
+                appearance_points=play+sixty, prior_matches=len(rows))
+
+
 # ==============================================================================
 # [KEYWORD: STRING_NORMALIZATION]
 # Normalizes names by removing accents and special characters for clean matching.
@@ -4409,6 +4441,11 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     expected_minutes = min(expected_minutes, _coherent_minutes + 3.0)
                 min_confidence = max(0.0, min(1.0, expected_minutes / 90.0))
 
+        minutes_distribution = minutes_probabilities(
+            live_history, expected_minutes, start_gw,
+            play_probability=role_appearance_probability,
+            start_probability=role_start_probability)
+
         base_xg_90 = blended_xg_90 * min_confidence
         base_xa_90 = blended_xa_90 * min_confidence
 
@@ -5702,10 +5739,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 availability_for_gw = (
                     float(current_availability_mult) if gw == start_gw else 1.0
                 )
-                appearance_points_if_available = (
-                    2.0 if expected_minutes >= 60.0
-                    else (min(1.0, 2.0 * max(0.0, expected_minutes) / 90.0) if expected_minutes > 0.0 else 0.0)
-                )
+                appearance_points_if_available = minutes_distribution['appearance_points']
                 component_appearance = appearance_points_if_available * availability_for_gw
 
                 predicted_goal_events = 0.0
@@ -5730,11 +5764,10 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 component_goal = predicted_goal_events * goal_points_per_event
                 component_assist = predicted_assist_events * 3.0
 
-                sixty_plus = expected_minutes >= 60.0
                 if pos == "MID":
-                    component_cs = cs_prob * 1.0 * availability_for_gw if sixty_plus else 0.0
+                    component_cs = cs_prob * minutes_distribution['sixty_plus'] * availability_for_gw
                 elif pos in {"DEF", "GKP"}:
-                    component_cs = cs_prob * 4.0 * availability_for_gw if sixty_plus else 0.0
+                    component_cs = cs_prob * 4.0 * minutes_distribution['sixty_plus'] * availability_for_gw
                 else:
                     component_cs = 0.0
 
@@ -5945,6 +5978,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 "xa_calibration_factor": round(float(xa_calibration_factor), 4),
                 "xp_residual_calibration_factor_diagnostic": round(float(_xp_calibration_factor), 4),
                 "appearance_points_if_available": round(float(appearance_points_if_available if TRANSPARENT_COMPONENT_XP else appearance_xp), 2),
+                "minutes_probabilities_if_available": {k: round(float(v), 6) for k,v in minutes_distribution.items()},
             }
 
             if gw == start_gw:

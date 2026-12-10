@@ -11,6 +11,79 @@ import pandas as pd
 import streamlit as st
 
 from utils.fixture_confidence import fixture_confidence, percent
+from utils.local_model_inputs import order_fixture_predictions
+
+
+_TEAM_CODES = {
+    'arsenal':'ARS', 'aston villa':'AVL', 'bournemouth':'BOU', 'brentford':'BRE',
+    'brighton':'BHA', 'brighton & hove albion':'BHA', 'chelsea':'CHE',
+    'coventry city':'COV', 'crystal palace':'CRY', 'everton':'EVE', 'fulham':'FUL',
+    'hull city':'HUL', 'ipswich town':'IPS', 'leeds':'LEE', 'leeds united':'LEE',
+    'liverpool':'LIV', 'man city':'MCI', 'manchester city':'MCI',
+    'man utd':'MUN', 'manchester united':'MUN', 'newcastle':'NEW', 'newcastle united':'NEW',
+    "nott'm forest":'NFO', 'nottingham forest':'NFO', 'sunderland':'SUN',
+    'spurs':'TOT', 'tottenham':'TOT', 'tottenham hotspur':'TOT',
+}
+
+
+def fixture_prediction_text(ordered_rows):
+    """Copy the displayed representative scores, one match per line."""
+    lines=[]
+    for row in ordered_rows:
+        match=re.fullmatch(r'\s*(\d+)\s*[-–:]\s*(\d+)\s*',str(row.get('final_predicted_score','')))
+        if not match:continue
+        def code(side):
+            name=str(row.get(f'{side}_team','')).strip().casefold().replace('’',"'")
+            return _TEAM_CODES.get(name) or str(row.get(f'{side}_short') or name[:3]).upper()
+        lines.append(f'{code("home")} {match[1]}-{match[2]} {code("away")}')
+    return '\n'.join(lines)
+
+
+_FIXTURE_COPY_JS = """
+export default function({data, parentElement}) {
+  const button = parentElement.querySelector('button');
+  const label = parentElement.querySelector('.copy-label');
+  let timer;
+  button.disabled = !data.text;
+  button.onclick = async () => {
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(data.text);
+      copied = true;
+    } catch (_) {
+      const text = document.createElement('textarea');
+      text.value = data.text;
+      text.readOnly = true;
+      text.style.cssText = 'position:fixed;left:-9999px;top:0;';
+      parentElement.appendChild(text);
+      text.select();
+      try { copied = document.execCommand('copy'); } catch (_) {}
+      text.remove();
+      button.focus();
+    }
+    label.textContent = copied ? 'Copied!' : 'Failed';
+    button.title = copied ? 'All fixture predictions copied' : 'Clipboard access blocked. Allow access and try again.';
+    clearTimeout(timer);
+    timer = setTimeout(() => { label.textContent = 'Copy'; }, 2000);
+  };
+  return () => { clearTimeout(timer); button.onclick = null; };
+}
+"""
+
+_copy_fixture_predictions = st.components.v2.component(
+    'fpl_copy_fixture_predictions',
+    html='''<button type="button" aria-label="Copy all fixture predictions" title="Copy all fixture predictions">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>
+      </svg><span class="copy-label" aria-live="polite">Copy</span></button>''',
+    css='''button { display:inline-flex; align-items:center; justify-content:center; gap:5px;
+      min-width:76px; height:34px; padding:0 8px; cursor:pointer; font:inherit; font-size:.78rem;
+      color:var(--st-text-color); background:var(--st-secondary-background-color);
+      border:1px solid var(--st-border-color); border-radius:8px; white-space:nowrap; }
+      button:hover,button:focus-visible { border-color:var(--st-primary-color); }
+      button:disabled { opacity:.45; cursor:default; }''',
+    js=_FIXTURE_COPY_JS,
+)
 
 
 def render_fixture_predictions(
@@ -193,7 +266,11 @@ def render_fixture_predictions(
         '<span class="predictions-fixtures-marker" aria-hidden="true"></span>',
         unsafe_allow_html=True,
     )
-    fixture_card.subheader("🗓️ Gameweek Match Outcome Predictions")
+    ordered_rows=order_fixture_predictions(fixture_df.to_dict('records')) if not fixture_df.empty else []
+    with fixture_card.container(horizontal=True,vertical_alignment='center',wrap=False):
+        st.subheader("🗓️ Gameweek Match Outcome Predictions")
+        _copy_fixture_predictions(data={'text':fixture_prediction_text(ordered_rows)},
+                                 key='fixture_predictions_copy',width=78,height=38)
     fixture_card.markdown(
         f'<div class="market-freshness-inline">Market odds last updated: &nbsp; <strong>{html.escape(market_odds_refresh_text)}</strong></div>',
         unsafe_allow_html=True,
@@ -250,6 +327,7 @@ def render_fixture_predictions(
         return matches if not matches.empty else None
 
     if not fixture_df.empty:
+        fixture_df = pd.DataFrame(ordered_rows)
         for _, row in fixture_df.iterrows():
             home = str(row.get("home_team", "Home"))
             away = str(row.get("away_team", "Away"))

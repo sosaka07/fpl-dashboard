@@ -32,7 +32,7 @@ def weekly_xp(p, gw):
 
 def _profile(p, gw):
     """Reuse the canonical Predictions Floor/Ceiling P20/P90 model for this GW."""
-    from prediction_views.floor_ceiling import _floor_ceiling_diagnostics
+    from utils.selection_risk import _floor_ceiling_diagnostics
     xp = weekly_xp(p, gw)
     comp = (p.get('xp_components_by_gw') or {}).get(f'GW{gw}', {})
     if not isinstance(comp, dict):
@@ -188,8 +188,8 @@ def ranked(players, gw, strategy='Balanced', limit=None):
             factor = (0.095 * upside + 1.35 * chance - 0.15 * availability_penalty - 0.45)
             factor = max(-0.55, min(0.85, factor))
         else:
-            from utils.shared_team_optimizer import involvement_selection_bonus
-            factor = involvement_selection_bonus(p,gw,captain=True)
+            from utils.shared_team_optimizer import captain_selection_bonus
+            factor = captain_selection_bonus(p,gw)
         optimizer_map = p.get('optimizer_xp_by_gw') or {}
         decision_base = m['xp'] if strategy=='balanced' else _num(optimizer_map.get(f'GW{gw}'), m['xp'])
         m['decision_score'] = round(decision_base + factor, 4)

@@ -1,8 +1,7 @@
 """Floor / Ceiling sub-view for the Predictions section.
 
-This is a diagnostic/presentation layer only. It derives a current-GW score
-distribution from existing xP components and never feeds back into xP, Team,
-Transfers, History, calibration, or the fixture model.
+This view presents the shared current-GW score distribution used by captaincy
+and squad risk. It does not alter forecast xP or fixture probabilities.
 """
 
 import html
@@ -63,107 +62,9 @@ def _weighted_percentile(states, percentile):
 
 
 def _floor_ceiling_diagnostics(row, safe_num):
-    """
-    Derive a stable current-GW score distribution from the model's own xP components.
-
-    Goals and assists use Poisson event counts. Clean sheets use the model's existing
-    probability. Remaining expected components form the non-event baseline. The
-    distribution is aligned back to the displayed xP, so this view explains risk/
-    upside without changing the underlying prediction.
-    """
-    comp = _first_prediction_component_map(row)
-    predicted_xp = max(
-        0.0,
-        safe_num(row.get("predicted_xP", row.get("predicted_points", 0.0))),
-    )
-    pos = str(row.get("position", "")).upper()
-
-    goal_points = {"GKP": 6.0, "DEF": 6.0, "MID": 5.0, "FWD": 4.0}.get(pos, 0.0)
-    cs_points = {"GKP": 4.0, "DEF": 4.0, "MID": 1.0, "FWD": 0.0}.get(pos, 0.0)
-
-    goal_lambda = (
-        safe_num(comp.get("goal")) / goal_points
-        if goal_points > 0
-        else 0.0
-    )
-    assist_lambda = (
-        safe_num(comp.get("assist")) / 3.0
-        if pos != "GKP"
-        else 0.0
-    )
-
-    cs_probability = safe_num(comp.get("cs_probability"), -1.0) / 100.0
-    if cs_probability < 0.0 and cs_points > 0.0:
-        cs_probability = safe_num(comp.get("clean_sheet")) / cs_points
-    cs_probability = (
-        max(0.0, min(1.0, cs_probability))
-        if cs_points > 0
-        else 0.0
-    )
-
-    static_score = (
-        safe_num(comp.get("appearance"))
-        + safe_num(comp.get("defcon"))
-        + safe_num(comp.get("saves"))
-        - safe_num(comp.get("goals_conceded_penalty"))
-        - safe_num(comp.get("discipline_penalty"))
-    )
-
-    states = []
-    goal_states = (
-        _poisson_states(goal_lambda, safe_num)
-        if goal_points > 0
-        else [(0, 1.0)]
-    )
-    assist_states = (
-        _poisson_states(assist_lambda, safe_num)
-        if pos != "GKP"
-        else [(0, 1.0)]
-    )
-    cs_states = [(0, 1.0)]
-    if cs_points > 0.0:
-        cs_states = [
-            (0, 1.0 - cs_probability),
-            (1, cs_probability),
-        ]
-
-    for goals, pg in goal_states:
-        for assists, pa in assist_states:
-            for clean_sheet, pcs in cs_states:
-                prob = pg * pa * pcs
-                if prob <= 0.0:
-                    continue
-                score = (
-                    static_score
-                    + goals * goal_points
-                    + assists * 3.0
-                    + clean_sheet * cs_points
-                )
-                states.append((score, prob))
-
-    total_prob = sum(prob for _, prob in states) or 1.0
-    states = [(score, prob / total_prob) for score, prob in states]
-    raw_mean = sum(score * prob for score, prob in states)
-    mean_shift = predicted_xp - raw_mean
-    aligned_states = [
-        (max(0.0, score + mean_shift), prob)
-        for score, prob in states
-    ]
-
-    def chance_at_least(threshold):
-        return 100.0 * sum(
-            prob
-            for score, prob in aligned_states
-            if score >= threshold
-        )
-
-    return {
-        "floor_p20": round(_weighted_percentile(aligned_states, 0.20), 2),
-        "ceiling_p90": round(_weighted_percentile(aligned_states, 0.90), 2),
-        "chance_5_plus": round(chance_at_least(5.0), 1),
-        "chance_8_plus": round(chance_at_least(8.0), 1),
-        "chance_10_plus": round(chance_at_least(10.0), 1),
-    }
+    """Use the same score distribution as captaincy and squad risk."""
+    from utils.selection_risk import _floor_ceiling_diagnostics as shared_diagnostics
+    return shared_diagnostics(row, safe_num)
 
 
 def render_floor_ceiling(

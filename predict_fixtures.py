@@ -6814,6 +6814,9 @@ def predict_team_match_outcomes(*, local_only=False, availability_enabled=True):
                     "event":
                         target_gw,
 
+                    "kickoff_time": fix.get("kickoff_time"),
+                    "fixture_id": fix.get("id"),
+
                     "home_team":
                         h_raw,
 

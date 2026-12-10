@@ -1702,6 +1702,15 @@ def main():
         "season_to_date": season_to_date,
     }
 
+    from utils.captaincy_tracking import learn_captaincy_policy
+    target_gw=max(completed_gws,default=0)+1
+    output['captaincy_learning']=learn_captaincy_policy(target_gw)
+    from utils.prediction_review import learn_bench_policy
+    output['bench_learning']=learn_bench_policy(target_gw)
+    print('Bench policy:',output['bench_learning']['selected_bench_policy'],
+          '|',output['bench_learning']['reason'])
+    print('Captaincy policy:',output['captaincy_learning']['selected_policy'],
+          '|',output['captaincy_learning']['reason'])
     _atomic_write_json(OUTPUT_FILE, output, indent=2, ensure_ascii=False)
 
     print()

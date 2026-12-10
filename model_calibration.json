@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-10T14:01:51.998913+00:00",
+  "generated_at_utc": "2026-12-10T15:19:49.987098+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
@@ -33826,5 +33826,1950 @@
       },
       "note": "Residual calibration starts after the first completed Gameweek with very low authority, then increases progressively toward the normal GW6+ bounded caps. Role/minutes also continue to learn directly from live starts, appearances and minutes."
     }
+  },
+  "captaincy_learning": {
+    "selected_policy": "balanced",
+    "validation_passed": false,
+    "reason": "balanced_retained",
+    "training_through_gw": 14,
+    "development_choice": "balanced",
+    "development_weeks": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "validation_weeks": [
+      12,
+      13,
+      14
+    ],
+    "development": {
+      "balanced": {
+        "points": 72.0,
+        "blanks": 2,
+        "forecast_sum": 60.85,
+        "weeks": 10
+      },
+      "raw_xp": {
+        "points": 55.0,
+        "blanks": 5,
+        "forecast_sum": 62.95,
+        "weeks": 10
+      },
+      "attack_routes": {
+        "points": 58.0,
+        "blanks": 5,
+        "forecast_sum": 61.94,
+        "weeks": 10
+      }
+    },
+    "validation": {
+      "balanced": {
+        "points": 19.0,
+        "blanks": 1,
+        "forecast_sum": 16.59,
+        "weeks": 3
+      },
+      "raw_xp": {
+        "points": 12.0,
+        "blanks": 2,
+        "forecast_sum": 17.46,
+        "weeks": 3
+      },
+      "attack_routes": {
+        "points": 17.0,
+        "blanks": 1,
+        "forecast_sum": 16.8,
+        "weeks": 3
+      }
+    },
+    "version": "bounded_captain_policy_v1",
+    "target_gw": 15,
+    "records": [
+      {
+        "gw": 2,
+        "policies": {
+          "balanced": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 6.33,
+            "actual": 9.0
+          },
+          "raw_xp": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 6.33,
+            "actual": 9.0
+          },
+          "attack_routes": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 6.33,
+            "actual": 9.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 6.33,
+            "actual": 9.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 5.9,
+            "actual": 11.0
+          },
+          {
+            "id": "154",
+            "name": "Palmer",
+            "xp": 5.41,
+            "actual": 7.0
+          },
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.33,
+            "actual": 13.0
+          },
+          {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 5.27,
+            "actual": 23.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 5.22,
+            "actual": 1.0
+          },
+          {
+            "id": "367",
+            "name": "Gakpo",
+            "xp": 5.04,
+            "actual": 5.0
+          },
+          {
+            "id": "94",
+            "name": "Schade",
+            "xp": 4.96,
+            "actual": 10.0
+          },
+          {
+            "id": "388",
+            "name": "Guéhi",
+            "xp": 4.87,
+            "actual": 2.0
+          },
+          {
+            "id": "368",
+            "name": "Szoboszlai",
+            "xp": 4.86,
+            "actual": 4.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "426",
+          "name": "B.Fernandes",
+          "xp": 5.27,
+          "actual": 23.0
+        }
+      },
+      {
+        "gw": 3,
+        "policies": {
+          "balanced": {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 6.79,
+            "actual": 2.0
+          },
+          "raw_xp": {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 6.79,
+            "actual": 2.0
+          },
+          "attack_routes": {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 6.79,
+            "actual": 2.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 6.79,
+            "actual": 2.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 6.42,
+            "actual": 8.0
+          },
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.25,
+            "actual": 9.0
+          },
+          {
+            "id": "94",
+            "name": "Schade",
+            "xp": 5.75,
+            "actual": 2.0
+          },
+          {
+            "id": "115",
+            "name": "De Cuyper",
+            "xp": 5.46,
+            "actual": 4.0
+          },
+          {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 5.23,
+            "actual": 1.0
+          },
+          {
+            "id": "106",
+            "name": "Thiago",
+            "xp": 5.1,
+            "actual": 2.0
+          },
+          {
+            "id": "388",
+            "name": "Guéhi",
+            "xp": 4.94,
+            "actual": 8.0
+          },
+          {
+            "id": "397",
+            "name": "Semenyo",
+            "xp": 4.75,
+            "actual": 6.0
+          },
+          {
+            "id": "399",
+            "name": "Cherki",
+            "xp": 4.75,
+            "actual": 3.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "411",
+          "name": "Haaland",
+          "xp": 6.25,
+          "actual": 9.0
+        }
+      },
+      {
+        "gw": 4,
+        "policies": {
+          "balanced": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 5.61,
+            "actual": 12.0
+          },
+          "raw_xp": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 5.61,
+            "actual": 12.0
+          },
+          "attack_routes": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 5.61,
+            "actual": 12.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 5.61,
+            "actual": 12.0
+          },
+          {
+            "id": "154",
+            "name": "Palmer",
+            "xp": 5.3,
+            "actual": 5.0
+          },
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 4.97,
+            "actual": 9.0
+          },
+          {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 4.87,
+            "actual": 2.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 4.86,
+            "actual": 8.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 4.74,
+            "actual": 2.0
+          },
+          {
+            "id": "368",
+            "name": "Szoboszlai",
+            "xp": 4.61,
+            "actual": 3.0
+          },
+          {
+            "id": "12",
+            "name": "Saka",
+            "xp": 4.59,
+            "actual": 8.0
+          },
+          {
+            "id": "115",
+            "name": "De Cuyper",
+            "xp": 4.52,
+            "actual": 11.0
+          },
+          {
+            "id": "334",
+            "name": "Muharemović",
+            "xp": 4.49,
+            "actual": 7.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "165",
+          "name": "João Pedro",
+          "xp": 5.61,
+          "actual": 12.0
+        }
+      },
+      {
+        "gw": 5,
+        "policies": {
+          "balanced": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.32,
+            "actual": 6.0
+          },
+          "raw_xp": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.32,
+            "actual": 6.0
+          },
+          "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.32,
+            "actual": 6.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.32,
+            "actual": 6.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 5.29,
+            "actual": 2.0
+          },
+          {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 5.27,
+            "actual": 2.0
+          },
+          {
+            "id": "388",
+            "name": "Guéhi",
+            "xp": 5.13,
+            "actual": 4.0
+          },
+          {
+            "id": "12",
+            "name": "Saka",
+            "xp": 5.09,
+            "actual": 2.0
+          },
+          {
+            "id": "94",
+            "name": "Schade",
+            "xp": 4.83,
+            "actual": 9.0
+          },
+          {
+            "id": "391",
+            "name": "Gvardiol",
+            "xp": 4.8,
+            "actual": 4.0
+          },
+          {
+            "id": "480",
+            "name": "Gibbs-White",
+            "xp": 4.76,
+            "actual": 2.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 4.76,
+            "actual": 2.0
+          },
+          {
+            "id": "399",
+            "name": "Cherki",
+            "xp": 4.73,
+            "actual": 8.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "94",
+          "name": "Schade",
+          "xp": 4.83,
+          "actual": 9.0
+        }
+      },
+      {
+        "gw": 6,
+        "policies": {
+          "balanced": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.38,
+            "actual": 6.0
+          },
+          "raw_xp": {
+            "id": "12",
+            "name": "Saka",
+            "xp": 6.11,
+            "actual": 2.0
+          },
+          "attack_routes": {
+            "id": "12",
+            "name": "Saka",
+            "xp": 6.11,
+            "actual": 2.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "12",
+            "name": "Saka",
+            "xp": 6.11,
+            "actual": 2.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 5.76,
+            "actual": 8.0
+          },
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.38,
+            "actual": 6.0
+          },
+          {
+            "id": "305",
+            "name": "Davis",
+            "xp": 5.34,
+            "actual": 1.0
+          },
+          {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 5.34,
+            "actual": 1.0
+          },
+          {
+            "id": "8",
+            "name": "Calafiori",
+            "xp": 5.15,
+            "actual": 9.0
+          },
+          {
+            "id": "94",
+            "name": "Schade",
+            "xp": 4.66,
+            "actual": 1.0
+          },
+          {
+            "id": "4",
+            "name": "Gabriel",
+            "xp": 4.63,
+            "actual": 2.0
+          },
+          {
+            "id": "229",
+            "name": "Tarkowski",
+            "xp": 4.58,
+            "actual": 3.0
+          },
+          {
+            "id": "249",
+            "name": "Barry",
+            "xp": 4.52,
+            "actual": 6.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "8",
+          "name": "Calafiori",
+          "xp": 5.15,
+          "actual": 9.0
+        }
+      },
+      {
+        "gw": 7,
+        "policies": {
+          "balanced": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.76,
+            "actual": 13.0
+          },
+          "raw_xp": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.76,
+            "actual": 13.0
+          },
+          "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.76,
+            "actual": 13.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.76,
+            "actual": 13.0
+          },
+          {
+            "id": "399",
+            "name": "Cherki",
+            "xp": 5.67,
+            "actual": 0.0
+          },
+          {
+            "id": "8",
+            "name": "Calafiori",
+            "xp": 5.45,
+            "actual": 6.0
+          },
+          {
+            "id": "115",
+            "name": "De Cuyper",
+            "xp": 5.15,
+            "actual": 6.0
+          },
+          {
+            "id": "124",
+            "name": "Groß",
+            "xp": 5.13,
+            "actual": 5.0
+          },
+          {
+            "id": "12",
+            "name": "Saka",
+            "xp": 5.1,
+            "actual": 3.0
+          },
+          {
+            "id": "387",
+            "name": "O'Reilly",
+            "xp": 4.81,
+            "actual": 2.0
+          },
+          {
+            "id": "391",
+            "name": "Gvardiol",
+            "xp": 4.79,
+            "actual": 0.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 4.79,
+            "actual": 8.0
+          },
+          {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 4.74,
+            "actual": 2.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "411",
+          "name": "Haaland",
+          "xp": 6.76,
+          "actual": 13.0
+        }
+      },
+      {
+        "gw": 8,
+        "policies": {
+          "balanced": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.98,
+            "actual": 8.0
+          },
+          "raw_xp": {
+            "id": "8",
+            "name": "Calafiori",
+            "xp": 6.2,
+            "actual": 1.0
+          },
+          "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.98,
+            "actual": 8.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "8",
+            "name": "Calafiori",
+            "xp": 6.2,
+            "actual": 1.0
+          },
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.98,
+            "actual": 8.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 5.69,
+            "actual": 2.0
+          },
+          {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 5.26,
+            "actual": 0.0
+          },
+          {
+            "id": "4",
+            "name": "Gabriel",
+            "xp": 4.98,
+            "actual": 17.0
+          },
+          {
+            "id": "379",
+            "name": "Isak",
+            "xp": 4.77,
+            "actual": 9.0
+          },
+          {
+            "id": "10",
+            "name": "White",
+            "xp": 4.63,
+            "actual": 10.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 4.62,
+            "actual": 10.0
+          },
+          {
+            "id": "1",
+            "name": "Raya",
+            "xp": 4.57,
+            "actual": 7.0
+          },
+          {
+            "id": "398",
+            "name": "Foden",
+            "xp": 4.54,
+            "actual": 1.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "4",
+          "name": "Gabriel",
+          "xp": 4.98,
+          "actual": 17.0
+        }
+      },
+      {
+        "gw": 9,
+        "policies": {
+          "balanced": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.37,
+            "actual": 2.0
+          },
+          "raw_xp": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.37,
+            "actual": 2.0
+          },
+          "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.37,
+            "actual": 2.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.37,
+            "actual": 2.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 5.2,
+            "actual": 3.0
+          },
+          {
+            "id": "4",
+            "name": "Gabriel",
+            "xp": 4.93,
+            "actual": 6.0
+          },
+          {
+            "id": "427",
+            "name": "Mbeumo",
+            "xp": 4.61,
+            "actual": 1.0
+          },
+          {
+            "id": "53",
+            "name": "Manzambi",
+            "xp": 4.61,
+            "actual": 7.0
+          },
+          {
+            "id": "60",
+            "name": "Hill",
+            "xp": 4.56,
+            "actual": 6.0
+          },
+          {
+            "id": "391",
+            "name": "Gvardiol",
+            "xp": 4.52,
+            "actual": 2.0
+          },
+          {
+            "id": "79",
+            "name": "Evanilson",
+            "xp": 4.51,
+            "actual": 9.0
+          },
+          {
+            "id": "166",
+            "name": "N.Jackson",
+            "xp": 4.18,
+            "actual": 9.0
+          },
+          {
+            "id": "112",
+            "name": "Van Hecke",
+            "xp": 4.17,
+            "actual": 15.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "112",
+          "name": "Van Hecke",
+          "xp": 4.17,
+          "actual": 15.0
+        }
+      },
+      {
+        "gw": 10,
+        "policies": {
+          "balanced": {
+            "id": "4",
+            "name": "Gabriel",
+            "xp": 5.86,
+            "actual": 8.0
+          },
+          "raw_xp": {
+            "id": "8",
+            "name": "Calafiori",
+            "xp": 6.35,
+            "actual": 6.0
+          },
+          "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.56,
+            "actual": 2.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "8",
+            "name": "Calafiori",
+            "xp": 6.35,
+            "actual": 6.0
+          },
+          {
+            "id": "4",
+            "name": "Gabriel",
+            "xp": 5.86,
+            "actual": 8.0
+          },
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.56,
+            "actual": 2.0
+          },
+          {
+            "id": "112",
+            "name": "Van Hecke",
+            "xp": 5.19,
+            "actual": 4.0
+          },
+          {
+            "id": "249",
+            "name": "Barry",
+            "xp": 5.14,
+            "actual": 16.0
+          },
+          {
+            "id": "115",
+            "name": "De Cuyper",
+            "xp": 5.08,
+            "actual": 6.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 4.9,
+            "actual": 3.0
+          },
+          {
+            "id": "1",
+            "name": "Raya",
+            "xp": 4.75,
+            "actual": 6.0
+          },
+          {
+            "id": "79",
+            "name": "Evanilson",
+            "xp": 4.67,
+            "actual": 9.0
+          },
+          {
+            "id": "504",
+            "name": "Vuskovic",
+            "xp": 4.62,
+            "actual": 12.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "249",
+          "name": "Barry",
+          "xp": 5.14,
+          "actual": 16.0
+        }
+      },
+      {
+        "gw": 11,
+        "policies": {
+          "balanced": {
+            "id": "112",
+            "name": "Van Hecke",
+            "xp": 5.45,
+            "actual": 6.0
+          },
+          "raw_xp": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.11,
+            "actual": 2.0
+          },
+          "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.11,
+            "actual": 2.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.11,
+            "actual": 2.0
+          },
+          {
+            "id": "115",
+            "name": "De Cuyper",
+            "xp": 5.68,
+            "actual": 1.0
+          },
+          {
+            "id": "112",
+            "name": "Van Hecke",
+            "xp": 5.45,
+            "actual": 6.0
+          },
+          {
+            "id": "166",
+            "name": "N.Jackson",
+            "xp": 5.06,
+            "actual": 2.0
+          },
+          {
+            "id": "124",
+            "name": "Groß",
+            "xp": 5.01,
+            "actual": 4.0
+          },
+          {
+            "id": "4",
+            "name": "Gabriel",
+            "xp": 4.89,
+            "actual": 1.0
+          },
+          {
+            "id": "79",
+            "name": "Evanilson",
+            "xp": 4.86,
+            "actual": 6.0
+          },
+          {
+            "id": "504",
+            "name": "Vuskovic",
+            "xp": 4.82,
+            "actual": 0.0
+          },
+          {
+            "id": "8",
+            "name": "Calafiori",
+            "xp": 4.8,
+            "actual": 1.0
+          },
+          {
+            "id": "379",
+            "name": "Isak",
+            "xp": 4.79,
+            "actual": 5.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "112",
+          "name": "Van Hecke",
+          "xp": 5.45,
+          "actual": 6.0
+        }
+      },
+      {
+        "gw": 12,
+        "policies": {
+          "balanced": {
+            "id": "366",
+            "name": "Wirtz",
+            "xp": 4.89,
+            "actual": 7.0
+          },
+          "raw_xp": {
+            "id": "115",
+            "name": "De Cuyper",
+            "xp": 5.58,
+            "actual": 2.0
+          },
+          "attack_routes": {
+            "id": "346",
+            "name": "Calvert-Lewin",
+            "xp": 4.92,
+            "actual": 7.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "115",
+            "name": "De Cuyper",
+            "xp": 5.58,
+            "actual": 2.0
+          },
+          {
+            "id": "124",
+            "name": "Groß",
+            "xp": 5.04,
+            "actual": 2.0
+          },
+          {
+            "id": "112",
+            "name": "Van Hecke",
+            "xp": 5.03,
+            "actual": 7.0
+          },
+          {
+            "id": "346",
+            "name": "Calvert-Lewin",
+            "xp": 4.92,
+            "actual": 7.0
+          },
+          {
+            "id": "366",
+            "name": "Wirtz",
+            "xp": 4.89,
+            "actual": 7.0
+          },
+          {
+            "id": "330",
+            "name": "Bogle",
+            "xp": 4.76,
+            "actual": 5.0
+          },
+          {
+            "id": "166",
+            "name": "N.Jackson",
+            "xp": 4.73,
+            "actual": 2.0
+          },
+          {
+            "id": "379",
+            "name": "Isak",
+            "xp": 4.65,
+            "actual": 2.0
+          },
+          {
+            "id": "60",
+            "name": "Hill",
+            "xp": 4.63,
+            "actual": 4.0
+          },
+          {
+            "id": "334",
+            "name": "Muharemović",
+            "xp": 4.61,
+            "actual": 8.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "334",
+          "name": "Muharemović",
+          "xp": 4.61,
+          "actual": 8.0
+        }
+      },
+      {
+        "gw": 13,
+        "policies": {
+          "balanced": {
+            "id": "366",
+            "name": "Wirtz",
+            "xp": 5.54,
+            "actual": 10.0
+          },
+          "raw_xp": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.72,
+            "actual": 8.0
+          },
+          "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.72,
+            "actual": 8.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.72,
+            "actual": 8.0
+          },
+          {
+            "id": "366",
+            "name": "Wirtz",
+            "xp": 5.54,
+            "actual": 10.0
+          },
+          {
+            "id": "379",
+            "name": "Isak",
+            "xp": 5.37,
+            "actual": 2.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 5.22,
+            "actual": 1.0
+          },
+          {
+            "id": "112",
+            "name": "Van Hecke",
+            "xp": 4.89,
+            "actual": 0.0
+          },
+          {
+            "id": "453",
+            "name": "Barnes",
+            "xp": 4.78,
+            "actual": 15.0
+          },
+          {
+            "id": "79",
+            "name": "Evanilson",
+            "xp": 4.78,
+            "actual": 2.0
+          },
+          {
+            "id": "480",
+            "name": "Gibbs-White",
+            "xp": 4.71,
+            "actual": 8.0
+          },
+          {
+            "id": "60",
+            "name": "Hill",
+            "xp": 4.7,
+            "actual": 8.0
+          },
+          {
+            "id": "40",
+            "name": "Rogers",
+            "xp": 4.65,
+            "actual": 2.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "453",
+          "name": "Barnes",
+          "xp": 4.78,
+          "actual": 15.0
+        }
+      },
+      {
+        "gw": 14,
+        "policies": {
+          "balanced": {
+            "id": "453",
+            "name": "Barnes",
+            "xp": 6.16,
+            "actual": 2.0
+          },
+          "raw_xp": {
+            "id": "453",
+            "name": "Barnes",
+            "xp": 6.16,
+            "actual": 2.0
+          },
+          "attack_routes": {
+            "id": "453",
+            "name": "Barnes",
+            "xp": 6.16,
+            "actual": 2.0
+          }
+        },
+        "frozen_xp_top10": [
+          {
+            "id": "453",
+            "name": "Barnes",
+            "xp": 6.16,
+            "actual": 2.0
+          },
+          {
+            "id": "68",
+            "name": "Tavernier",
+            "xp": 5.61,
+            "actual": 2.0
+          },
+          {
+            "id": "60",
+            "name": "Hill",
+            "xp": 5.37,
+            "actual": 1.0
+          },
+          {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.19,
+            "actual": 6.0
+          },
+          {
+            "id": "366",
+            "name": "Wirtz",
+            "xp": 4.88,
+            "actual": 2.0
+          },
+          {
+            "id": "249",
+            "name": "Barry",
+            "xp": 4.85,
+            "actual": 8.0
+          },
+          {
+            "id": "346",
+            "name": "Calvert-Lewin",
+            "xp": 4.82,
+            "actual": 13.0
+          },
+          {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 4.81,
+            "actual": 16.0
+          },
+          {
+            "id": "79",
+            "name": "Evanilson",
+            "xp": 4.8,
+            "actual": 2.0
+          },
+          {
+            "id": "330",
+            "name": "Bogle",
+            "xp": 4.67,
+            "actual": 2.0
+          }
+        ],
+        "hindsight_diagnostic_only": {
+          "id": "426",
+          "name": "B.Fernandes",
+          "xp": 4.81,
+          "actual": 16.0
+        }
+      }
+    ],
+    "skipped": [
+      1
+    ],
+    "evidence": "Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.",
+    "walk_forward": [
+      {
+        "gw": 2,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "insufficient_prior_weeks",
+        "training_through_gw": 0
+      },
+      {
+        "gw": 3,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "insufficient_prior_weeks",
+        "training_through_gw": 2
+      },
+      {
+        "gw": 4,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "insufficient_prior_weeks",
+        "training_through_gw": 3
+      },
+      {
+        "gw": 5,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "insufficient_prior_weeks",
+        "training_through_gw": 4
+      },
+      {
+        "gw": 6,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "insufficient_prior_weeks",
+        "training_through_gw": 5
+      },
+      {
+        "gw": 7,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "insufficient_prior_weeks",
+        "training_through_gw": 6
+      },
+      {
+        "gw": 8,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "insufficient_prior_weeks",
+        "training_through_gw": 7
+      },
+      {
+        "gw": 9,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "balanced_retained",
+        "training_through_gw": 8,
+        "development_choice": "balanced",
+        "development_weeks": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "validation_weeks": [
+          6,
+          7,
+          8
+        ],
+        "development": {
+          "balanced": {
+            "points": 29.0,
+            "blanks": 1,
+            "forecast_sum": 25.05,
+            "weeks": 4
+          },
+          "raw_xp": {
+            "points": 29.0,
+            "blanks": 1,
+            "forecast_sum": 25.05,
+            "weeks": 4
+          },
+          "attack_routes": {
+            "points": 29.0,
+            "blanks": 1,
+            "forecast_sum": 25.05,
+            "weeks": 4
+          }
+        },
+        "validation": {
+          "balanced": {
+            "points": 27.0,
+            "blanks": 0,
+            "forecast_sum": 18.12,
+            "weeks": 3
+          },
+          "raw_xp": {
+            "points": 16.0,
+            "blanks": 2,
+            "forecast_sum": 19.07,
+            "weeks": 3
+          },
+          "attack_routes": {
+            "points": 23.0,
+            "blanks": 1,
+            "forecast_sum": 18.85,
+            "weeks": 3
+          }
+        }
+      },
+      {
+        "gw": 10,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "balanced_retained",
+        "training_through_gw": 9,
+        "development_choice": "balanced",
+        "development_weeks": [
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "validation_weeks": [
+          7,
+          8,
+          9
+        ],
+        "development": {
+          "balanced": {
+            "points": 35.0,
+            "blanks": 1,
+            "forecast_sum": 30.43,
+            "weeks": 5
+          },
+          "raw_xp": {
+            "points": 31.0,
+            "blanks": 2,
+            "forecast_sum": 31.16,
+            "weeks": 5
+          },
+          "attack_routes": {
+            "points": 31.0,
+            "blanks": 2,
+            "forecast_sum": 31.16,
+            "weeks": 5
+          }
+        },
+        "validation": {
+          "balanced": {
+            "points": 23.0,
+            "blanks": 1,
+            "forecast_sum": 19.11,
+            "weeks": 3
+          },
+          "raw_xp": {
+            "points": 16.0,
+            "blanks": 2,
+            "forecast_sum": 19.33,
+            "weeks": 3
+          },
+          "attack_routes": {
+            "points": 23.0,
+            "blanks": 1,
+            "forecast_sum": 19.11,
+            "weeks": 3
+          }
+        }
+      },
+      {
+        "gw": 11,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "balanced_retained",
+        "training_through_gw": 10,
+        "development_choice": "balanced",
+        "development_weeks": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "validation_weeks": [
+          8,
+          9,
+          10
+        ],
+        "development": {
+          "balanced": {
+            "points": 48.0,
+            "blanks": 1,
+            "forecast_sum": 37.19,
+            "weeks": 6
+          },
+          "raw_xp": {
+            "points": 44.0,
+            "blanks": 2,
+            "forecast_sum": 37.92,
+            "weeks": 6
+          },
+          "attack_routes": {
+            "points": 44.0,
+            "blanks": 2,
+            "forecast_sum": 37.92,
+            "weeks": 6
+          }
+        },
+        "validation": {
+          "balanced": {
+            "points": 18.0,
+            "blanks": 1,
+            "forecast_sum": 18.21,
+            "weeks": 3
+          },
+          "raw_xp": {
+            "points": 9.0,
+            "blanks": 2,
+            "forecast_sum": 18.92,
+            "weeks": 3
+          },
+          "attack_routes": {
+            "points": 12.0,
+            "blanks": 2,
+            "forecast_sum": 17.91,
+            "weeks": 3
+          }
+        }
+      },
+      {
+        "gw": 12,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "balanced_retained",
+        "training_through_gw": 11,
+        "development_choice": "balanced",
+        "development_weeks": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "validation_weeks": [
+          9,
+          10,
+          11
+        ],
+        "development": {
+          "balanced": {
+            "points": 56.0,
+            "blanks": 1,
+            "forecast_sum": 43.17,
+            "weeks": 7
+          },
+          "raw_xp": {
+            "points": 45.0,
+            "blanks": 3,
+            "forecast_sum": 44.120000000000005,
+            "weeks": 7
+          },
+          "attack_routes": {
+            "points": 52.0,
+            "blanks": 2,
+            "forecast_sum": 43.9,
+            "weeks": 7
+          }
+        },
+        "validation": {
+          "balanced": {
+            "points": 16.0,
+            "blanks": 1,
+            "forecast_sum": 17.68,
+            "weeks": 3
+          },
+          "raw_xp": {
+            "points": 10.0,
+            "blanks": 2,
+            "forecast_sum": 18.83,
+            "weeks": 3
+          },
+          "attack_routes": {
+            "points": 6.0,
+            "blanks": 3,
+            "forecast_sum": 18.04,
+            "weeks": 3
+          }
+        }
+      },
+      {
+        "gw": 13,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "balanced_retained",
+        "training_through_gw": 12,
+        "development_choice": "balanced",
+        "development_weeks": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "validation_weeks": [
+          10,
+          11,
+          12
+        ],
+        "development": {
+          "balanced": {
+            "points": 58.0,
+            "blanks": 2,
+            "forecast_sum": 49.54,
+            "weeks": 8
+          },
+          "raw_xp": {
+            "points": 47.0,
+            "blanks": 4,
+            "forecast_sum": 50.49,
+            "weeks": 8
+          },
+          "attack_routes": {
+            "points": 54.0,
+            "blanks": 3,
+            "forecast_sum": 50.27,
+            "weeks": 8
+          }
+        },
+        "validation": {
+          "balanced": {
+            "points": 21.0,
+            "blanks": 0,
+            "forecast_sum": 16.2,
+            "weeks": 3
+          },
+          "raw_xp": {
+            "points": 10.0,
+            "blanks": 2,
+            "forecast_sum": 18.04,
+            "weeks": 3
+          },
+          "attack_routes": {
+            "points": 11.0,
+            "blanks": 2,
+            "forecast_sum": 16.59,
+            "weeks": 3
+          }
+        }
+      },
+      {
+        "gw": 14,
+        "selected_policy": "balanced",
+        "validation_passed": false,
+        "reason": "balanced_retained",
+        "training_through_gw": 13,
+        "development_choice": "balanced",
+        "development_weeks": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "validation_weeks": [
+          11,
+          12,
+          13
+        ],
+        "development": {
+          "balanced": {
+            "points": 66.0,
+            "blanks": 2,
+            "forecast_sum": 55.4,
+            "weeks": 9
+          },
+          "raw_xp": {
+            "points": 53.0,
+            "blanks": 4,
+            "forecast_sum": 56.84,
+            "weeks": 9
+          },
+          "attack_routes": {
+            "points": 56.0,
+            "blanks": 4,
+            "forecast_sum": 55.83,
+            "weeks": 9
+          }
+        },
+        "validation": {
+          "balanced": {
+            "points": 23.0,
+            "blanks": 0,
+            "forecast_sum": 15.879999999999999,
+            "weeks": 3
+          },
+          "raw_xp": {
+            "points": 12.0,
+            "blanks": 2,
+            "forecast_sum": 17.41,
+            "weeks": 3
+          },
+          "attack_routes": {
+            "points": 17.0,
+            "blanks": 1,
+            "forecast_sum": 16.75,
+            "weeks": 3
+          }
+        }
+      }
+    ]
+  },
+  "bench_learning": {
+    "selected_bench_policy": "legacy",
+    "validation_passed": false,
+    "training_through_gw": 14,
+    "reason": "later_regression_or_no_development_gain",
+    "development_weeks": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "validation_weeks": [
+      11,
+      12,
+      13,
+      14
+    ],
+    "development_points": {
+      "legacy": 601.0,
+      "usable": 601.0
+    },
+    "validation_points": {
+      "legacy": 218.0,
+      "usable": 209.0
+    },
+    "version": "shared_xp_lineup_v47_flexible_core_usable_cover",
+    "target_gw": 15,
+    "records": [
+      {
+        "gw": 2,
+        "signature": "7b2ef852768acbe49f84bd17391ed05543e3fa67d05ee014f18fc81ac1af9b5c",
+        "candidates": {
+          "legacy": {
+            "actual": 91.0,
+            "predicted": 61.18,
+            "bench_cost": 17.0,
+            "captain_points": 9.0
+          },
+          "usable": {
+            "actual": 91.0,
+            "predicted": 61.18,
+            "bench_cost": 17.0,
+            "captain_points": 9.0
+          }
+        }
+      },
+      {
+        "gw": 3,
+        "signature": "9b99e4af215ab82741726589479e5d26ca29c064f17dcaf7fc8013b031147887",
+        "candidates": {
+          "legacy": {
+            "actual": 55.0,
+            "predicted": 65.28,
+            "bench_cost": 16.5,
+            "captain_points": 2.0
+          },
+          "usable": {
+            "actual": 55.0,
+            "predicted": 65.28,
+            "bench_cost": 16.5,
+            "captain_points": 2.0
+          }
+        }
+      },
+      {
+        "gw": 4,
+        "signature": "2e6b041fca3b3d2c66f076fbc5242c0849e2cc249db8655975aa94d7cca27b70",
+        "candidates": {
+          "legacy": {
+            "actual": 80.0,
+            "predicted": 55.28,
+            "bench_cost": 21.3,
+            "captain_points": 12.0
+          },
+          "usable": {
+            "actual": 80.0,
+            "predicted": 55.28,
+            "bench_cost": 21.3,
+            "captain_points": 12.0
+          }
+        }
+      },
+      {
+        "gw": 5,
+        "signature": "811ae99d2e318c050e93d35386d4be25c946357155b1b8c6926aaf2fdfb85eae",
+        "candidates": {
+          "legacy": {
+            "actual": 53.0,
+            "predicted": 60.04,
+            "bench_cost": 21.5,
+            "captain_points": 6.0
+          },
+          "usable": {
+            "actual": 53.0,
+            "predicted": 60.04,
+            "bench_cost": 21.5,
+            "captain_points": 6.0
+          }
+        }
+      },
+      {
+        "gw": 6,
+        "signature": "66d02f9cc71b22eb2c225e35270443c4fd9fa205d8336e80d6adc467eaa176d8",
+        "candidates": {
+          "legacy": {
+            "actual": 79.0,
+            "predicted": 59.28,
+            "bench_cost": 18.5,
+            "captain_points": 6.0
+          },
+          "usable": {
+            "actual": 79.0,
+            "predicted": 59.28,
+            "bench_cost": 18.5,
+            "captain_points": 6.0
+          }
+        }
+      },
+      {
+        "gw": 7,
+        "signature": "3328b5e0e528ab4ea4a4968aada64eff406fbed80c955fa7fc89ab2e8631222f",
+        "candidates": {
+          "legacy": {
+            "actual": 68.0,
+            "predicted": 62.2,
+            "bench_cost": 17.9,
+            "captain_points": 13.0
+          },
+          "usable": {
+            "actual": 68.0,
+            "predicted": 62.2,
+            "bench_cost": 17.9,
+            "captain_points": 13.0
+          }
+        }
+      },
+      {
+        "gw": 8,
+        "signature": "3ec7e310ea7f767ead9358068b3a0c525816038b3c9d59c55346f9fc6007c15c",
+        "candidates": {
+          "legacy": {
+            "actual": 54.0,
+            "predicted": 60.64,
+            "bench_cost": 18.2,
+            "captain_points": 8.0
+          },
+          "usable": {
+            "actual": 54.0,
+            "predicted": 60.64,
+            "bench_cost": 18.2,
+            "captain_points": 8.0
+          }
+        }
+      },
+      {
+        "gw": 9,
+        "signature": "9bcaf0b90f5fcabf7ab96e0229d7880fc624e3abd961e0b8bb749da2316ef7f0",
+        "candidates": {
+          "legacy": {
+            "actual": 48.0,
+            "predicted": 56.92,
+            "bench_cost": 20.6,
+            "captain_points": 2.0
+          },
+          "usable": {
+            "actual": 48.0,
+            "predicted": 56.92,
+            "bench_cost": 20.6,
+            "captain_points": 2.0
+          }
+        }
+      },
+      {
+        "gw": 10,
+        "signature": "feb97245bfb1a2dafff065b7751a68e057a2ddaa822c6b5eac19684065ff6b71",
+        "candidates": {
+          "legacy": {
+            "actual": 73.0,
+            "predicted": 62.27,
+            "bench_cost": 20.0,
+            "captain_points": 8.0
+          },
+          "usable": {
+            "actual": 73.0,
+            "predicted": 62.27,
+            "bench_cost": 20.6,
+            "captain_points": 8.0
+          }
+        }
+      },
+      {
+        "gw": 11,
+        "signature": "4d2fac95a7674ff168fd6112e6df90097096960d653b9a8095d9fc6808a5e8a3",
+        "candidates": {
+          "legacy": {
+            "actual": 39.0,
+            "predicted": 60.75,
+            "bench_cost": 21.1,
+            "captain_points": 6.0
+          },
+          "usable": {
+            "actual": 39.0,
+            "predicted": 60.75,
+            "bench_cost": 21.1,
+            "captain_points": 6.0
+          }
+        }
+      },
+      {
+        "gw": 12,
+        "signature": "d8fa69deffea531795b67a00de8cddbd932189fcf02a76a0aefe1786472d7ec9",
+        "candidates": {
+          "legacy": {
+            "actual": 66.0,
+            "predicted": 57.44,
+            "bench_cost": 19.8,
+            "captain_points": 7.0
+          },
+          "usable": {
+            "actual": 57.0,
+            "predicted": 57.49,
+            "bench_cost": 24.7,
+            "captain_points": 7.0
+          }
+        }
+      },
+      {
+        "gw": 13,
+        "signature": "e5726db73099917e3c2ac81685ef4b5884c47df352bbb19d3bb865b8e434ead0",
+        "candidates": {
+          "legacy": {
+            "actual": 73.0,
+            "predicted": 57.96,
+            "bench_cost": 19.6,
+            "captain_points": 10.0
+          },
+          "usable": {
+            "actual": 73.0,
+            "predicted": 57.96,
+            "bench_cost": 19.6,
+            "captain_points": 10.0
+          }
+        }
+      },
+      {
+        "gw": 14,
+        "signature": "bcbbbb6a6c6f9ccc66010e170a44c65bfee4c25960591bf52f11e037f50b411a",
+        "candidates": {
+          "legacy": {
+            "actual": 40.0,
+            "predicted": 60.61,
+            "bench_cost": 21.2,
+            "captain_points": 2.0
+          },
+          "usable": {
+            "actual": 40.0,
+            "predicted": 60.61,
+            "bench_cost": 21.2,
+            "captain_points": 2.0
+          }
+        }
+      }
+    ],
+    "evidence": "Counterfactual comparisons on examined frozen forecasts, not rewritten history or untouched validation."
   }
 }
