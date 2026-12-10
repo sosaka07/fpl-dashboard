@@ -44,6 +44,8 @@ export default function({data, parentElement}) {
   const button = parentElement.querySelector('button');
   const label = parentElement.querySelector('.copy-label');
   let timer;
+  label.textContent = 'Copy';
+  button.title = 'Copy all fixture predictions';
   button.disabled = !data.text;
   button.onclick = async () => {
     let copied = false;
