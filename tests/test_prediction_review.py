@@ -9,6 +9,45 @@ from utils.captaincy_tracking import record_ranking
 
 
 class CaptainHistoryTests(unittest.TestCase):
+    def test_joint_goal_event_uses_player_and_team_rates_without_independence_error(self):
+        import math,copy
+        from utils.shared_team_optimizer import captain_goal_environment
+        p=dict(element_type=4,next_gameweek=15,expected_minutes=90.,
+               xp_components_by_gw={'GW15':dict(goal=4.,availability_multiplier=1.,
+                    minutes_probabilities_if_available=dict(play=1.))},
+               fixture_team_xg_by_gw={'GW15':2.})
+        original=copy.deepcopy(p);r=captain_goal_environment(p,15)
+        self.assertAlmostEqual(r['player_goal_and_team_two_plus'],1-math.exp(-1)-math.exp(-2))
+        self.assertLessEqual(r['player_goal_and_team_two_plus'],r['player_goal_probability'])
+        self.assertEqual(p,original)
+        p['fixture_team_xg_by_gw']['GW15']=3.
+        self.assertGreater(captain_goal_environment(p,15)['player_goal_and_team_two_plus'],r['player_goal_and_team_two_plus'])
+        p=original;p['xp_components_by_gw']['GW15']['availability_multiplier']=.5
+        p['xp_components_by_gw']['GW15']['goal']=2.
+        self.assertAlmostEqual(captain_goal_environment(p,15)['player_goal_and_team_two_plus'],
+                               .5*r['player_goal_and_team_two_plus'])
+
+    def test_joint_goal_signal_is_neutral_for_unknown_or_incoherent_inputs(self):
+        from utils.shared_team_optimizer import captain_goal_environment,captain_selection_bonus
+        p=dict(element_type=3,next_gameweek=15,expected_minutes=85.,current_season_history=[])
+        self.assertIsNone(captain_goal_environment(p,15))
+        self.assertEqual(captain_selection_bonus(p,15,'joint_goal_environment'),captain_selection_bonus(p,15,'balanced'))
+        p.update(xp_components_by_gw={'GW15':dict(goal=10.)},fixture_team_xg_by_gw={'GW15':.2})
+        self.assertIsNone(captain_goal_environment(p,15))
+
+    def test_experimental_captain_policy_remains_bounded_and_shared(self):
+        from utils.shared_team_optimizer import captain_selection_bonus,choose_model_captain
+        from utils.captaincy_decisions import ranked
+        players=[dict(id=i,web_name=str(i),position='FWD',element_type=4,status='a',next_gameweek=15,
+                      expected_minutes=85.,predicted_xp_by_gw={'GW15':xp},current_season_history=[],
+                      xp_components_by_gw={'GW15':dict(goal=3.,availability_multiplier=1.)},
+                      fixture_team_xg_by_gw={'GW15':team}) for i,xp,team in [(1,8.,1.5),(2,5.5,3.)]]
+        with patch('utils.captaincy_tracking.active_captain_policy',return_value='joint_goal_environment'):
+            captain=choose_model_captain(players,15)
+            self.assertEqual(captain['id'],1)
+            self.assertEqual(ranked(players,15,'Balanced',1)[0]['player']['id'],captain['id'])
+            self.assertTrue(all(abs(captain_selection_bonus(p,15))<=1. for p in players))
+
     def test_new_bench_method_must_survive_later_weeks_without_seeing_target(self):
         from utils.prediction_review import select_bench_policy
         records=[dict(gw=g,candidates={name:dict(actual=(10. if g<8 else 1.) if name=='usable' else 5.)

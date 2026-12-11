@@ -122,6 +122,17 @@ class OptimizerPolicyTests(unittest.TestCase):
                           'bench':[p for p in result['squad'] if p not in xi],
                           'captain_id':players[cid]['id'],'vice_captain_id':vice})
 
+    def test_every_horizon_week_matches_the_transfer_lineup_authority(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        for target in self.targets.values():
+            result=target['result'];squad=result['squad']
+            for gw in target['gws']:
+                key=f'GW{gw}';projection=weekly_lineup_projection(squad,gw)
+                self.assertEqual(set(map(str,result['weekly_xi_ids'][key])),
+                                 {str(p['id']) for p in projection['xi']})
+                self.assertEqual(str(result['weekly_captain_ids'][key]),str(projection['captain']['id']))
+                self.assertAlmostEqual(result['weekly_base_xp'][key],projection['base_xp'],places=4)
+
     def test_multigw_primary_matches_displayed_xi_and_captain_points(self):
         for end in (self.start+4,self.start+7):
             target=self.targets[end];result=target['result'];audit=result['optimization_audit']
@@ -230,6 +241,56 @@ class KeeperAuthorityTests(unittest.TestCase):
         for index,gw in enumerate(gws):
             self.assertIn(keepers[index]['id'],result['weekly_xi_ids'][f'GW{gw}'])
             self.assertEqual(weekly_lineup_projection(pool,gw)['xi'][0]['id'],keepers[index]['id'])
+
+
+class ExactWeeklyXpTests(unittest.TestCase):
+    def squad(self):
+        values={1:[4.,3.99],2:[5.,4.8,4.5,1.,1.],3:[7.,6.,5.,4.10,4.09],4:[6.,5.,4.5]}
+        rows=[]
+        for pos,points in values.items():
+            for xp in points:
+                pid=len(rows)+1
+                rows.append(dict(id=pid,web_name=str(pid),team_name='Club'+str(pid),team_id=pid,element_type=pos,
+                    now_cost=40,total_points=50,expected_minutes=85.,status='a',next_gameweek=15,
+                    predicted_xp_by_gw={f'GW{g}':xp+(.2*(pid%3) if g%2==0 else 0.) for g in range(15,39)},
+                    current_season_history=[dict(round=g,minutes=90,starts=1,total_points=20 if xp==4.09 else 2,
+                        expected_goals=1. if xp==4.09 else .1,expected_assists=.1) for g in range(10,15)]))
+        return rows
+
+    def maximum(self,squad,gw):
+        from itertools import combinations
+        from collections import Counter
+        from utils.shared_team_optimizer import player_gw_xp
+        legal=[]
+        for xi in combinations(squad,11):
+            counts=Counter(p['element_type'] for p in xi)
+            if counts[1]==1 and 3<=counts[2]<=5 and 2<=counts[3]<=5 and 1<=counts[4]<=3:
+                legal.append(sum(player_gw_xp(p,gw) for p in xi))
+        return max(legal)
+
+    def test_even_a_hundredth_of_xp_beats_form_for_a_fixed_xi(self):
+        import copy
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        squad=load_all_players(self.squad(),[15]);original=copy.deepcopy(squad)
+        r=weekly_lineup_projection(squad,15)
+        mids=[p for p in r['xi'] if p['element_type']==3]
+        self.assertIn(4.10,[p['gw_xp_map']['GW15'] for p in mids])
+        self.assertNotIn(4.09,[p['gw_xp_map']['GW15'] for p in mids])
+        self.assertAlmostEqual(r['base_xp'],self.maximum(squad,15))
+        self.assertEqual(squad,original)
+
+    def test_shifted_and_long_horizons_match_an_independent_legal_xi_search(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        for start,end in ((15,15),(15,17),(15,19),(16,20),(15,38)):
+            gws=list(range(start,end+1));pool=load_all_players(self.squad(),gws)
+            result,error=solve_joint_squad_and_xi(pool,gws,locked_player_ids=[p['id'] for p in pool])
+            self.assertIsNone(error)
+            self.assertEqual({p['id'] for p in result['squad']},{p['id'] for p in pool})
+            for gw in gws:
+                with self.subTest(start=start,end=end,gw=gw):
+                    self.assertAlmostEqual(result['weekly_base_xp'][f'GW{gw}'],self.maximum(pool,gw),places=4)
+                    projection=weekly_lineup_projection(pool,gw)
+                    self.assertEqual(set(result['weekly_xi_ids'][f'GW{gw}']),{p['id'] for p in projection['xi']})
 
 
 class SingleWeekBenchBudgetTests(unittest.TestCase):

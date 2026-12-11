@@ -15,7 +15,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, opponent_defence
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v47_flexible_core_usable_cover'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v48_exact_weekly_xp'
 
 # [KEYWORD: BOUNDED_MANAGER_PREFERENCE] Decision preferences, not calibrated
 # points. No names, clubs or formations are prescribed. Protect the raw XI +
@@ -244,12 +244,49 @@ def captain_selection_bonus(player, gw, policy=None):
         from utils.captaincy_tracking import active_captain_policy
         policy=active_captain_policy(min(int(gw),int(_fh_float(player.get('next_gameweek'),gw))))
     if policy=='raw_xp':return 0.
+    if policy=='joint_goal_environment':
+        base=involvement_selection_bonus(player,gw,captain=True)
+        evidence=captain_goal_environment(player,gw)
+        if evidence is None:return base
+        # A bounded risk preference, not extra expected FPL points. The joint
+        # event avoids multiplying two correlated probabilities as independent.
+        return max(-1.,min(1.,base+2.*evidence['player_goal_and_team_two_plus']-1.))
     if policy=='attack_routes':
         comp=((player.get('xp_components_by_gw') or {}).get(f'GW{gw}')
               or player.get('xp_components') or {})
         return max(-.75,min(.75,.25*(_fh_float(comp.get('goal'))+_fh_float(comp.get('assist')))
                            -.5*_fh_float(comp.get('clean_sheet'))))
     return involvement_selection_bonus(player,gw,captain=True)
+
+
+def captain_goal_environment(player,gw):
+    """P(player scores AND team scores >=2), using Poisson goal splitting.
+
+    Given appearance, player goals and teammates' goals split the team's rate.
+    P(Gp>=1,T>=2)=1-exp(-lp)-lp*exp(-lt). Appearance is a separate mixture;
+    goal xP already includes minutes/availability, so recover its conditional
+    rate rather than discounting it twice. Missing/incoherent inputs are neutral.
+    """
+    import math
+    comp=((player.get('xp_components_by_gw') or {}).get(f'GW{gw}')
+          or player.get('xp_components') or {})
+    team_map=player.get('fixture_team_xg_by_gw') or {}
+    raw_team=team_map.get(f'GW{gw}',comp.get('team_attack_xg_budget',player.get('fixture_team_xg')))
+    goal_points={1:6.,2:6.,3:5.,4:4.}.get(int(player.get('element_type',0) or 0))
+    if raw_team is None or comp.get('goal') is None or goal_points is None:return None
+    try:
+        team=float(raw_team);unconditional=float(comp['goal'])/goal_points
+        if not all(math.isfinite(v) for v in (team,unconditional)) or team<=0 or unconditional<0:return None
+    except (TypeError,ValueError):return None
+    play=appearance_probability(player,gw)
+    if play<=0:return dict(player_goal_probability=0.,player_goal_and_team_two_plus=0.,team_xg=team,player_xg=0.)
+    conditional=unconditional/play
+    if conditional>team+1e-6:return None
+    goal=play*(-math.expm1(-conditional))
+    joint=play*(-math.expm1(-conditional)-conditional*math.exp(-team))
+    return dict(player_goal_probability=max(0.,min(1.,goal)),
+                player_goal_and_team_two_plus=max(0.,min(goal,joint)),
+                team_xg=team,player_xg=unconditional)
 
 
 def extract_gw_xp_map(p, target_gws, optimizer=False):
@@ -2838,9 +2875,6 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     performance_close_call = (
         PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW * total_horizon_weight
     )
-    weekly_raw_floor=(primary_optimum-performance_close_call
-                      if single_gw_free_hit_mode and chip_schedule.get(target_gws[0])!='Bench Boost' else None)
-
     # [KEYWORD: SHARED_CAPTAIN_PREFERENCE] Apply the same captain rule as the
     # fixed-squad helper, inside the raw-xP floor. A higher-utility starter only
     # competes if no selected teammate exceeds his raw forecast by >1 point.
@@ -2926,86 +2960,45 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     if any(len(final_ids & ids)<core_minimums[pos] for pos,ids in enforced_core_ids.items()):
         raise RuntimeError('Final squad violates the proven-core construction policy')
 
-    # Use the actual joint-MILP decision for every multiweek XI. Previously
-    # choose_best_weekly_xi() discarded the optimized weekly starter binaries,
-    # producing a different pitch than the squad optimizer had evaluated.
-    # The single-week Free Hit retains its existing independent selection path.
-    optimized_weekly_ids = {}
-    optimized_captain_ids = {}
-    if len(target_gws) > 1:
-        for gi, gw in enumerate(target_gws):
-            offset = starter_offset + gi * n
-            selected = [players[i] for i in squad_idx if res.x[offset + i] > 0.5]
-            captain_offset_week = captain_offset + gi * n
-            captains = [players[i] for i in squad_idx if res.x[captain_offset_week + i] > 0.5]
-            if len(selected) != 11 or len(captains) != 1 or captains[0] not in selected:
-                raise RuntimeError(f'Joint optimizer produced invalid weekly XI/captain for GW{gw}')
-            optimized_weekly_ids[gw] = {str(p.get('id')) for p in selected}
-            optimized_captain_ids[gw] = str(captains[0].get('id'))
-
+    # [KEYWORD: ONE_WEEKLY_LINEUP_AUTHORITY] Squad construction chooses the
+    # legal 15. Every displayed week then uses the exact same published-xP
+    # selector as transfer routes, regardless of horizon length or chip.
+    # MILP role/covariance preferences must not bench a higher-xP legal XI.
     first_gw = target_gws[0]
-    if len(target_gws) > 1:
-        first_xi = [p for p in squad if str(p.get('id')) in optimized_weekly_ids[first_gw]]
-        bench = [p for p in squad if str(p.get('id')) not in optimized_weekly_ids[first_gw]]
-        bench.sort(key=lambda p: (int(p.get('element_type', 0)) != 1, -player_gw_xp(p, first_gw)))
-        _counts = {pos: sum(int(p.get('element_type', 0)) == pos for p in first_xi) for pos in (2, 3, 4)}
-        formation = f"{_counts[2]}-{_counts[3]}-{_counts[4]}"
-    else:
-        first_xi, bench, formation, _ = choose_best_weekly_xi(
-            squad, first_gw,
-            min_midfielders=(2 if complete_user_owned_squad else 3),
-            horizon_length=1,minimum_total_xp=weekly_raw_floor,
-        )
-
-    # [KEYWORD: FINAL_SQUAD_PRESERVES_CORE] The joint MILP already chooses all
-    # fifteen players. A separate bench rebuild used to replace proven players,
-    # undoing the squad constraints after a successful solve. Keep its legal
-    # final squad and use the shared selector only to arrange that squad's XI.
-    frozen_free_hit_xi=(list(first_xi) if len(target_gws)==1
-        and chip_schedule.get(first_gw)!='Bench Boost'
-        and not complete_user_owned_squad and not locked_player_ids else None)
-
-    # Real, unweighted horizon XI + captain xP for audit/display.
     horizon_xp = 0.0
     horizon_captain_bonus_xp = 0.0
+    reported_raw_objective = 0.0
     weekly_xi = {}
     weekly_captain = {}
-
-    for gi, gw in enumerate(target_gws):
-        if len(target_gws) > 1:
-            selected_ids = optimized_weekly_ids[gw]
-            xi = [p for p in squad if str(p.get('id')) in selected_ids]
-            week_bench = [p for p in squad if str(p.get('id')) not in selected_ids]
-            week_bench.sort(key=lambda p: (int(p.get('element_type', 0)) != 1, -fixed_squad_decision_xp(p, gw)))
-            _counts = {pos: sum(int(p.get('element_type', 0)) == pos for p in xi) for pos in (2, 3, 4)}
-            week_formation = f"{_counts[2]}-{_counts[3]}-{_counts[4]}"
-            week_display_xp = sum(player_gw_xp(p, gw) for p in xi)
-        else:
-            xi, week_bench, week_formation, week_display_xp = choose_best_weekly_xi(
-                squad, gw, min_midfielders=(2 if complete_user_owned_squad else 3), horizon_length=1,minimum_total_xp=weekly_raw_floor
-            )
-        if frozen_free_hit_xi is not None:
-            xi = frozen_free_hit_xi
-            week_bench = bench
-            week_display_xp = sum(player_gw_xp(p, gw) for p in xi)
-            week_formation = formation
-        weekly_xi[f"GW{gw}"] = [p.get('id') for p in xi]
-        horizon_xp += week_display_xp
-
+    weekly_bench = {}
+    weekly_base_xp = {}
+    weekly_total_xp = {}
+    for gw in target_gws:
+        projection = weekly_lineup_projection(squad, gw)
+        if projection is None:
+            return None, f'Could not select a legal published-xP XI for GW{gw}'
+        xi = projection['xi']
+        week_bench = projection['bench']
+        captain = projection['captain']
+        base = projection['base_xp']
         planned_chip = chip_schedule.get(gw)
-
         if planned_chip == 'Bench Boost':
-            horizon_xp += sum(player_gw_xp(p, gw) for p in week_bench)
-
-        captain = (next((p for p in xi if str(p.get('id'))==optimized_captain_ids.get(gw)),None)
-                   if len(target_gws)>1 else choose_model_captain(xi,gw,
-                       minimum_raw=(weekly_raw_floor-sum(player_gw_xp(p,gw) for p in xi) if weekly_raw_floor is not None else None)))
-        if captain is not None:
-            weekly_captain[f"GW{gw}"] = captain.get('id')
-            captain_copies = 2.0 if planned_chip == 'Triple Captain' else 1.0
-            horizon_captain_bonus_xp += (
-                player_gw_xp(captain, gw) * captain_copies
-            )
+            base += sum(player_gw_xp(p, gw) for p in week_bench)
+        captain_copies = 2.0 if planned_chip == 'Triple Captain' else 1.0
+        captain_bonus = player_gw_xp(captain, gw) * captain_copies
+        key = f'GW{gw}'
+        weekly_xi[key] = [p.get('id') for p in xi]
+        weekly_captain[key] = captain.get('id')
+        weekly_bench[key] = [p.get('id') for p in week_bench]
+        weekly_base_xp[key] = round(base, 4)
+        weekly_total_xp[key] = round(base + captain_bonus, 4)
+        horizon_xp += base
+        horizon_captain_bonus_xp += captain_bonus
+        reported_raw_objective += float(weights.get(key, 1.0)) * (base + captain_bonus)
+        if gw == first_gw:
+            first_xi = xi
+            bench = week_bench
+            formation = projection['formation']
 
     squad_keepers = [p for p in squad if p.get('element_type') == 1]
     primary_keeper = next(
@@ -3048,6 +3041,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "squad": squad,
         "weekly_xi_ids": weekly_xi,
         "weekly_captain_ids": weekly_captain,
+        "weekly_bench_ids": weekly_bench,
+        "weekly_base_xp": weekly_base_xp,
+        "weekly_total_xp": weekly_total_xp,
         "optimization_method": OPTIMIZER_POLICY_VERSION,
         "optimization_audit": {
             "candidate_pool_size": int(n),
@@ -3056,10 +3052,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "stage1_raw_objective": round(primary_optimum, 4),
             "stage2_raw_objective": round(performance_raw_score, 4),
             "stage2_performance_objective": round(performance_optimum, 4),
-            "final_raw_objective": round(float(np.dot(primary_xi_coeff,res.x)),4),
+            "final_raw_objective": round(reported_raw_objective,4),
+            "milp_raw_objective": round(float(np.dot(primary_xi_coeff,res.x)),4),
             "performance_sacrifice_limit": round(performance_close_call,4),
             "primary_objective_basis": 'displayed_xi_and_captain_xp',
             "selection_preference": 'bounded_recent_involvement',
+            "weekly_lineup_policy": 'maximum_published_base_xp; preferences_break_exact_ties_only',
             "close_call_policy": 'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
             "player_evidence_source": 'utils.shared_team_optimizer.player_selection_evidence',
             "close_call_evidence": close_call_selection_values(squad, target_gws[0])[1],
@@ -3129,8 +3127,8 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     """
     Pick the best legal XI from an existing 15-player squad for one GW.
 
-    Selection uses bounded, causal involvement preferences around a protected
-    XI/captain xP reference. Price never influences the XI or captain ranking.
+    Maximize published XI xP over every legal formation. Causal involvement
+    preferences resolve exact xP ties only. Price never influences the XI.
     """
     if not squad:
         return [], [], '', 0.0
@@ -3226,9 +3224,9 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     if evaluated:
         # [KEYWORD: PUBLISHED_XP_BEFORE_LINEUP_PREFERENCE] A fixed squad must
         # not bench a materially higher-xP legal alternative for a hidden form
-        # boost. Evidence can decide only within the agreed 0.10-point XI band.
+        # boost. Evidence can decide only between exact published-xP ties.
         highest_base = max(row[5] for row in evaluated)
-        evaluated = [row for row in evaluated if row[5] >= highest_base-.10-1e-9]
+        evaluated = [row for row in evaluated if row[5] >= highest_base-1e-9]
         # The preference cannot hide a large expected-points sacrifice.
         reference=max(row[4] for row in evaluated)
         floor=max(reference-BALANCED_SINGLE_WEEK_TOLERANCE,minimum_total_xp or 0.)

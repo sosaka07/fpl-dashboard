@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-10T15:19:49.987098+00:00",
+  "generated_at_utc": "2026-12-11T06:37:43.529886+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
@@ -33868,6 +33868,12 @@
         "blanks": 5,
         "forecast_sum": 61.94,
         "weeks": 10
+      },
+      "joint_goal_environment": {
+        "points": 62.0,
+        "blanks": 4,
+        "forecast_sum": 61.21,
+        "weeks": 10
       }
     },
     "validation": {
@@ -33888,9 +33894,15 @@
         "blanks": 1,
         "forecast_sum": 16.8,
         "weeks": 3
+      },
+      "joint_goal_environment": {
+        "points": 19.0,
+        "blanks": 1,
+        "forecast_sum": 16.59,
+        "weeks": 3
       }
     },
-    "version": "bounded_captain_policy_v1",
+    "version": "bounded_captain_policy_v2_joint_goal_environment",
     "target_gw": 15,
     "records": [
       {
@@ -33909,6 +33921,12 @@
             "actual": 9.0
           },
           "attack_routes": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 6.33,
+            "actual": 9.0
+          },
+          "joint_goal_environment": {
             "id": "165",
             "name": "João Pedro",
             "xp": 6.33,
@@ -34004,6 +34022,12 @@
             "name": "B.Fernandes",
             "xp": 6.79,
             "actual": 2.0
+          },
+          "joint_goal_environment": {
+            "id": "426",
+            "name": "B.Fernandes",
+            "xp": 6.79,
+            "actual": 2.0
           }
         },
         "frozen_xp_top10": [
@@ -34091,6 +34115,12 @@
             "actual": 12.0
           },
           "attack_routes": {
+            "id": "165",
+            "name": "João Pedro",
+            "xp": 5.61,
+            "actual": 12.0
+          },
+          "joint_goal_environment": {
             "id": "165",
             "name": "João Pedro",
             "xp": 5.61,
@@ -34186,6 +34216,12 @@
             "name": "Haaland",
             "xp": 6.32,
             "actual": 6.0
+          },
+          "joint_goal_environment": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.32,
+            "actual": 6.0
           }
         },
         "frozen_xp_top10": [
@@ -34277,6 +34313,12 @@
             "name": "Saka",
             "xp": 6.11,
             "actual": 2.0
+          },
+          "joint_goal_environment": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.38,
+            "actual": 6.0
           }
         },
         "frozen_xp_top10": [
@@ -34364,6 +34406,12 @@
             "actual": 13.0
           },
           "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.76,
+            "actual": 13.0
+          },
+          "joint_goal_environment": {
             "id": "411",
             "name": "Haaland",
             "xp": 6.76,
@@ -34459,6 +34507,12 @@
             "name": "Haaland",
             "xp": 5.98,
             "actual": 8.0
+          },
+          "joint_goal_environment": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.98,
+            "actual": 8.0
           }
         },
         "frozen_xp_top10": [
@@ -34546,6 +34600,12 @@
             "actual": 2.0
           },
           "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.37,
+            "actual": 2.0
+          },
+          "joint_goal_environment": {
             "id": "411",
             "name": "Haaland",
             "xp": 6.37,
@@ -34641,6 +34701,12 @@
             "name": "Haaland",
             "xp": 5.56,
             "actual": 2.0
+          },
+          "joint_goal_environment": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 5.56,
+            "actual": 2.0
           }
         },
         "frozen_xp_top10": [
@@ -34728,6 +34794,12 @@
             "actual": 2.0
           },
           "attack_routes": {
+            "id": "411",
+            "name": "Haaland",
+            "xp": 6.11,
+            "actual": 2.0
+          },
+          "joint_goal_environment": {
             "id": "411",
             "name": "Haaland",
             "xp": 6.11,
@@ -34823,6 +34895,12 @@
             "name": "Calvert-Lewin",
             "xp": 4.92,
             "actual": 7.0
+          },
+          "joint_goal_environment": {
+            "id": "366",
+            "name": "Wirtz",
+            "xp": 4.89,
+            "actual": 7.0
           }
         },
         "frozen_xp_top10": [
@@ -34914,6 +34992,12 @@
             "name": "Haaland",
             "xp": 5.72,
             "actual": 8.0
+          },
+          "joint_goal_environment": {
+            "id": "366",
+            "name": "Wirtz",
+            "xp": 5.54,
+            "actual": 10.0
           }
         },
         "frozen_xp_top10": [
@@ -35005,6 +35089,12 @@
             "name": "Barnes",
             "xp": 6.16,
             "actual": 2.0
+          },
+          "joint_goal_environment": {
+            "id": "453",
+            "name": "Barnes",
+            "xp": 6.16,
+            "actual": 2.0
           }
         },
         "frozen_xp_top10": [
@@ -35080,6 +35170,9 @@
     "skipped": [
       1
     ],
+    "generated_at_utc": "2026-12-11T06:43:12.991172+00:00",
+    "joint_goal_event_formula": "P(play)*(1-exp(-player_xG/P(play))-(player_xG/P(play))*exp(-team_xG))",
+    "joint_goal_adjustment": "clip(balanced_bonus + 2*P(player_goal_and_team_2plus) - 1, -1, 1); decision preference only",
     "evidence": "Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.",
     "walk_forward": [
       {
@@ -35167,6 +35260,12 @@
             "blanks": 1,
             "forecast_sum": 25.05,
             "weeks": 4
+          },
+          "joint_goal_environment": {
+            "points": 29.0,
+            "blanks": 1,
+            "forecast_sum": 25.05,
+            "weeks": 4
           }
         },
         "validation": {
@@ -35186,6 +35285,12 @@
             "points": 23.0,
             "blanks": 1,
             "forecast_sum": 18.85,
+            "weeks": 3
+          },
+          "joint_goal_environment": {
+            "points": 27.0,
+            "blanks": 0,
+            "forecast_sum": 18.12,
             "weeks": 3
           }
         }
@@ -35227,6 +35332,12 @@
             "blanks": 2,
             "forecast_sum": 31.16,
             "weeks": 5
+          },
+          "joint_goal_environment": {
+            "points": 35.0,
+            "blanks": 1,
+            "forecast_sum": 30.43,
+            "weeks": 5
           }
         },
         "validation": {
@@ -35243,6 +35354,12 @@
             "weeks": 3
           },
           "attack_routes": {
+            "points": 23.0,
+            "blanks": 1,
+            "forecast_sum": 19.11,
+            "weeks": 3
+          },
+          "joint_goal_environment": {
             "points": 23.0,
             "blanks": 1,
             "forecast_sum": 19.11,
@@ -35288,6 +35405,12 @@
             "blanks": 2,
             "forecast_sum": 37.92,
             "weeks": 6
+          },
+          "joint_goal_environment": {
+            "points": 48.0,
+            "blanks": 1,
+            "forecast_sum": 37.19,
+            "weeks": 6
           }
         },
         "validation": {
@@ -35304,6 +35427,12 @@
             "weeks": 3
           },
           "attack_routes": {
+            "points": 12.0,
+            "blanks": 2,
+            "forecast_sum": 17.91,
+            "weeks": 3
+          },
+          "joint_goal_environment": {
             "points": 12.0,
             "blanks": 2,
             "forecast_sum": 17.91,
@@ -35350,6 +35479,12 @@
             "blanks": 2,
             "forecast_sum": 43.9,
             "weeks": 7
+          },
+          "joint_goal_environment": {
+            "points": 56.0,
+            "blanks": 1,
+            "forecast_sum": 43.17,
+            "weeks": 7
           }
         },
         "validation": {
@@ -35366,6 +35501,12 @@
             "weeks": 3
           },
           "attack_routes": {
+            "points": 6.0,
+            "blanks": 3,
+            "forecast_sum": 18.04,
+            "weeks": 3
+          },
+          "joint_goal_environment": {
             "points": 6.0,
             "blanks": 3,
             "forecast_sum": 18.04,
@@ -35413,6 +35554,12 @@
             "blanks": 3,
             "forecast_sum": 50.27,
             "weeks": 8
+          },
+          "joint_goal_environment": {
+            "points": 58.0,
+            "blanks": 2,
+            "forecast_sum": 49.54,
+            "weeks": 8
           }
         },
         "validation": {
@@ -35432,6 +35579,12 @@
             "points": 11.0,
             "blanks": 2,
             "forecast_sum": 16.59,
+            "weeks": 3
+          },
+          "joint_goal_environment": {
+            "points": 11.0,
+            "blanks": 2,
+            "forecast_sum": 16.56,
             "weeks": 3
           }
         }
@@ -35477,6 +35630,12 @@
             "blanks": 4,
             "forecast_sum": 55.83,
             "weeks": 9
+          },
+          "joint_goal_environment": {
+            "points": 60.0,
+            "blanks": 3,
+            "forecast_sum": 55.1,
+            "weeks": 9
           }
         },
         "validation": {
@@ -35496,6 +35655,12 @@
             "points": 17.0,
             "blanks": 1,
             "forecast_sum": 16.75,
+            "weeks": 3
+          },
+          "joint_goal_environment": {
+            "points": 19.0,
+            "blanks": 1,
+            "forecast_sum": 16.54,
             "weeks": 3
           }
         }
@@ -35525,19 +35690,19 @@
       14
     ],
     "development_points": {
-      "legacy": 601.0,
-      "usable": 601.0
+      "legacy": 600.0,
+      "usable": 607.0
     },
     "validation_points": {
-      "legacy": 218.0,
-      "usable": 209.0
+      "legacy": 212.0,
+      "usable": 206.0
     },
-    "version": "shared_xp_lineup_v47_flexible_core_usable_cover",
+    "version": "shared_xp_lineup_v48_exact_weekly_xp",
     "target_gw": 15,
     "records": [
       {
         "gw": 2,
-        "signature": "7b2ef852768acbe49f84bd17391ed05543e3fa67d05ee014f18fc81ac1af9b5c",
+        "signature": "e5b80a658490e2f9626191ab532154c8d1e72ed570c0c6e8be3fb0ff60101cc6",
         "candidates": {
           "legacy": {
             "actual": 91.0,
@@ -35555,7 +35720,7 @@
       },
       {
         "gw": 3,
-        "signature": "9b99e4af215ab82741726589479e5d26ca29c064f17dcaf7fc8013b031147887",
+        "signature": "0f6f44fe3face49b3617328f90b49c33421c6d0533e03e7dd7f253ca8f2d8c41",
         "candidates": {
           "legacy": {
             "actual": 55.0,
@@ -35573,25 +35738,25 @@
       },
       {
         "gw": 4,
-        "signature": "2e6b041fca3b3d2c66f076fbc5242c0849e2cc249db8655975aa94d7cca27b70",
+        "signature": "781f5414ecd9ad7c68ff83b49b1bea87085ea28aaf5282f9556805a614b7eaa6",
         "candidates": {
           "legacy": {
-            "actual": 80.0,
-            "predicted": 55.28,
-            "bench_cost": 21.3,
+            "actual": 79.0,
+            "predicted": 55.31,
+            "bench_cost": 22.4,
             "captain_points": 12.0
           },
           "usable": {
-            "actual": 80.0,
-            "predicted": 55.28,
-            "bench_cost": 21.3,
+            "actual": 79.0,
+            "predicted": 55.31,
+            "bench_cost": 22.4,
             "captain_points": 12.0
           }
         }
       },
       {
         "gw": 5,
-        "signature": "811ae99d2e318c050e93d35386d4be25c946357155b1b8c6926aaf2fdfb85eae",
+        "signature": "5725bd941071281bba329e4e6ed748afecf206ec182ea3efd3db53db749744e5",
         "candidates": {
           "legacy": {
             "actual": 53.0,
@@ -35609,7 +35774,7 @@
       },
       {
         "gw": 6,
-        "signature": "66d02f9cc71b22eb2c225e35270443c4fd9fa205d8336e80d6adc467eaa176d8",
+        "signature": "4f013b9ac3b755246ef123ecf3d8a66687d0cd43a7fe2f47302e169fe0a91aec",
         "candidates": {
           "legacy": {
             "actual": 79.0,
@@ -35627,7 +35792,7 @@
       },
       {
         "gw": 7,
-        "signature": "3328b5e0e528ab4ea4a4968aada64eff406fbed80c955fa7fc89ab2e8631222f",
+        "signature": "c1b228848fa3a7eb256ab11b7c89de9e2cef1c29a3ac0761901da9ab2fc95c8a",
         "candidates": {
           "legacy": {
             "actual": 68.0,
@@ -35645,7 +35810,7 @@
       },
       {
         "gw": 8,
-        "signature": "3ec7e310ea7f767ead9358068b3a0c525816038b3c9d59c55346f9fc6007c15c",
+        "signature": "42b250b5a6eb7fc67adf51f0600c17dc6396a031a2a7171cf14a2f63109307d9",
         "candidates": {
           "legacy": {
             "actual": 54.0,
@@ -35663,7 +35828,7 @@
       },
       {
         "gw": 9,
-        "signature": "9bcaf0b90f5fcabf7ab96e0229d7880fc624e3abd961e0b8bb749da2316ef7f0",
+        "signature": "e9fc13b862902efc92bc1174092d54cbd25f9466d28a0f547af72bf5086e3d18",
         "candidates": {
           "legacy": {
             "actual": 48.0,
@@ -35681,7 +35846,7 @@
       },
       {
         "gw": 10,
-        "signature": "feb97245bfb1a2dafff065b7751a68e057a2ddaa822c6b5eac19684065ff6b71",
+        "signature": "1b515126367845021b4429f7bcdeccfcd15afbefefb992916fd797cf81b57bdd",
         "candidates": {
           "legacy": {
             "actual": 73.0,
@@ -35690,16 +35855,16 @@
             "captain_points": 8.0
           },
           "usable": {
-            "actual": 73.0,
-            "predicted": 62.27,
-            "bench_cost": 20.6,
+            "actual": 80.0,
+            "predicted": 62.47,
+            "bench_cost": 20.9,
             "captain_points": 8.0
           }
         }
       },
       {
         "gw": 11,
-        "signature": "4d2fac95a7674ff168fd6112e6df90097096960d653b9a8095d9fc6808a5e8a3",
+        "signature": "20ae86b0f718aeac0bd7897b0b7ed3cacb2fb9266463c811abb66ecc62555a7f",
         "candidates": {
           "legacy": {
             "actual": 39.0,
@@ -35717,25 +35882,25 @@
       },
       {
         "gw": 12,
-        "signature": "d8fa69deffea531795b67a00de8cddbd932189fcf02a76a0aefe1786472d7ec9",
+        "signature": "34ad981c2e7fbfb472cee33983abaff2df38a5f1c8b8999677c252ad9b626988",
         "candidates": {
           "legacy": {
-            "actual": 66.0,
-            "predicted": 57.44,
-            "bench_cost": 19.8,
+            "actual": 60.0,
+            "predicted": 57.53,
+            "bench_cost": 20.9,
             "captain_points": 7.0
           },
           "usable": {
-            "actual": 57.0,
-            "predicted": 57.49,
-            "bench_cost": 24.7,
+            "actual": 54.0,
+            "predicted": 57.58,
+            "bench_cost": 25.6,
             "captain_points": 7.0
           }
         }
       },
       {
         "gw": 13,
-        "signature": "e5726db73099917e3c2ac81685ef4b5884c47df352bbb19d3bb865b8e434ead0",
+        "signature": "5ab8b06b897481ce4f78409eafe9aedcb7db6e97782f2212bfafc6e0282d46ca",
         "candidates": {
           "legacy": {
             "actual": 73.0,
@@ -35753,7 +35918,7 @@
       },
       {
         "gw": 14,
-        "signature": "bcbbbb6a6c6f9ccc66010e170a44c65bfee4c25960591bf52f11e037f50b411a",
+        "signature": "6cb3de90f5f5235302581a672ac01b1e6c801a814484586651cce07942cb2b12",
         "candidates": {
           "legacy": {
             "actual": 40.0,

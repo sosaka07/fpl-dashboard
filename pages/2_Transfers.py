@@ -23,7 +23,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 from utils.model_target_registry import load_model_optimal_target, save_model_optimal_target
-from utils.shared_team_optimizer import compute_model_optimal_target
+from utils.shared_team_optimizer import compute_model_optimal_target, OPTIMIZER_POLICY_VERSION
 from utils.chip_transfer_plan import build_chip_transfer_plan, owned_transfer_evidence, owned_repair_package
 
 
@@ -7736,7 +7736,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             progress_text.caption("Transfer route complete")
         st.session_state["transfer_route"] = route
         st.session_state["transfer_route_signature"] = (
-            "shared_xp_accounting_v44_proven_core",
+            OPTIMIZER_POLICY_VERSION,
             os.path.getmtime("fpl_predictions_latest.json"),
             tuple(sorted(player_key(p) for p in my_squad)),
             tuple(target_gws),
@@ -7834,7 +7834,7 @@ shadow_hit_advantage = 0.0
 route = st.session_state.get("transfer_route") if transfer_chip_mode == 'Normal transfers' else None
 signature = st.session_state.get("transfer_route_signature")
 current_signature = (
-    "shared_xp_accounting_v44_proven_core",
+    OPTIMIZER_POLICY_VERSION,
     os.path.getmtime("fpl_predictions_latest.json"),
     tuple(sorted(player_key(p) for p in my_squad)),
     tuple(target_gws),

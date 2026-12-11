@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from utils.matchup_context import completed_results
 
-CAPTAIN_POLICIES=('balanced','raw_xp','attack_routes')
+CAPTAIN_POLICIES=('balanced','raw_xp','attack_routes','joint_goal_environment')
 
 
 @lru_cache(maxsize=4)
@@ -32,12 +32,18 @@ def select_captain_policy(records,target_gw):
                   training_through_gw=max((r['gw'] for r in rows),default=0))
     if len(rows)<7:return fallback
     development,validation=rows[:-3],rows[-3:]
+    # Older saved comparisons can predate a new candidate. Do not invent its
+    # historic outcomes or break readers of those reports; compare only policies
+    # present in every row. Fresh learning evaluates the full fixed family.
+    policies=tuple(name for name in CAPTAIN_POLICIES
+                   if all(name in r.get('policies',{}) for r in rows))
+    if 'balanced' not in policies:return fallback
     def metrics(group,name):
         values=[r['policies'][name] for r in group]
         return dict(points=sum(v['actual'] for v in values),blanks=sum(v['actual']<=2 for v in values),
                     forecast_sum=sum(v['xp'] for v in values),weeks=len(group))
-    dev={name:metrics(development,name) for name in CAPTAIN_POLICIES}
-    chosen=max(CAPTAIN_POLICIES,key=lambda n:(dev[n]['points'],-dev[n]['blanks'],n=='balanced'))
+    dev={name:metrics(development,name) for name in policies}
+    chosen=max(policies,key=lambda n:(dev[n]['points'],-dev[n]['blanks'],n=='balanced'))
     control=metrics(validation,'balanced');candidate=metrics(validation,chosen)
     passed=(chosen!='balanced' and dev[chosen]['points']>dev['balanced']['points']
             and dev[chosen]['blanks']<=dev['balanced']['blanks']
@@ -46,7 +52,7 @@ def select_captain_policy(records,target_gw):
                 reason='prior_development_and_later_check_passed' if passed else 'balanced_retained',
                 training_through_gw=max(r['gw'] for r in rows),development_choice=chosen,
                 development_weeks=[r['gw'] for r in development],validation_weeks=[r['gw'] for r in validation],
-                development=dev,validation={name:metrics(validation,name) for name in CAPTAIN_POLICIES})
+                development=dev,validation={name:metrics(validation,name) for name in policies})
 
 
 def learn_captaincy_policy(target_gw,root=Path('.')):
@@ -80,7 +86,10 @@ def learn_captaincy_policy(target_gw,root=Path('.')):
             records.append(dict(gw=gw,policies=policies,frozen_xp_top10=graded,
                 hindsight_diagnostic_only=max(graded,key=lambda p:p['actual']) if graded else None))
     report=select_captain_policy(records,target_gw)
-    report.update(version='bounded_captain_policy_v1',target_gw=int(target_gw),records=records,skipped=skipped,
+    report.update(version='bounded_captain_policy_v2_joint_goal_environment',target_gw=int(target_gw),records=records,skipped=skipped,
+                  generated_at_utc=datetime.now(timezone.utc).isoformat(),
+                  joint_goal_event_formula='P(play)*(1-exp(-player_xG/P(play))-(player_xG/P(play))*exp(-team_xG))',
+                  joint_goal_adjustment='clip(balanced_bonus + 2*P(player_goal_and_team_2plus) - 1, -1, 1); decision preference only',
                   evidence='Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.',
                   walk_forward=[dict(gw=r['gw'],**select_captain_policy(records,r['gw'])) for r in records])
     return report

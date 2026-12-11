@@ -19,6 +19,8 @@ def active_bench_policy(gw,root=Path(__file__).resolve().parents[1]):
     path=Path(root)/'model_calibration.json'
     try:
         stat=path.stat();r=_bench_learning_payload(str(path),stat.st_mtime_ns,stat.st_size)
+        from utils.shared_team_optimizer import OPTIMIZER_POLICY_VERSION
+        if r.get('version')!=OPTIMIZER_POLICY_VERSION:return 'legacy'
         if r.get('validation_passed') and int(r.get('training_through_gw',gw))<int(gw):return 'usable'
     except (OSError,ValueError,TypeError):pass
     return 'legacy'
