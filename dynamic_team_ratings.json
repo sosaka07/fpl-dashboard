@@ -1,7 +1,7 @@
 {
   "schema_version": 4,
-  "generated_at_utc": "2026-12-11T06:40:15.873906+00:00",
-  "target_gameweek": 15,
+  "generated_at_utc": "2026-12-12T15:53:01.705185+00:00",
+  "target_gameweek": 16,
   "anti_leakage_rule": "prediction_model_fdr uses completed fixtures with event < target_gameweek only; market inputs must come from archived snapshots saved before kickoff",
   "completed_result_source": "official_fpl_api",
   "completed_fixture_count": 140,
@@ -31,9 +31,9 @@
       "method": "causal_walk_forward_expected_home_result_mse",
       "sample_count": 140,
       "minimum_fixtures": 40,
-      "legacy_global_mse": 0.161844,
-      "venue_candidate_mse": 0.162947,
-      "mse_delta_candidate_minus_legacy": 0.001102,
+      "legacy_global_mse": 0.16178,
+      "venue_candidate_mse": 0.162884,
+      "mse_delta_candidate_minus_legacy": 0.001103,
       "passed": false,
       "active": false,
       "guidance": "Venue-aware Dynamic FDR combines a historical team-specific venue prior with current-season venue residual learning. It is prediction-active when causal replay beats the legacy global Dynamic FDR."
@@ -52,11 +52,11 @@
   "teams": {
     "arsenal": {
       "team_name": "Arsenal",
-      "official_prior_fdr": 4.5417,
-      "model_start_fdr": 4.5417,
-      "prediction_model_fdr": 4.5522,
-      "prediction_model_fdr_home": 4.6281,
-      "prediction_model_fdr_away": 4.478,
+      "official_prior_fdr": 4.5217,
+      "model_start_fdr": 4.5217,
+      "prediction_model_fdr": 4.5324,
+      "prediction_model_fdr_home": 4.6082,
+      "prediction_model_fdr_away": 4.4581,
       "historical_home_venue_residual": 0.0599,
       "historical_away_venue_residual": -0.0599,
       "historical_home_matches_used": 19,
@@ -82,9 +82,9 @@
       "shrunk_home_ga_per_match": 1.0208,
       "shrunk_away_gf_per_match": 1.2321,
       "shrunk_away_ga_per_match": 1.0893,
-      "live_model_fdr": 4.5522,
-      "live_model_fdr_home": 4.6281,
-      "live_model_fdr_away": 4.478,
+      "live_model_fdr": 4.5324,
+      "live_model_fdr_home": 4.6082,
+      "live_model_fdr_away": 4.4581,
       "live_home_matches_used": 6,
       "live_away_matches_used": 8,
       "prediction_matches_used": 14,
@@ -136,11 +136,11 @@
     },
     "bournemouth": {
       "team_name": "Bournemouth",
-      "official_prior_fdr": 3.4583,
-      "model_start_fdr": 3.4583,
-      "prediction_model_fdr": 3.6366,
-      "prediction_model_fdr_home": 3.6335,
-      "prediction_model_fdr_away": 3.6839,
+      "official_prior_fdr": 3.4783,
+      "model_start_fdr": 3.4783,
+      "prediction_model_fdr": 3.6558,
+      "prediction_model_fdr_home": 3.6528,
+      "prediction_model_fdr_away": 3.703,
       "historical_home_venue_residual": 0.0009,
       "historical_away_venue_residual": -0.0009,
       "historical_home_matches_used": 19,
@@ -150,7 +150,7 @@
       "prediction_home_venue_authority": 0.675,
       "prediction_away_venue_authority": 0.625,
       "prediction_home_residual": -0.0059,
-      "prediction_away_residual": 0.0772,
+      "prediction_away_residual": 0.077,
       "attack_component_fdr": 3.0439,
       "defence_component_fdr": 3.1396,
       "attack_component_fdr_home": 2.83,
@@ -166,9 +166,9 @@
       "shrunk_home_ga_per_match": 1.0179,
       "shrunk_away_gf_per_match": 1.6042,
       "shrunk_away_ga_per_match": 1.6042,
-      "live_model_fdr": 3.6366,
-      "live_model_fdr_home": 3.6335,
-      "live_model_fdr_away": 3.6839,
+      "live_model_fdr": 3.6558,
+      "live_model_fdr_home": 3.6528,
+      "live_model_fdr_away": 3.703,
       "live_home_matches_used": 8,
       "live_away_matches_used": 6,
       "prediction_matches_used": 14,
@@ -178,11 +178,11 @@
     },
     "brentford": {
       "team_name": "Brentford",
-      "official_prior_fdr": 3.4583,
-      "model_start_fdr": 3.4583,
-      "prediction_model_fdr": 3.739,
-      "prediction_model_fdr_home": 3.9341,
-      "prediction_model_fdr_away": 3.6194,
+      "official_prior_fdr": 3.4783,
+      "model_start_fdr": 3.4783,
+      "prediction_model_fdr": 3.7585,
+      "prediction_model_fdr_home": 3.9534,
+      "prediction_model_fdr_away": 3.6389,
       "historical_home_venue_residual": 0.123,
       "historical_away_venue_residual": -0.123,
       "historical_home_matches_used": 19,
@@ -191,7 +191,7 @@
       "prediction_away_matches_used": 6,
       "prediction_home_venue_authority": 0.675,
       "prediction_away_venue_authority": 0.625,
-      "prediction_home_residual": 0.1068,
+      "prediction_home_residual": 0.1066,
       "prediction_away_residual": 0.0055,
       "attack_component_fdr": 3.3562,
       "defence_component_fdr": 3.4238,
@@ -208,9 +208,9 @@
       "shrunk_home_ga_per_match": 0.9464,
       "shrunk_away_gf_per_match": 1.5208,
       "shrunk_away_ga_per_match": 1.3542,
-      "live_model_fdr": 3.739,
-      "live_model_fdr_home": 3.9341,
-      "live_model_fdr_away": 3.6194,
+      "live_model_fdr": 3.7585,
+      "live_model_fdr_home": 3.9534,
+      "live_model_fdr_away": 3.6389,
       "live_home_matches_used": 8,
       "live_away_matches_used": 6,
       "prediction_matches_used": 14,
@@ -264,9 +264,9 @@
       "team_name": "Chelsea",
       "official_prior_fdr": 4.0,
       "model_start_fdr": 4.0,
-      "prediction_model_fdr": 3.807,
-      "prediction_model_fdr_home": 3.6178,
-      "prediction_model_fdr_away": 3.9489,
+      "prediction_model_fdr": 3.8068,
+      "prediction_model_fdr_home": 3.6176,
+      "prediction_model_fdr_away": 3.9487,
       "historical_home_venue_residual": -0.2033,
       "historical_away_venue_residual": 0.2033,
       "historical_home_matches_used": 19,
@@ -276,7 +276,7 @@
       "prediction_home_venue_authority": 0.675,
       "prediction_away_venue_authority": 0.625,
       "prediction_home_residual": 0.0209,
-      "prediction_away_residual": -0.0981,
+      "prediction_away_residual": -0.0982,
       "attack_component_fdr": 3.4027,
       "defence_component_fdr": 2.7411,
       "attack_component_fdr_home": 3.5387,
@@ -292,9 +292,9 @@
       "shrunk_home_ga_per_match": 1.5179,
       "shrunk_away_gf_per_match": 1.3542,
       "shrunk_away_ga_per_match": 1.6042,
-      "live_model_fdr": 3.807,
-      "live_model_fdr_home": 3.6178,
-      "live_model_fdr_away": 3.9489,
+      "live_model_fdr": 3.8068,
+      "live_model_fdr_home": 3.6176,
+      "live_model_fdr_away": 3.9487,
       "live_home_matches_used": 8,
       "live_away_matches_used": 6,
       "prediction_matches_used": 14,
@@ -307,8 +307,8 @@
       "official_prior_fdr": 2.0,
       "model_start_fdr": 2.0,
       "prediction_model_fdr": 2.0529,
-      "prediction_model_fdr_home": 2.1381,
-      "prediction_model_fdr_away": 1.9815,
+      "prediction_model_fdr_home": 2.138,
+      "prediction_model_fdr_away": 1.9814,
       "historical_home_venue_residual": 0.0336,
       "historical_away_venue_residual": -0.0336,
       "historical_home_matches_used": 25,
@@ -335,8 +335,8 @@
       "shrunk_away_gf_per_match": 0.9423,
       "shrunk_away_ga_per_match": 1.8654,
       "live_model_fdr": 2.0529,
-      "live_model_fdr_home": 2.1381,
-      "live_model_fdr_away": 1.9815,
+      "live_model_fdr_home": 2.138,
+      "live_model_fdr_away": 1.9814,
       "live_home_matches_used": 7,
       "live_away_matches_used": 7,
       "prediction_matches_used": 14,
@@ -430,11 +430,11 @@
     },
     "fulham": {
       "team_name": "Fulham",
-      "official_prior_fdr": 2.5417,
-      "model_start_fdr": 2.5417,
-      "prediction_model_fdr": 2.5531,
-      "prediction_model_fdr_home": 2.7437,
-      "prediction_model_fdr_away": 2.3681,
+      "official_prior_fdr": 2.5217,
+      "model_start_fdr": 2.5217,
+      "prediction_model_fdr": 2.5334,
+      "prediction_model_fdr_home": 2.724,
+      "prediction_model_fdr_away": 2.3484,
       "historical_home_venue_residual": 0.222,
       "historical_away_venue_residual": -0.222,
       "historical_home_matches_used": 19,
@@ -443,7 +443,7 @@
       "prediction_away_matches_used": 8,
       "prediction_home_venue_authority": 0.625,
       "prediction_away_venue_authority": 0.675,
-      "prediction_home_residual": -0.0503,
+      "prediction_home_residual": -0.0502,
       "prediction_away_residual": 0.0548,
       "attack_component_fdr": 2.7248,
       "defence_component_fdr": 3.076,
@@ -460,9 +460,9 @@
       "shrunk_home_ga_per_match": 1.5208,
       "shrunk_away_gf_per_match": 1.0893,
       "shrunk_away_ga_per_match": 1.1607,
-      "live_model_fdr": 2.5531,
-      "live_model_fdr_home": 2.7437,
-      "live_model_fdr_away": 2.3681,
+      "live_model_fdr": 2.5334,
+      "live_model_fdr_home": 2.724,
+      "live_model_fdr_away": 2.3484,
       "live_home_matches_used": 6,
       "live_away_matches_used": 8,
       "prediction_matches_used": 14,
@@ -516,9 +516,9 @@
       "team_name": "Ipswich Town",
       "official_prior_fdr": 2.0,
       "model_start_fdr": 2.0,
-      "prediction_model_fdr": 1.8749,
-      "prediction_model_fdr_home": 1.972,
-      "prediction_model_fdr_away": 1.7426,
+      "prediction_model_fdr": 1.8744,
+      "prediction_model_fdr_home": 1.9715,
+      "prediction_model_fdr_away": 1.7422,
       "historical_home_venue_residual": 0.08,
       "historical_away_venue_residual": -0.08,
       "historical_home_matches_used": 25,
@@ -527,7 +527,7 @@
       "prediction_away_matches_used": 8,
       "prediction_home_venue_authority": 0.625,
       "prediction_away_venue_authority": 0.675,
-      "prediction_home_residual": 0.0274,
+      "prediction_home_residual": 0.0272,
       "prediction_away_residual": -0.0775,
       "attack_component_fdr": 2.924,
       "defence_component_fdr": 2.5522,
@@ -544,9 +544,9 @@
       "shrunk_home_ga_per_match": 1.4375,
       "shrunk_away_gf_per_match": 1.3036,
       "shrunk_away_ga_per_match": 1.9464,
-      "live_model_fdr": 1.8749,
-      "live_model_fdr_home": 1.972,
-      "live_model_fdr_away": 1.7426,
+      "live_model_fdr": 1.8744,
+      "live_model_fdr_home": 1.9715,
+      "live_model_fdr_away": 1.7422,
       "live_home_matches_used": 6,
       "live_away_matches_used": 8,
       "prediction_matches_used": 14,
@@ -558,9 +558,9 @@
       "team_name": "Leeds",
       "official_prior_fdr": 3.0,
       "model_start_fdr": 3.0,
-      "prediction_model_fdr": 3.2405,
-      "prediction_model_fdr_home": 3.508,
-      "prediction_model_fdr_away": 3.0356,
+      "prediction_model_fdr": 3.2401,
+      "prediction_model_fdr_home": 3.5075,
+      "prediction_model_fdr_away": 3.035,
       "historical_home_venue_residual": 0.203,
       "historical_away_venue_residual": -0.203,
       "historical_home_matches_used": 19,
@@ -570,7 +570,7 @@
       "prediction_home_venue_authority": 0.65,
       "prediction_away_venue_authority": 0.65,
       "prediction_home_residual": 0.0991,
-      "prediction_away_residual": -0.0029,
+      "prediction_away_residual": -0.003,
       "attack_component_fdr": 2.9851,
       "defence_component_fdr": 3.5038,
       "attack_component_fdr_home": 3.1934,
@@ -586,9 +586,9 @@
       "shrunk_home_ga_per_match": 0.9423,
       "shrunk_away_gf_per_match": 1.1731,
       "shrunk_away_ga_per_match": 1.25,
-      "live_model_fdr": 3.2405,
-      "live_model_fdr_home": 3.508,
-      "live_model_fdr_away": 3.0356,
+      "live_model_fdr": 3.2401,
+      "live_model_fdr_home": 3.5075,
+      "live_model_fdr_away": 3.035,
       "live_home_matches_used": 7,
       "live_away_matches_used": 7,
       "prediction_matches_used": 14,
@@ -640,11 +640,11 @@
     },
     "man city": {
       "team_name": "Man City",
-      "official_prior_fdr": 4.5,
-      "model_start_fdr": 4.5,
-      "prediction_model_fdr": 4.3413,
-      "prediction_model_fdr_home": 4.4421,
-      "prediction_model_fdr_away": 4.1993,
+      "official_prior_fdr": 4.4783,
+      "model_start_fdr": 4.4783,
+      "prediction_model_fdr": 4.3202,
+      "prediction_model_fdr_home": 4.4212,
+      "prediction_model_fdr_away": 4.1782,
       "historical_home_venue_residual": 0.1251,
       "historical_away_venue_residual": -0.1251,
       "historical_home_matches_used": 19,
@@ -653,7 +653,7 @@
       "prediction_away_matches_used": 7,
       "prediction_home_venue_authority": 0.65,
       "prediction_away_venue_authority": 0.65,
-      "prediction_home_residual": -0.0375,
+      "prediction_home_residual": -0.0372,
       "prediction_away_residual": -0.026,
       "attack_component_fdr": 3.4027,
       "defence_component_fdr": 3.1396,
@@ -670,9 +670,9 @@
       "shrunk_home_ga_per_match": 1.25,
       "shrunk_away_gf_per_match": 1.6346,
       "shrunk_away_ga_per_match": 1.3269,
-      "live_model_fdr": 4.3413,
-      "live_model_fdr_home": 4.4421,
-      "live_model_fdr_away": 4.1993,
+      "live_model_fdr": 4.3202,
+      "live_model_fdr_home": 4.4212,
+      "live_model_fdr_away": 4.1782,
       "live_home_matches_used": 7,
       "live_away_matches_used": 7,
       "prediction_matches_used": 14,
@@ -766,11 +766,11 @@
     },
     "nott m forest": {
       "team_name": "Nott'm Forest",
-      "official_prior_fdr": 2.5,
-      "model_start_fdr": 2.5,
-      "prediction_model_fdr": 2.3713,
-      "prediction_model_fdr_home": 2.1529,
-      "prediction_model_fdr_away": 2.5562,
+      "official_prior_fdr": 2.4783,
+      "model_start_fdr": 2.4783,
+      "prediction_model_fdr": 2.3501,
+      "prediction_model_fdr_home": 2.1318,
+      "prediction_model_fdr_away": 2.535,
       "historical_home_venue_residual": -0.237,
       "historical_away_venue_residual": 0.237,
       "historical_home_matches_used": 19,
@@ -779,7 +779,7 @@
       "prediction_away_matches_used": 7,
       "prediction_home_venue_authority": 0.65,
       "prediction_away_venue_authority": 0.65,
-      "prediction_home_residual": 0.0286,
+      "prediction_home_residual": 0.0288,
       "prediction_away_residual": -0.0801,
       "attack_component_fdr": 2.5762,
       "defence_component_fdr": 3.076,
@@ -796,9 +796,9 @@
       "shrunk_home_ga_per_match": 1.0962,
       "shrunk_away_gf_per_match": 1.1731,
       "shrunk_away_ga_per_match": 1.5577,
-      "live_model_fdr": 2.3713,
-      "live_model_fdr_home": 2.1529,
-      "live_model_fdr_away": 2.5562,
+      "live_model_fdr": 2.3501,
+      "live_model_fdr_home": 2.1318,
+      "live_model_fdr_away": 2.535,
       "live_home_matches_used": 7,
       "live_away_matches_used": 7,
       "prediction_matches_used": 14,
@@ -810,9 +810,9 @@
       "team_name": "Spurs",
       "official_prior_fdr": 3.0,
       "model_start_fdr": 3.0,
-      "prediction_model_fdr": 3.1188,
-      "prediction_model_fdr_home": 2.7518,
-      "prediction_model_fdr_away": 3.5151,
+      "prediction_model_fdr": 3.1193,
+      "prediction_model_fdr_home": 2.7523,
+      "prediction_model_fdr_away": 3.5156,
       "historical_home_venue_residual": -0.3612,
       "historical_away_venue_residual": 0.3612,
       "historical_home_matches_used": 19,
@@ -822,7 +822,7 @@
       "prediction_home_venue_authority": 0.675,
       "prediction_away_venue_authority": 0.625,
       "prediction_home_residual": -0.0086,
-      "prediction_away_residual": 0.0561,
+      "prediction_away_residual": 0.0563,
       "attack_component_fdr": 2.7941,
       "defence_component_fdr": 3.4238,
       "attack_component_fdr_home": 3.0,
@@ -838,9 +838,9 @@
       "shrunk_home_ga_per_match": 1.1607,
       "shrunk_away_gf_per_match": 1.1042,
       "shrunk_away_ga_per_match": 1.1042,
-      "live_model_fdr": 3.1188,
-      "live_model_fdr_home": 2.7518,
-      "live_model_fdr_away": 3.5151,
+      "live_model_fdr": 3.1193,
+      "live_model_fdr_home": 2.7523,
+      "live_model_fdr_away": 3.5156,
       "live_home_matches_used": 8,
       "live_away_matches_used": 6,
       "prediction_matches_used": 14,
@@ -850,11 +850,11 @@
     },
     "sunderland": {
       "team_name": "Sunderland",
-      "official_prior_fdr": 2.5417,
-      "model_start_fdr": 2.5417,
-      "prediction_model_fdr": 2.4226,
-      "prediction_model_fdr_home": 2.5038,
-      "prediction_model_fdr_away": 2.31,
+      "official_prior_fdr": 2.5217,
+      "model_start_fdr": 2.5217,
+      "prediction_model_fdr": 2.4031,
+      "prediction_model_fdr_home": 2.4843,
+      "prediction_model_fdr_away": 2.2907,
       "historical_home_venue_residual": 0.0915,
       "historical_away_venue_residual": -0.0915,
       "historical_home_matches_used": 19,
@@ -864,7 +864,7 @@
       "prediction_home_venue_authority": 0.625,
       "prediction_away_venue_authority": 0.675,
       "prediction_home_residual": -0.0164,
-      "prediction_away_residual": -0.0313,
+      "prediction_away_residual": -0.0311,
       "attack_component_fdr": 2.3226,
       "defence_component_fdr": 2.8995,
       "attack_component_fdr_home": 2.2621,
@@ -880,9 +880,9 @@
       "shrunk_home_ga_per_match": 1.1875,
       "shrunk_away_gf_per_match": 1.1607,
       "shrunk_away_ga_per_match": 1.6607,
-      "live_model_fdr": 2.4226,
-      "live_model_fdr_home": 2.5038,
-      "live_model_fdr_away": 2.31,
+      "live_model_fdr": 2.4031,
+      "live_model_fdr_home": 2.4843,
+      "live_model_fdr_away": 2.2907,
       "live_home_matches_used": 6,
       "live_away_matches_used": 8,
       "prediction_matches_used": 14,
@@ -903,9 +903,9 @@
       "kickoff_time": "2026-08-21T19:00:00Z",
       "fixture_id": 1,
       "completed": true,
-      "expected_home_result": 0.9749,
+      "expected_home_result": 0.9741,
       "actual_home_result": 1.0,
-      "result_surprise": 0.0251,
+      "result_surprise": 0.0259,
       "market_expected_margin": null,
       "actual_margin": 3.0,
       "margin_surprise_signal": 0.0,
@@ -913,8 +913,8 @@
       "rating_delta_home": 0.0018,
       "venue_home_delta": 0.0007,
       "venue_away_delta": -0.0007,
-      "home_rating_before": 4.5417,
-      "home_rating_after": 4.5434,
+      "home_rating_before": 4.5217,
+      "home_rating_after": 4.5235,
       "away_rating_before": 2.0,
       "away_rating_after": 1.9982
     },
@@ -981,20 +981,20 @@
       "kickoff_time": "2026-08-22T14:00:00Z",
       "fixture_id": 5,
       "completed": true,
-      "expected_home_result": 0.3144,
+      "expected_home_result": 0.3206,
       "actual_home_result": 1.0,
-      "result_surprise": 0.6856,
+      "result_surprise": 0.6794,
       "market_expected_margin": null,
       "actual_margin": 1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": 0.048,
-      "venue_home_delta": 0.0192,
-      "venue_away_delta": -0.0192,
+      "rating_delta_home": 0.0476,
+      "venue_home_delta": 0.019,
+      "venue_away_delta": -0.019,
       "home_rating_before": 2.0,
-      "home_rating_after": 2.048,
-      "away_rating_before": 2.5417,
-      "away_rating_after": 2.4937
+      "home_rating_after": 2.0476,
+      "away_rating_before": 2.5217,
+      "away_rating_after": 2.4742
     },
     {
       "gw": 1,
@@ -1007,20 +1007,20 @@
       "kickoff_time": "2026-08-22T14:00:00Z",
       "fixture_id": 6,
       "completed": true,
-      "expected_home_result": 0.3275,
+      "expected_home_result": 0.3206,
       "actual_home_result": 0.0,
-      "result_surprise": -0.3275,
+      "result_surprise": -0.3206,
       "market_expected_margin": null,
       "actual_margin": -1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": -0.0229,
-      "venue_home_delta": -0.0092,
-      "venue_away_delta": 0.0092,
-      "home_rating_before": 2.5,
-      "home_rating_after": 2.4771,
+      "rating_delta_home": -0.0224,
+      "venue_home_delta": -0.009,
+      "venue_away_delta": 0.009,
+      "home_rating_before": 2.4783,
+      "home_rating_after": 2.4558,
       "away_rating_before": 3.0,
-      "away_rating_after": 3.0229
+      "away_rating_after": 3.0224
     },
     {
       "gw": 1,
@@ -1033,20 +1033,20 @@
       "kickoff_time": "2026-08-22T16:30:00Z",
       "fixture_id": 2,
       "completed": true,
-      "expected_home_result": 0.6592,
+      "expected_home_result": 0.6656,
       "actual_home_result": 1.0,
-      "result_surprise": 0.3408,
+      "result_surprise": 0.3344,
       "market_expected_margin": null,
       "actual_margin": 3.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": 0.0239,
-      "venue_home_delta": 0.0095,
-      "venue_away_delta": -0.0095,
-      "home_rating_before": 3.4583,
-      "home_rating_after": 3.4822,
+      "rating_delta_home": 0.0234,
+      "venue_home_delta": 0.0094,
+      "venue_away_delta": -0.0094,
+      "home_rating_before": 3.4783,
+      "home_rating_after": 3.5017,
       "away_rating_before": 3.0,
-      "away_rating_after": 2.9761
+      "away_rating_after": 2.9766
     },
     {
       "gw": 1,
@@ -1085,20 +1085,20 @@
       "kickoff_time": "2026-08-23T13:00:00Z",
       "fixture_id": 8,
       "completed": true,
-      "expected_home_result": 0.8174,
+      "expected_home_result": 0.8083,
       "actual_home_result": 1.0,
-      "result_surprise": 0.1826,
+      "result_surprise": 0.1917,
       "market_expected_margin": null,
       "actual_margin": 1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": 0.0128,
-      "venue_home_delta": 0.0051,
-      "venue_away_delta": -0.0051,
-      "home_rating_before": 4.5,
-      "home_rating_after": 4.5128,
-      "away_rating_before": 3.4583,
-      "away_rating_after": 3.4456
+      "rating_delta_home": 0.0134,
+      "venue_home_delta": 0.0054,
+      "venue_away_delta": -0.0054,
+      "home_rating_before": 4.4783,
+      "home_rating_after": 4.4917,
+      "away_rating_before": 3.4783,
+      "away_rating_after": 3.4648
     },
     {
       "gw": 1,
@@ -1137,20 +1137,20 @@
       "kickoff_time": "2026-08-24T19:00:00Z",
       "fixture_id": 10,
       "completed": true,
-      "expected_home_result": 0.1092,
+      "expected_home_result": 0.1065,
       "actual_home_result": 0.0,
-      "result_surprise": -0.1092,
+      "result_surprise": -0.1065,
       "market_expected_margin": null,
       "actual_margin": -1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": -0.0076,
-      "venue_home_delta": -0.0031,
-      "venue_away_delta": 0.0031,
-      "home_rating_before": 2.5417,
-      "home_rating_after": 2.534,
+      "rating_delta_home": -0.0075,
+      "venue_home_delta": -0.003,
+      "venue_away_delta": 0.003,
+      "home_rating_before": 2.5217,
+      "home_rating_after": 2.5143,
       "away_rating_before": 4.0,
-      "away_rating_after": 4.0076
+      "away_rating_after": 4.0075
     },
     {
       "gw": 2,
@@ -1175,8 +1175,8 @@
       "venue_away_delta": 0.0198,
       "home_rating_before": 1.9866,
       "home_rating_after": 1.9371,
-      "away_rating_before": 4.5128,
-      "away_rating_after": 4.5622
+      "away_rating_before": 4.4917,
+      "away_rating_after": 4.5411
     },
     {
       "gw": 2,
@@ -1201,8 +1201,8 @@
       "venue_away_delta": 0.0128,
       "home_rating_before": 3.9784,
       "home_rating_after": 3.9464,
-      "away_rating_before": 2.4771,
-      "away_rating_after": 2.5091
+      "away_rating_before": 2.4558,
+      "away_rating_after": 2.4879
     },
     {
       "gw": 2,
@@ -1225,8 +1225,8 @@
       "rating_delta_home": -0.0138,
       "venue_home_delta": -0.0055,
       "venue_away_delta": 0.0055,
-      "home_rating_before": 3.4456,
-      "home_rating_after": 3.4318,
+      "home_rating_before": 3.4648,
+      "home_rating_after": 3.4511,
       "away_rating_before": 3.0134,
       "away_rating_after": 3.0272
     },
@@ -1277,8 +1277,8 @@
       "rating_delta_home": -0.0683,
       "venue_home_delta": -0.0273,
       "venue_away_delta": 0.0273,
-      "home_rating_before": 2.9761,
-      "home_rating_after": 2.9078,
+      "home_rating_before": 2.9766,
+      "home_rating_after": 2.9083,
       "away_rating_before": 3.0216,
       "away_rating_after": 3.0899
     },
@@ -1303,8 +1303,8 @@
       "rating_delta_home": 0.0357,
       "venue_home_delta": 0.0143,
       "venue_away_delta": -0.0143,
-      "home_rating_before": 4.0076,
-      "home_rating_after": 4.0433,
+      "home_rating_before": 4.0075,
+      "home_rating_after": 4.0432,
       "away_rating_before": 4.0134,
       "away_rating_after": 3.9777
     },
@@ -1329,10 +1329,10 @@
       "rating_delta_home": -0.0012,
       "venue_home_delta": -0.0005,
       "venue_away_delta": 0.0005,
-      "home_rating_before": 3.0229,
-      "home_rating_after": 3.0217,
-      "away_rating_before": 3.4822,
-      "away_rating_after": 3.4834
+      "home_rating_before": 3.0224,
+      "home_rating_after": 3.0212,
+      "away_rating_before": 3.5017,
+      "away_rating_after": 3.5029
     },
     {
       "gw": 2,
@@ -1355,10 +1355,10 @@
       "rating_delta_home": 0.0488,
       "venue_home_delta": 0.0195,
       "venue_away_delta": -0.0195,
-      "home_rating_before": 2.4937,
-      "home_rating_after": 2.5425,
-      "away_rating_before": 2.534,
-      "away_rating_after": 2.4852
+      "home_rating_before": 2.4742,
+      "home_rating_after": 2.523,
+      "away_rating_before": 2.5143,
+      "away_rating_after": 2.4655
     },
     {
       "gw": 2,
@@ -1383,8 +1383,8 @@
       "venue_away_delta": -0.0156,
       "home_rating_before": 2.9434,
       "home_rating_after": 2.9823,
-      "away_rating_before": 2.048,
-      "away_rating_after": 2.0091
+      "away_rating_before": 2.0476,
+      "away_rating_after": 2.0087
     },
     {
       "gw": 2,
@@ -1409,8 +1409,8 @@
       "venue_away_delta": 0.0084,
       "home_rating_before": 2.9866,
       "home_rating_after": 2.9655,
-      "away_rating_before": 4.5434,
-      "away_rating_after": 4.5645
+      "away_rating_before": 4.5235,
+      "away_rating_after": 4.5447
     },
     {
       "gw": 3,
@@ -1433,8 +1433,8 @@
       "rating_delta_home": -0.036,
       "venue_home_delta": -0.0144,
       "venue_away_delta": 0.0144,
-      "home_rating_before": 2.0091,
-      "home_rating_after": 1.9731,
+      "home_rating_before": 2.0087,
+      "home_rating_after": 1.9727,
       "away_rating_before": 3.9464,
       "away_rating_after": 3.9824
     },
@@ -1461,8 +1461,8 @@
       "venue_away_delta": 0.0051,
       "home_rating_before": 3.0899,
       "home_rating_after": 3.0772,
-      "away_rating_before": 3.4318,
-      "away_rating_after": 3.4445
+      "away_rating_before": 3.4511,
+      "away_rating_after": 3.4638
     },
     {
       "gw": 3,
@@ -1485,10 +1485,10 @@
       "rating_delta_home": -0.0314,
       "venue_home_delta": -0.0125,
       "venue_away_delta": 0.0125,
-      "home_rating_before": 3.4834,
-      "home_rating_after": 3.452,
-      "away_rating_before": 2.5425,
-      "away_rating_after": 2.5739
+      "home_rating_before": 3.5029,
+      "home_rating_after": 3.4715,
+      "away_rating_before": 2.523,
+      "away_rating_after": 2.5544
     },
     {
       "gw": 3,
@@ -1513,8 +1513,8 @@
       "venue_away_delta": 0.0072,
       "home_rating_before": 3.9777,
       "home_rating_after": 3.9596,
-      "away_rating_before": 3.0217,
-      "away_rating_after": 3.0398
+      "away_rating_before": 3.0212,
+      "away_rating_after": 3.0393
     },
     {
       "gw": 3,
@@ -1537,8 +1537,8 @@
       "rating_delta_home": -0.0681,
       "venue_home_delta": -0.0272,
       "venue_away_delta": 0.0272,
-      "home_rating_before": 2.4852,
-      "home_rating_after": 2.4171,
+      "home_rating_before": 2.4655,
+      "home_rating_after": 2.3973,
       "away_rating_before": 1.9371,
       "away_rating_after": 2.0052
     },
@@ -1563,10 +1563,10 @@
       "rating_delta_home": -0.0052,
       "venue_home_delta": -0.0021,
       "venue_away_delta": 0.0021,
-      "home_rating_before": 4.5622,
-      "home_rating_after": 4.557,
+      "home_rating_before": 4.5411,
+      "home_rating_after": 4.5359,
       "away_rating_before": 1.9271,
-      "away_rating_after": 1.9324
+      "away_rating_after": 1.9323
     },
     {
       "gw": 3,
@@ -1589,10 +1589,10 @@
       "rating_delta_home": -0.0051,
       "venue_home_delta": -0.002,
       "venue_away_delta": 0.002,
-      "home_rating_before": 2.5091,
-      "home_rating_after": 2.504,
-      "away_rating_before": 2.9078,
-      "away_rating_after": 2.9129
+      "home_rating_before": 2.4879,
+      "home_rating_after": 2.4827,
+      "away_rating_before": 2.9083,
+      "away_rating_after": 2.9134
     },
     {
       "gw": 3,
@@ -1667,10 +1667,10 @@
       "rating_delta_home": 0.0315,
       "venue_home_delta": 0.0126,
       "venue_away_delta": -0.0126,
-      "home_rating_before": 4.5645,
-      "home_rating_after": 4.596,
-      "away_rating_before": 4.0433,
-      "away_rating_after": 4.0118
+      "home_rating_before": 4.5447,
+      "home_rating_after": 4.5762,
+      "away_rating_before": 4.0432,
+      "away_rating_after": 4.0117
     },
     {
       "gw": 4,
@@ -1695,8 +1695,8 @@
       "venue_away_delta": 0.0311,
       "home_rating_before": 2.9434,
       "home_rating_after": 2.8656,
-      "away_rating_before": 2.504,
-      "away_rating_after": 2.5817
+      "away_rating_before": 2.4827,
+      "away_rating_after": 2.5605
     },
     {
       "gw": 4,
@@ -1719,10 +1719,10 @@
       "rating_delta_home": -0.0035,
       "venue_home_delta": -0.0014,
       "venue_away_delta": 0.0014,
-      "home_rating_before": 3.4445,
-      "home_rating_after": 3.441,
-      "away_rating_before": 3.452,
-      "away_rating_after": 3.4555
+      "home_rating_before": 3.4638,
+      "home_rating_after": 3.4603,
+      "away_rating_before": 3.4715,
+      "away_rating_after": 3.4749
     },
     {
       "gw": 4,
@@ -1745,8 +1745,8 @@
       "rating_delta_home": -0.0632,
       "venue_home_delta": -0.0253,
       "venue_away_delta": 0.0253,
-      "home_rating_before": 4.0118,
-      "home_rating_after": 3.9486,
+      "home_rating_before": 4.0117,
+      "home_rating_after": 3.9484,
       "away_rating_before": 2.1498,
       "away_rating_after": 2.213
     },
@@ -1773,8 +1773,8 @@
       "venue_away_delta": 0.0353,
       "home_rating_before": 2.0052,
       "home_rating_after": 1.9169,
-      "away_rating_before": 1.9731,
-      "away_rating_after": 2.0614
+      "away_rating_before": 1.9727,
+      "away_rating_after": 2.061
     },
     {
       "gw": 4,
@@ -1799,8 +1799,8 @@
       "venue_away_delta": 0.0174,
       "home_rating_before": 3.9824,
       "home_rating_after": 3.9389,
-      "away_rating_before": 2.4171,
-      "away_rating_after": 2.4605
+      "away_rating_before": 2.3973,
+      "away_rating_after": 2.4408
     },
     {
       "gw": 4,
@@ -1823,8 +1823,8 @@
       "rating_delta_home": -0.0189,
       "venue_home_delta": -0.0076,
       "venue_away_delta": 0.0076,
-      "home_rating_before": 2.9129,
-      "home_rating_after": 2.894,
+      "home_rating_before": 2.9134,
+      "home_rating_after": 2.8944,
       "away_rating_before": 3.0393,
       "away_rating_after": 3.0582
     },
@@ -1849,10 +1849,10 @@
       "rating_delta_home": -0.0443,
       "venue_home_delta": -0.0177,
       "venue_away_delta": 0.0177,
-      "home_rating_before": 2.5739,
-      "home_rating_after": 2.5296,
-      "away_rating_before": 4.596,
-      "away_rating_after": 4.6403
+      "home_rating_before": 2.5544,
+      "home_rating_after": 2.5101,
+      "away_rating_before": 4.5762,
+      "away_rating_after": 4.6205
     },
     {
       "gw": 4,
@@ -1875,8 +1875,8 @@
       "rating_delta_home": -0.0781,
       "venue_home_delta": -0.0312,
       "venue_away_delta": 0.0312,
-      "home_rating_before": 1.9324,
-      "home_rating_after": 1.8543,
+      "home_rating_before": 1.9323,
+      "home_rating_after": 1.8542,
       "away_rating_before": 3.9596,
       "away_rating_after": 4.0377
     },
@@ -1903,8 +1903,8 @@
       "venue_away_delta": 0.0217,
       "home_rating_before": 2.9702,
       "home_rating_after": 2.9159,
-      "away_rating_before": 4.557,
-      "away_rating_after": 4.6113
+      "away_rating_before": 4.5359,
+      "away_rating_after": 4.5902
     },
     {
       "gw": 4,
@@ -1927,8 +1927,8 @@
       "rating_delta_home": 0.0818,
       "venue_home_delta": 0.0327,
       "venue_away_delta": -0.0327,
-      "home_rating_before": 3.0398,
-      "home_rating_after": 3.1217,
+      "home_rating_before": 3.0393,
+      "home_rating_after": 3.1212,
       "away_rating_before": 3.0772,
       "away_rating_after": 2.9953
     },
@@ -1953,10 +1953,10 @@
       "rating_delta_home": 0.1027,
       "venue_home_delta": 0.0411,
       "venue_away_delta": -0.0411,
-      "home_rating_before": 3.4555,
-      "home_rating_after": 3.5581,
-      "away_rating_before": 3.9486,
-      "away_rating_after": 3.846
+      "home_rating_before": 3.4749,
+      "home_rating_after": 3.5776,
+      "away_rating_before": 3.9484,
+      "away_rating_after": 3.8458
     },
     {
       "gw": 5,
@@ -1979,8 +1979,8 @@
       "rating_delta_home": -0.0933,
       "venue_home_delta": -0.0373,
       "venue_away_delta": 0.0373,
-      "home_rating_before": 2.894,
-      "home_rating_after": 2.8007,
+      "home_rating_before": 2.8944,
+      "home_rating_after": 2.8011,
       "away_rating_before": 2.8656,
       "away_rating_after": 2.9589
     },
@@ -2007,8 +2007,8 @@
       "venue_away_delta": -0.048,
       "home_rating_before": 4.0377,
       "home_rating_after": 4.1577,
-      "away_rating_before": 4.6403,
-      "away_rating_after": 4.5204
+      "away_rating_before": 4.6205,
+      "away_rating_after": 4.5005
     },
     {
       "gw": 5,
@@ -2033,8 +2033,8 @@
       "venue_away_delta": -0.0174,
       "home_rating_before": 3.0582,
       "home_rating_after": 3.1017,
-      "away_rating_before": 2.0614,
-      "away_rating_after": 2.018
+      "away_rating_before": 2.061,
+      "away_rating_after": 2.0175
     },
     {
       "gw": 5,
@@ -2083,9 +2083,9 @@
       "rating_delta_home": -0.1077,
       "venue_home_delta": -0.0431,
       "venue_away_delta": 0.0431,
-      "home_rating_before": 2.5817,
-      "home_rating_after": 2.474,
-      "away_rating_before": 1.8543,
+      "home_rating_before": 2.5605,
+      "home_rating_after": 2.4527,
+      "away_rating_before": 1.8542,
       "away_rating_after": 1.962
     },
     {
@@ -2109,8 +2109,8 @@
       "rating_delta_home": -0.0591,
       "venue_home_delta": -0.0236,
       "venue_away_delta": 0.0236,
-      "home_rating_before": 3.441,
-      "home_rating_after": 3.3819,
+      "home_rating_before": 3.4603,
+      "home_rating_after": 3.4012,
       "away_rating_before": 3.9389,
       "away_rating_after": 3.998
     },
@@ -2135,8 +2135,8 @@
       "rating_delta_home": -0.0279,
       "venue_home_delta": -0.0111,
       "venue_away_delta": 0.0111,
-      "home_rating_before": 3.1217,
-      "home_rating_after": 3.0938,
+      "home_rating_before": 3.1212,
+      "home_rating_after": 3.0933,
       "away_rating_before": 1.9169,
       "away_rating_after": 1.9448
     },
@@ -2161,10 +2161,10 @@
       "rating_delta_home": 0.0281,
       "venue_home_delta": 0.0112,
       "venue_away_delta": -0.0112,
-      "home_rating_before": 4.6113,
-      "home_rating_after": 4.6394,
-      "away_rating_before": 2.5296,
-      "away_rating_after": 2.5015
+      "home_rating_before": 4.5902,
+      "home_rating_after": 4.6183,
+      "away_rating_before": 2.5101,
+      "away_rating_after": 2.482
     },
     {
       "gw": 5,
@@ -2187,8 +2187,8 @@
       "rating_delta_home": 0.0199,
       "venue_home_delta": 0.008,
       "venue_away_delta": -0.008,
-      "home_rating_before": 2.4605,
-      "home_rating_after": 2.4805,
+      "home_rating_before": 2.4408,
+      "home_rating_after": 2.4607,
       "away_rating_before": 2.9159,
       "away_rating_after": 2.896
     },
@@ -2213,10 +2213,10 @@
       "rating_delta_home": 0.0208,
       "venue_home_delta": 0.0083,
       "venue_away_delta": -0.0083,
-      "home_rating_before": 4.5204,
-      "home_rating_after": 4.5412,
-      "away_rating_before": 3.0938,
-      "away_rating_after": 3.073
+      "home_rating_before": 4.5005,
+      "home_rating_after": 4.5213,
+      "away_rating_before": 3.0933,
+      "away_rating_after": 3.0726
     },
     {
       "gw": 6,
@@ -2241,8 +2241,8 @@
       "venue_away_delta": -0.0012,
       "home_rating_before": 2.9589,
       "home_rating_after": 2.962,
-      "away_rating_before": 3.5581,
-      "away_rating_after": 3.5551
+      "away_rating_before": 3.5776,
+      "away_rating_after": 3.5745
     },
     {
       "gw": 6,
@@ -2265,10 +2265,10 @@
       "rating_delta_home": 0.0843,
       "venue_home_delta": 0.0337,
       "venue_away_delta": -0.0337,
-      "home_rating_before": 3.846,
-      "home_rating_after": 3.9303,
-      "away_rating_before": 3.3819,
-      "away_rating_after": 3.2976
+      "home_rating_before": 3.8458,
+      "home_rating_after": 3.9301,
+      "away_rating_before": 3.4012,
+      "away_rating_after": 3.3169
     },
     {
       "gw": 6,
@@ -2291,10 +2291,10 @@
       "rating_delta_home": 0.0807,
       "venue_home_delta": 0.0323,
       "venue_away_delta": -0.0323,
-      "home_rating_before": 2.018,
-      "home_rating_after": 2.0987,
-      "away_rating_before": 2.4805,
-      "away_rating_after": 2.3998
+      "home_rating_before": 2.0175,
+      "home_rating_after": 2.0982,
+      "away_rating_before": 2.4607,
+      "away_rating_after": 2.38
     },
     {
       "gw": 6,
@@ -2317,8 +2317,8 @@
       "rating_delta_home": -0.0838,
       "venue_home_delta": -0.0335,
       "venue_away_delta": 0.0335,
-      "home_rating_before": 2.5015,
-      "home_rating_after": 2.4177,
+      "home_rating_before": 2.482,
+      "home_rating_after": 2.3982,
       "away_rating_before": 4.1577,
       "away_rating_after": 4.2415
     },
@@ -2345,8 +2345,8 @@
       "venue_away_delta": 0.0141,
       "home_rating_before": 2.896,
       "home_rating_after": 2.8608,
-      "away_rating_before": 2.8007,
-      "away_rating_after": 2.8359
+      "away_rating_before": 2.8011,
+      "away_rating_after": 2.8363
     },
     {
       "gw": 6,
@@ -2371,8 +2371,8 @@
       "venue_away_delta": -0.0374,
       "home_rating_before": 1.9448,
       "home_rating_after": 2.0382,
-      "away_rating_before": 2.474,
-      "away_rating_after": 2.3806
+      "away_rating_before": 2.4527,
+      "away_rating_after": 2.3593
     },
     {
       "gw": 6,
@@ -2423,8 +2423,8 @@
       "venue_away_delta": 0.0377,
       "home_rating_before": 3.998,
       "home_rating_after": 3.9038,
-      "away_rating_before": 4.6394,
-      "away_rating_after": 4.7335
+      "away_rating_before": 4.6183,
+      "away_rating_after": 4.7124
     },
     {
       "gw": 6,
@@ -2475,8 +2475,8 @@
       "venue_away_delta": 0.0333,
       "home_rating_before": 3.0836,
       "home_rating_after": 3.0003,
-      "away_rating_before": 3.9303,
-      "away_rating_after": 4.0136
+      "away_rating_before": 3.9301,
+      "away_rating_after": 4.0134
     },
     {
       "gw": 7,
@@ -2499,8 +2499,8 @@
       "rating_delta_home": -0.0854,
       "venue_home_delta": -0.0341,
       "venue_away_delta": 0.0341,
-      "home_rating_before": 3.5551,
-      "home_rating_after": 3.4697,
+      "home_rating_before": 3.5745,
+      "home_rating_after": 3.4892,
       "away_rating_before": 3.9038,
       "away_rating_after": 3.9892
     },
@@ -2525,8 +2525,8 @@
       "rating_delta_home": 0.0426,
       "venue_home_delta": 0.017,
       "venue_away_delta": -0.017,
-      "home_rating_before": 2.3998,
-      "home_rating_after": 2.4423,
+      "home_rating_before": 2.38,
+      "home_rating_after": 2.4226,
       "away_rating_before": 2.2004,
       "away_rating_after": 2.1579
     },
@@ -2551,10 +2551,10 @@
       "rating_delta_home": -0.0002,
       "venue_home_delta": -0.0001,
       "venue_away_delta": 0.0001,
-      "home_rating_before": 4.7335,
-      "home_rating_after": 4.7333,
-      "away_rating_before": 2.0987,
-      "away_rating_after": 2.0989
+      "home_rating_before": 4.7124,
+      "home_rating_after": 4.7122,
+      "away_rating_before": 2.0982,
+      "away_rating_after": 2.0985
     },
     {
       "gw": 7,
@@ -2603,10 +2603,10 @@
       "rating_delta_home": 0.0785,
       "venue_home_delta": 0.0314,
       "venue_away_delta": -0.0314,
-      "home_rating_before": 3.2976,
-      "home_rating_after": 3.3761,
-      "away_rating_before": 2.4177,
-      "away_rating_after": 2.3392
+      "home_rating_before": 3.3169,
+      "home_rating_after": 3.3954,
+      "away_rating_before": 2.3982,
+      "away_rating_after": 2.3197
     },
     {
       "gw": 7,
@@ -2655,8 +2655,8 @@
       "rating_delta_home": -0.003,
       "venue_home_delta": -0.0012,
       "venue_away_delta": 0.0012,
-      "home_rating_before": 3.073,
-      "home_rating_after": 3.07,
+      "home_rating_before": 3.0726,
+      "home_rating_after": 3.0695,
       "away_rating_before": 2.8608,
       "away_rating_after": 2.8638
     },
@@ -2681,10 +2681,10 @@
       "rating_delta_home": -0.0349,
       "venue_home_delta": -0.014,
       "venue_away_delta": 0.014,
-      "home_rating_before": 2.3806,
-      "home_rating_after": 2.3457,
-      "away_rating_before": 4.5412,
-      "away_rating_after": 4.5761
+      "home_rating_before": 2.3593,
+      "home_rating_after": 2.3244,
+      "away_rating_before": 4.5213,
+      "away_rating_after": 4.5562
     },
     {
       "gw": 7,
@@ -2707,8 +2707,8 @@
       "rating_delta_home": 0.0485,
       "venue_home_delta": 0.0194,
       "venue_away_delta": -0.0194,
-      "home_rating_before": 2.8359,
-      "home_rating_after": 2.8844,
+      "home_rating_before": 2.8363,
+      "home_rating_after": 2.8849,
       "away_rating_before": 2.0733,
       "away_rating_after": 2.0248
     },
@@ -2733,10 +2733,10 @@
       "rating_delta_home": 0.0137,
       "venue_home_delta": 0.0055,
       "venue_away_delta": -0.0055,
-      "home_rating_before": 2.0989,
-      "home_rating_after": 2.1126,
-      "away_rating_before": 2.3457,
-      "away_rating_after": 2.332
+      "home_rating_before": 2.0985,
+      "home_rating_after": 2.1122,
+      "away_rating_before": 2.3244,
+      "away_rating_after": 2.3107
     },
     {
       "gw": 8,
@@ -2761,8 +2761,8 @@
       "venue_away_delta": -0.0497,
       "home_rating_before": 3.0558,
       "home_rating_after": 3.1801,
-      "away_rating_before": 4.7333,
-      "away_rating_after": 4.609
+      "away_rating_before": 4.7122,
+      "away_rating_after": 4.5879
     },
     {
       "gw": 8,
@@ -2785,8 +2785,8 @@
       "rating_delta_home": 0.0459,
       "venue_home_delta": 0.0184,
       "venue_away_delta": -0.0184,
-      "home_rating_before": 4.5761,
-      "home_rating_after": 4.622,
+      "home_rating_before": 4.5562,
+      "home_rating_after": 4.6021,
       "away_rating_before": 3.0003,
       "away_rating_after": 2.9544
     },
@@ -2813,8 +2813,8 @@
       "venue_away_delta": 0.0292,
       "home_rating_before": 2.0248,
       "home_rating_after": 1.9519,
-      "away_rating_before": 2.4423,
-      "away_rating_after": 2.5152
+      "away_rating_before": 2.4226,
+      "away_rating_after": 2.4955
     },
     {
       "gw": 8,
@@ -2837,10 +2837,10 @@
       "rating_delta_home": -0.1311,
       "venue_home_delta": -0.0525,
       "venue_away_delta": 0.0525,
-      "home_rating_before": 4.0136,
-      "home_rating_after": 3.8824,
-      "away_rating_before": 2.8844,
-      "away_rating_after": 3.0156
+      "home_rating_before": 4.0134,
+      "home_rating_after": 3.8823,
+      "away_rating_before": 2.8849,
+      "away_rating_after": 3.016
     },
     {
       "gw": 8,
@@ -2891,8 +2891,8 @@
       "venue_away_delta": -0.0161,
       "home_rating_before": 2.1579,
       "home_rating_after": 2.1982,
-      "away_rating_before": 3.4697,
-      "away_rating_after": 3.4294
+      "away_rating_before": 3.4892,
+      "away_rating_after": 3.4489
     },
     {
       "gw": 8,
@@ -2943,8 +2943,8 @@
       "venue_away_delta": 0.0494,
       "home_rating_before": 2.8638,
       "home_rating_after": 2.7403,
-      "away_rating_before": 3.3761,
-      "away_rating_after": 3.4997
+      "away_rating_before": 3.3954,
+      "away_rating_after": 3.519
     },
     {
       "gw": 8,
@@ -2967,10 +2967,10 @@
       "rating_delta_home": 0.01,
       "venue_home_delta": 0.004,
       "venue_away_delta": -0.004,
-      "home_rating_before": 2.3392,
-      "home_rating_after": 2.3492,
-      "away_rating_before": 3.07,
-      "away_rating_after": 3.06
+      "home_rating_before": 2.3197,
+      "home_rating_after": 2.3297,
+      "away_rating_before": 3.0695,
+      "away_rating_after": 3.0596
     },
     {
       "gw": 9,
@@ -2993,8 +2993,8 @@
       "rating_delta_home": 0.085,
       "venue_home_delta": 0.034,
       "venue_away_delta": -0.034,
-      "home_rating_before": 3.8824,
-      "home_rating_after": 3.9675,
+      "home_rating_before": 3.8823,
+      "home_rating_after": 3.9673,
       "away_rating_before": 2.7403,
       "away_rating_after": 2.6552
     },
@@ -3019,10 +3019,10 @@
       "rating_delta_home": 0.0871,
       "venue_home_delta": 0.0348,
       "venue_away_delta": -0.0348,
-      "home_rating_before": 3.4997,
-      "home_rating_after": 3.5868,
-      "away_rating_before": 3.06,
-      "away_rating_after": 2.9729
+      "home_rating_before": 3.519,
+      "home_rating_after": 3.6061,
+      "away_rating_before": 3.0596,
+      "away_rating_after": 2.9725
     },
     {
       "gw": 9,
@@ -3045,10 +3045,10 @@
       "rating_delta_home": 0.0885,
       "venue_home_delta": 0.0354,
       "venue_away_delta": -0.0354,
-      "home_rating_before": 3.4294,
-      "home_rating_after": 3.5178,
-      "away_rating_before": 2.332,
-      "away_rating_after": 2.2435
+      "home_rating_before": 3.4489,
+      "home_rating_after": 3.5373,
+      "away_rating_before": 2.3107,
+      "away_rating_after": 2.2223
     },
     {
       "gw": 9,
@@ -3073,8 +3073,8 @@
       "venue_away_delta": -0.046,
       "home_rating_before": 1.9519,
       "home_rating_after": 2.0669,
-      "away_rating_before": 2.3492,
-      "away_rating_after": 2.2342
+      "away_rating_before": 2.3297,
+      "away_rating_after": 2.2147
     },
     {
       "gw": 9,
@@ -3099,8 +3099,8 @@
       "venue_away_delta": -0.0024,
       "home_rating_before": 2.1982,
       "home_rating_after": 2.2042,
-      "away_rating_before": 2.1126,
-      "away_rating_after": 2.1066
+      "away_rating_before": 2.1122,
+      "away_rating_after": 2.1062
     },
     {
       "gw": 9,
@@ -3123,8 +3123,8 @@
       "rating_delta_home": -0.1279,
       "venue_home_delta": -0.0512,
       "venue_away_delta": 0.0512,
-      "home_rating_before": 4.609,
-      "home_rating_after": 4.4811,
+      "home_rating_before": 4.5879,
+      "home_rating_after": 4.46,
       "away_rating_before": 4.2392,
       "away_rating_after": 4.3671
     },
@@ -3149,8 +3149,8 @@
       "rating_delta_home": 0.0636,
       "venue_home_delta": 0.0254,
       "venue_away_delta": -0.0254,
-      "home_rating_before": 3.0156,
-      "home_rating_after": 3.0791,
+      "home_rating_before": 3.016,
+      "home_rating_after": 3.0796,
       "away_rating_before": 1.8606,
       "away_rating_after": 1.797
     },
@@ -3177,8 +3177,8 @@
       "venue_away_delta": 0.0098,
       "home_rating_before": 3.1801,
       "home_rating_after": 3.1555,
-      "away_rating_before": 2.5152,
-      "away_rating_after": 2.5398
+      "away_rating_before": 2.4955,
+      "away_rating_after": 2.5201
     },
     {
       "gw": 9,
@@ -3203,8 +3203,8 @@
       "venue_away_delta": 0.0331,
       "home_rating_before": 4.0757,
       "home_rating_after": 3.993,
-      "away_rating_before": 4.622,
-      "away_rating_after": 4.7047
+      "away_rating_before": 4.6021,
+      "away_rating_after": 4.6849
     },
     {
       "gw": 9,
@@ -3256,7 +3256,7 @@
       "home_rating_before": 3.0527,
       "home_rating_after": 3.1231,
       "away_rating_before": 2.0669,
-      "away_rating_after": 1.9965
+      "away_rating_after": 1.9964
     },
     {
       "gw": 10,
@@ -3279,10 +3279,10 @@
       "rating_delta_home": 0.0956,
       "venue_home_delta": 0.0383,
       "venue_away_delta": -0.0383,
-      "home_rating_before": 2.9729,
-      "home_rating_after": 3.0686,
-      "away_rating_before": 3.0791,
-      "away_rating_after": 2.9835
+      "home_rating_before": 2.9725,
+      "home_rating_after": 3.0681,
+      "away_rating_before": 3.0796,
+      "away_rating_after": 2.984
     },
     {
       "gw": 10,
@@ -3305,8 +3305,8 @@
       "rating_delta_home": -0.0091,
       "venue_home_delta": -0.0036,
       "venue_away_delta": 0.0036,
-      "home_rating_before": 4.7047,
-      "home_rating_after": 4.6957,
+      "home_rating_before": 4.6849,
+      "home_rating_after": 4.6758,
       "away_rating_before": 2.2042,
       "away_rating_after": 2.2133
     },
@@ -3331,8 +3331,8 @@
       "rating_delta_home": -0.0223,
       "venue_home_delta": -0.0089,
       "venue_away_delta": 0.0089,
-      "home_rating_before": 2.5398,
-      "home_rating_after": 2.5175,
+      "home_rating_before": 2.5201,
+      "home_rating_after": 2.4978,
       "away_rating_before": 2.816,
       "away_rating_after": 2.8383
     },
@@ -3357,10 +3357,10 @@
       "rating_delta_home": 0.1429,
       "venue_home_delta": 0.0571,
       "venue_away_delta": -0.0571,
-      "home_rating_before": 2.2435,
-      "home_rating_after": 2.3864,
-      "away_rating_before": 4.4811,
-      "away_rating_after": 4.3382
+      "home_rating_before": 2.2223,
+      "home_rating_after": 2.3651,
+      "away_rating_before": 4.46,
+      "away_rating_after": 4.3171
     },
     {
       "gw": 10,
@@ -3385,8 +3385,8 @@
       "venue_away_delta": -0.0341,
       "home_rating_before": 4.3671,
       "home_rating_after": 4.4523,
-      "away_rating_before": 3.5178,
-      "away_rating_after": 3.4326
+      "away_rating_before": 3.5373,
+      "away_rating_after": 3.4521
     },
     {
       "gw": 10,
@@ -3435,10 +3435,10 @@
       "rating_delta_home": -0.0638,
       "venue_home_delta": -0.0255,
       "venue_away_delta": 0.0255,
-      "home_rating_before": 2.1066,
-      "home_rating_after": 2.0427,
-      "away_rating_before": 3.5868,
-      "away_rating_after": 3.6506
+      "home_rating_before": 2.1062,
+      "home_rating_after": 2.0423,
+      "away_rating_before": 3.6061,
+      "away_rating_after": 3.6699
     },
     {
       "gw": 10,
@@ -3461,10 +3461,10 @@
       "rating_delta_home": 0.1167,
       "venue_home_delta": 0.0467,
       "venue_away_delta": -0.0467,
-      "home_rating_before": 2.2342,
-      "home_rating_after": 2.3508,
-      "away_rating_before": 3.9675,
-      "away_rating_after": 3.8508
+      "home_rating_before": 2.2147,
+      "home_rating_after": 2.3313,
+      "away_rating_before": 3.9673,
+      "away_rating_after": 3.8506
     },
     {
       "gw": 10,
@@ -3513,10 +3513,10 @@
       "rating_delta_home": -0.0717,
       "venue_home_delta": -0.0287,
       "venue_away_delta": 0.0287,
-      "home_rating_before": 4.3382,
-      "home_rating_after": 4.2665,
-      "away_rating_before": 2.5175,
-      "away_rating_after": 2.5892
+      "home_rating_before": 4.3171,
+      "home_rating_after": 4.2454,
+      "away_rating_before": 2.4978,
+      "away_rating_after": 2.5695
     },
     {
       "gw": 11,
@@ -3541,8 +3541,8 @@
       "venue_away_delta": 0.016,
       "home_rating_before": 3.1723,
       "home_rating_after": 3.1323,
-      "away_rating_before": 2.3508,
-      "away_rating_after": 2.3909
+      "away_rating_before": 2.3313,
+      "away_rating_after": 2.3714
     },
     {
       "gw": 11,
@@ -3565,10 +3565,10 @@
       "rating_delta_home": 0.0838,
       "venue_home_delta": 0.0335,
       "venue_away_delta": -0.0335,
-      "home_rating_before": 3.6506,
-      "home_rating_after": 3.7344,
-      "away_rating_before": 2.3864,
-      "away_rating_after": 2.3026
+      "home_rating_before": 3.6699,
+      "home_rating_after": 3.7537,
+      "away_rating_before": 2.3651,
+      "away_rating_after": 2.2813
     },
     {
       "gw": 11,
@@ -3591,10 +3591,10 @@
       "rating_delta_home": -0.1402,
       "venue_home_delta": -0.0561,
       "venue_away_delta": 0.0561,
-      "home_rating_before": 3.8508,
-      "home_rating_after": 3.7106,
-      "away_rating_before": 3.0686,
-      "away_rating_after": 3.2088
+      "home_rating_before": 3.8506,
+      "home_rating_after": 3.7104,
+      "away_rating_before": 3.0681,
+      "away_rating_after": 3.2083
     },
     {
       "gw": 11,
@@ -3617,8 +3617,8 @@
       "rating_delta_home": 0.0889,
       "venue_home_delta": 0.0355,
       "venue_away_delta": -0.0355,
-      "home_rating_before": 1.9965,
-      "home_rating_after": 2.0854,
+      "home_rating_before": 1.9964,
+      "home_rating_after": 2.0853,
       "away_rating_before": 1.7332,
       "away_rating_after": 1.6443
     },
@@ -3643,10 +3643,10 @@
       "rating_delta_home": 0.0607,
       "venue_home_delta": 0.0243,
       "venue_away_delta": -0.0243,
-      "home_rating_before": 2.9835,
-      "home_rating_after": 3.0442,
-      "away_rating_before": 2.0427,
-      "away_rating_after": 1.9821
+      "home_rating_before": 2.984,
+      "home_rating_after": 3.0446,
+      "away_rating_before": 2.0423,
+      "away_rating_after": 1.9817
     },
     {
       "gw": 11,
@@ -3671,8 +3671,8 @@
       "venue_away_delta": -0.0221,
       "home_rating_before": 2.8383,
       "home_rating_after": 2.8934,
-      "away_rating_before": 4.6957,
-      "away_rating_after": 4.6405
+      "away_rating_before": 4.6758,
+      "away_rating_after": 4.6207
     },
     {
       "gw": 11,
@@ -3747,8 +3747,8 @@
       "rating_delta_home": 0.1139,
       "venue_home_delta": 0.0456,
       "venue_away_delta": -0.0456,
-      "home_rating_before": 3.4326,
-      "home_rating_after": 3.5465,
+      "home_rating_before": 3.4521,
+      "home_rating_after": 3.566,
       "away_rating_before": 3.1231,
       "away_rating_after": 3.0092
     },
@@ -3773,10 +3773,10 @@
       "rating_delta_home": 0.0855,
       "venue_home_delta": 0.0342,
       "venue_away_delta": -0.0342,
-      "home_rating_before": 2.3026,
-      "home_rating_after": 2.388,
-      "away_rating_before": 3.7106,
-      "away_rating_after": 3.6251
+      "home_rating_before": 2.2813,
+      "home_rating_after": 2.3668,
+      "away_rating_before": 3.7104,
+      "away_rating_after": 3.6249
     },
     {
       "gw": 12,
@@ -3799,9 +3799,9 @@
       "rating_delta_home": 0.0743,
       "venue_home_delta": 0.0297,
       "venue_away_delta": -0.0297,
-      "home_rating_before": 3.2088,
-      "home_rating_after": 3.2832,
-      "away_rating_before": 2.0854,
+      "home_rating_before": 3.2083,
+      "home_rating_after": 3.2827,
+      "away_rating_before": 2.0853,
       "away_rating_after": 2.011
     },
     {
@@ -3827,8 +3827,8 @@
       "venue_away_delta": 0.0551,
       "home_rating_before": 2.5406,
       "home_rating_after": 2.4029,
-      "away_rating_before": 3.5465,
-      "away_rating_after": 3.6842
+      "away_rating_before": 3.566,
+      "away_rating_after": 3.7037
     },
     {
       "gw": 12,
@@ -3851,8 +3851,8 @@
       "rating_delta_home": 0.026,
       "venue_home_delta": 0.0104,
       "venue_away_delta": -0.0104,
-      "home_rating_before": 1.9821,
-      "home_rating_after": 2.0081,
+      "home_rating_before": 1.9817,
+      "home_rating_after": 2.0077,
       "away_rating_before": 3.1323,
       "away_rating_after": 3.1063
     },
@@ -3955,10 +3955,10 @@
       "rating_delta_home": -0.0901,
       "venue_home_delta": -0.036,
       "venue_away_delta": 0.036,
-      "home_rating_before": 2.5892,
-      "home_rating_after": 2.4991,
-      "away_rating_before": 3.7344,
-      "away_rating_after": 3.8245
+      "home_rating_before": 2.5695,
+      "home_rating_after": 2.4794,
+      "away_rating_before": 3.7537,
+      "away_rating_after": 3.8438
     },
     {
       "gw": 12,
@@ -3981,10 +3981,10 @@
       "rating_delta_home": -0.0883,
       "venue_home_delta": -0.0353,
       "venue_away_delta": 0.0353,
-      "home_rating_before": 2.3909,
-      "home_rating_after": 2.3026,
-      "away_rating_before": 3.0442,
-      "away_rating_after": 3.1325
+      "home_rating_before": 2.3714,
+      "home_rating_after": 2.2831,
+      "away_rating_before": 3.0446,
+      "away_rating_after": 3.1329
     },
     {
       "gw": 12,
@@ -4007,10 +4007,10 @@
       "rating_delta_home": -0.0269,
       "venue_home_delta": -0.0108,
       "venue_away_delta": 0.0108,
-      "home_rating_before": 4.6405,
-      "home_rating_after": 4.6136,
-      "away_rating_before": 4.2665,
-      "away_rating_after": 4.2935
+      "home_rating_before": 4.6207,
+      "home_rating_after": 4.5937,
+      "away_rating_before": 4.2454,
+      "away_rating_after": 4.2724
     },
     {
       "gw": 13,
@@ -4035,8 +4035,8 @@
       "venue_away_delta": -0.0421,
       "home_rating_before": 2.011,
       "home_rating_after": 2.1163,
-      "away_rating_before": 2.0081,
-      "away_rating_after": 1.9028
+      "away_rating_before": 2.0077,
+      "away_rating_after": 1.9024
     },
     {
       "gw": 13,
@@ -4059,8 +4059,8 @@
       "rating_delta_home": 0.041,
       "venue_home_delta": 0.0164,
       "venue_away_delta": -0.0164,
-      "home_rating_before": 3.6251,
-      "home_rating_after": 3.6661,
+      "home_rating_before": 3.6249,
+      "home_rating_after": 3.6659,
       "away_rating_before": 1.5202,
       "away_rating_after": 1.4791
     },
@@ -4087,8 +4087,8 @@
       "venue_away_delta": -0.0122,
       "home_rating_before": 2.494,
       "home_rating_after": 2.5245,
-      "away_rating_before": 2.388,
-      "away_rating_after": 2.3575
+      "away_rating_before": 2.3668,
+      "away_rating_after": 2.3362
     },
     {
       "gw": 13,
@@ -4113,8 +4113,8 @@
       "venue_away_delta": -0.005,
       "home_rating_before": 4.1132,
       "home_rating_after": 4.1257,
-      "away_rating_before": 2.3026,
-      "away_rating_after": 2.2901
+      "away_rating_before": 2.2831,
+      "away_rating_after": 2.2706
     },
     {
       "gw": 13,
@@ -4137,10 +4137,10 @@
       "rating_delta_home": 0.0705,
       "venue_home_delta": 0.0282,
       "venue_away_delta": -0.0282,
-      "home_rating_before": 4.2935,
-      "home_rating_after": 4.364,
-      "away_rating_before": 3.2832,
-      "away_rating_after": 3.2126
+      "home_rating_before": 4.2724,
+      "home_rating_after": 4.3429,
+      "away_rating_before": 3.2827,
+      "away_rating_after": 3.2121
     },
     {
       "gw": 13,
@@ -4189,8 +4189,8 @@
       "rating_delta_home": -0.0187,
       "venue_home_delta": -0.0075,
       "venue_away_delta": 0.0075,
-      "home_rating_before": 3.8245,
-      "home_rating_after": 3.8059,
+      "home_rating_before": 3.8438,
+      "home_rating_after": 3.8251,
       "away_rating_before": 4.1518,
       "away_rating_after": 4.1705
     },
@@ -4215,10 +4215,10 @@
       "rating_delta_home": 0.0321,
       "venue_home_delta": 0.0128,
       "venue_away_delta": -0.0128,
-      "home_rating_before": 3.6842,
-      "home_rating_after": 3.7163,
-      "away_rating_before": 4.6136,
-      "away_rating_after": 4.5815
+      "home_rating_before": 3.7037,
+      "home_rating_after": 3.7358,
+      "away_rating_before": 4.5937,
+      "away_rating_after": 4.5616
     },
     {
       "gw": 13,
@@ -4267,10 +4267,10 @@
       "rating_delta_home": -0.0429,
       "venue_home_delta": -0.0172,
       "venue_away_delta": 0.0172,
-      "home_rating_before": 3.1325,
-      "home_rating_after": 3.0896,
-      "away_rating_before": 2.4991,
-      "away_rating_after": 2.5421
+      "home_rating_before": 3.1329,
+      "home_rating_after": 3.09,
+      "away_rating_before": 2.4794,
+      "away_rating_after": 2.5223
     },
     {
       "gw": 14,
@@ -4293,8 +4293,8 @@
       "rating_delta_home": 0.1409,
       "venue_home_delta": 0.0563,
       "venue_away_delta": -0.0563,
-      "home_rating_before": 3.6661,
-      "home_rating_after": 3.807,
+      "home_rating_before": 3.6659,
+      "home_rating_after": 3.8068,
       "away_rating_before": 4.1257,
       "away_rating_after": 3.9848
     },
@@ -4345,8 +4345,8 @@
       "rating_delta_home": -0.1693,
       "venue_home_delta": -0.0677,
       "venue_away_delta": 0.0677,
-      "home_rating_before": 3.8059,
-      "home_rating_after": 3.6366,
+      "home_rating_before": 3.8251,
+      "home_rating_after": 3.6558,
       "away_rating_before": 2.5245,
       "away_rating_after": 2.6939
     },
@@ -4371,10 +4371,10 @@
       "rating_delta_home": 0.0279,
       "venue_home_delta": 0.0112,
       "venue_away_delta": -0.0112,
-      "home_rating_before": 3.2126,
-      "home_rating_after": 3.2405,
-      "away_rating_before": 1.9028,
-      "away_rating_after": 1.8749
+      "home_rating_before": 3.2121,
+      "home_rating_after": 3.2401,
+      "away_rating_before": 1.9024,
+      "away_rating_after": 1.8744
     },
     {
       "gw": 14,
@@ -4423,8 +4423,8 @@
       "rating_delta_home": 0.0138,
       "venue_home_delta": 0.0055,
       "venue_away_delta": -0.0055,
-      "home_rating_before": 2.3575,
-      "home_rating_after": 2.3713,
+      "home_rating_before": 2.3362,
+      "home_rating_after": 2.3501,
       "away_rating_before": 4.1705,
       "away_rating_after": 4.1567
     },
@@ -4449,10 +4449,10 @@
       "rating_delta_home": 0.0227,
       "venue_home_delta": 0.0091,
       "venue_away_delta": -0.0091,
-      "home_rating_before": 3.7163,
-      "home_rating_after": 3.739,
-      "away_rating_before": 4.364,
-      "away_rating_after": 4.3413
+      "home_rating_before": 3.7358,
+      "home_rating_after": 3.7585,
+      "away_rating_before": 4.3429,
+      "away_rating_after": 4.3202
     },
     {
       "gw": 14,
@@ -4477,8 +4477,8 @@
       "venue_away_delta": 0.0044,
       "home_rating_before": 2.9841,
       "home_rating_after": 2.9731,
-      "away_rating_before": 2.5421,
-      "away_rating_after": 2.5531
+      "away_rating_before": 2.5223,
+      "away_rating_after": 2.5334
     },
     {
       "gw": 14,
@@ -4503,8 +4503,8 @@
       "venue_away_delta": 0.053,
       "home_rating_before": 3.1236,
       "home_rating_after": 2.9911,
-      "away_rating_before": 2.2901,
-      "away_rating_after": 2.4226
+      "away_rating_before": 2.2706,
+      "away_rating_after": 2.4031
     },
     {
       "gw": 14,
@@ -4527,10 +4527,10 @@
       "rating_delta_home": 0.0293,
       "venue_home_delta": 0.0117,
       "venue_away_delta": -0.0117,
-      "home_rating_before": 3.0896,
-      "home_rating_after": 3.1188,
-      "away_rating_before": 4.5815,
-      "away_rating_after": 4.5522
+      "home_rating_before": 3.09,
+      "home_rating_after": 3.1193,
+      "away_rating_before": 4.5616,
+      "away_rating_after": 4.5324
     }
   ],
   "live_updates": [
@@ -4545,9 +4545,9 @@
       "kickoff_time": "2026-08-21T19:00:00Z",
       "fixture_id": 1,
       "completed": true,
-      "expected_home_result": 0.9749,
+      "expected_home_result": 0.9741,
       "actual_home_result": 1.0,
-      "result_surprise": 0.0251,
+      "result_surprise": 0.0259,
       "market_expected_margin": null,
       "actual_margin": 3.0,
       "margin_surprise_signal": 0.0,
@@ -4555,8 +4555,8 @@
       "rating_delta_home": 0.0018,
       "venue_home_delta": 0.0007,
       "venue_away_delta": -0.0007,
-      "home_rating_before": 4.5417,
-      "home_rating_after": 4.5434,
+      "home_rating_before": 4.5217,
+      "home_rating_after": 4.5235,
       "away_rating_before": 2.0,
       "away_rating_after": 1.9982
     },
@@ -4623,20 +4623,20 @@
       "kickoff_time": "2026-08-22T14:00:00Z",
       "fixture_id": 5,
       "completed": true,
-      "expected_home_result": 0.3144,
+      "expected_home_result": 0.3206,
       "actual_home_result": 1.0,
-      "result_surprise": 0.6856,
+      "result_surprise": 0.6794,
       "market_expected_margin": null,
       "actual_margin": 1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": 0.048,
-      "venue_home_delta": 0.0192,
-      "venue_away_delta": -0.0192,
+      "rating_delta_home": 0.0476,
+      "venue_home_delta": 0.019,
+      "venue_away_delta": -0.019,
       "home_rating_before": 2.0,
-      "home_rating_after": 2.048,
-      "away_rating_before": 2.5417,
-      "away_rating_after": 2.4937
+      "home_rating_after": 2.0476,
+      "away_rating_before": 2.5217,
+      "away_rating_after": 2.4742
     },
     {
       "gw": 1,
@@ -4649,20 +4649,20 @@
       "kickoff_time": "2026-08-22T14:00:00Z",
       "fixture_id": 6,
       "completed": true,
-      "expected_home_result": 0.3275,
+      "expected_home_result": 0.3206,
       "actual_home_result": 0.0,
-      "result_surprise": -0.3275,
+      "result_surprise": -0.3206,
       "market_expected_margin": null,
       "actual_margin": -1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": -0.0229,
-      "venue_home_delta": -0.0092,
-      "venue_away_delta": 0.0092,
-      "home_rating_before": 2.5,
-      "home_rating_after": 2.4771,
+      "rating_delta_home": -0.0224,
+      "venue_home_delta": -0.009,
+      "venue_away_delta": 0.009,
+      "home_rating_before": 2.4783,
+      "home_rating_after": 2.4558,
       "away_rating_before": 3.0,
-      "away_rating_after": 3.0229
+      "away_rating_after": 3.0224
     },
     {
       "gw": 1,
@@ -4675,20 +4675,20 @@
       "kickoff_time": "2026-08-22T16:30:00Z",
       "fixture_id": 2,
       "completed": true,
-      "expected_home_result": 0.6592,
+      "expected_home_result": 0.6656,
       "actual_home_result": 1.0,
-      "result_surprise": 0.3408,
+      "result_surprise": 0.3344,
       "market_expected_margin": null,
       "actual_margin": 3.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": 0.0239,
-      "venue_home_delta": 0.0095,
-      "venue_away_delta": -0.0095,
-      "home_rating_before": 3.4583,
-      "home_rating_after": 3.4822,
+      "rating_delta_home": 0.0234,
+      "venue_home_delta": 0.0094,
+      "venue_away_delta": -0.0094,
+      "home_rating_before": 3.4783,
+      "home_rating_after": 3.5017,
       "away_rating_before": 3.0,
-      "away_rating_after": 2.9761
+      "away_rating_after": 2.9766
     },
     {
       "gw": 1,
@@ -4727,20 +4727,20 @@
       "kickoff_time": "2026-08-23T13:00:00Z",
       "fixture_id": 8,
       "completed": true,
-      "expected_home_result": 0.8174,
+      "expected_home_result": 0.8083,
       "actual_home_result": 1.0,
-      "result_surprise": 0.1826,
+      "result_surprise": 0.1917,
       "market_expected_margin": null,
       "actual_margin": 1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": 0.0128,
-      "venue_home_delta": 0.0051,
-      "venue_away_delta": -0.0051,
-      "home_rating_before": 4.5,
-      "home_rating_after": 4.5128,
-      "away_rating_before": 3.4583,
-      "away_rating_after": 3.4456
+      "rating_delta_home": 0.0134,
+      "venue_home_delta": 0.0054,
+      "venue_away_delta": -0.0054,
+      "home_rating_before": 4.4783,
+      "home_rating_after": 4.4917,
+      "away_rating_before": 3.4783,
+      "away_rating_after": 3.4648
     },
     {
       "gw": 1,
@@ -4779,20 +4779,20 @@
       "kickoff_time": "2026-08-24T19:00:00Z",
       "fixture_id": 10,
       "completed": true,
-      "expected_home_result": 0.1092,
+      "expected_home_result": 0.1065,
       "actual_home_result": 0.0,
-      "result_surprise": -0.1092,
+      "result_surprise": -0.1065,
       "market_expected_margin": null,
       "actual_margin": -1.0,
       "margin_surprise_signal": 0.0,
       "k_factor": 0.1,
-      "rating_delta_home": -0.0076,
-      "venue_home_delta": -0.0031,
-      "venue_away_delta": 0.0031,
-      "home_rating_before": 2.5417,
-      "home_rating_after": 2.534,
+      "rating_delta_home": -0.0075,
+      "venue_home_delta": -0.003,
+      "venue_away_delta": 0.003,
+      "home_rating_before": 2.5217,
+      "home_rating_after": 2.5143,
       "away_rating_before": 4.0,
-      "away_rating_after": 4.0076
+      "away_rating_after": 4.0075
     },
     {
       "gw": 2,
@@ -4817,8 +4817,8 @@
       "venue_away_delta": 0.0198,
       "home_rating_before": 1.9866,
       "home_rating_after": 1.9371,
-      "away_rating_before": 4.5128,
-      "away_rating_after": 4.5622
+      "away_rating_before": 4.4917,
+      "away_rating_after": 4.5411
     },
     {
       "gw": 2,
@@ -4843,8 +4843,8 @@
       "venue_away_delta": 0.0128,
       "home_rating_before": 3.9784,
       "home_rating_after": 3.9464,
-      "away_rating_before": 2.4771,
-      "away_rating_after": 2.5091
+      "away_rating_before": 2.4558,
+      "away_rating_after": 2.4879
     },
     {
       "gw": 2,
@@ -4867,8 +4867,8 @@
       "rating_delta_home": -0.0138,
       "venue_home_delta": -0.0055,
       "venue_away_delta": 0.0055,
-      "home_rating_before": 3.4456,
-      "home_rating_after": 3.4318,
+      "home_rating_before": 3.4648,
+      "home_rating_after": 3.4511,
       "away_rating_before": 3.0134,
       "away_rating_after": 3.0272
     },
@@ -4919,8 +4919,8 @@
       "rating_delta_home": -0.0683,
       "venue_home_delta": -0.0273,
       "venue_away_delta": 0.0273,
-      "home_rating_before": 2.9761,
-      "home_rating_after": 2.9078,
+      "home_rating_before": 2.9766,
+      "home_rating_after": 2.9083,
       "away_rating_before": 3.0216,
       "away_rating_after": 3.0899
     },
@@ -4945,8 +4945,8 @@
       "rating_delta_home": 0.0357,
       "venue_home_delta": 0.0143,
       "venue_away_delta": -0.0143,
-      "home_rating_before": 4.0076,
-      "home_rating_after": 4.0433,
+      "home_rating_before": 4.0075,
+      "home_rating_after": 4.0432,
       "away_rating_before": 4.0134,
       "away_rating_after": 3.9777
     },
@@ -4971,10 +4971,10 @@
       "rating_delta_home": -0.0012,
       "venue_home_delta": -0.0005,
       "venue_away_delta": 0.0005,
-      "home_rating_before": 3.0229,
-      "home_rating_after": 3.0217,
-      "away_rating_before": 3.4822,
-      "away_rating_after": 3.4834
+      "home_rating_before": 3.0224,
+      "home_rating_after": 3.0212,
+      "away_rating_before": 3.5017,
+      "away_rating_after": 3.5029
     },
     {
       "gw": 2,
@@ -4997,10 +4997,10 @@
       "rating_delta_home": 0.0488,
       "venue_home_delta": 0.0195,
       "venue_away_delta": -0.0195,
-      "home_rating_before": 2.4937,
-      "home_rating_after": 2.5425,
-      "away_rating_before": 2.534,
-      "away_rating_after": 2.4852
+      "home_rating_before": 2.4742,
+      "home_rating_after": 2.523,
+      "away_rating_before": 2.5143,
+      "away_rating_after": 2.4655
     },
     {
       "gw": 2,
@@ -5025,8 +5025,8 @@
       "venue_away_delta": -0.0156,
       "home_rating_before": 2.9434,
       "home_rating_after": 2.9823,
-      "away_rating_before": 2.048,
-      "away_rating_after": 2.0091
+      "away_rating_before": 2.0476,
+      "away_rating_after": 2.0087
     },
     {
       "gw": 2,
@@ -5051,8 +5051,8 @@
       "venue_away_delta": 0.0084,
       "home_rating_before": 2.9866,
       "home_rating_after": 2.9655,
-      "away_rating_before": 4.5434,
-      "away_rating_after": 4.5645
+      "away_rating_before": 4.5235,
+      "away_rating_after": 4.5447
     },
     {
       "gw": 3,
@@ -5075,8 +5075,8 @@
       "rating_delta_home": -0.036,
       "venue_home_delta": -0.0144,
       "venue_away_delta": 0.0144,
-      "home_rating_before": 2.0091,
-      "home_rating_after": 1.9731,
+      "home_rating_before": 2.0087,
+      "home_rating_after": 1.9727,
       "away_rating_before": 3.9464,
       "away_rating_after": 3.9824
     },
@@ -5103,8 +5103,8 @@
       "venue_away_delta": 0.0051,
       "home_rating_before": 3.0899,
       "home_rating_after": 3.0772,
-      "away_rating_before": 3.4318,
-      "away_rating_after": 3.4445
+      "away_rating_before": 3.4511,
+      "away_rating_after": 3.4638
     },
     {
       "gw": 3,
@@ -5127,10 +5127,10 @@
       "rating_delta_home": -0.0314,
       "venue_home_delta": -0.0125,
       "venue_away_delta": 0.0125,
-      "home_rating_before": 3.4834,
-      "home_rating_after": 3.452,
-      "away_rating_before": 2.5425,
-      "away_rating_after": 2.5739
+      "home_rating_before": 3.5029,
+      "home_rating_after": 3.4715,
+      "away_rating_before": 2.523,
+      "away_rating_after": 2.5544
     },
     {
       "gw": 3,
@@ -5155,8 +5155,8 @@
       "venue_away_delta": 0.0072,
       "home_rating_before": 3.9777,
       "home_rating_after": 3.9596,
-      "away_rating_before": 3.0217,
-      "away_rating_after": 3.0398
+      "away_rating_before": 3.0212,
+      "away_rating_after": 3.0393
     },
     {
       "gw": 3,
@@ -5179,8 +5179,8 @@
       "rating_delta_home": -0.0681,
       "venue_home_delta": -0.0272,
       "venue_away_delta": 0.0272,
-      "home_rating_before": 2.4852,
-      "home_rating_after": 2.4171,
+      "home_rating_before": 2.4655,
+      "home_rating_after": 2.3973,
       "away_rating_before": 1.9371,
       "away_rating_after": 2.0052
     },
@@ -5205,10 +5205,10 @@
       "rating_delta_home": -0.0052,
       "venue_home_delta": -0.0021,
       "venue_away_delta": 0.0021,
-      "home_rating_before": 4.5622,
-      "home_rating_after": 4.557,
+      "home_rating_before": 4.5411,
+      "home_rating_after": 4.5359,
       "away_rating_before": 1.9271,
-      "away_rating_after": 1.9324
+      "away_rating_after": 1.9323
     },
     {
       "gw": 3,
@@ -5231,10 +5231,10 @@
       "rating_delta_home": -0.0051,
       "venue_home_delta": -0.002,
       "venue_away_delta": 0.002,
-      "home_rating_before": 2.5091,
-      "home_rating_after": 2.504,
-      "away_rating_before": 2.9078,
-      "away_rating_after": 2.9129
+      "home_rating_before": 2.4879,
+      "home_rating_after": 2.4827,
+      "away_rating_before": 2.9083,
+      "away_rating_after": 2.9134
     },
     {
       "gw": 3,
@@ -5309,10 +5309,10 @@
       "rating_delta_home": 0.0315,
       "venue_home_delta": 0.0126,
       "venue_away_delta": -0.0126,
-      "home_rating_before": 4.5645,
-      "home_rating_after": 4.596,
-      "away_rating_before": 4.0433,
-      "away_rating_after": 4.0118
+      "home_rating_before": 4.5447,
+      "home_rating_after": 4.5762,
+      "away_rating_before": 4.0432,
+      "away_rating_after": 4.0117
     },
     {
       "gw": 4,
@@ -5337,8 +5337,8 @@
       "venue_away_delta": 0.0311,
       "home_rating_before": 2.9434,
       "home_rating_after": 2.8656,
-      "away_rating_before": 2.504,
-      "away_rating_after": 2.5817
+      "away_rating_before": 2.4827,
+      "away_rating_after": 2.5605
     },
     {
       "gw": 4,
@@ -5361,10 +5361,10 @@
       "rating_delta_home": -0.0035,
       "venue_home_delta": -0.0014,
       "venue_away_delta": 0.0014,
-      "home_rating_before": 3.4445,
-      "home_rating_after": 3.441,
-      "away_rating_before": 3.452,
-      "away_rating_after": 3.4555
+      "home_rating_before": 3.4638,
+      "home_rating_after": 3.4603,
+      "away_rating_before": 3.4715,
+      "away_rating_after": 3.4749
     },
     {
       "gw": 4,
@@ -5387,8 +5387,8 @@
       "rating_delta_home": -0.0632,
       "venue_home_delta": -0.0253,
       "venue_away_delta": 0.0253,
-      "home_rating_before": 4.0118,
-      "home_rating_after": 3.9486,
+      "home_rating_before": 4.0117,
+      "home_rating_after": 3.9484,
       "away_rating_before": 2.1498,
       "away_rating_after": 2.213
     },
@@ -5415,8 +5415,8 @@
       "venue_away_delta": 0.0353,
       "home_rating_before": 2.0052,
       "home_rating_after": 1.9169,
-      "away_rating_before": 1.9731,
-      "away_rating_after": 2.0614
+      "away_rating_before": 1.9727,
+      "away_rating_after": 2.061
     },
     {
       "gw": 4,
@@ -5441,8 +5441,8 @@
       "venue_away_delta": 0.0174,
       "home_rating_before": 3.9824,
       "home_rating_after": 3.9389,
-      "away_rating_before": 2.4171,
-      "away_rating_after": 2.4605
+      "away_rating_before": 2.3973,
+      "away_rating_after": 2.4408
     },
     {
       "gw": 4,
@@ -5465,8 +5465,8 @@
       "rating_delta_home": -0.0189,
       "venue_home_delta": -0.0076,
       "venue_away_delta": 0.0076,
-      "home_rating_before": 2.9129,
-      "home_rating_after": 2.894,
+      "home_rating_before": 2.9134,
+      "home_rating_after": 2.8944,
       "away_rating_before": 3.0393,
       "away_rating_after": 3.0582
     },
@@ -5491,10 +5491,10 @@
       "rating_delta_home": -0.0443,
       "venue_home_delta": -0.0177,
       "venue_away_delta": 0.0177,
-      "home_rating_before": 2.5739,
-      "home_rating_after": 2.5296,
-      "away_rating_before": 4.596,
-      "away_rating_after": 4.6403
+      "home_rating_before": 2.5544,
+      "home_rating_after": 2.5101,
+      "away_rating_before": 4.5762,
+      "away_rating_after": 4.6205
     },
     {
       "gw": 4,
@@ -5517,8 +5517,8 @@
       "rating_delta_home": -0.0781,
       "venue_home_delta": -0.0312,
       "venue_away_delta": 0.0312,
-      "home_rating_before": 1.9324,
-      "home_rating_after": 1.8543,
+      "home_rating_before": 1.9323,
+      "home_rating_after": 1.8542,
       "away_rating_before": 3.9596,
       "away_rating_after": 4.0377
     },
@@ -5545,8 +5545,8 @@
       "venue_away_delta": 0.0217,
       "home_rating_before": 2.9702,
       "home_rating_after": 2.9159,
-      "away_rating_before": 4.557,
-      "away_rating_after": 4.6113
+      "away_rating_before": 4.5359,
+      "away_rating_after": 4.5902
     },
     {
       "gw": 4,
@@ -5569,8 +5569,8 @@
       "rating_delta_home": 0.0818,
       "venue_home_delta": 0.0327,
       "venue_away_delta": -0.0327,
-      "home_rating_before": 3.0398,
-      "home_rating_after": 3.1217,
+      "home_rating_before": 3.0393,
+      "home_rating_after": 3.1212,
       "away_rating_before": 3.0772,
       "away_rating_after": 2.9953
     },
@@ -5595,10 +5595,10 @@
       "rating_delta_home": 0.1027,
       "venue_home_delta": 0.0411,
       "venue_away_delta": -0.0411,
-      "home_rating_before": 3.4555,
-      "home_rating_after": 3.5581,
-      "away_rating_before": 3.9486,
-      "away_rating_after": 3.846
+      "home_rating_before": 3.4749,
+      "home_rating_after": 3.5776,
+      "away_rating_before": 3.9484,
+      "away_rating_after": 3.8458
     },
     {
       "gw": 5,
@@ -5621,8 +5621,8 @@
       "rating_delta_home": -0.0933,
       "venue_home_delta": -0.0373,
       "venue_away_delta": 0.0373,
-      "home_rating_before": 2.894,
-      "home_rating_after": 2.8007,
+      "home_rating_before": 2.8944,
+      "home_rating_after": 2.8011,
       "away_rating_before": 2.8656,
       "away_rating_after": 2.9589
     },
@@ -5649,8 +5649,8 @@
       "venue_away_delta": -0.048,
       "home_rating_before": 4.0377,
       "home_rating_after": 4.1577,
-      "away_rating_before": 4.6403,
-      "away_rating_after": 4.5204
+      "away_rating_before": 4.6205,
+      "away_rating_after": 4.5005
     },
     {
       "gw": 5,
@@ -5675,8 +5675,8 @@
       "venue_away_delta": -0.0174,
       "home_rating_before": 3.0582,
       "home_rating_after": 3.1017,
-      "away_rating_before": 2.0614,
-      "away_rating_after": 2.018
+      "away_rating_before": 2.061,
+      "away_rating_after": 2.0175
     },
     {
       "gw": 5,
@@ -5725,9 +5725,9 @@
       "rating_delta_home": -0.1077,
       "venue_home_delta": -0.0431,
       "venue_away_delta": 0.0431,
-      "home_rating_before": 2.5817,
-      "home_rating_after": 2.474,
-      "away_rating_before": 1.8543,
+      "home_rating_before": 2.5605,
+      "home_rating_after": 2.4527,
+      "away_rating_before": 1.8542,
       "away_rating_after": 1.962
     },
     {
@@ -5751,8 +5751,8 @@
       "rating_delta_home": -0.0591,
       "venue_home_delta": -0.0236,
       "venue_away_delta": 0.0236,
-      "home_rating_before": 3.441,
-      "home_rating_after": 3.3819,
+      "home_rating_before": 3.4603,
+      "home_rating_after": 3.4012,
       "away_rating_before": 3.9389,
       "away_rating_after": 3.998
     },
@@ -5777,8 +5777,8 @@
       "rating_delta_home": -0.0279,
       "venue_home_delta": -0.0111,
       "venue_away_delta": 0.0111,
-      "home_rating_before": 3.1217,
-      "home_rating_after": 3.0938,
+      "home_rating_before": 3.1212,
+      "home_rating_after": 3.0933,
       "away_rating_before": 1.9169,
       "away_rating_after": 1.9448
     },
@@ -5803,10 +5803,10 @@
       "rating_delta_home": 0.0281,
       "venue_home_delta": 0.0112,
       "venue_away_delta": -0.0112,
-      "home_rating_before": 4.6113,
-      "home_rating_after": 4.6394,
-      "away_rating_before": 2.5296,
-      "away_rating_after": 2.5015
+      "home_rating_before": 4.5902,
+      "home_rating_after": 4.6183,
+      "away_rating_before": 2.5101,
+      "away_rating_after": 2.482
     },
     {
       "gw": 5,
@@ -5829,8 +5829,8 @@
       "rating_delta_home": 0.0199,
       "venue_home_delta": 0.008,
       "venue_away_delta": -0.008,
-      "home_rating_before": 2.4605,
-      "home_rating_after": 2.4805,
+      "home_rating_before": 2.4408,
+      "home_rating_after": 2.4607,
       "away_rating_before": 2.9159,
       "away_rating_after": 2.896
     },
@@ -5855,10 +5855,10 @@
       "rating_delta_home": 0.0208,
       "venue_home_delta": 0.0083,
       "venue_away_delta": -0.0083,
-      "home_rating_before": 4.5204,
-      "home_rating_after": 4.5412,
-      "away_rating_before": 3.0938,
-      "away_rating_after": 3.073
+      "home_rating_before": 4.5005,
+      "home_rating_after": 4.5213,
+      "away_rating_before": 3.0933,
+      "away_rating_after": 3.0726
     },
     {
       "gw": 6,
@@ -5883,8 +5883,8 @@
       "venue_away_delta": -0.0012,
       "home_rating_before": 2.9589,
       "home_rating_after": 2.962,
-      "away_rating_before": 3.5581,
-      "away_rating_after": 3.5551
+      "away_rating_before": 3.5776,
+      "away_rating_after": 3.5745
     },
     {
       "gw": 6,
@@ -5907,10 +5907,10 @@
       "rating_delta_home": 0.0843,
       "venue_home_delta": 0.0337,
       "venue_away_delta": -0.0337,
-      "home_rating_before": 3.846,
-      "home_rating_after": 3.9303,
-      "away_rating_before": 3.3819,
-      "away_rating_after": 3.2976
+      "home_rating_before": 3.8458,
+      "home_rating_after": 3.9301,
+      "away_rating_before": 3.4012,
+      "away_rating_after": 3.3169
     },
     {
       "gw": 6,
@@ -5933,10 +5933,10 @@
       "rating_delta_home": 0.0807,
       "venue_home_delta": 0.0323,
       "venue_away_delta": -0.0323,
-      "home_rating_before": 2.018,
-      "home_rating_after": 2.0987,
-      "away_rating_before": 2.4805,
-      "away_rating_after": 2.3998
+      "home_rating_before": 2.0175,
+      "home_rating_after": 2.0982,
+      "away_rating_before": 2.4607,
+      "away_rating_after": 2.38
     },
     {
       "gw": 6,
@@ -5959,8 +5959,8 @@
       "rating_delta_home": -0.0838,
       "venue_home_delta": -0.0335,
       "venue_away_delta": 0.0335,
-      "home_rating_before": 2.5015,
-      "home_rating_after": 2.4177,
+      "home_rating_before": 2.482,
+      "home_rating_after": 2.3982,
       "away_rating_before": 4.1577,
       "away_rating_after": 4.2415
     },
@@ -5987,8 +5987,8 @@
       "venue_away_delta": 0.0141,
       "home_rating_before": 2.896,
       "home_rating_after": 2.8608,
-      "away_rating_before": 2.8007,
-      "away_rating_after": 2.8359
+      "away_rating_before": 2.8011,
+      "away_rating_after": 2.8363
     },
     {
       "gw": 6,
@@ -6013,8 +6013,8 @@
       "venue_away_delta": -0.0374,
       "home_rating_before": 1.9448,
       "home_rating_after": 2.0382,
-      "away_rating_before": 2.474,
-      "away_rating_after": 2.3806
+      "away_rating_before": 2.4527,
+      "away_rating_after": 2.3593
     },
     {
       "gw": 6,
@@ -6065,8 +6065,8 @@
       "venue_away_delta": 0.0377,
       "home_rating_before": 3.998,
       "home_rating_after": 3.9038,
-      "away_rating_before": 4.6394,
-      "away_rating_after": 4.7335
+      "away_rating_before": 4.6183,
+      "away_rating_after": 4.7124
     },
     {
       "gw": 6,
@@ -6117,8 +6117,8 @@
       "venue_away_delta": 0.0333,
       "home_rating_before": 3.0836,
       "home_rating_after": 3.0003,
-      "away_rating_before": 3.9303,
-      "away_rating_after": 4.0136
+      "away_rating_before": 3.9301,
+      "away_rating_after": 4.0134
     },
     {
       "gw": 7,
@@ -6141,8 +6141,8 @@
       "rating_delta_home": -0.0854,
       "venue_home_delta": -0.0341,
       "venue_away_delta": 0.0341,
-      "home_rating_before": 3.5551,
-      "home_rating_after": 3.4697,
+      "home_rating_before": 3.5745,
+      "home_rating_after": 3.4892,
       "away_rating_before": 3.9038,
       "away_rating_after": 3.9892
     },
@@ -6167,8 +6167,8 @@
       "rating_delta_home": 0.0426,
       "venue_home_delta": 0.017,
       "venue_away_delta": -0.017,
-      "home_rating_before": 2.3998,
-      "home_rating_after": 2.4423,
+      "home_rating_before": 2.38,
+      "home_rating_after": 2.4226,
       "away_rating_before": 2.2004,
       "away_rating_after": 2.1579
     },
@@ -6193,10 +6193,10 @@
       "rating_delta_home": -0.0002,
       "venue_home_delta": -0.0001,
       "venue_away_delta": 0.0001,
-      "home_rating_before": 4.7335,
-      "home_rating_after": 4.7333,
-      "away_rating_before": 2.0987,
-      "away_rating_after": 2.0989
+      "home_rating_before": 4.7124,
+      "home_rating_after": 4.7122,
+      "away_rating_before": 2.0982,
+      "away_rating_after": 2.0985
     },
     {
       "gw": 7,
@@ -6245,10 +6245,10 @@
       "rating_delta_home": 0.0785,
       "venue_home_delta": 0.0314,
       "venue_away_delta": -0.0314,
-      "home_rating_before": 3.2976,
-      "home_rating_after": 3.3761,
-      "away_rating_before": 2.4177,
-      "away_rating_after": 2.3392
+      "home_rating_before": 3.3169,
+      "home_rating_after": 3.3954,
+      "away_rating_before": 2.3982,
+      "away_rating_after": 2.3197
     },
     {
       "gw": 7,
@@ -6297,8 +6297,8 @@
       "rating_delta_home": -0.003,
       "venue_home_delta": -0.0012,
       "venue_away_delta": 0.0012,
-      "home_rating_before": 3.073,
-      "home_rating_after": 3.07,
+      "home_rating_before": 3.0726,
+      "home_rating_after": 3.0695,
       "away_rating_before": 2.8608,
       "away_rating_after": 2.8638
     },
@@ -6323,10 +6323,10 @@
       "rating_delta_home": -0.0349,
       "venue_home_delta": -0.014,
       "venue_away_delta": 0.014,
-      "home_rating_before": 2.3806,
-      "home_rating_after": 2.3457,
-      "away_rating_before": 4.5412,
-      "away_rating_after": 4.5761
+      "home_rating_before": 2.3593,
+      "home_rating_after": 2.3244,
+      "away_rating_before": 4.5213,
+      "away_rating_after": 4.5562
     },
     {
       "gw": 7,
@@ -6349,8 +6349,8 @@
       "rating_delta_home": 0.0485,
       "venue_home_delta": 0.0194,
       "venue_away_delta": -0.0194,
-      "home_rating_before": 2.8359,
-      "home_rating_after": 2.8844,
+      "home_rating_before": 2.8363,
+      "home_rating_after": 2.8849,
       "away_rating_before": 2.0733,
       "away_rating_after": 2.0248
     },
@@ -6375,10 +6375,10 @@
       "rating_delta_home": 0.0137,
       "venue_home_delta": 0.0055,
       "venue_away_delta": -0.0055,
-      "home_rating_before": 2.0989,
-      "home_rating_after": 2.1126,
-      "away_rating_before": 2.3457,
-      "away_rating_after": 2.332
+      "home_rating_before": 2.0985,
+      "home_rating_after": 2.1122,
+      "away_rating_before": 2.3244,
+      "away_rating_after": 2.3107
     },
     {
       "gw": 8,
@@ -6403,8 +6403,8 @@
       "venue_away_delta": -0.0497,
       "home_rating_before": 3.0558,
       "home_rating_after": 3.1801,
-      "away_rating_before": 4.7333,
-      "away_rating_after": 4.609
+      "away_rating_before": 4.7122,
+      "away_rating_after": 4.5879
     },
     {
       "gw": 8,
@@ -6427,8 +6427,8 @@
       "rating_delta_home": 0.0459,
       "venue_home_delta": 0.0184,
       "venue_away_delta": -0.0184,
-      "home_rating_before": 4.5761,
-      "home_rating_after": 4.622,
+      "home_rating_before": 4.5562,
+      "home_rating_after": 4.6021,
       "away_rating_before": 3.0003,
       "away_rating_after": 2.9544
     },
@@ -6455,8 +6455,8 @@
       "venue_away_delta": 0.0292,
       "home_rating_before": 2.0248,
       "home_rating_after": 1.9519,
-      "away_rating_before": 2.4423,
-      "away_rating_after": 2.5152
+      "away_rating_before": 2.4226,
+      "away_rating_after": 2.4955
     },
     {
       "gw": 8,
@@ -6479,10 +6479,10 @@
       "rating_delta_home": -0.1311,
       "venue_home_delta": -0.0525,
       "venue_away_delta": 0.0525,
-      "home_rating_before": 4.0136,
-      "home_rating_after": 3.8824,
-      "away_rating_before": 2.8844,
-      "away_rating_after": 3.0156
+      "home_rating_before": 4.0134,
+      "home_rating_after": 3.8823,
+      "away_rating_before": 2.8849,
+      "away_rating_after": 3.016
     },
     {
       "gw": 8,
@@ -6533,8 +6533,8 @@
       "venue_away_delta": -0.0161,
       "home_rating_before": 2.1579,
       "home_rating_after": 2.1982,
-      "away_rating_before": 3.4697,
-      "away_rating_after": 3.4294
+      "away_rating_before": 3.4892,
+      "away_rating_after": 3.4489
     },
     {
       "gw": 8,
@@ -6585,8 +6585,8 @@
       "venue_away_delta": 0.0494,
       "home_rating_before": 2.8638,
       "home_rating_after": 2.7403,
-      "away_rating_before": 3.3761,
-      "away_rating_after": 3.4997
+      "away_rating_before": 3.3954,
+      "away_rating_after": 3.519
     },
     {
       "gw": 8,
@@ -6609,10 +6609,10 @@
       "rating_delta_home": 0.01,
       "venue_home_delta": 0.004,
       "venue_away_delta": -0.004,
-      "home_rating_before": 2.3392,
-      "home_rating_after": 2.3492,
-      "away_rating_before": 3.07,
-      "away_rating_after": 3.06
+      "home_rating_before": 2.3197,
+      "home_rating_after": 2.3297,
+      "away_rating_before": 3.0695,
+      "away_rating_after": 3.0596
     },
     {
       "gw": 9,
@@ -6635,8 +6635,8 @@
       "rating_delta_home": 0.085,
       "venue_home_delta": 0.034,
       "venue_away_delta": -0.034,
-      "home_rating_before": 3.8824,
-      "home_rating_after": 3.9675,
+      "home_rating_before": 3.8823,
+      "home_rating_after": 3.9673,
       "away_rating_before": 2.7403,
       "away_rating_after": 2.6552
     },
@@ -6661,10 +6661,10 @@
       "rating_delta_home": 0.0871,
       "venue_home_delta": 0.0348,
       "venue_away_delta": -0.0348,
-      "home_rating_before": 3.4997,
-      "home_rating_after": 3.5868,
-      "away_rating_before": 3.06,
-      "away_rating_after": 2.9729
+      "home_rating_before": 3.519,
+      "home_rating_after": 3.6061,
+      "away_rating_before": 3.0596,
+      "away_rating_after": 2.9725
     },
     {
       "gw": 9,
@@ -6687,10 +6687,10 @@
       "rating_delta_home": 0.0885,
       "venue_home_delta": 0.0354,
       "venue_away_delta": -0.0354,
-      "home_rating_before": 3.4294,
-      "home_rating_after": 3.5178,
-      "away_rating_before": 2.332,
-      "away_rating_after": 2.2435
+      "home_rating_before": 3.4489,
+      "home_rating_after": 3.5373,
+      "away_rating_before": 2.3107,
+      "away_rating_after": 2.2223
     },
     {
       "gw": 9,
@@ -6715,8 +6715,8 @@
       "venue_away_delta": -0.046,
       "home_rating_before": 1.9519,
       "home_rating_after": 2.0669,
-      "away_rating_before": 2.3492,
-      "away_rating_after": 2.2342
+      "away_rating_before": 2.3297,
+      "away_rating_after": 2.2147
     },
     {
       "gw": 9,
@@ -6741,8 +6741,8 @@
       "venue_away_delta": -0.0024,
       "home_rating_before": 2.1982,
       "home_rating_after": 2.2042,
-      "away_rating_before": 2.1126,
-      "away_rating_after": 2.1066
+      "away_rating_before": 2.1122,
+      "away_rating_after": 2.1062
     },
     {
       "gw": 9,
@@ -6765,8 +6765,8 @@
       "rating_delta_home": -0.1279,
       "venue_home_delta": -0.0512,
       "venue_away_delta": 0.0512,
-      "home_rating_before": 4.609,
-      "home_rating_after": 4.4811,
+      "home_rating_before": 4.5879,
+      "home_rating_after": 4.46,
       "away_rating_before": 4.2392,
       "away_rating_after": 4.3671
     },
@@ -6791,8 +6791,8 @@
       "rating_delta_home": 0.0636,
       "venue_home_delta": 0.0254,
       "venue_away_delta": -0.0254,
-      "home_rating_before": 3.0156,
-      "home_rating_after": 3.0791,
+      "home_rating_before": 3.016,
+      "home_rating_after": 3.0796,
       "away_rating_before": 1.8606,
       "away_rating_after": 1.797
     },
@@ -6819,8 +6819,8 @@
       "venue_away_delta": 0.0098,
       "home_rating_before": 3.1801,
       "home_rating_after": 3.1555,
-      "away_rating_before": 2.5152,
-      "away_rating_after": 2.5398
+      "away_rating_before": 2.4955,
+      "away_rating_after": 2.5201
     },
     {
       "gw": 9,
@@ -6845,8 +6845,8 @@
       "venue_away_delta": 0.0331,
       "home_rating_before": 4.0757,
       "home_rating_after": 3.993,
-      "away_rating_before": 4.622,
-      "away_rating_after": 4.7047
+      "away_rating_before": 4.6021,
+      "away_rating_after": 4.6849
     },
     {
       "gw": 9,
@@ -6898,7 +6898,7 @@
       "home_rating_before": 3.0527,
       "home_rating_after": 3.1231,
       "away_rating_before": 2.0669,
-      "away_rating_after": 1.9965
+      "away_rating_after": 1.9964
     },
     {
       "gw": 10,
@@ -6921,10 +6921,10 @@
       "rating_delta_home": 0.0956,
       "venue_home_delta": 0.0383,
       "venue_away_delta": -0.0383,
-      "home_rating_before": 2.9729,
-      "home_rating_after": 3.0686,
-      "away_rating_before": 3.0791,
-      "away_rating_after": 2.9835
+      "home_rating_before": 2.9725,
+      "home_rating_after": 3.0681,
+      "away_rating_before": 3.0796,
+      "away_rating_after": 2.984
     },
     {
       "gw": 10,
@@ -6947,8 +6947,8 @@
       "rating_delta_home": -0.0091,
       "venue_home_delta": -0.0036,
       "venue_away_delta": 0.0036,
-      "home_rating_before": 4.7047,
-      "home_rating_after": 4.6957,
+      "home_rating_before": 4.6849,
+      "home_rating_after": 4.6758,
       "away_rating_before": 2.2042,
       "away_rating_after": 2.2133
     },
@@ -6973,8 +6973,8 @@
       "rating_delta_home": -0.0223,
       "venue_home_delta": -0.0089,
       "venue_away_delta": 0.0089,
-      "home_rating_before": 2.5398,
-      "home_rating_after": 2.5175,
+      "home_rating_before": 2.5201,
+      "home_rating_after": 2.4978,
       "away_rating_before": 2.816,
       "away_rating_after": 2.8383
     },
@@ -6999,10 +6999,10 @@
       "rating_delta_home": 0.1429,
       "venue_home_delta": 0.0571,
       "venue_away_delta": -0.0571,
-      "home_rating_before": 2.2435,
-      "home_rating_after": 2.3864,
-      "away_rating_before": 4.4811,
-      "away_rating_after": 4.3382
+      "home_rating_before": 2.2223,
+      "home_rating_after": 2.3651,
+      "away_rating_before": 4.46,
+      "away_rating_after": 4.3171
     },
     {
       "gw": 10,
@@ -7027,8 +7027,8 @@
       "venue_away_delta": -0.0341,
       "home_rating_before": 4.3671,
       "home_rating_after": 4.4523,
-      "away_rating_before": 3.5178,
-      "away_rating_after": 3.4326
+      "away_rating_before": 3.5373,
+      "away_rating_after": 3.4521
     },
     {
       "gw": 10,
@@ -7077,10 +7077,10 @@
       "rating_delta_home": -0.0638,
       "venue_home_delta": -0.0255,
       "venue_away_delta": 0.0255,
-      "home_rating_before": 2.1066,
-      "home_rating_after": 2.0427,
-      "away_rating_before": 3.5868,
-      "away_rating_after": 3.6506
+      "home_rating_before": 2.1062,
+      "home_rating_after": 2.0423,
+      "away_rating_before": 3.6061,
+      "away_rating_after": 3.6699
     },
     {
       "gw": 10,
@@ -7103,10 +7103,10 @@
       "rating_delta_home": 0.1167,
       "venue_home_delta": 0.0467,
       "venue_away_delta": -0.0467,
-      "home_rating_before": 2.2342,
-      "home_rating_after": 2.3508,
-      "away_rating_before": 3.9675,
-      "away_rating_after": 3.8508
+      "home_rating_before": 2.2147,
+      "home_rating_after": 2.3313,
+      "away_rating_before": 3.9673,
+      "away_rating_after": 3.8506
     },
     {
       "gw": 10,
@@ -7155,10 +7155,10 @@
       "rating_delta_home": -0.0717,
       "venue_home_delta": -0.0287,
       "venue_away_delta": 0.0287,
-      "home_rating_before": 4.3382,
-      "home_rating_after": 4.2665,
-      "away_rating_before": 2.5175,
-      "away_rating_after": 2.5892
+      "home_rating_before": 4.3171,
+      "home_rating_after": 4.2454,
+      "away_rating_before": 2.4978,
+      "away_rating_after": 2.5695
     },
     {
       "gw": 11,
@@ -7183,8 +7183,8 @@
       "venue_away_delta": 0.016,
       "home_rating_before": 3.1723,
       "home_rating_after": 3.1323,
-      "away_rating_before": 2.3508,
-      "away_rating_after": 2.3909
+      "away_rating_before": 2.3313,
+      "away_rating_after": 2.3714
     },
     {
       "gw": 11,
@@ -7207,10 +7207,10 @@
       "rating_delta_home": 0.0838,
       "venue_home_delta": 0.0335,
       "venue_away_delta": -0.0335,
-      "home_rating_before": 3.6506,
-      "home_rating_after": 3.7344,
-      "away_rating_before": 2.3864,
-      "away_rating_after": 2.3026
+      "home_rating_before": 3.6699,
+      "home_rating_after": 3.7537,
+      "away_rating_before": 2.3651,
+      "away_rating_after": 2.2813
     },
     {
       "gw": 11,
@@ -7233,10 +7233,10 @@
       "rating_delta_home": -0.1402,
       "venue_home_delta": -0.0561,
       "venue_away_delta": 0.0561,
-      "home_rating_before": 3.8508,
-      "home_rating_after": 3.7106,
-      "away_rating_before": 3.0686,
-      "away_rating_after": 3.2088
+      "home_rating_before": 3.8506,
+      "home_rating_after": 3.7104,
+      "away_rating_before": 3.0681,
+      "away_rating_after": 3.2083
     },
     {
       "gw": 11,
@@ -7259,8 +7259,8 @@
       "rating_delta_home": 0.0889,
       "venue_home_delta": 0.0355,
       "venue_away_delta": -0.0355,
-      "home_rating_before": 1.9965,
-      "home_rating_after": 2.0854,
+      "home_rating_before": 1.9964,
+      "home_rating_after": 2.0853,
       "away_rating_before": 1.7332,
       "away_rating_after": 1.6443
     },
@@ -7285,10 +7285,10 @@
       "rating_delta_home": 0.0607,
       "venue_home_delta": 0.0243,
       "venue_away_delta": -0.0243,
-      "home_rating_before": 2.9835,
-      "home_rating_after": 3.0442,
-      "away_rating_before": 2.0427,
-      "away_rating_after": 1.9821
+      "home_rating_before": 2.984,
+      "home_rating_after": 3.0446,
+      "away_rating_before": 2.0423,
+      "away_rating_after": 1.9817
     },
     {
       "gw": 11,
@@ -7313,8 +7313,8 @@
       "venue_away_delta": -0.0221,
       "home_rating_before": 2.8383,
       "home_rating_after": 2.8934,
-      "away_rating_before": 4.6957,
-      "away_rating_after": 4.6405
+      "away_rating_before": 4.6758,
+      "away_rating_after": 4.6207
     },
     {
       "gw": 11,
@@ -7389,8 +7389,8 @@
       "rating_delta_home": 0.1139,
       "venue_home_delta": 0.0456,
       "venue_away_delta": -0.0456,
-      "home_rating_before": 3.4326,
-      "home_rating_after": 3.5465,
+      "home_rating_before": 3.4521,
+      "home_rating_after": 3.566,
       "away_rating_before": 3.1231,
       "away_rating_after": 3.0092
     },
@@ -7415,10 +7415,10 @@
       "rating_delta_home": 0.0855,
       "venue_home_delta": 0.0342,
       "venue_away_delta": -0.0342,
-      "home_rating_before": 2.3026,
-      "home_rating_after": 2.388,
-      "away_rating_before": 3.7106,
-      "away_rating_after": 3.6251
+      "home_rating_before": 2.2813,
+      "home_rating_after": 2.3668,
+      "away_rating_before": 3.7104,
+      "away_rating_after": 3.6249
     },
     {
       "gw": 12,
@@ -7441,9 +7441,9 @@
       "rating_delta_home": 0.0743,
       "venue_home_delta": 0.0297,
       "venue_away_delta": -0.0297,
-      "home_rating_before": 3.2088,
-      "home_rating_after": 3.2832,
-      "away_rating_before": 2.0854,
+      "home_rating_before": 3.2083,
+      "home_rating_after": 3.2827,
+      "away_rating_before": 2.0853,
       "away_rating_after": 2.011
     },
     {
@@ -7469,8 +7469,8 @@
       "venue_away_delta": 0.0551,
       "home_rating_before": 2.5406,
       "home_rating_after": 2.4029,
-      "away_rating_before": 3.5465,
-      "away_rating_after": 3.6842
+      "away_rating_before": 3.566,
+      "away_rating_after": 3.7037
     },
     {
       "gw": 12,
@@ -7493,8 +7493,8 @@
       "rating_delta_home": 0.026,
       "venue_home_delta": 0.0104,
       "venue_away_delta": -0.0104,
-      "home_rating_before": 1.9821,
-      "home_rating_after": 2.0081,
+      "home_rating_before": 1.9817,
+      "home_rating_after": 2.0077,
       "away_rating_before": 3.1323,
       "away_rating_after": 3.1063
     },
@@ -7597,10 +7597,10 @@
       "rating_delta_home": -0.0901,
       "venue_home_delta": -0.036,
       "venue_away_delta": 0.036,
-      "home_rating_before": 2.5892,
-      "home_rating_after": 2.4991,
-      "away_rating_before": 3.7344,
-      "away_rating_after": 3.8245
+      "home_rating_before": 2.5695,
+      "home_rating_after": 2.4794,
+      "away_rating_before": 3.7537,
+      "away_rating_after": 3.8438
     },
     {
       "gw": 12,
@@ -7623,10 +7623,10 @@
       "rating_delta_home": -0.0883,
       "venue_home_delta": -0.0353,
       "venue_away_delta": 0.0353,
-      "home_rating_before": 2.3909,
-      "home_rating_after": 2.3026,
-      "away_rating_before": 3.0442,
-      "away_rating_after": 3.1325
+      "home_rating_before": 2.3714,
+      "home_rating_after": 2.2831,
+      "away_rating_before": 3.0446,
+      "away_rating_after": 3.1329
     },
     {
       "gw": 12,
@@ -7649,10 +7649,10 @@
       "rating_delta_home": -0.0269,
       "venue_home_delta": -0.0108,
       "venue_away_delta": 0.0108,
-      "home_rating_before": 4.6405,
-      "home_rating_after": 4.6136,
-      "away_rating_before": 4.2665,
-      "away_rating_after": 4.2935
+      "home_rating_before": 4.6207,
+      "home_rating_after": 4.5937,
+      "away_rating_before": 4.2454,
+      "away_rating_after": 4.2724
     },
     {
       "gw": 13,
@@ -7677,8 +7677,8 @@
       "venue_away_delta": -0.0421,
       "home_rating_before": 2.011,
       "home_rating_after": 2.1163,
-      "away_rating_before": 2.0081,
-      "away_rating_after": 1.9028
+      "away_rating_before": 2.0077,
+      "away_rating_after": 1.9024
     },
     {
       "gw": 13,
@@ -7701,8 +7701,8 @@
       "rating_delta_home": 0.041,
       "venue_home_delta": 0.0164,
       "venue_away_delta": -0.0164,
-      "home_rating_before": 3.6251,
-      "home_rating_after": 3.6661,
+      "home_rating_before": 3.6249,
+      "home_rating_after": 3.6659,
       "away_rating_before": 1.5202,
       "away_rating_after": 1.4791
     },
@@ -7729,8 +7729,8 @@
       "venue_away_delta": -0.0122,
       "home_rating_before": 2.494,
       "home_rating_after": 2.5245,
-      "away_rating_before": 2.388,
-      "away_rating_after": 2.3575
+      "away_rating_before": 2.3668,
+      "away_rating_after": 2.3362
     },
     {
       "gw": 13,
@@ -7755,8 +7755,8 @@
       "venue_away_delta": -0.005,
       "home_rating_before": 4.1132,
       "home_rating_after": 4.1257,
-      "away_rating_before": 2.3026,
-      "away_rating_after": 2.2901
+      "away_rating_before": 2.2831,
+      "away_rating_after": 2.2706
     },
     {
       "gw": 13,
@@ -7779,10 +7779,10 @@
       "rating_delta_home": 0.0705,
       "venue_home_delta": 0.0282,
       "venue_away_delta": -0.0282,
-      "home_rating_before": 4.2935,
-      "home_rating_after": 4.364,
-      "away_rating_before": 3.2832,
-      "away_rating_after": 3.2126
+      "home_rating_before": 4.2724,
+      "home_rating_after": 4.3429,
+      "away_rating_before": 3.2827,
+      "away_rating_after": 3.2121
     },
     {
       "gw": 13,
@@ -7831,8 +7831,8 @@
       "rating_delta_home": -0.0187,
       "venue_home_delta": -0.0075,
       "venue_away_delta": 0.0075,
-      "home_rating_before": 3.8245,
-      "home_rating_after": 3.8059,
+      "home_rating_before": 3.8438,
+      "home_rating_after": 3.8251,
       "away_rating_before": 4.1518,
       "away_rating_after": 4.1705
     },
@@ -7857,10 +7857,10 @@
       "rating_delta_home": 0.0321,
       "venue_home_delta": 0.0128,
       "venue_away_delta": -0.0128,
-      "home_rating_before": 3.6842,
-      "home_rating_after": 3.7163,
-      "away_rating_before": 4.6136,
-      "away_rating_after": 4.5815
+      "home_rating_before": 3.7037,
+      "home_rating_after": 3.7358,
+      "away_rating_before": 4.5937,
+      "away_rating_after": 4.5616
     },
     {
       "gw": 13,
@@ -7909,10 +7909,10 @@
       "rating_delta_home": -0.0429,
       "venue_home_delta": -0.0172,
       "venue_away_delta": 0.0172,
-      "home_rating_before": 3.1325,
-      "home_rating_after": 3.0896,
-      "away_rating_before": 2.4991,
-      "away_rating_after": 2.5421
+      "home_rating_before": 3.1329,
+      "home_rating_after": 3.09,
+      "away_rating_before": 2.4794,
+      "away_rating_after": 2.5223
     },
     {
       "gw": 14,
@@ -7935,8 +7935,8 @@
       "rating_delta_home": 0.1409,
       "venue_home_delta": 0.0563,
       "venue_away_delta": -0.0563,
-      "home_rating_before": 3.6661,
-      "home_rating_after": 3.807,
+      "home_rating_before": 3.6659,
+      "home_rating_after": 3.8068,
       "away_rating_before": 4.1257,
       "away_rating_after": 3.9848
     },
@@ -7987,8 +7987,8 @@
       "rating_delta_home": -0.1693,
       "venue_home_delta": -0.0677,
       "venue_away_delta": 0.0677,
-      "home_rating_before": 3.8059,
-      "home_rating_after": 3.6366,
+      "home_rating_before": 3.8251,
+      "home_rating_after": 3.6558,
       "away_rating_before": 2.5245,
       "away_rating_after": 2.6939
     },
@@ -8013,10 +8013,10 @@
       "rating_delta_home": 0.0279,
       "venue_home_delta": 0.0112,
       "venue_away_delta": -0.0112,
-      "home_rating_before": 3.2126,
-      "home_rating_after": 3.2405,
-      "away_rating_before": 1.9028,
-      "away_rating_after": 1.8749
+      "home_rating_before": 3.2121,
+      "home_rating_after": 3.2401,
+      "away_rating_before": 1.9024,
+      "away_rating_after": 1.8744
     },
     {
       "gw": 14,
@@ -8065,8 +8065,8 @@
       "rating_delta_home": 0.0138,
       "venue_home_delta": 0.0055,
       "venue_away_delta": -0.0055,
-      "home_rating_before": 2.3575,
-      "home_rating_after": 2.3713,
+      "home_rating_before": 2.3362,
+      "home_rating_after": 2.3501,
       "away_rating_before": 4.1705,
       "away_rating_after": 4.1567
     },
@@ -8091,10 +8091,10 @@
       "rating_delta_home": 0.0227,
       "venue_home_delta": 0.0091,
       "venue_away_delta": -0.0091,
-      "home_rating_before": 3.7163,
-      "home_rating_after": 3.739,
-      "away_rating_before": 4.364,
-      "away_rating_after": 4.3413
+      "home_rating_before": 3.7358,
+      "home_rating_after": 3.7585,
+      "away_rating_before": 4.3429,
+      "away_rating_after": 4.3202
     },
     {
       "gw": 14,
@@ -8119,8 +8119,8 @@
       "venue_away_delta": 0.0044,
       "home_rating_before": 2.9841,
       "home_rating_after": 2.9731,
-      "away_rating_before": 2.5421,
-      "away_rating_after": 2.5531
+      "away_rating_before": 2.5223,
+      "away_rating_after": 2.5334
     },
     {
       "gw": 14,
@@ -8145,8 +8145,8 @@
       "venue_away_delta": 0.053,
       "home_rating_before": 3.1236,
       "home_rating_after": 2.9911,
-      "away_rating_before": 2.2901,
-      "away_rating_after": 2.4226
+      "away_rating_before": 2.2706,
+      "away_rating_after": 2.4031
     },
     {
       "gw": 14,
@@ -8169,10 +8169,10 @@
       "rating_delta_home": 0.0293,
       "venue_home_delta": 0.0117,
       "venue_away_delta": -0.0117,
-      "home_rating_before": 3.0896,
-      "home_rating_after": 3.1188,
-      "away_rating_before": 4.5815,
-      "away_rating_after": 4.5522
+      "home_rating_before": 3.09,
+      "home_rating_after": 3.1193,
+      "away_rating_before": 4.5616,
+      "away_rating_after": 4.5324
     }
   ]
 }

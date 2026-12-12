@@ -539,6 +539,9 @@ _AVG_FDR_CACHE = {}
 _OPPORTUNITY_CACHE = {}
 _SELL_URGENCY_CACHE = {}
 _TRANSFER_OUT_PRIORITY_CACHE = {}
+# Page-run local: never shared between users or retained across prediction
+# refreshes. Keep the original player objects alive for identity-based keys.
+_WEEKLY_LINEUP_CACHE = {}
 
 
 def _transfer_terminal_retention(horizon_len):
@@ -4429,7 +4432,25 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
     # bounded selection/captain preference as Team, never a second forecast.
     from utils.shared_team_optimizer import weekly_lineup_projection
     if len(squad or [])!=15:return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
-    return weekly_lineup_projection(squad,gw) or _legacy_partial_gameweek_lineup(squad,gw,target_gws)
+    # Preserve input order as well as identity: exact ties must resolve exactly
+    # as they do without memoization. Different records with the same FPL ID
+    # must not accidentally reuse a forecast from an older player object.
+    cache = globals().get('_WEEKLY_LINEUP_CACHE')
+    key = (int(gw), tuple(id(p) for p in squad))
+    entry = cache.get(key) if cache is not None else None
+    if entry is None:
+        result = weekly_lineup_projection(squad,gw)
+        if result is None:
+            return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
+        if cache is not None:
+            if len(cache) >= 4096:
+                cache.pop(next(iter(cache)))
+            cache[key] = (tuple(squad), result)
+    else:
+        result = entry[1]
+    # Callers may sort or edit the returned containers; never expose cached
+    # containers to those edits. Player objects retain their usual identities.
+    return dict(result, xi=list(result['xi']), bench=list(result['bench']))
 
 
 # ==============================================================================

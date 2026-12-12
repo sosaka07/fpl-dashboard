@@ -34,6 +34,40 @@ class ChipPlanTests(unittest.TestCase):
 
 
 class OwnedSquadRepairTests(unittest.TestCase):
+    def test_transfer_lineup_cache_preserves_results_order_and_private_containers(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                    and n.name == 'best_gameweek_lineup')
+        env = {'_WEEKLY_LINEUP_CACHE': {}}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), 'lineup_cache', 'exec'), env)
+        squad = [self.player(i+1, pos, 50, 3+i/10) for i,pos in
+                 enumerate([1]*2+[2]*5+[3]*5+[4]*3)]
+        original = copy.deepcopy(squad)
+        expected = weekly_lineup_projection(squad, 13)
+        with patch('utils.shared_team_optimizer.weekly_lineup_projection',
+                   wraps=weekly_lineup_projection) as solve:
+            first = env['best_gameweek_lineup'](squad, 13, [13,14])
+            self.assertEqual(first, expected)
+            first['xi'].clear()
+            first['bench'].reverse()
+            first['total_xp'] = -1
+            self.assertEqual(env['best_gameweek_lineup'](squad,13,[13]), expected)
+            self.assertEqual(solve.call_count, 1)
+            env['best_gameweek_lineup'](squad, 14)
+            env['best_gameweek_lineup'](list(reversed(squad)), 13)
+            # A newly loaded snapshot may use the same IDs with new forecasts.
+            refreshed = copy.deepcopy(squad)
+            refreshed[0]['predicted_xp_by_gw']['GW13'] = 20
+            self.assertEqual(env['best_gameweek_lineup'](refreshed,13),
+                             weekly_lineup_projection(refreshed,13))
+            self.assertEqual(solve.call_count, 4)
+        self.assertEqual(squad, original)
+        # Another page run/session has an independent, initially empty cache.
+        other = {'_WEEKLY_LINEUP_CACHE': {}}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), 'lineup_cache', 'exec'), other)
+        self.assertEqual(other['_WEEKLY_LINEUP_CACHE'], {})
+
     def player(self,pid,pos,cost,xp,minutes=85,points=50,blanks=False):
         return dict(id=pid,web_name=str(pid),element_type=pos,team_name=str(pid),now_cost=cost,
                     predicted_xp_by_gw={'GW13':xp,'GW14':xp,'GW15':xp},next_gameweek=13,
