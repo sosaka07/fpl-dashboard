@@ -7707,7 +7707,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
 
         if transfer_chip_mode != 'Normal transfers':
             try:
-                with st.spinner('Optimizing unlimited-transfer chip squad…'):
+                with st.spinner('Optimizing unlimited-transfer chip squad…', show_time=True):
                     plan = build_chip_transfer_plan(my_squad, target_gws, transfer_chip_mode, chip_budget_m)
                 st.session_state['transfer_chip_plan'] = plan
                 st.session_state['transfer_chip_signature'] = chip_signature
@@ -7741,16 +7741,17 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                 progress_text.caption(label)
                 progress_bar.progress(min(90, round(pct * 0.9)) if effective_max_hits else pct)
 
-        route = build_transfer_route(
-            my_squad,
-            players,
-            target_gws,
-            starting_bank_m=starting_itb,
-            starting_ft=starting_ft,
-            saved_ft_cap=saved_ft_cap,
-            max_hits_per_gw=effective_max_hits,
-            progress_callback=progress_callback,
-        )
+        with st.spinner(f'Planning transfers across {len(target_gws)} gameweeks…', show_time=True):
+            route = build_transfer_route(
+                my_squad,
+                players,
+                target_gws,
+                starting_bank_m=starting_itb,
+                starting_ft=starting_ft,
+                saved_ft_cap=saved_ft_cap,
+                max_hits_per_gw=effective_max_hits,
+                progress_callback=progress_callback,
+            )
 
         if progress_bar is not None:
             progress_bar.progress(100)

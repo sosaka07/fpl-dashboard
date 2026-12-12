@@ -3204,21 +3204,30 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     # Maximize the established XI utility first.  Floor/Ceiling is a
     # SECONDARY tie-breaker only among XIs within 0.05 points of the best.
     # Within that narrow tolerance, prioritize P90, P(5+), P(8+), P20, P(10+).
-    evaluated = []
+    # Apply the existing maximum-base-xP filter before calculating captain and
+    # tie-break utilities. Those utilities cannot rescue a lineup discarded by
+    # that filter. Enumerate in the same order and retain the same 1e-9 ties.
+    raw_candidates = []
     for d_count, m_count, f_count in formations:
         for d_group in combinations(defs, d_count):
             for m_group in combinations(mids, m_count):
                 for f_group in combinations(fwds, f_count):
                     xi = [starting_gkp, *d_group, *m_group, *f_group]
                     raw=sum(raw_xp[id(p)] for p in xi)
-                    highest=max(raw_xp[id(p)] for p in xi)
-                    eligible=[p for p in xi if raw_xp[id(p)]>=highest-CAPTAIN_NEAR_TIE_XP-1e-9
-                              and (minimum_total_xp is None or raw_xp[id(p)]>=minimum_total_xp-raw-1e-9)]
-                    captain=max(eligible or xi,key=lambda p:(captain_values[id(p)],raw_xp[id(p)],str(p.get('id'))))
-                    value=sum(xi_values[id(p)] for p in xi)+captain_values[id(captain)]-matchup_concentration_cost(xi)
-                    actual=raw+raw_xp[id(captain)]
-                    reference=raw+highest
-                    evaluated.append((value, xi, f'{d_count}-{m_count}-{f_count}',actual,reference,raw))
+                    raw_candidates.append((xi, f'{d_count}-{m_count}-{f_count}', raw))
+    highest_base = max((row[2] for row in raw_candidates), default=0.)
+    evaluated = []
+    for xi, formation, raw in raw_candidates:
+        if raw < highest_base-1e-9:
+            continue
+        highest=max(raw_xp[id(p)] for p in xi)
+        eligible=[p for p in xi if raw_xp[id(p)]>=highest-CAPTAIN_NEAR_TIE_XP-1e-9
+                  and (minimum_total_xp is None or raw_xp[id(p)]>=minimum_total_xp-raw-1e-9)]
+        captain=max(eligible or xi,key=lambda p:(captain_values[id(p)],raw_xp[id(p)],str(p.get('id'))))
+        value=sum(xi_values[id(p)] for p in xi)+captain_values[id(captain)]-matchup_concentration_cost(xi)
+        actual=raw+raw_xp[id(captain)]
+        reference=raw+highest
+        evaluated.append((value, xi, formation,actual,reference,raw))
 
     best_xi, best_formation = [], ''
     if evaluated:
