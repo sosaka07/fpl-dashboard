@@ -35,6 +35,7 @@ from utils.common import atomic_write_json as _atomic_write_json, atomic_write_t
 
 import argparse
 import json
+import os
 import subprocess
 from datetime import datetime, timezone
 import sys
@@ -588,10 +589,14 @@ def run_step(
     started = time.perf_counter()
 
     try:
+        # Windows pipe output otherwise falls back to cp1252 in child Python
+        # processes, even when the parent was launched with -X utf8.
+        child_env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')
         result = subprocess.run(
             command,
             cwd=ROOT,
             check=False,
+            env=child_env,
         )
         return_code = result.returncode
     except KeyboardInterrupt:
@@ -886,6 +891,9 @@ def main() -> None:
     # -------------------------------------------------------------------------
     # This runs BEFORE generating the next prediction snapshot.
     # Only already-completed prior GWs should be eligible.
+    from utils.local_model_inputs import reconcile_completed_fixture_results
+    reconciled = reconcile_completed_fixture_results(ROOT)
+    print(f'[Results handoff] Reconciled {reconciled} completed cached fixtures before calibration.', flush=True)
     before_player_calibration = file_signature(PLAYER_CALIBRATION_FILE)
     run_step(
         step,
@@ -1012,6 +1020,15 @@ def main() -> None:
     # -------------------------------------------------------------------------
     # 6. FIXTURE MODEL CALIBRATION / PROGRESSIVE LEARNING
     # -------------------------------------------------------------------------
+    reconciled = reconcile_completed_fixture_results(ROOT)
+    print(f'[Results handoff] Reconciled {reconciled} newly completed fixtures after Dynamic FDR.', flush=True)
+    if reconciled:
+        # A fixture can finish between the initial fetch and Dynamic FDR.
+        # Refresh player/captain learning as well before publishing forecasts.
+        run_step(step, total_steps, 'Refresh player calibration after new completed results',
+                 [python, 'update_model_calibration.py'])
+        validate_or_stop(PLAYER_CALIBRATION_FILE, 'Refreshed player-model calibration',
+                         expected_type=dict, required_keys=('per_gameweek','season_to_date'))
     # Diagnostic evaluation of archived historical predictions against official
     # completed scores. It must not alter the current fixture prediction.
     before_fixture_calibration = file_signature(FIXTURE_CALIBRATION_FILE)

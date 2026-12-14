@@ -4,6 +4,73 @@ from datetime import datetime,timezone
 from pathlib import Path
 
 
+def reconcile_completed_fixture_results(root=Path('.'), before_gw=None):
+    """Attach verified cached official results, never edit saved predictions.
+
+    Dynamic FDR can obtain completed fixtures after the initial fetch (including
+    in a partially completed GW). All calibration consumers must see that same
+    evidence. Validate the entire batch before atomically publishing it.
+    """
+    from dynamic_fdr import normalize_team_name
+    from utils.common import atomic_write_json
+    from utils.prediction_archive import utc_time
+    root = Path(root)
+    handoff = root/'dynamic_team_ratings.json'
+    if not handoff.exists():
+        return 0
+    if before_gw is None:
+        features = json.loads((root/'fpl_features.json').read_text(encoding='utf8'))
+        targets = {int(p['next_gameweek']) for p in features}
+        if len(targets) != 1:
+            raise ValueError('Result handoff requires one unambiguous target GW')
+        before_gw = targets.pop()
+    path = root/'fixture_prediction_history.json'
+    history = json.loads(path.read_text(encoding='utf8'))
+    updates = json.loads(handoff.read_text(encoding='utf8')).get('prediction_updates', [])
+    changed = 0
+    now = datetime.now(timezone.utc)
+    for row in updates:
+        if row.get('actual_result_source') != 'official_fpl_api' or row.get('completed') is not True:
+            continue
+        gw = int(row['gw'])
+        if not 0 < gw < int(before_gw):
+            continue
+        kickoff = utc_time(row.get('kickoff_time'))
+        if kickoff is None or kickoff >= now:
+            raise ValueError('Completed official result requires a past zoned kickoff')
+        home, away = (normalize_team_name(row[k]) for k in ('home_team', 'away_team'))
+        hg, ag = map(int, row['score'].split('-'))
+        if min(hg, ag) < 0 or not home or not away or home == away:
+            raise ValueError('Invalid completed official result')
+        bucket = history.setdefault(str(gw), {})
+        matches = [r for r in bucket.values()
+                   if normalize_team_name(r.get('home_team')) == home
+                   and normalize_team_name(r.get('away_team')) == away]
+        if len(matches) > 1:
+            raise ValueError('Ambiguous archived fixture in result handoff')
+        if matches:
+            record = matches[0]
+        else:
+            key = home.casefold().replace(' ', '_')+'__'+away.casefold().replace(' ', '_')
+            if key in bucket:
+                raise ValueError('Fixture identity collision in result handoff')
+            record = bucket.setdefault(key, {'home_team':row['home_team'], 'away_team':row['away_team']})
+        actual = record.get('actual') or {}
+        if actual.get('finished') is True:
+            if (actual.get('home_goals'), actual.get('away_goals')) != (hg, ag):
+                raise ValueError('Conflicting completed official result; archive unchanged')
+            continue
+        record['actual'] = {**actual, 'fixture_id':row.get('fixture_id'), 'event':gw,
+                            'home_team':row['home_team'], 'away_team':row['away_team'],
+                            'home_goals':hg, 'away_goals':ag, 'score':row['score'],
+                            'finished':True, 'kickoff_time':row['kickoff_time'],
+                            'source':'official_fpl_api', 'result_handoff':'dynamic_team_ratings'}
+        changed += 1
+    if changed:
+        atomic_write_json(path, history, indent=2, ensure_ascii=False)
+    return changed
+
+
 def order_fixture_predictions(rows, root=Path('.')):
     """Kickoff order, with the original archived order for older time-less rows."""
     try:

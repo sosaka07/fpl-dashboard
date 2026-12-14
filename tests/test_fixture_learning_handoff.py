@@ -10,6 +10,56 @@ from models.fixture_production import apply_model
 
 
 class HandoffTests(unittest.TestCase):
+    def test_reconciliation_preserves_forecasts_and_is_idempotent(self):
+        from utils.local_model_inputs import reconcile_completed_fixture_results
+        from utils.matchup_context import defensive_records
+        import copy
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            prediction={'saved_at_utc':'2025-01-01T00:00:00Z','final_predicted_score':'1-0'}
+            history={'1':{'a__b':{'home_team':'Arsenal','away_team':'Fulham',
+                                  'prediction':prediction,'prediction_reruns':[dict(prediction)]}}}
+            path=root/'fixture_prediction_history.json';path.write_text(json.dumps(history))
+            row=dict(gw=1,home_team='Arsenal',away_team='Fulham',score='2-1',completed=True,
+                     kickoff_time='2025-01-02T12:00:00Z',fixture_id=101,actual_result_source='official_fpl_api')
+            (root/'dynamic_team_ratings.json').write_text(json.dumps({'prediction_updates':[row,row,
+                {**row,'gw':2,'score':'9-9'}, {**row,'gw':1,'completed':False}]}))
+            (root/'fpl_actual_history_26_27.json').write_text('{}')
+            before=copy.deepcopy(history['1']['a__b'])
+            with patch('requests.get',side_effect=AssertionError('No HTTP')):
+                self.assertEqual(reconcile_completed_fixture_results(root,before_gw=2),1)
+            result=json.loads(path.read_text())
+            for key in ('prediction','prediction_reruns'):
+                self.assertEqual(result['1']['a__b'][key],before[key])
+            self.assertEqual(result['1']['a__b']['actual']['home_goals'],2)
+            stamp=path.stat().st_mtime_ns
+            self.assertEqual(reconcile_completed_fixture_results(root,before_gw=2),0)
+            self.assertEqual(path.stat().st_mtime_ns,stamp)
+            self.assertNotIn('2',result)
+            self.assertEqual(len(defensive_records(root)),1)
+            from utils.matchup_context import completed_results
+            from dynamic_fdr import apply_result
+            local=apply_result({}, {},dict(gw=1,home_team='Arsenal',away_team='Fulham',
+                home_goals=2,away_goals=1,kickoff_time=row['kickoff_time'],fixture_id=101,
+                actual_source='local_fixture_history',prediction={}))
+            self.assertTrue(local['completed'])
+            (root/'dynamic_team_ratings.json').write_text(json.dumps({'prediction_updates':[local]}))
+            self.assertEqual(completed_results(root),((1,'arsenal','fulham',2.,1.),))
+
+    def test_reconciliation_conflict_fails_before_any_write(self):
+        from utils.local_model_inputs import reconcile_completed_fixture_results
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);path=root/'fixture_prediction_history.json'
+            path.write_text(json.dumps({'1':{'x':{'home_team':'Arsenal','away_team':'Fulham',
+                'actual':{'finished':True,'home_goals':2,'away_goals':1}}}}))
+            original=path.read_bytes()
+            row=dict(gw=1,home_team='Arsenal',away_team='Fulham',score='3-1',completed=True,
+                     kickoff_time='2025-01-02T12:00:00Z',actual_result_source='official_fpl_api')
+            (root/'dynamic_team_ratings.json').write_text(json.dumps({'prediction_updates':[
+                {**row,'home_team':'Chelsea'},row]}))
+            with self.assertRaises(ValueError):reconcile_completed_fixture_results(root,before_gw=2)
+            self.assertEqual(path.read_bytes(),original)
+
     def temporary_data(self, root):
         (root/'premier_league_data').mkdir()
         (root/'premier_league_data/matches.json').write_bytes(Path('premier_league_data/matches.json').read_bytes())

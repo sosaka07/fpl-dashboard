@@ -1440,14 +1440,21 @@ def recover_legacy_gw1_team_snapshot(player_snapshot):
     }
 
 
-st.markdown("## 📚 Model Prediction History")
-st.caption(
-    "A permanent audit of what the model recommended before each deadline, "
-    "how that exact XI actually scored, and the perfect-hindsight best legal team."
-)
+with st.sidebar:
+    st.markdown('### 📚 History views')
+    history_view = st.radio(
+        'History subpage', ['Gameweek History', 'Captaincy History'],
+        key='history_subpage', label_visibility='collapsed',
+    )
 
-history_view=st.segmented_control('History view',['Overview','Captaincy'],default='Overview',
-    required=True,key='model_history_view',width='stretch',wrap=False)
+st.markdown(f"## 📚 {history_view}")
+if history_view == 'Gameweek History':
+    st.caption(
+        "A permanent audit of what the model recommended before each deadline, "
+        "how that exact XI actually scored, and the perfect-hindsight best legal team."
+    )
+else:
+    st.caption('Archived captaincy suggestions and the points those players actually scored.')
 
 pred_history = load_json("fpl_prediction_history.json", {})
 player_pred_history = load_json("player_prediction_history.json", {})
@@ -1484,7 +1491,7 @@ selected_gw = st.selectbox(
     format_func=lambda x: f"Gameweek {x}",
 )
 
-if history_view=='Captaincy':
+if history_view == 'Captaincy History':
     # [KEYWORD: CAPTAINCY_HISTORY_SUBPAGE] Read-only local archive review. Keep
     # this branch ahead of the overview's optional live FPL/history backfills.
     from utils.captaincy_tracking import captaincy_history_review

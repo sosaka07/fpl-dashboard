@@ -93,11 +93,18 @@ def _completed(path, mtime):
 
 
 def completed_results(root=Path('.')):
+    # A cached pipeline labels its handoff local_fixture_history. Completed
+    # archived results remain valid evidence; do not silently lose every match
+    # merely because no new HTTP request was made in this run.
+    archived = {row[:3]:row[:5] for row in defensive_records(root)}
     path = Path(root)/'dynamic_team_ratings.json'
     try:
-        return _completed(str(path.resolve()), path.stat().st_mtime_ns)
+        live = _completed(str(path.resolve()), path.stat().st_mtime_ns)
     except (OSError, ValueError, TypeError):
-        return ()
+        live = ()
+    for row in live:
+        archived.setdefault(row[:3],row)
+    return tuple(archived.values())
 
 
 def team_record(records, team, before_gw, home=None, last=None):

@@ -52,6 +52,38 @@ class FeaturePublicationTests(unittest.TestCase):
 
 
 class CachedPipelineTests(unittest.TestCase):
+    def test_pipeline_child_output_uses_utf8_without_losing_environment(self):
+        import contextlib,io,os,subprocess,sys
+        import run_pipeline as pipeline
+        with patch.dict(os.environ,{'FPL_TEST_ENV':'preserved'}),\
+             patch.object(pipeline.subprocess,'run',return_value=subprocess.CompletedProcess([],0)) as run,\
+             contextlib.redirect_stdout(io.StringIO()):
+            pipeline.run_step(1,1,'Unicode output',[sys.executable,'-c',"print('Δ ⚽')"])
+        env=run.call_args.kwargs['env']
+        self.assertEqual(env['PYTHONUTF8'],'1')
+        self.assertEqual(env['PYTHONIOENCODING'],'utf-8')
+        self.assertEqual(env['FPL_TEST_ENV'],'preserved')
+
+    def test_late_result_refreshes_player_learning_before_fixture_forecast(self):
+        import argparse,contextlib,io
+        import run_pipeline as pipeline
+        commands=[]
+        with patch.object(pipeline,'parse_args',return_value=argparse.Namespace(skip_fpl=True,skip_odds=True,no_app=True)),\
+             patch.object(pipeline,'interactive_menu',side_effect=lambda a:a),\
+             patch.object(pipeline,'ensure_required_files'),patch.object(pipeline,'validate_or_stop'),\
+             patch('utils.local_model_inputs.reconcile_completed_fixture_results',side_effect=[0,1]),\
+             patch.object(pipeline,'run_step',side_effect=lambda n,t,l,c,**kw:commands.append(c) or True),\
+             patch.object(pipeline,'archive_pipeline_team_snapshot',return_value='test'),\
+             patch.object(pipeline,'infer_current_prediction_gw',return_value=16),contextlib.redirect_stdout(io.StringIO()):
+            pipeline.main()
+        indices=[i for i,c in enumerate(commands) if 'update_model_calibration.py' in c]
+        self.assertEqual(len(indices),2)
+        dynamic=next(i for i,c in enumerate(commands) if 'dynamic_fdr.py' in c)
+        fixture=next(i for i,c in enumerate(commands) if 'predict_fixtures.py' in c)
+        self.assertLess(indices[0],dynamic)
+        self.assertLess(dynamic,indices[1])
+        self.assertLess(indices[1],fixture)
+
     def test_cached_mode_skips_fetch_and_passes_local_flags_to_all_fpl_consumers(self):
         import argparse
         import contextlib
@@ -61,6 +93,7 @@ class CachedPipelineTests(unittest.TestCase):
         commands=[]
         with patch.object(pipeline,'parse_args',return_value=args),patch.object(pipeline,'interactive_menu',side_effect=lambda a:a),\
              patch.object(pipeline,'ensure_required_files'),patch.object(pipeline,'validate_or_stop'),\
+             patch('utils.local_model_inputs.reconcile_completed_fixture_results',return_value=0),\
              patch.object(pipeline,'run_step',side_effect=lambda n,t,l,c,**kw:commands.append(c) or True),\
              patch.object(pipeline,'archive_pipeline_team_snapshot',return_value='test'),\
              patch.object(pipeline,'infer_current_prediction_gw',return_value=15),contextlib.redirect_stdout(io.StringIO()):

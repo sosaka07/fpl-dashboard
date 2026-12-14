@@ -915,7 +915,8 @@ def apply_result(
         # Preserve official provenance/date instead of retaining only a score.
         "kickoff_time": row.get("kickoff_time"),
         "fixture_id": row.get("fixture_id"),
-        "completed": bool(row.get('actual_source') == 'official_fpl_api' and row.get('kickoff_time')),
+        "completed": bool(row.get('actual_source') in ('official_fpl_api', 'local_fixture_history')
+                          and row.get('kickoff_time')),
         "expected_home_result": round(expected_home, 4),
         "actual_home_result": actual_home,
         "result_surprise": round(result_surprise, 4),
