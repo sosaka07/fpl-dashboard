@@ -5817,34 +5817,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 * _forecast_residual_position_scale
                 * float(_form_horizon_authority)
             )
-            # Calibrate systematic DEF overprediction against the more volatile
-            # contributions (clean-sheet, goal, assist), NOT the repeatable
-            # appearance/DefCon points.  Negative residuals are shrunk using
-            # observed matches, and the adjustment is always bounded by the
-            # original residual-calibration ceiling.  No club/player rules.
-            # This strengthens the negative correction only when projected
-            # volatile xP is material AND repeated prior returns are weak.
-            if pos == "DEF" and _forecast_residual_adjustment < 0.0:
-                _volatile_def_xp = max(
-                    0.0, float(component_cs) + float(component_goal)
-                    + float(component_assist)
-                )
-                _def_profile_n = int(_forecast_residual_profile.get("matches", 0) or 0)
-                _def_actual_return = float(
-                    _forecast_residual_profile.get("actual_return_rate", 0.0) or 0.0
-                )
-                _def_pred_return = float(
-                    _forecast_residual_profile.get("predicted_return_rate", 0.0) or 0.0
-                )
-                # Do not infer poor conversion from a single blank, and do not
-                # override evidence that actual returns are meeting forecasts.
-                if _def_profile_n >= 4 and _def_actual_return <= _def_pred_return:
-                    _volatile_exposure = min(1.0, _volatile_def_xp / 2.5)
-                    _negative_multiplier = 1.0 + 0.65 * _volatile_exposure
-                    _forecast_residual_adjustment = max(
-                        -0.35,
-                        _forecast_residual_adjustment * _negative_multiplier,
-                    )
+            # Archived xP is a mean. Without a forecast probability of a 5+
+            # return, only the measured points residual supports a correction.
             if gw == start_gw:
                 _forecast_residual_adjustment *= float(current_availability_mult)
 
@@ -5908,7 +5882,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 "forecast_residual_base_adjustment": round(float(_forecast_residual_base_adjustment), 4),
                 "forecast_residual_matches": int(_forecast_residual_profile.get("matches", 0) or 0),
                 "forecast_residual_actual_return_rate": round(float(_forecast_residual_profile.get("actual_return_rate", 0.0) or 0.0), 4),
-                "forecast_residual_predicted_return_rate": round(float(_forecast_residual_profile.get("predicted_return_rate", 0.0) or 0.0), 4),
+                "forecast_residual_predicted_return_rate": _forecast_residual_profile.get("predicted_return_rate"),
                 "attack_quality_multiplier_raw": round(float(raw_quality_multiplier), 4),
                 "attack_quality_multiplier_effective": round(float(effective_attack_quality_multiplier), 4),
                 "fixture_overlap_damping": round(float(fixture_overlap_damping), 4),
@@ -6189,7 +6163,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 int(_forecast_residual_profile.get("matches", 0) or 0),
                 round(float(_forecast_residual_profile.get("weighted_residual", 0.0) or 0.0), 4),
                 round(float(_forecast_residual_profile.get("actual_return_rate", 0.0) or 0.0), 4),
-                round(float(_forecast_residual_profile.get("predicted_return_rate", 0.0) or 0.0), 4),
+                _forecast_residual_profile.get("predicted_return_rate"),
                 round(defensive_reliability, 3),
                 round(
                     defensive_team_strength_by_gw.get(f"GW{start_gw}", 3.0),

@@ -2,7 +2,7 @@
   "snapshot_schema": "fixture_pre_match_archive_v1",
   "gameweek": 16,
   "snapshot_type": "current_gw_pre_kickoff_run",
-  "created_at_utc": "2026-12-15T05:26:02.515565+00:00",
+  "created_at_utc": "2026-12-16T06:51:04.173791+00:00",
   "provenance": "Direct copy of the current fpl_fixture_predictions.json run.",
   "source_file": "fpl_fixture_predictions.json",
   "fixture_count": 10,
@@ -462,7 +462,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": true,
         "raw_engine_outcome_consensus": false,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.079292,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 0.9848,
@@ -511,7 +511,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.943,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-1",
@@ -625,7 +625,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 1,
@@ -1979,8 +1979,8 @@
         "dixon_coles_sample_count": 140,
         "dixon_coles_sample_weight": 0.6364,
         "dixon_coles_version": "adaptive_dixon_coles_rho_v1",
-        "final_predicted_score": "2-1",
-        "final_confidence": 8.72,
+        "final_predicted_score": "2-0",
+        "final_confidence": 9.45,
         "confidence_label": "High",
         "raw_outcome_confidence": 62.44,
         "confidence_calibration_scale": 1.0,
@@ -2017,8 +2017,8 @@
         "away_cs_prob": 12.93,
         "home_expected_gc_penalty": 0.2631,
         "away_expected_gc_penalty": 0.858,
-        "most_likely_score": "2-1",
-        "most_likely_prob": 8.72,
+        "most_likely_score": "2-0",
+        "most_likely_prob": 9.45,
         "score_selection_reason": "The calibrated H/D/A layer chooses the representative outcome family first. A draw can override only when the fixture is genuinely competitive under the bounded draw rule. The exact score is then selected inside that outcome family using analytical + Monte Carlo probability support and an automatically refreshed team-performance profile built from prior-GW GF/GA and xG process.",
         "source_lam_h": 2.317,
         "source_lam_a": 0.925,
@@ -2112,7 +2112,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": false,
         "raw_engine_outcome_consensus": true,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.080844,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 1.0581,
@@ -2161,7 +2161,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.9609,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-1",
@@ -2275,7 +2275,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 1,
@@ -3722,7 +3722,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": true,
         "raw_engine_outcome_consensus": false,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.083918,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 0.8351,
@@ -3771,7 +3771,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.7359,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "1-0",
@@ -3885,7 +3885,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 0.9899080621,
@@ -5215,8 +5215,8 @@
         "dixon_coles_sample_count": 140,
         "dixon_coles_sample_weight": 0.6364,
         "dixon_coles_version": "adaptive_dixon_coles_rho_v1",
-        "final_predicted_score": "2-1",
-        "final_confidence": 7.69,
+        "final_predicted_score": "2-0",
+        "final_confidence": 9.12,
         "confidence_label": "High",
         "raw_outcome_confidence": 67.43,
         "confidence_calibration_scale": 1.0,
@@ -5253,8 +5253,8 @@
         "away_cs_prob": 15.03,
         "home_expected_gc_penalty": 0.2255,
         "away_expected_gc_penalty": 0.9956,
-        "most_likely_score": "2-1",
-        "most_likely_prob": 7.69,
+        "most_likely_score": "2-0",
+        "most_likely_prob": 9.12,
         "score_selection_reason": "The calibrated H/D/A layer chooses the representative outcome family first. A draw can override only when the fixture is genuinely competitive under the bounded draw rule. The exact score is then selected inside that outcome family using analytical + Monte Carlo probability support and an automatically refreshed team-performance profile built from prior-GW GF/GA and xG process.",
         "source_lam_h": 2.701,
         "source_lam_a": 0.858,
@@ -5348,7 +5348,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": false,
         "raw_engine_outcome_consensus": true,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.07263,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 1.2578,
@@ -5397,7 +5397,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.9126,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-1",
@@ -5511,7 +5511,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 1,
@@ -6966,7 +6966,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": false,
         "raw_engine_outcome_consensus": false,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.076868,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 1.0982,
@@ -7015,7 +7015,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.9266,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-1",
@@ -7129,7 +7129,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 1,
@@ -7163,7 +7163,7 @@
               "id": 363,
               "web_name": "Leoni",
               "status": "i",
-              "news": "Knee injury - Unknown return date",
+              "news": "Knee injury - Expected back 30 Dec",
               "news_added": "2026-07-23T12:01:23.596909Z",
               "chance_of_playing_next_round": 0
             },
@@ -7173,6 +7173,14 @@
               "status": "i",
               "news": "Foot injury - Unknown return date",
               "news_added": "2026-11-03T17:00:09.626695Z",
+              "chance_of_playing_next_round": 0
+            },
+            {
+              "id": 374,
+              "web_name": "Endo",
+              "status": "i",
+              "news": "Muscular injury - Expected back 30 Jan",
+              "news_added": "2026-12-15T15:30:05.386794Z",
               "chance_of_playing_next_round": 0
             },
             {
@@ -7201,7 +7209,7 @@
               "id": 147,
               "web_name": "Tosin",
               "status": "d",
-              "news": "Unspecified injury - 75% chance of playing",
+              "news": "Calf injury - 75% chance of playing",
               "news_added": "2026-12-14T21:30:06.083509Z",
               "chance_of_playing_next_round": 75
             },
@@ -8624,7 +8632,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": false,
         "raw_engine_outcome_consensus": true,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.081826,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 1.0565,
@@ -8673,7 +8681,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.7822,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-0",
@@ -8787,7 +8795,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 1,
@@ -10109,8 +10117,8 @@
         "dixon_coles_sample_count": 140,
         "dixon_coles_sample_weight": 0.6364,
         "dixon_coles_version": "adaptive_dixon_coles_rho_v1",
-        "final_predicted_score": "2-1",
-        "final_confidence": 10.24,
+        "final_predicted_score": "1-0",
+        "final_confidence": 7.84,
         "confidence_label": "Low",
         "raw_outcome_confidence": 39.93,
         "confidence_calibration_scale": 1.0,
@@ -10147,8 +10155,8 @@
         "away_cs_prob": 32.51,
         "home_expected_gc_penalty": 0.3124,
         "away_expected_gc_penalty": 0.4617,
-        "most_likely_score": "2-1",
-        "most_likely_prob": 10.24,
+        "most_likely_score": "1-0",
+        "most_likely_prob": 7.84,
         "score_selection_reason": "The calibrated H/D/A layer chooses the representative outcome family first. A draw can override only when the fixture is genuinely competitive under the bounded draw rule. The exact score is then selected inside that outcome family using analytical + Monte Carlo probability support and an automatically refreshed team-performance profile built from prior-GW GF/GA and xG process.",
         "source_lam_h": 1.417,
         "source_lam_a": 1.116,
@@ -10242,7 +10250,7 @@
         "raw_mc_outcome": "draw",
         "conditioned_engine_score_consensus": false,
         "raw_engine_outcome_consensus": true,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.07718,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 1.0284,
@@ -10291,7 +10299,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.8704,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-1",
@@ -10405,7 +10413,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 0.9868550422,
@@ -11711,8 +11719,8 @@
         "dixon_coles_sample_count": 140,
         "dixon_coles_sample_weight": 0.6364,
         "dixon_coles_version": "adaptive_dixon_coles_rho_v1",
-        "final_predicted_score": "2-1",
-        "final_confidence": 9.37,
+        "final_predicted_score": "1-0",
+        "final_confidence": 9.55,
         "confidence_label": "Medium",
         "raw_outcome_confidence": 43.4,
         "confidence_calibration_scale": 1.0,
@@ -11749,8 +11757,8 @@
         "away_cs_prob": 23.66,
         "home_expected_gc_penalty": 0.324,
         "away_expected_gc_penalty": 0.4983,
-        "most_likely_score": "2-1",
-        "most_likely_prob": 9.37,
+        "most_likely_score": "1-0",
+        "most_likely_prob": 9.55,
         "score_selection_reason": "The calibrated H/D/A layer chooses the representative outcome family first. A draw can override only when the fixture is genuinely competitive under the bounded draw rule. The exact score is then selected inside that outcome family using analytical + Monte Carlo probability support and an automatically refreshed team-performance profile built from prior-GW GF/GA and xG process.",
         "source_lam_h": 1.462,
         "source_lam_a": 1.114,
@@ -11844,7 +11852,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": true,
         "raw_engine_outcome_consensus": false,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.07846,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 0.9934,
@@ -11893,7 +11901,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.888,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-1",
@@ -12007,7 +12015,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 0.9632052122,
@@ -12017,7 +12025,7 @@
               "id": 532,
               "web_name": "Ballard",
               "status": "i",
-              "news": "Hamstring injury - Unknown return date",
+              "news": "Hamstring injury - Expected back 2 Jan",
               "news_added": "2026-09-25T21:30:10.370384Z",
               "chance_of_playing_next_round": 0
             },
@@ -12057,7 +12065,7 @@
               "id": 547,
               "web_name": "Mundle",
               "status": "i",
-              "news": "Knee injury - Unknown return date",
+              "news": "Knee injury - Expected back 2 Jan",
               "news_added": "2026-09-09T14:00:08.462705Z",
               "chance_of_playing_next_round": 0
             },
@@ -12076,6 +12084,14 @@
               "news": "Hamstring injury - 75% chance of playing",
               "news_added": "2026-12-13T16:30:05.980255Z",
               "chance_of_playing_next_round": 75
+            },
+            {
+              "id": 673,
+              "web_name": "Browne",
+              "status": "i",
+              "news": "Ankle injury - Unknown return date",
+              "news_added": "2026-12-15T19:00:06.448648Z",
+              "chance_of_playing_next_round": 0
             }
           ]
         },
@@ -13494,7 +13510,7 @@
         "raw_mc_outcome": "home",
         "conditioned_engine_score_consensus": true,
         "raw_engine_outcome_consensus": true,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.076711,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 1.068,
@@ -13543,7 +13559,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.7641,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-0",
@@ -13657,7 +13673,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 0.9900093173,
@@ -15120,7 +15136,7 @@
         "raw_mc_outcome": "draw",
         "conditioned_engine_score_consensus": false,
         "raw_engine_outcome_consensus": true,
-        "conditioned_score_selection_method": "outcome_first_adaptive_team_performance_v42",
+        "conditioned_score_selection_method": "causally_validated_conditional_poisson",
         "selected_score_engine_support": 0.075401,
         "conditioned_score_clear_support_gap_threshold": 0.1,
         "home_player_attack_profile": 0.9571,
@@ -15169,7 +15185,7 @@
         "representative_profile_share": 0.272,
         "representative_profile_authority": 0.61,
         "representative_selected_profile_multiplier": 0.8823,
-        "representative_score_method": "outcome_first_adaptive_team_performance_v42",
+        "representative_score_method": "causally_validated_conditional_poisson",
         "representative_score_top_candidates": [
           {
             "score": "2-1",
@@ -15283,7 +15299,7 @@
         "version": "current_gw_availability_v1",
         "target_gw": 16,
         "reference_gw": 16,
-        "as_of": "2026-12-15T05:25:37.299613+00:00",
+        "as_of": "2026-12-16T06:50:34.281596+00:00",
         "source": "fpl_bootstrap",
         "home": {
           "attack": 0.9895773173,

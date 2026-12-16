@@ -10,7 +10,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from utils.fixture_confidence import fixture_confidence, percent
+from utils.fixture_confidence import fixture_confidence, most_likely_exact_score, percent
 from utils.local_model_inputs import order_fixture_predictions
 
 
@@ -279,8 +279,7 @@ def render_fixture_predictions(
     )
     fixture_card.caption(
         "The most-likely outcome is the highest home-win / draw / away-win probability. "
-        "It differs from the chance of one exact score. Expected goals describe "
-        "average scoring, not a promised final score."
+        "The most likely exact score uses all scorelines. Copy uses the model’s issued scores."
     )
 
     def normalize_team_name(name: str) -> str:
@@ -503,10 +502,16 @@ def render_fixture_predictions(
             # [KEYWORD: FIXTURE_CONFIDENCE_FIRST_GLANCE] Use History's same 1X2
             # interpretation; combined-outcome diagnostics stay separate below.
             confidence = fixture_confidence(row, home, away)
+            modal = most_likely_exact_score(row)
+            score_summary = f"Issued score {display_score} ({percent(row.get('final_confidence'))})"
+            if modal:
+                score_summary = f"Most likely exact score {modal[0]} ({percent(modal[1])})"
+                if modal[0] != display_score:
+                    score_summary += f" · Issued score {display_score} ({percent(row.get('final_confidence'))})"
             summary = (
                 f"⚽ {home} vs {away} — {confidence['label']} "
                 f"({percent(confidence['probability'])})  \n"
-                f"Score: {display_score} · Exact score: {percent(row.get('final_confidence'))}"
+                f"{score_summary}"
             )
 
             with fixture_card.expander(summary):
@@ -517,8 +522,8 @@ def render_fixture_predictions(
                 summary_cards = [
                     ("Most-likely outcome", confidence['label']),
                     ("Outcome probability", percent(confidence['probability'])),
-                    ("Predicted score", display_score),
-                    ("Exact score probability", percent(row.get('final_confidence'))),
+                    ("Issued score", display_score),
+                    ("Issued score probability", percent(row.get('final_confidence'))),
                 ]
                 summary_html = "".join(
                     '<div class="fixture-key-card">'
@@ -764,7 +769,7 @@ def render_fixture_predictions(
 
                     st.write(
                         f"**Exact score probability {exact_score_prob:.1f}%** = "
-                        f"probability of the displayed **{display_score}** scoreline."
+                        f"probability of the issued **{display_score}** scoreline."
                     )
     else:
         fixture_card.info("No fixture predictions available yet.")

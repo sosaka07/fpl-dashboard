@@ -16,6 +16,29 @@ def percent(value):
     return f'{number:.1f}%' if number is not None and 0 <= number <= 100 else '—'
 
 
+def most_likely_exact_score(prediction):
+    """Read the unconditional mode of the saved joint home/away goal grid."""
+    grid = prediction.get('fixture_joint_score_grid')
+    if not isinstance(grid, list) or not grid or not isinstance(grid[0], list) or not grid[0]:
+        return None
+    best, total, scores = -1., 0., []
+    for home, row in enumerate(grid):
+        if not isinstance(row, list) or len(row) != len(grid[0]):
+            return None
+        for away, value in enumerate(row):
+            probability = _number(value)
+            if probability is None or not 0 <= probability <= 1:
+                return None
+            total += probability
+            if probability > best:
+                best, scores = probability, []
+            if probability == best:
+                scores.append(f'{home}-{away}')
+    if not math.isclose(total, 1., abs_tol=1e-5):
+        return None
+    return ' / '.join(scores), best * 100
+
+
 # [KEYWORD: FIXTURE_CONFIDENCE_DISPLAY]
 # Never infer 1X2 confidence from an exact score or silently combine outcomes.
 # Saved percentages remain authoritative; missing legacy values stay unknown.

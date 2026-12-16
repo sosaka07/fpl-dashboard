@@ -309,10 +309,6 @@ def _render_player_comparison(player_a, player_b, gws):
     b_resid_adj = float(player_b.get("forecast_residual_xp_adjustment", 0.0) or 0.0)
     a_resid_err = float(player_a.get("forecast_residual_weighted_error", 0.0) or 0.0)
     b_resid_err = float(player_b.get("forecast_residual_weighted_error", 0.0) or 0.0)
-    a_pred_ret = float(player_a.get("forecast_predicted_return_rate", 0.0) or 0.0)
-    b_pred_ret = float(player_b.get("forecast_predicted_return_rate", 0.0) or 0.0)
-    a_act_ret = float(player_a.get("forecast_actual_return_rate", 0.0) or 0.0)
-    b_act_ret = float(player_b.get("forecast_actual_return_rate", 0.0) or 0.0)
 
     def fixture_outlook(player):
         vals = []
@@ -342,7 +338,6 @@ def _render_player_comparison(player_a, player_b, gws):
         ("Useful 4+ Rate", f"{a_rel['useful_4_rate']*100:.0f}%", f"{b_rel['useful_4_rate']*100:.0f}%", a_rel['useful_4_rate'], b_rel['useful_4_rate']),
         ("Model self-correction / GW", f"{a_resid_adj:+.2f}", f"{b_resid_adj:+.2f}", a_resid_adj, b_resid_adj),
         ("Prior xP error / match", f"{a_resid_err:+.2f}", f"{b_resid_err:+.2f}", -abs(a_resid_err), -abs(b_resid_err)),
-        ("Actual vs predicted 5+ returns", f"{a_act_ret*100:.0f}% / {a_pred_ret*100:.0f}%", f"{b_act_ret*100:.0f}% / {b_pred_ret*100:.0f}%", a_act_ret-a_pred_ret, b_act_ret-b_pred_ret),
         ("5+ Return Rate", f"{a_return_rate*100:.0f}%", f"{b_return_rate*100:.0f}%", a_return_rate, b_return_rate),
         ("Blank Rate", f"{a_blank_rate*100:.0f}%", f"{b_blank_rate*100:.0f}%", -a_blank_rate, -b_blank_rate),
         ("Points", fmt(a_hist['points'],0), fmt(b_hist['points'],0), a_hist['points'], b_hist['points']),
@@ -520,8 +515,6 @@ def _render_multi_player_comparison(selected_players, gws):
         form = float(p.get("form", 0.0) or 0.0)
         resid_adj = float(p.get("forecast_residual_xp_adjustment", 0.0) or 0.0)
         resid_err = float(p.get("forecast_residual_weighted_error", 0.0) or 0.0)
-        pred_ret = float(p.get("forecast_predicted_return_rate", 0.0) or 0.0)
-        act_ret = float(p.get("forecast_actual_return_rate", 0.0) or 0.0)
         return_rate = float(rel.get("return_5_rate", 0.0) or 0.0)
         blank_rate = float(rel.get("blank_rate", 0.0) or 0.0)
         fx_vals = []
@@ -543,8 +536,6 @@ def _render_multi_player_comparison(selected_players, gws):
             "form": form,
             "resid_adj": resid_adj,
             "resid_err": resid_err,
-            "pred_ret": pred_ret,
-            "act_ret": act_ret,
             "return_rate": return_rate,
             "blank_rate": blank_rate,
             "avg_fdr": sum(fx_vals)/len(fx_vals) if fx_vals else 3.0,
@@ -570,7 +561,6 @@ def _render_multi_player_comparison(selected_players, gws):
         ("Useful 4+ Rate", lambda r: f"{float(r['rel'].get('useful_4_rate',0) or 0)*100:.0f}%", lambda r: float(r['rel'].get('useful_4_rate',0) or 0)),
         ("Model self-correction / GW", lambda r: f"{r['resid_adj']:+.2f}", lambda r: r['resid_adj']),
         ("Prior xP error / match", lambda r: f"{r['resid_err']:+.2f}", lambda r: -abs(r['resid_err'])),
-        ("Actual vs predicted 5+ returns", lambda r: f"{r['act_ret']*100:.0f}% / {r['pred_ret']*100:.0f}%", lambda r: r['act_ret']-r['pred_ret']),
         ("5+ Return Rate", lambda r: f"{r['return_rate']*100:.0f}%", lambda r: r['return_rate']),
         ("Blank Rate", lambda r: f"{r['blank_rate']*100:.0f}%", lambda r: -r['blank_rate']),
         ("Points", lambda r: fmt(r['hist']['points'],0), lambda r: r['hist']['points']),

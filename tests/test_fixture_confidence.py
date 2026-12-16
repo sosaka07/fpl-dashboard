@@ -1,9 +1,19 @@
 import unittest
 
-from utils.fixture_confidence import fixture_confidence, percent
+from utils.fixture_confidence import fixture_confidence, most_likely_exact_score, percent
 
 
 class FixtureConfidenceTests(unittest.TestCase):
+    def test_joint_mode_can_disagree_with_the_issued_score(self):
+        row = dict(final_predicted_score='1-0',
+                   fixture_joint_score_grid=[[.05, .10], [.25, .30], [.20, .10]])
+        self.assertEqual(most_likely_exact_score(row), ('1-1', 30.0))
+        self.assertEqual(row['final_predicted_score'], '1-0')
+        self.assertEqual(most_likely_exact_score({'fixture_joint_score_grid': [[.5, .5]]}),
+                         ('0-0 / 0-1', 50.0))
+        for grid in (None, [], [[.5], []], [[float('nan')]], [[.7]]):
+            self.assertIsNone(most_likely_exact_score({'fixture_joint_score_grid': grid}))
+
     def prediction(self, h=48, d=28, a=24):
         return dict(home_win_prob=h, draw_prob=d, away_win_prob=a,
                     final_predicted_score='1-1', final_confidence=11)

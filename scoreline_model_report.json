@@ -2,55 +2,55 @@
   "version": 1,
   "purpose": "scoreline-only diagnostic; no fixture or player xG model refit",
   "causality": "immutable snapshots saved strictly before official kickoff",
-  "selection_gate_active": false,
+  "selection_gate_active": true,
   "development": {
-    "n": 110,
-    "saved_hits": 5,
-    "alternate_hits": 8,
-    "saved_exact_accuracy": 0.0455,
-    "alternate_exact_accuracy": 0.0727,
-    "saved_goals_mae": 1.0091,
-    "alternate_goals_mae": 0.9818,
-    "alternate_top3_hits": 33,
-    "alternate_top3_rate": 0.3,
-    "predicted_home_xg_bias": 0.0543,
-    "predicted_away_xg_bias": 0.0553,
-    "home_xg_mae": 1.0597,
-    "away_xg_mae": 0.8882,
+    "n": 120,
+    "saved_hits": 8,
+    "alternate_hits": 10,
+    "saved_exact_accuracy": 0.0667,
+    "alternate_exact_accuracy": 0.0833,
+    "saved_goals_mae": 0.9625,
+    "alternate_goals_mae": 0.9458,
+    "alternate_top3_hits": 39,
+    "alternate_top3_rate": 0.325,
+    "predicted_home_xg_bias": 0.0641,
+    "predicted_away_xg_bias": 0.0954,
+    "home_xg_mae": 1.0038,
+    "away_xg_mae": 0.8624,
     "original_score_modes": [
       [
         "2-1",
-        37
+        43
+      ],
+      [
+        "0-1",
+        21
       ],
       [
         "1-2",
         20
       ],
       [
-        "0-1",
+        "1-0",
         19
       ],
       [
-        "1-0",
-        18
-      ],
-      [
         "2-0",
-        8
+        9
       ]
     ],
     "alternate_score_modes": [
       [
         "1-0",
-        33
-      ],
-      [
-        "0-1",
-        23
+        35
       ],
       [
         "2-1",
-        23
+        28
+      ],
+      [
+        "0-1",
+        25
       ],
       [
         "1-2",
@@ -58,99 +58,95 @@
       ],
       [
         "2-0",
-        8
+        9
       ]
     ]
   },
   "holdout": {
     "n": 20,
-    "saved_hits": 3,
-    "alternate_hits": 2,
-    "saved_exact_accuracy": 0.15,
-    "alternate_exact_accuracy": 0.1,
-    "saved_goals_mae": 0.75,
-    "alternate_goals_mae": 0.8,
-    "alternate_top3_hits": 7,
-    "alternate_top3_rate": 0.35,
-    "predicted_home_xg_bias": 0.1461,
-    "predicted_away_xg_bias": 0.2908,
-    "home_xg_mae": 0.6661,
-    "away_xg_mae": 0.7101,
+    "saved_hits": 0,
+    "alternate_hits": 0,
+    "saved_exact_accuracy": 0.0,
+    "alternate_exact_accuracy": 0.0,
+    "saved_goals_mae": 1.225,
+    "alternate_goals_mae": 1.175,
+    "alternate_top3_hits": 3,
+    "alternate_top3_rate": 0.15,
+    "predicted_home_xg_bias": 0.0539,
+    "predicted_away_xg_bias": -0.2548,
+    "home_xg_mae": 1.0299,
+    "away_xg_mae": 1.0331,
     "original_score_modes": [
       [
-        "2-1",
-        8
+        "1-2",
+        5
       ],
       [
         "0-1",
+        5
+      ],
+      [
+        "2-1",
+        4
+      ],
+      [
+        "1-0",
         4
       ],
       [
         "2-0",
-        3
-      ],
-      [
-        "1-0",
-        3
-      ],
-      [
-        "1-2",
         2
       ]
     ],
     "alternate_score_modes": [
       [
-        "2-1",
+        "1-0",
         7
       ],
       [
-        "1-0",
-        6
+        "1-2",
+        5
       ],
       [
         "0-1",
-        4
+        5
       ],
       [
-        "1-2",
-        2
-      ],
-      [
-        "2-0",
-        1
+        "2-1",
+        3
       ]
     ]
   },
   "overall": {
-    "n": 130,
+    "n": 140,
     "saved_hits": 8,
     "alternate_hits": 10,
-    "saved_exact_accuracy": 0.0615,
-    "alternate_exact_accuracy": 0.0769,
-    "saved_goals_mae": 0.9692,
-    "alternate_goals_mae": 0.9538,
-    "alternate_top3_hits": 40,
-    "alternate_top3_rate": 0.3077,
-    "predicted_home_xg_bias": 0.0684,
-    "predicted_away_xg_bias": 0.0915,
-    "home_xg_mae": 0.9991,
-    "away_xg_mae": 0.8608,
+    "saved_exact_accuracy": 0.0571,
+    "alternate_exact_accuracy": 0.0714,
+    "saved_goals_mae": 1.0,
+    "alternate_goals_mae": 0.9786,
+    "alternate_top3_hits": 42,
+    "alternate_top3_rate": 0.3,
+    "predicted_home_xg_bias": 0.0626,
+    "predicted_away_xg_bias": 0.0454,
+    "home_xg_mae": 1.0075,
+    "away_xg_mae": 0.8868,
     "original_score_modes": [
       [
         "2-1",
-        45
+        47
       ],
       [
         "0-1",
-        23
+        26
       ],
       [
         "1-2",
-        22
+        25
       ],
       [
         "1-0",
-        21
+        23
       ],
       [
         "2-0",
@@ -160,19 +156,19 @@
     "alternate_score_modes": [
       [
         "1-0",
-        39
+        42
       ],
       [
         "2-1",
-        30
+        31
       ],
       [
         "0-1",
-        27
+        30
       ],
       [
         "1-2",
-        19
+        22
       ],
       [
         "2-0",
@@ -895,6 +891,57 @@
           2
         ]
       ]
+    },
+    "15": {
+      "n": 10,
+      "saved_hits": 0,
+      "alternate_hits": 0,
+      "saved_exact_accuracy": 0.0,
+      "alternate_exact_accuracy": 0.0,
+      "saved_goals_mae": 1.4,
+      "alternate_goals_mae": 1.3,
+      "alternate_top3_hits": 2,
+      "alternate_top3_rate": 0.2,
+      "predicted_home_xg_bias": -0.0125,
+      "predicted_away_xg_bias": -0.5545,
+      "home_xg_mae": 1.1161,
+      "away_xg_mae": 1.2249,
+      "original_score_modes": [
+        [
+          "1-2",
+          3
+        ],
+        [
+          "0-1",
+          3
+        ],
+        [
+          "1-0",
+          2
+        ],
+        [
+          "2-1",
+          2
+        ]
+      ],
+      "alternate_score_modes": [
+        [
+          "1-0",
+          3
+        ],
+        [
+          "1-2",
+          3
+        ],
+        [
+          "0-1",
+          3
+        ],
+        [
+          "2-1",
+          1
+        ]
+      ]
     }
   },
   "future_scoreline_preview": [
@@ -909,7 +956,7 @@
         "1-0",
         "2-0"
       ],
-      "home_xg": 1.861,
+      "home_xg": 1.759,
       "away_xg": 1.192
     },
     {
@@ -917,14 +964,14 @@
       "home_team": "Bournemouth",
       "away_team": "Coventry City",
       "saved_score": "2-1",
-      "proposed_score": "2-1",
+      "proposed_score": "2-0",
       "top_three_same_outcome": [
-        "2-1",
         "2-0",
+        "2-1",
         "1-0"
       ],
-      "home_xg": 2.178,
-      "away_xg": 1.008
+      "home_xg": 2.237,
+      "away_xg": 0.975
     },
     {
       "gameweek": 16,
@@ -937,8 +984,8 @@
         "2-0",
         "2-1"
       ],
-      "home_xg": 1.51,
-      "away_xg": 0.951
+      "home_xg": 1.524,
+      "away_xg": 0.922
     },
     {
       "gameweek": 16,
@@ -951,8 +998,8 @@
         "2-1",
         "1-0"
       ],
-      "home_xg": 2.428,
-      "away_xg": 0.861
+      "home_xg": 2.265,
+      "away_xg": 0.909
     },
     {
       "gameweek": 16,
@@ -965,8 +1012,8 @@
         "2-1",
         "2-0"
       ],
-      "home_xg": 1.726,
-      "away_xg": 1.11
+      "home_xg": 1.648,
+      "away_xg": 1.108
     },
     {
       "gameweek": 16,
@@ -979,8 +1026,8 @@
         "1-0",
         "2-1"
       ],
-      "home_xg": 2.199,
-      "away_xg": 0.904
+      "home_xg": 2.235,
+      "away_xg": 0.875
     },
     {
       "gameweek": 16,
@@ -993,8 +1040,8 @@
         "2-1",
         "2-0"
       ],
-      "home_xg": 1.464,
-      "away_xg": 1.07
+      "home_xg": 1.445,
+      "away_xg": 1.078
     },
     {
       "gameweek": 16,
@@ -1007,8 +1054,8 @@
         "2-1",
         "2-0"
       ],
-      "home_xg": 1.503,
-      "away_xg": 1.135
+      "home_xg": 1.452,
+      "away_xg": 1.179
     },
     {
       "gameweek": 16,
@@ -1021,8 +1068,8 @@
         "2-1",
         "1-0"
       ],
-      "home_xg": 2.152,
-      "away_xg": 0.988
+      "home_xg": 2.287,
+      "away_xg": 0.938
     },
     {
       "gameweek": 16,
@@ -1035,14 +1082,14 @@
         "1-0",
         "2-0"
       ],
-      "home_xg": 1.888,
+      "home_xg": 1.884,
       "away_xg": 1.445
     }
   ],
   "skipped": {
     "post_kickoff": 5,
     "invalid_score": 5,
-    "missing_snapshot": 2
+    "missing_snapshot": 1
   },
   "note": "GW10 preview reuses saved xG and outcome; recomputing pipeline may change its underlying inputs. Top-three are conditional on chosen outcome, not probabilities of the entire match."
 }
