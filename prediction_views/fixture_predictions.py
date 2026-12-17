@@ -10,7 +10,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from utils.fixture_confidence import fixture_confidence, most_likely_exact_score, percent
+from utils.fixture_confidence import percent
 from utils.local_model_inputs import order_fixture_predictions
 
 
@@ -26,16 +26,29 @@ _TEAM_CODES = {
 }
 
 
+def displayed_fixture_score(row):
+    """Use the published score, with the older forecast field as a fallback."""
+    for score_key, probability_key in (
+        ('final_predicted_score', 'final_confidence'),
+        ('most_likely_score', 'most_likely_prob'),
+    ):
+        match = re.fullmatch(r'\s*(\d+)\s*[-–:]\s*(\d+)\s*', str(row.get(score_key, '')))
+        if match:
+            return f'{int(match[1])}-{int(match[2])}', row.get(probability_key)
+    return None, None
+
+
 def fixture_prediction_text(ordered_rows):
     """Copy the displayed representative scores, one match per line."""
     lines=[]
     for row in ordered_rows:
-        match=re.fullmatch(r'\s*(\d+)\s*[-–:]\s*(\d+)\s*',str(row.get('final_predicted_score','')))
-        if not match:continue
+        score, _ = displayed_fixture_score(row)
+        if score is None:
+            continue
         def code(side):
             name=str(row.get(f'{side}_team','')).strip().casefold().replace('’',"'")
             return _TEAM_CODES.get(name) or str(row.get(f'{side}_short') or name[:3]).upper()
-        lines.append(f'{code("home")} {match[1]}-{match[2]} {code("away")}')
+        lines.append(f'{code("home")} {score} {code("away")}')
     return '\n'.join(lines)
 
 
@@ -99,33 +112,6 @@ def render_fixture_predictions(
     st.markdown(
         """
     <style>
-    .fixture-key-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
-        margin: 8px 0 12px;
-    }
-    .fixture-key-card {
-        border: 2px solid var(--fpl-border);
-        box-shadow: 2px 2px 0 var(--fpl-border);
-        background: var(--fpl-card);
-        padding: 10px 11px;
-        min-width: 0;
-    }
-    .fixture-key-label {
-        color: #66665f;
-        font-size: 0.72rem;
-        font-weight: 800;
-        line-height: 1.1;
-        margin-bottom: 5px;
-    }
-    .fixture-key-value {
-        color: var(--fpl-text);
-        font-size: 1.02rem;
-        font-weight: 900;
-        line-height: 1.18;
-        overflow-wrap: anywhere;
-    }
     .fixture-prob-strip {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -170,20 +156,6 @@ def render_fixture_predictions(
         font-weight: 900;
     }
     @media (max-width: 640px) {
-        .fixture-key-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 7px;
-            margin-top: 5px;
-        }
-        .fixture-key-card {
-            padding: 8px 9px;
-        }
-        .fixture-key-label {
-            font-size: 0.62rem;
-        }
-        .fixture-key-value {
-            font-size: 0.88rem;
-        }
         .fixture-prob-strip {
             grid-template-columns: repeat(3, minmax(0, 1fr));
         }
@@ -278,8 +250,8 @@ def render_fixture_predictions(
         unsafe_allow_html=True,
     )
     fixture_card.caption(
-        "The most-likely outcome is the highest home-win / draw / away-win probability. "
-        "The most likely exact score uses all scorelines. Copy uses the model’s issued scores."
+        "Copy uses the score shown for each fixture. Player xP uses the full fixture probabilities, "
+        "including each team’s clean-sheet chance."
     )
 
     def normalize_team_name(name: str) -> str:
@@ -379,83 +351,12 @@ def render_fixture_predictions(
                 row.get("score_distribution_family", "unknown") or "unknown"
             )
 
-            display_score = str(
-                row.get("final_predicted_score")
-                or row.get("most_likely_score")
-                or "1-1"
-            )
-            exact_score_prob = safe_num(
-                row.get("final_confidence", row.get("most_likely_prob", 0.0))
-            )
-
-            # Context-aware result lean:
-            # If the representative exact score is a draw but one team narrowly has
-            # the highest aggregate W/D/L probability, present the more intuitive
-            # double-chance interpretation (team or draw) rather than a seemingly
-            # contradictory single-team win label.
-            try:
-                score_home, score_away = [
-                    int(part.strip()) for part in display_score.split("-", 1)
-                ]
-                score_is_draw = (score_home == score_away)
-            except Exception:
-                score_is_draw = False
-
-            raw_outcomes = [
-                (f"{home} Win", final_hw, "home"),
-                ("Draw", final_dr, "draw"),
-                (f"{away} Win", final_aw, "away"),
-            ]
-            raw_outcome_label, raw_outcome_confidence, raw_outcome_side = max(
-                raw_outcomes,
-                key=lambda x: x[1],
-            )
-
-            if score_is_draw and raw_outcome_side == "home":
-                predicted_outcome_label = f"{home} or Draw"
-                outcome_confidence = min(100.0, final_hw + final_dr)
-                outcome_type_label = "Double-Chance Probability"
-            elif score_is_draw and raw_outcome_side == "away":
-                predicted_outcome_label = f"{away} or Draw"
-                outcome_confidence = min(100.0, final_aw + final_dr)
-                outcome_type_label = "Double-Chance Probability"
-            else:
-                predicted_outcome_label = raw_outcome_label
-                outcome_confidence = raw_outcome_confidence
-                outcome_type_label = "Outcome Confidence"
-
             # Monte Carlo diagnostic only.
             sim_hw = safe_num(row.get("sim_home_win_prob"))
             sim_dr = safe_num(row.get("sim_draw_prob"))
             sim_aw = safe_num(row.get("sim_away_win_prob"))
             sim_h_cs = safe_num(row.get("sim_home_cs_prob"))
             sim_a_cs = safe_num(row.get("sim_away_cs_prob"))
-
-            conditional_sim_scores = [
-                (row.get("conditional_sim_top1_score"), safe_num(row.get("conditional_sim_top1_prob"))),
-                (row.get("conditional_sim_top2_score"), safe_num(row.get("conditional_sim_top2_prob"))),
-                (row.get("conditional_sim_top3_score"), safe_num(row.get("conditional_sim_top3_prob"))),
-            ]
-            conditional_analytic_scores = [
-                (row.get("conditional_analytic_top1_score"), safe_num(row.get("conditional_analytic_top1_prob"))),
-                (row.get("conditional_analytic_top2_score"), safe_num(row.get("conditional_analytic_top2_prob"))),
-                (row.get("conditional_analytic_top3_score"), safe_num(row.get("conditional_analytic_top3_prob"))),
-            ]
-
-            # Raw overall analytic distribution retained for technical audit.
-            analytic_score = str(
-                row.get("analytic_most_likely_score")
-                or row.get("most_likely_score")
-                or display_score
-            )
-            analytic_score_prob = safe_num(
-                row.get("analytic_most_likely_prob", row.get("most_likely_prob", 0.0))
-            )
-            analytic_hw = safe_num(row.get("analytic_home_win_prob", final_hw))
-            analytic_dr = safe_num(row.get("analytic_draw_prob", final_dr))
-            analytic_aw = safe_num(row.get("analytic_away_win_prob", final_aw))
-            analytic_h_cs = safe_num(row.get("analytic_home_cs_prob", final_h_cs))
-            analytic_a_cs = safe_num(row.get("analytic_away_cs_prob", final_a_cs))
 
             parsed_h2h_list = []
             h2h_home_wins = 0
@@ -499,52 +400,12 @@ def render_fixture_predictions(
                         else:
                             h2h_away_wins += 1
 
-            # [KEYWORD: FIXTURE_CONFIDENCE_FIRST_GLANCE] Use History's same 1X2
-            # interpretation; combined-outcome diagnostics stay separate below.
-            confidence = fixture_confidence(row, home, away)
-            modal = most_likely_exact_score(row)
-            score_summary = f"Issued score {display_score} ({percent(row.get('final_confidence'))})"
-            if modal:
-                score_summary = f"Most likely exact score {modal[0]} ({percent(modal[1])})"
-                if modal[0] != display_score:
-                    score_summary += f" · Issued score {display_score} ({percent(row.get('final_confidence'))})"
-            summary = (
-                f"⚽ {home} vs {away} — {confidence['label']} "
-                f"({percent(confidence['probability'])})  \n"
-                f"{score_summary}"
+            score, score_probability = displayed_fixture_score(row)
+            score_summary = (
+                f"Prediction {score} ({percent(score_probability)} exact score chance)"
+                if score is not None else "Prediction unavailable"
             )
-
-            with fixture_card.expander(summary):
-                # Keep the open state focused on the actual prediction. Deeper
-                # diagnostics remain available below in collapsed disclosures.
-                st.markdown("### 🎯 Fixture outlook")
-
-                summary_cards = [
-                    ("Most-likely outcome", confidence['label']),
-                    ("Outcome probability", percent(confidence['probability'])),
-                    ("Issued score", display_score),
-                    ("Issued score probability", percent(row.get('final_confidence'))),
-                ]
-                summary_html = "".join(
-                    '<div class="fixture-key-card">'
-                    f'<div class="fixture-key-label">{html.escape(str(label))}</div>'
-                    f'<div class="fixture-key-value">{html.escape(str(value))}</div>'
-                    '</div>'
-                    for label, value in summary_cards
-                )
-                st.markdown(
-                    f'<div class="fixture-key-grid">{summary_html}</div>',
-                    unsafe_allow_html=True,
-                )
-
-                if confidence['other'] is not None:
-                    st.caption(
-                        f"Other outcomes combined: {percent(confidence['other'])}. "
-                        "The leading outcome can still be less likely than all alternatives together."
-                    )
-                else:
-                    st.caption("A complete saved home/draw/away probability split is unavailable.")
-
+            with fixture_card.expander(f"⚽ {home} vs {away}  \n{score_summary}"):
                 outcome_items = [
                     (f"{home} Win", final_hw),
                     ("Draw", final_dr),
@@ -645,39 +506,12 @@ def render_fixture_predictions(
                 # Everything below is diagnostic/audit material. It stays available,
                 # but no longer dominates the expanded fixture on a phone.
                 with st.expander(
-                    "🧪 Diagnostics: score checks, Monte Carlo & H2H",
+                    "Monte Carlo and head-to-head",
                     expanded=False,
                 ):
                     sim_n_val = int(safe_num(row.get('sim_n'), 10000))
 
-                    st.markdown(
-                        """
-                        **How the headline score is selected**
-
-                        **1. Result first** — the final H/D/A distribution chooses the result type.
-
-                        **2. Score check** — Monte Carlo and the analytical model are compared only within that selected result.
-
-                        **3. Headline score** — the strongest-supported scoreline inside that result becomes the displayed prediction.
-
-                        *The raw overall mode below is only the most likely single score cell before result conditioning, so it may differ from the final headline.*
-                        """
-                    )
-
                     st.markdown(f"**Monte Carlo check** · {sim_n_val:,} runs")
-                    st.markdown(
-                        f"Top scorelines **within the selected result: {predicted_outcome_label}**"
-                    )
-                    for idx, (score, prob) in enumerate(
-                        conditional_sim_scores,
-                        start=1,
-                    ):
-                        if score:
-                            marker = " ← selected headline" if str(score) == display_score else ""
-                            st.write(
-                                f"{idx}. **{score}** — {prob:.1f}%{marker}"
-                            )
-
                     st.write(
                         f"Simulated result distribution: {home} {sim_hw:.1f}% · "
                         f"Draw {sim_dr:.1f}% · {away} {sim_aw:.1f}%"
@@ -686,45 +520,6 @@ def render_fixture_predictions(
                         f"Simulated clean sheets: {home} {sim_h_cs:.1f}% · "
                         f"{away} {sim_a_cs:.1f}%"
                     )
-
-                    st.markdown("---")
-                    st.markdown("**Analytical check**")
-                    st.markdown(
-                        f"Top scorelines **within the selected result: {predicted_outcome_label}**"
-                    )
-                    for idx, (score, prob) in enumerate(
-                        conditional_analytic_scores,
-                        start=1,
-                    ):
-                        if score:
-                            marker = " ← selected headline" if str(score) == display_score else ""
-                            st.write(
-                                f"{idx}. **{score}** — {prob:.1f}%{marker}"
-                            )
-
-                    with st.expander(
-                        "Technical: overall score distribution before result conditioning",
-                        expanded=False,
-                    ):
-                        st.write(
-                            f"Most likely single score cell overall: **{analytic_score}** — "
-                            f"{analytic_score_prob:.1f}%"
-                        )
-                        st.write(
-                            f"Overall analytical result distribution: "
-                            f"{home} {analytic_hw:.1f}% · "
-                            f"Draw {analytic_dr:.1f}% · "
-                            f"{away} {analytic_aw:.1f}%"
-                        )
-                        st.caption(
-                            "This is not a separate final prediction. A score such as 1-1 "
-                            "can be the most likely individual cell even when all home-win "
-                            "scorelines combined have the highest total probability."
-                        )
-                        st.caption(
-                            f"Raw clean sheets: {home} {analytic_h_cs:.1f}% · "
-                            f"{away} {analytic_a_cs:.1f}%"
-                        )
 
                     st.markdown("---")
                     st.markdown(
@@ -745,31 +540,5 @@ def render_fixture_predictions(
                     else:
                         st.caption("No historical H2H records available.")
 
-                    st.markdown("---")
-                    st.markdown("**How to read the confidence numbers**")
-                    st.write(
-                        f"**Most-likely outcome:** {confidence['label']} "
-                        f"({percent(confidence['probability'])}). "
-                        "This compares individual home-win, draw and away-win outcomes."
-                    )
-                    if outcome_type_label == "Double-Chance Probability":
-                        st.write(
-                            f"**Supporting double-chance probability {outcome_confidence:.1f}%** is the combined probability "
-                            f"of **{predicted_outcome_label}**."
-                        )
-                        st.caption(
-                            f"Highest individual 1X2 outcome: "
-                            f"{raw_outcome_label} {raw_outcome_confidence:.1f}%."
-                        )
-                    else:
-                        st.write(
-                            f"**Outcome confidence {outcome_confidence:.1f}%** = "
-                            f"probability of {predicted_outcome_label}."
-                        )
-
-                    st.write(
-                        f"**Exact score probability {exact_score_prob:.1f}%** = "
-                        f"probability of the issued **{display_score}** scoreline."
-                    )
     else:
         fixture_card.info("No fixture predictions available yet.")

@@ -7805,12 +7805,17 @@ if squad_data:
         )
         reasons = squad_data.get("weekly_selection_reasons") or {}
         with st.expander("Team selection reasons", expanded=False):
+            st.caption(
+                "The XI uses player xP, including the clean-sheet chance from Fixture Predictions, "
+                "expected minutes and other ways to score points."
+            )
             if not custom_active:
                 for gw in target_gws:
                     reason = reasons.get(f"GW{gw}")
                     if reason:
                         st.write(f"**GW{gw}** · {reason}")
             from utils.captaincy_decisions import ranked
+            from utils.fixture_confidence import percent
 
             options = active_xi + active_bench
             captain_index = next(
@@ -7829,6 +7834,10 @@ if squad_data:
                 row = assessment[0]
                 label = "Captain" if lineup_player_key(selected) == primary_c_key else "Selection"
                 st.write(f"**{label} · {row['xp']:.2f} xP**")
+                if selected.get("element_type") in (1, 2):
+                    cs = (selected.get("fixture_cs_prob_by_gw") or {}).get(f"GW{primary_gw}")
+                    if percent(cs) != "—":
+                        st.caption(f"Team clean-sheet chance · {percent(cs)}")
                 st.write(row["why"])
                 if row["matchup_context"]:
                     st.caption(row["matchup_context"])
