@@ -6720,6 +6720,7 @@ def render_pitch_visualizer(
 
     with st.container(key="team_pitch_heading"):
         st.subheader("FC Pitch Visualizer")
+        st.caption("Defender xP includes clean-sheet chances and points from defensive contributions.")
 
     with st.container(key="team_visualiser_shell"):
         with st.container(key="oldlook_pitch_surface"):
@@ -7805,10 +7806,6 @@ if squad_data:
         )
         reasons = squad_data.get("weekly_selection_reasons") or {}
         with st.expander("Team selection reasons", expanded=False):
-            st.caption(
-                "The XI uses player xP, including the clean-sheet chance from Fixture Predictions, "
-                "expected minutes and other ways to score points."
-            )
             if not custom_active:
                 for gw in target_gws:
                     reason = reasons.get(f"GW{gw}")
@@ -7835,14 +7832,64 @@ if squad_data:
                 label = "Captain" if lineup_player_key(selected) == primary_c_key else "Selection"
                 st.write(f"**{label} · {row['xp']:.2f} xP**")
                 if selected.get("element_type") in (1, 2):
-                    cs = (selected.get("fixture_cs_prob_by_gw") or {}).get(f"GW{primary_gw}")
-                    if percent(cs) != "—":
-                        st.caption(f"Team clean-sheet chance · {percent(cs)}")
+                    gw_key = f"GW{primary_gw}"
+                    cs = percent(row["player"]["fixture_cs_prob_by_gw"].get(gw_key))
+                    components = row["player"]["xp_components_by_gw"].get(gw_key, {})
+                    details = [f"{cs} team clean-sheet chance"] if cs != "—" else []
+                    for key, label in (
+                        ("clean_sheet", "from clean sheets"),
+                        ("defcon", "from defensive contributions"),
+                    ):
+                        points = components.get(key)
+                        if isinstance(points, (int, float)) and np.isfinite(points):
+                            details.append(f"{points:.2f} expected points {label}")
+                    if details:
+                        st.caption(" · ".join(details))
                 st.write(row["why"])
                 if row["matchup_context"]:
                     st.caption(row["matchup_context"])
                 if row["why_not"]:
                     st.caption(f"Risk · {row['why_not']}")
+
+        if target_gws == [current_prediction_gw]:
+            with st.expander("Scoreline lineup", expanded=False):
+                st.caption(
+                    "Rebuild the squad using the clean sheets in the published fixture scores. "
+                    "Only clean-sheet points change. Expected minutes, attacking returns and defensive contributions still apply."
+                )
+                if st.button("Calculate scoreline lineup", key="team_scoreline_lineup"):
+                    from utils.scoreline_lineup import solve_scoreline_lineup
+
+                    try:
+                        fixtures = json.loads(Path("fpl_fixture_predictions.json").read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        st.info("Published fixture scores are unavailable for this gameweek.")
+                    else:
+                        with st.spinner("Calculating the scoreline lineup…"):
+                            scenario, error = solve_scoreline_lineup(
+                                all_players, fixtures, primary_gw, team_build_budget
+                            )
+                        if scenario:
+                            captain_id = scenario["weekly_captain_ids"][f"GW{primary_gw}"]
+                            captain = next(p["web_name"] for p in scenario["starting_xi"] if p["id"] == captain_id)
+                            st.write(
+                                f"**{scenario['formation']} · £{scenario['squad_cost']:.1f}m · "
+                                f"{scenario['captain_adjusted_total_xp']:.2f} scenario points** · Captain {captain}"
+                            )
+                            forecast_points = {p["id"]: player_gw_xp(p, primary_gw) for p in all_players}
+                            lineup_rows = [
+                                {
+                                    "Player": p["web_name"],
+                                    "Role": role,
+                                    "Forecast xP": forecast_points[p["id"]],
+                                    "Scenario points": player_gw_xp(p, primary_gw),
+                                }
+                                for role, players in (("XI", scenario["starting_xi"]), ("Bench", scenario["bench"]))
+                                for p in players
+                            ]
+                            st.dataframe(lineup_rows, hide_index=True, width="stretch")
+                        else:
+                            st.info(error)
 
         current_squad = active_xi + active_bench
 

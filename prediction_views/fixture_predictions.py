@@ -10,7 +10,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from utils.fixture_confidence import percent
+from utils.fixture_confidence import percent, published_fixture_score
 from utils.local_model_inputs import order_fixture_predictions
 
 
@@ -27,15 +27,8 @@ _TEAM_CODES = {
 
 
 def displayed_fixture_score(row):
-    """Use the published score, with the older forecast field as a fallback."""
-    for score_key, probability_key in (
-        ('final_predicted_score', 'final_confidence'),
-        ('most_likely_score', 'most_likely_prob'),
-    ):
-        match = re.fullmatch(r'\s*(\d+)\s*[-–:]\s*(\d+)\s*', str(row.get(score_key, '')))
-        if match:
-            return f'{int(match[1])}-{int(match[2])}', row.get(probability_key)
-    return None, None
+    score, probability = published_fixture_score(row)
+    return (f'{score[0]}-{score[1]}', probability) if score else (None, None)
 
 
 def fixture_prediction_text(ordered_rows):
@@ -250,8 +243,8 @@ def render_fixture_predictions(
         unsafe_allow_html=True,
     )
     fixture_card.caption(
-        "Copy uses the score shown for each fixture. Player xP uses the full fixture probabilities, "
-        "including each team’s clean-sheet chance."
+        "Copy uses the scores below. The Team page’s Scoreline lineup shows how these scores’ "
+        "clean sheets would change player points and the starting XI."
     )
 
     def normalize_team_name(name: str) -> str:
@@ -402,10 +395,16 @@ def render_fixture_predictions(
 
             score, score_probability = displayed_fixture_score(row)
             score_summary = (
-                f"Prediction {score} ({percent(score_probability)} exact score chance)"
+                f"Prediction {score} ({percent(score_probability)} exact score)"
                 if score is not None else "Prediction unavailable"
             )
-            with fixture_card.expander(f"⚽ {home} vs {away}  \n{score_summary}"):
+            home_cs = percent(row.get("home_cs_prob"))
+            away_cs = percent(row.get("away_cs_prob"))
+            clean_sheet_summary = f" · Clean sheets (H/A) {home_cs} / {away_cs}"
+            summary = f"⚽ {home} vs {away}  \n{score_summary}"
+            if (home_cs, away_cs) != ("—", "—"):
+                summary += clean_sheet_summary
+            with fixture_card.expander(summary):
                 outcome_items = [
                     (f"{home} Win", final_hw),
                     ("Draw", final_dr),
@@ -425,9 +424,7 @@ def render_fixture_predictions(
 
                 st.markdown(
                     '<div class="fixture-secondary-line">'
-                    f'<strong>Clean sheets:</strong> {html.escape(home)} {final_h_cs:.1f}%'
-                    f' &nbsp;·&nbsp; {html.escape(away)} {final_a_cs:.1f}%'
-                    f'<br><strong>Expected goals:</strong> '
+                    f'<strong>Expected goals:</strong> '
                     f'{safe_num(row.get("predicted_home_xg")):.2f} – '
                     f'{safe_num(row.get("predicted_away_xg")):.2f}'
                     '</div>',

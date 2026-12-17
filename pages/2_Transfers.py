@@ -23,7 +23,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 from utils.model_target_registry import load_model_optimal_target, save_model_optimal_target
-from utils.shared_team_optimizer import compute_model_optimal_target, OPTIMIZER_POLICY_VERSION
+from utils.shared_team_optimizer import compute_model_optimal_target, OPTIMIZER_POLICY_VERSION, reuse_weekly_lineup_signals
 from utils.chip_transfer_plan import (
     CURRENT_GW_PROTECTION_TOLERANCE, build_chip_transfer_plan,
     owned_transfer_evidence, owned_repair_package,
@@ -542,6 +542,7 @@ _AVG_FDR_CACHE = {}
 _OPPORTUNITY_CACHE = {}
 _SELL_URGENCY_CACHE = {}
 _TRANSFER_OUT_PRIORITY_CACHE = {}
+_ROUTE_TEAM_TARGET_CACHE = {}
 # Page-run local: never shared between users or retained across prediction
 # refreshes. Keep the original player objects alive for identity-based keys.
 _WEEKLY_LINEUP_CACHE = {}
@@ -2835,6 +2836,15 @@ def _active_team_target_keys(gws):
     root_gws = st.session_state.get("_transfer_route_root_target_gws")
     lookup_gws = list(root_gws or gws)
     start_gw, end_gw = int(lookup_gws[0]), int(lookup_gws[-1])
+    if not root_gws:
+        return _resolve_team_target_keys(start_gw, end_gw)
+    key = (start_gw, end_gw)
+    if key not in _ROUTE_TEAM_TARGET_CACHE:
+        _ROUTE_TEAM_TARGET_CACHE[key] = _resolve_team_target_keys(start_gw, end_gw)
+    return _ROUTE_TEAM_TARGET_CACHE[key]
+
+
+def _resolve_team_target_keys(start_gw, end_gw):
     horizon_key = f"{start_gw}_{end_gw}"
     from utils.shared_team_optimizer import OPTIMIZER_POLICY_VERSION
     registry = st.session_state.get("model_optimal_targets_by_horizon", {}) or {}
@@ -4589,6 +4599,7 @@ def _build_transfer_route_core(
     progress_callback=None,
     recent_purchases=None,
     recent_sales=None,
+    first_week_only=False,
 ):
     """
     Stateful FREE-transfer route. Paid-transfer logic is handled only by the public wrapper.
@@ -4715,9 +4726,9 @@ def _build_transfer_route_core(
             # objective (which also values bench insurance). If the urgent player
             # is already safely benched and a lone FT does not improve the actual
             # GW score, bank the transfer and repair the slot next week with 2 FTs.
-            live_preview_squad = apply_transfer(squad, rec["out"], rec["in"])
+            preview_squad = apply_transfer(squad, rec["out"], rec["in"])
             live_preview_score = float(
-                best_gameweek_lineup(live_preview_squad, gw, [gw])["total_xp"]
+                best_gameweek_lineup(preview_squad, gw, [gw])["total_xp"]
             )
             live_xi_gain = live_preview_score - before_score
 
@@ -4733,7 +4744,7 @@ def _build_transfer_route_core(
             out_p = rec["out"]
             in_p = rec["in"]
 
-            squad_before_move = [dict(p) for p in squad]
+            squad_before_move = squad
 
             # --------------------------------------------------------------
             # FT-cap package safety
@@ -4742,8 +4753,6 @@ def _build_transfer_route_core(
             # squad. We only take a compact package when it improves the reachable
             # XI while preserving the next couple of GWs.
             if cap_package_mode:
-                preview_squad = apply_transfer(squad_before_move, out_p, in_p)
-
                 short_gws = list(remaining[:3])
                 next2_gws = list(remaining[1:3])
 
@@ -4771,7 +4780,7 @@ def _build_transfer_route_core(
 
             bank_before_move = float(bank_m)
             bank_m = rec["new_bank"]
-            squad = apply_transfer(squad, out_p, in_p)
+            squad = preview_squad
             same_gw_locked_in.add(player_key(in_p))
 
             strategic_gain = _full_horizon_gain_for_move(
@@ -4824,10 +4833,10 @@ def _build_transfer_route_core(
             cooldown = 4 if get_position_id(out_p)==1 else 1
             if purchase_gw is not None and 0 < int(gw) - int(purchase_gw) <= cooldown:
                 hold_xi = float(before_lineup["total_xp"])
-                switch_xi = float(best_gameweek_lineup(preview_squad, gw, [gw])["total_xp"])
+                switch_xi = live_preview_score
                 near_gws = decision_gws[:min(3, len(decision_gws))]
-                keep_future = sum(float(best_gameweek_lineup(squad_before_move, w, [w])["total_xp"]) for w in near_gws)
-                switch_future = sum(float(best_gameweek_lineup(preview_squad, w, [w])["total_xp"]) for w in near_gws)
+                keep_future = _lineup_window_score(squad_before_move, near_gws)
+                switch_future = _lineup_window_score(preview_squad, near_gws)
                 # Banking the FT retains substantial optionality. Do not spend it
                 # merely to undo the previous week's single-GW acquisition.
                 if switch_xi - hold_xi < 1.25 or switch_future - keep_future < 2.5:
@@ -4912,6 +4921,8 @@ def _build_transfer_route_core(
 
         if progress_callback is not None:
             progress_callback(idx + 1, total_route_gws, gw, "completed")
+        if first_week_only:
+            break
 
     st.session_state.pop("_transfer_route_root_target_gws", None)
     return route
@@ -5067,7 +5078,6 @@ def _build_transfer_route_single_hit_legacy(
     if not no_hit_route or not target_gws:
         return no_hit_route
 
-    import copy
     first = no_hit_route[0]
     gw = int(target_gws[0])
     base_squad = first["squad"]
@@ -5141,8 +5151,11 @@ def _build_transfer_route_single_hit_legacy(
             immediate.append((immediate_gain, rec, trial))
 
     def xi_route_total(route):
-        return sum(float(best_gameweek_lineup(step["squad"], step["gw"], [step["gw"]])["total_xp"])
-                   for step in route) - sum(float(step.get("hit_cost", 0.0) or 0.0) for step in route)
+        return sum(float(step["gw_after"]) for step in route) - sum(
+            float(step.get("hit_cost", 0.0) or 0.0) for step in route
+        )
+
+    no_hit_total = xi_route_total(no_hit_route)
 
     # Cross-path consistency: the exact two-FT package must also compete as
     # a paid package under 1 FT + 1 hit. Previously the paid path only tested
@@ -5153,6 +5166,7 @@ def _build_transfer_route_single_hit_legacy(
             **{k: v for k, v in common.items() if k != "progress_callback"},
             starting_ft=int(starting_ft) + 1,
             progress_callback=None,
+            first_week_only=True,
         )
         if two_ft_route and len(two_ft_route[0].get("transfers", [])) == int(starting_ft) + 1:
             virtual_first = two_ft_route[0]
@@ -5161,7 +5175,7 @@ def _build_transfer_route_single_hit_legacy(
             package_xi = float(best_gameweek_lineup(virtual_first["squad"], gw, [gw])["total_xp"])
             package_gain = package_xi - base_score
             if package_gain > 0.25:
-                trial_first = copy.deepcopy(virtual_first)
+                trial_first = dict(virtual_first, transfers=[dict(t) for t in virtual_first["transfers"]])
                 real_ft = int(starting_ft)
                 paid_transfers = trial_first["transfers"]
                 for i, tr in enumerate(paid_transfers):
@@ -5207,11 +5221,14 @@ def _build_transfer_route_single_hit_legacy(
     immediate.sort(key=lambda item: item[0], reverse=True)
     # Replanning the full future route is far more expensive than weekly XI
     # scoring; reserve it for the strongest immediate GW candidates.
-    for immediate_gain, rec, trial in immediate[:5]:
-        candidate_route = copy.deepcopy(no_hit_route)
-        candidate_first = candidate_route[0]
+    paid_candidates = immediate[:5]
+    for candidate_idx, (immediate_gain, rec, trial) in enumerate(paid_candidates):
+        if progress_callback is not None:
+            progress_callback(candidate_idx, len(paid_candidates), gw, "hit_rotation")
+        candidate_first = dict(first, transfers=[dict(t) for t in first["transfers"]])
         hit_cost = float(hit_cost_points)
-        candidate_first["squad"] = [dict(p) for p in trial]
+        candidate_first["squad"] = list(trial)
+        candidate_first["bank_after"] = rec["new_bank"]
         candidate_first["transfers"].append({
             "out": rec["out"], "in": rec["in"],
             "gain": float(rec.get("gain", 0.0) or 0.0),
@@ -5233,6 +5250,7 @@ def _build_transfer_route_single_hit_legacy(
         )
         # Rerun remaining weeks from the paid-transfer squad, preserving the
         # genuine FT balance. Do not reuse the no-hit future route unchanged.
+        tail = []
         if len(target_gws) > 1:
             tail = _build_transfer_route_core(
                 **{k: v for k, v in common.items() if k not in ("starting_squad", "starting_bank_m", "progress_callback") and k != "target_gws"},
@@ -5242,13 +5260,13 @@ def _build_transfer_route_single_hit_legacy(
                 target_gws=list(target_gws)[1:],
                 progress_callback=None,
             )
-            candidate_route = [candidate_first] + tail
-        advantage = xi_route_total(candidate_route) - xi_route_total(no_hit_route)
+        candidate_route = [candidate_first] + tail
+        advantage = xi_route_total(candidate_route) - no_hit_total
         if advantage > best_advantage + 1e-8:
             best_route, best_advantage = candidate_route, advantage
 
     if package_candidate_route is not None:
-        package_advantage = xi_route_total(package_candidate_route) - xi_route_total(no_hit_route)
+        package_advantage = xi_route_total(package_candidate_route) - no_hit_total
         # Same objective, same hit accounting as the individual paid candidates.
         if package_advantage > best_advantage + 1e-8:
             best_route, best_advantage = package_candidate_route, package_advantage
@@ -5468,6 +5486,8 @@ def build_transfer_route(
     # Do not reuse the reference's GW10+ route: the reference had only one FT.
     # This also avoids inventing or losing any banked FTs after GW9.
     if len(horizon)>1:
+        if progress_callback is not None:
+            progress_callback(0, len(horizon) - 1, horizon[1], "finalizing")
         tail = _build_transfer_route_core(
             starting_squad=first['squad'], pool=pool,
             target_gws=horizon[1:], starting_bank_m=float(first['bank_after']),
@@ -7770,6 +7790,14 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                     progress_text.caption("Paid-upgrade comparison completed")
                     progress_bar.progress(99)
                     return
+                if phase == "hit_rotation":
+                    progress_text.caption(f"Checking rotation after paid upgrade {completed + 1}/{total}…")
+                    progress_bar.progress(90 + round(pct * 0.08))
+                    return
+                if phase == "finalizing":
+                    progress_text.caption(f"Finalizing the remaining {total} gameweeks…")
+                    progress_bar.progress(99)
+                    return
                 if phase == "completed":
                     label = f"Base transfer route: GW{gw} complete ({completed}/{total})"
                 else:
@@ -7777,7 +7805,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                 progress_text.caption(label)
                 progress_bar.progress(min(90, round(pct * 0.9)) if effective_max_hits else pct)
 
-        with st.spinner(f'Planning transfers across {len(target_gws)} gameweeks…', show_time=True):
+        with st.spinner(f'Planning transfers across {len(target_gws)} gameweeks…', show_time=True), reuse_weekly_lineup_signals():
             route = build_transfer_route(
                 my_squad,
                 players,

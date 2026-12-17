@@ -1,6 +1,7 @@
 """Display-only fixture probabilities shared by Predictions and History."""
 
 import math
+import re
 
 
 def _number(value):
@@ -14,6 +15,18 @@ def _number(value):
 def percent(value):
     number = _number(value)
     return f'{number:.1f}%' if number is not None and 0 <= number <= 100 else '—'
+
+
+def published_fixture_score(fixture):
+    """Return the single scoreline and probability used by the fixture card."""
+    for score_key, probability_key in (
+        ('final_predicted_score', 'final_confidence'),
+        ('most_likely_score', 'most_likely_prob'),
+    ):
+        match = re.fullmatch(r'\s*(\d+)\s*[-–:]\s*(\d+)\s*', str(fixture.get(score_key, '')))
+        if match:
+            return (int(match[1]), int(match[2])), fixture.get(probability_key)
+    return None, None
 
 
 def most_likely_exact_score(prediction):

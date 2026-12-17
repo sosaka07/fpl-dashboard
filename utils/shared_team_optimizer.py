@@ -6,6 +6,8 @@ pages resolve the same optimal 15 for the same prediction snapshot and horizon.
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from itertools import combinations
 from pathlib import Path
 import numpy as np
@@ -16,6 +18,29 @@ from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
 OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v50_position_matchups'
+
+_lineup_signals = ContextVar("lineup_signals", default=None)
+
+
+@contextmanager
+def reuse_weekly_lineup_signals():
+    """Reuse immutable forecast evidence within one transfer-route build."""
+    token = _lineup_signals.set({})
+    try:
+        yield
+    finally:
+        _lineup_signals.reset(token)
+
+
+def _lineup_signal(function, player, gw):
+    cache = _lineup_signals.get()
+    if cache is None:
+        return function(player, gw)
+    key = (function, id(player), gw)
+    if key not in cache:
+        # Keep the player object alive so a different record cannot reuse its id.
+        cache[key] = (player, function(player, gw))
+    return cache[key][1]
 
 # [KEYWORD: BOUNDED_MANAGER_PREFERENCE] Decision preferences, not calibrated
 # points. No names, clubs or formations are prescribed. Protect the raw XI +
@@ -168,9 +193,15 @@ def player_selection_evidence(player, pool, gws):
 
 def close_call_selection_values(players, gw):
     """Reorder existing preference values only inside same-position 0.10 xP groups."""
-    values = {id(p): player_gw_xp(p, gw) + involvement_selection_bonus(p, gw) for p in players}
+    values = {id(p): player_gw_xp(p, gw) + _lineup_signal(involvement_selection_bonus, p, gw) for p in players}
     evidence = []
-    records = defensive_records()
+    cache = _lineup_signals.get()
+    if cache is None:
+        records = defensive_records()
+    else:
+        if defensive_records not in cache:
+            cache[defensive_records] = defensive_records()
+        records = cache[defensive_records]
     for position in (1, 2, 3, 4):
         remaining = sorted((p for p in players if p.get('element_type') == position
                             and player_gw_xp(p, gw) >= 1 and _fh_float(p.get('expected_minutes')) >= 45
@@ -257,7 +288,7 @@ def choose_model_captain(xi,gw,*,minimum_raw=None):
     eligible=[p for p in xi if player_gw_xp(p,gw)>=highest-CAPTAIN_NEAR_TIE_XP-1e-9
               and (minimum_raw is None or player_gw_xp(p,gw)>=minimum_raw-1e-9)]
     if not eligible:eligible=list(xi)
-    return max(eligible,key=lambda p:(player_gw_xp(p,gw)+captain_selection_bonus(p,gw),
+    return max(eligible,key=lambda p:(player_gw_xp(p,gw)+_lineup_signal(captain_selection_bonus,p,gw),
                                      player_gw_xp(p,gw),str(p.get('id'))))
 
 
@@ -3269,7 +3300,7 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     # once per squad instead of rereading history for every combination.
     raw_xp={id(p):player_gw_xp(p,gw) for p in squad}
     xi_values, close_evidence = close_call_selection_values(squad, gw)
-    captain_values={id(p):raw_xp[id(p)]+captain_selection_bonus(p,gw) for p in squad}
+    captain_values={id(p):raw_xp[id(p)]+_lineup_signal(captain_selection_bonus,p,gw) for p in squad}
     def xi_utility(p):
         return xi_values[id(p)]
 
@@ -3331,14 +3362,32 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     # Apply the existing maximum-base-xP filter before calculating captain and
     # tie-break utilities. Those utilities cannot rescue a lineup discarded by
     # that filter. Enumerate in the same order and retain the same 1e-9 ties.
+    # Precompute the positional groups once. A lineup outside the bounded
+    # matchup-swap band cannot affect either the initial XI or the final swap.
+    group_scores = {
+        (position, count): [(group, sum(raw_xp[id(p)] for p in group))
+                            for group in combinations(players, count)]
+        for position, players, counts in ((0, defs, (3, 4, 5)),
+                                          (1, mids, (2, 3, 4, 5)),
+                                          (2, fwds, (1, 2, 3)))
+        for count in counts
+    }
+    best_group = {key: max(score for _, score in groups) for key, groups in group_scores.items()}
+    keeper_xp = raw_xp[id(starting_gkp)]
+    max_base = max((keeper_xp + sum(best_group[i, count] for i, count in enumerate(formation))
+                    for formation in formations), default=0.0)
+    minimum_candidate = max_base - MATCHUP_XP_BAND - 1e-8
     raw_candidates = []
     for d_count, m_count, f_count in formations:
-        for d_group in combinations(defs, d_count):
-            for m_group in combinations(mids, m_count):
-                for f_group in combinations(fwds, f_count):
+        formation = f'{d_count}-{m_count}-{f_count}'
+        for d_group, d_score in group_scores[0, d_count]:
+            for m_group, m_score in group_scores[1, m_count]:
+                for f_group, f_score in group_scores[2, f_count]:
+                    if keeper_xp + d_score + m_score + f_score < minimum_candidate:
+                        continue
                     xi = [starting_gkp, *d_group, *m_group, *f_group]
-                    raw=sum(raw_xp[id(p)] for p in xi)
-                    raw_candidates.append((xi, f'{d_count}-{m_count}-{f_count}', raw))
+                    raw = sum(raw_xp[id(p)] for p in xi)
+                    raw_candidates.append((xi, formation, raw))
     highest_base = max((row[2] for row in raw_candidates), default=0.)
     evaluated = []
     for xi, formation, raw in raw_candidates:
@@ -3378,7 +3427,7 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
             for p in row[1]:
                 pid = p.get('id')
                 if pid not in risk_cache:
-                    risk_cache[pid] = weekly_risk_metrics(p, gw)
+                    risk_cache[pid] = _lineup_signal(weekly_risk_metrics, p, gw)
                 metrics = risk_cache[pid]
                 p90 += float(metrics.get('ceiling_p90', 0))
                 p5 += float(metrics.get('chance_5_plus', 0))

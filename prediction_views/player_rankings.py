@@ -135,13 +135,18 @@ def render_player_rankings(
     if not player_filtered_df.empty:
         display_df = player_filtered_df[desired_cols].copy()
 
-        display_df['team_venue'] = player_filtered_df.apply(
-            lambda row: format_fdr_badge(
-                str(row.get('team_display', row.get('team_venue', 'N/A'))).replace(" (H)", "").replace(" (A)", "").strip(),
-                displayed_fixture_rating(row, opponent=False)
-            ),
-            axis=1
-        )
+        def format_team_badge(row):
+            label = str(row.get('team_display', row.get('team_venue', 'N/A')))
+            label = label.removesuffix(" (H)").removesuffix(" (A)").strip()
+            fixtures = row.get('upcoming_fixtures')
+            gw = safe_num(row.get('next_gameweek'))
+            fixture = fixtures.get(f'GW{int(gw)}', {}) if isinstance(fixtures, dict) and 1 <= gw <= 38 else {}
+            rating = safe_num(fixture.get('opponent_fdr'), safe_num(row.get('fdr')))
+            if rating in (1, 2, 3, 4, 5):
+                return format_fdr_badge(label, rating, decimals=0)
+            return html.escape(label)
+
+        display_df['team_venue'] = player_filtered_df.apply(format_team_badge, axis=1)
 
         def format_opponent_badge(row):
             opp_name = str(row.get('opponent_team', 'N/A'))

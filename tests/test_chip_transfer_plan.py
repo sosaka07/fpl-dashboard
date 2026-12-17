@@ -2,6 +2,7 @@ import unittest
 import copy
 import ast
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from utils.chip_transfer_plan import build_chip_transfer_plan, owned_transfer_evidence, owned_repair_package
 
@@ -34,6 +35,41 @@ class ChipPlanTests(unittest.TestCase):
 
 
 class OwnedSquadRepairTests(unittest.TestCase):
+    def test_five_week_route_checks_resale_without_ft_cap_package(self):
+        tree = ast.parse(Path("pages/2_Transfers.py").read_text(encoding="utf8"))
+        names = {"_build_transfer_route_core", "_lineup_window_score", "apply_transfer"}
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+        original, purchase, replacement = (
+            {"id": 1, "web_name": "Original", "xp": 4.0},
+            {"id": 2, "web_name": "Purchase", "xp": 5.0},
+            {"id": 3, "web_name": "Replacement", "xp": 5.5},
+        )
+
+        def recommend(squad, pool, bank, gws, **kwargs):
+            incoming = {16: purchase, 17: replacement}.get(gws[0])
+            return {"out": squad[0], "in": incoming, "new_bank": bank - 0.1} if incoming else None
+
+        env = {
+            "st": SimpleNamespace(session_state={}),
+            "_execution_window": list,
+            "best_gameweek_lineup": lambda squad, *_: {"total_xp": squad[0]["xp"]},
+            "free_transfer_required_gain": lambda *args, **kwargs: 0.4,
+            "best_one_transfer": recommend,
+            "player_key": lambda p: p["id"],
+            "get_position_id": lambda p: 2,
+            "_full_horizon_gain_for_move": lambda before, after, gws: after[0]["xp"] - before[0]["xp"],
+        }
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), "transfer_core", "exec"), env)
+        build = env["_build_transfer_route_core"]
+        full = build([original], [original, purchase, replacement], [16, 17, 18, 19, 20], starting_bank_m=1)
+        first_only = build([original], [original, purchase, replacement], [16, 17, 18, 19, 20],
+                           starting_bank_m=1, first_week_only=True)
+        self.assertEqual(first_only, full[:1])
+        self.assertEqual(full[0]["squad"], [purchase])
+        self.assertEqual(full[1]["action"], "ROLL")
+        self.assertEqual(full[1]["squad"], [purchase])
+        self.assertEqual(full[1]["bank_after"], full[0]["bank_after"])
+
     def test_favourable_fixture_protects_proven_attacker_with_underlying_threat(self):
         p = self.player(1, 3, 69, 4.9, minutes=74, points=81, blanks=True)
         p.update(dynamic_opponent_fdr_by_gw={"GW13": 1.97}, fixture_team_xg=2.2,
