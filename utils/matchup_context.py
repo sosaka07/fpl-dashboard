@@ -1,10 +1,107 @@
 """Cached venue evidence and close-call context; never modifies forecast xP."""
 import json
 import math
-from collections import Counter
+from collections import Counter, defaultdict
+from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 from dynamic_fdr import normalize_team_name
+from utils.prediction_archive import gameweek_cutoff, utc_time
+
+FPL_POSITION_LABELS = {"GKP": "goalkeepers", "DEF": "defenders", "MID": "midfielders", "FWD": "forwards"}
+
+
+def displayed_fixture_rating(player, *, opponent=True):
+    """Read the same current-GW Dynamic FDR available to the forecast."""
+    dynamic_key = "dynamic_opponent_fdr_by_gw" if opponent else "dynamic_team_fdr_by_gw"
+    legacy_key = "team_fdr" if opponent else "fdr"
+    ratings = player.get(dynamic_key)
+    try:
+        gw = int(player.get("next_gameweek"))
+    except (ValueError, TypeError, OverflowError):
+        gw = None
+    rating = ratings.get(f"GW{gw}") if isinstance(ratings, dict) else None
+    for value in (rating, player.get(legacy_key), player.get("fdr")):
+        try:
+            value = float(value)
+        except (ValueError, TypeError):
+            continue
+        if math.isfinite(value) and 1 <= value <= 5:
+            return value
+    return 3.
+
+
+@lru_cache(maxsize=16)
+def _venue_matchups(root, before_gw, stamps):
+    fixtures = json.loads((root / "fixture_prediction_history.json").read_bytes())
+    events = json.loads((root / "fpl_live_event_history_26_27.json").read_bytes())
+    cutoff = gameweek_cutoff(fixtures.get(str(before_gw), {}))
+    # Upcoming weeks can lack an actual kickoff. Completed earlier, dated matches
+    # are still available, but a known archived cutoff always takes precedence.
+    samples = {}
+    for key, bucket in fixtures.items():
+        if not key.isdigit() or int(key) >= before_gw:
+            continue
+        for row in bucket.values():
+            actual = row.get("actual") or {}
+            kickoff = utc_time(actual.get("kickoff_time"))
+            fid = actual.get("fixture_id")
+            if not actual.get("finished") or not kickoff or fid is None:
+                continue
+            if cutoff and kickoff + timedelta(hours=3) >= cutoff:
+                continue
+            samples[key, fid] = actual
+    matches = defaultdict(list)
+    for key, bucket in events.items():
+        for player in bucket.values():
+            if player.get("event_complete"):
+                matches[key, player.get("fixture_id")].append(player)
+    totals = defaultdict(lambda: [0, 0, 0.0])
+    for match_key, actual in samples.items():
+        for attacking_home in (True, False):
+            side = [p for p in matches[match_key] if p.get("was_home") is attacking_home]
+            if sum(float((p.get("stats") or {}).get("minutes") or 0) for p in side) < 850:
+                continue
+            team = normalize_team_name(actual["home_team" if attacking_home else "away_team"])
+            opponent = normalize_team_name(actual["away_team" if attacking_home else "home_team"])
+            for position in (*FPL_POSITION_LABELS, "TEAM"):
+                players = [p["stats"] for p in side if (p.get("stats") or {}).get("minutes")
+                           and (position == "TEAM" or p.get("position") == position)]
+                if any(s.get("expected_goals") is None for s in players):
+                    continue
+                key = ((team, attacking_home, position) if position == "TEAM"
+                       else (opponent, not attacking_home, position))
+                row = totals[key]
+                row[0] += 1
+                row[1] += sum(int(s.get("goals_scored") or 0) for s in players)
+                row[2] += sum(float(s["expected_goals"]) for s in players)
+    return dict(totals)
+
+
+def venue_position_matchup(opponent, before_gw, opponent_home, position, root=Path(".")):
+    """Earlier venue results: xG conceded to a position, or team xG created."""
+    root = Path(root).resolve()
+    try:
+        stamps = tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in (
+            root / "fixture_prediction_history.json", root / "fpl_live_event_history_26_27.json"
+        ))
+        return _venue_matchups(root, int(before_gw), stamps).get(
+            (normalize_team_name(opponent), opponent_home, position)
+        )
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def forward_matchup(opponent, before_gw, opponent_home, root=Path(".")):
+    return venue_position_matchup(opponent, before_gw, opponent_home, "FWD", root)
+
+
+def opponent_position_summary(opponent, before_gw, opponent_home, root=Path(".")):
+    """Completed venue sample for every registered position on the opposing side."""
+    return {
+        position: sample for position in FPL_POSITION_LABELS
+        if (sample := venue_position_matchup(opponent, before_gw, opponent_home, position, root))
+    }
 
 
 @lru_cache(maxsize=8)
@@ -142,13 +239,25 @@ def player_context(player, gw, root=Path('.')):
     own = team_record(records, team, gw, home)
     other = team_record(records, opp, gw, not home)
     recent = team_record(records, team, gw, last=5)
+    opponent_recent = team_record(records, opp, gw, last=5)
     if not own['played'] or not other['played']:
         return ''
     venue = 'home' if home else 'away'
     opponent_venue = 'away' if home else 'home'
+    position = str(player.get("position") or
+                   {1: "GKP", 2: "DEF", 3: "MID", 4: "FWD"}.get(player.get("element_type"), ""))
+    positional = venue_position_matchup(opp, gw, not home, position, root) if position in FPL_POSITION_LABELS else None
+    position_note = ""
+    if positional:
+        games, goals, xg = positional
+        position_note = (
+            f" Listed {FPL_POSITION_LABELS[position]} scored {goals} goals from {xg:.2f} xG "
+            f"in {games} matches against {opp} {opponent_venue}."
+        )
     return (f"Venue evidence before GW{gw}: {team} {venue}, {own['played']} matches, "
             f"{own['gf']} scored/{own['ga']} conceded; {opp} {opponent_venue}, "
-            f"{other['played']} matches, {other['ga']} conceded, {other['cs']} clean sheets. "
-            f"{team}'s last {recent['played']} overall: {recent['wins']} wins, "
-            f"{recent['gf']} scored/{recent['ga']} conceded. "
-            'Small samples; opponent strength varies. These are observations, not additional scoring adjustments.')
+            f"{other['played']} matches, {other['ga']} conceded, {other['cs']} clean sheets."
+            f"{position_note} In their last {recent['played']} overall, {team} won {recent['wins']} "
+            f"and conceded {recent['ga']:.0f}. In their last {opponent_recent['played']}, {opp} won "
+            f"{opponent_recent['wins']}, conceded {opponent_recent['ga']:.0f} and kept "
+            f"{opponent_recent['cs']} clean sheets.")

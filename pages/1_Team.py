@@ -3232,17 +3232,22 @@ def evaluate_fixed_user_squad(players, locked_player_ids, target_gws):
     if not gws:
         return None, "No selected Gameweeks to evaluate."
 
-    weekly_xi_ids, weekly_captain_ids = {}, {}
+    from utils.shared_team_optimizer import weekly_lineup_projection
+
+    weekly_xi_ids, weekly_captain_ids, weekly_selection_reasons = {}, {}, {}
     total_xp = 0.0
     captain_bonus_xp = 0.0
     initial_xi, initial_bench, initial_formation = [], [], ""
 
     for index, gw in enumerate(gws):
-        xi, bench, formation, base_xp = choose_best_weekly_xi(squad, gw)
-        if len(xi) != 11 or len(bench) != 4:
+        lineup = weekly_lineup_projection(squad, gw)
+        if lineup is None or len(lineup["bench"]) != 4:
             return None, f"No legal starting XI could be selected for GW{gw}."
-
+        xi, bench = lineup["xi"], lineup["bench"]
+        formation, base_xp = lineup["formation"], lineup["base_xp"]
         captain = max(xi, key=lambda p: player_gw_xp(p, gw))
+        if lineup["selection_reason"]:
+            weekly_selection_reasons[f"GW{gw}"] = lineup["selection_reason"]
         weekly_xi_ids[f"GW{gw}"] = [p.get("id") for p in xi]
         weekly_captain_ids[f"GW{gw}"] = captain.get("id")
         total_xp += base_xp
@@ -3262,6 +3267,7 @@ def evaluate_fixed_user_squad(players, locked_player_ids, target_gws):
         "squad": squad,
         "weekly_xi_ids": weekly_xi_ids,
         "weekly_captain_ids": weekly_captain_ids,
+        "weekly_selection_reasons": weekly_selection_reasons,
         "optimization_method": "fixed_user_squad_weekly_xi_raw_xp_v1",
         "planned_chip_schedule": {},
     }, None
@@ -7797,6 +7803,37 @@ if squad_data:
             captain_key=primary_c_key,
             vice_key=primary_vc_key,
         )
+        reasons = squad_data.get("weekly_selection_reasons") or {}
+        with st.expander("Team selection reasons", expanded=False):
+            if not custom_active:
+                for gw in target_gws:
+                    reason = reasons.get(f"GW{gw}")
+                    if reason:
+                        st.write(f"**GW{gw}** · {reason}")
+            from utils.captaincy_decisions import ranked
+
+            options = active_xi + active_bench
+            captain_index = next(
+                (i for i, p in enumerate(options) if lineup_player_key(p) == primary_c_key), 0
+            )
+            index = st.selectbox(
+                f"GW{primary_gw} player",
+                range(len(options)),
+                index=captain_index,
+                format_func=lambda i: f"{options[i]['web_name']} · {'XI' if i < len(active_xi) else 'Bench'}",
+                key=f"selection_reason_player_{primary_gw}",
+            )
+            selected = options[index]
+            assessment = ranked([selected], primary_gw, limit=1)
+            if assessment:
+                row = assessment[0]
+                label = "Captain" if lineup_player_key(selected) == primary_c_key else "Selection"
+                st.write(f"**{label} · {row['xp']:.2f} xP**")
+                st.write(row["why"])
+                if row["matchup_context"]:
+                    st.caption(row["matchup_context"])
+                if row["why_not"]:
+                    st.caption(f"Risk · {row['why_not']}")
 
         current_squad = active_xi + active_bench
 

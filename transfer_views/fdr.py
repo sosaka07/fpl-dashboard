@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import streamlit as st
+from utils.matchup_context import FPL_POSITION_LABELS, completed_results, opponent_position_summary, team_record
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -350,5 +351,26 @@ def render_fdr_page(gameweeks):
         st.caption('Sorted by fewest predicted goals conceded. GW cells show expected goals conceded (xGC) and clean-sheet probability (CS%); cell color still represents fixture difficulty.')
     st.iframe(_interactive_table(rows, horizon, mode), height=525)
     st.caption('Deep green = strong matchup advantage; pale green = slight advantage; grey = balanced; peach/pink/red = progressively harder. Team H/A badges are own strength; REL. FDR is relative ease averaged over the chosen horizon. Original fixture FDR remains in the pipeline JSON.')
+    with st.expander(f"Opponent matchup evidence before GW{start}", expanded=False):
+        opponent = st.selectbox("Opponent", sorted(data), key="fdr_evidence_opponent")
+        venue = st.selectbox("Opponent venue", ["Away", "Home"], key="fdr_evidence_venue")
+        home = venue == "Home"
+        record = team_record(completed_results(ROOT), opponent, start, home)
+        if record["played"]:
+            st.write(
+                f"**{opponent} {venue.lower()}** · {record['played']} matches · "
+                f"{record['ga']:.0f} goals conceded · {record['cs']} clean sheets"
+            )
+        samples = opponent_position_summary(opponent, start, home, ROOT)
+        if samples:
+            st.dataframe([
+                {"Opposing position": FPL_POSITION_LABELS[pos].capitalize(), "Matches": games,
+                 "Goals scored": goals, "xG": round(xg, 2), "xG per match": round(xg / games, 2)}
+                for pos, (games, goals, xg) in sorted(samples.items(),
+                    key=lambda item: (-item[1][2] / item[1][0], item[0]))
+            ], hide_index=True, width="stretch")
+            st.caption("Positions use the FPL register. The venue sample covers completed matches with player xG records.")
+        else:
+            st.info("No completed player-position sample is available for this venue.")
     with st.expander('Team attacking and defensive totals', expanded=False):
         st.iframe(_interactive_table(rows, horizon, mode, summary=True), height=440)

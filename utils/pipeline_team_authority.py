@@ -36,7 +36,8 @@ def build_shared_optimal_squad():
         'vice_captain_id': vice['id'], 'vice_captain_name': vice.get('web_name'),
         'optimization_method': result['optimization_method'],
         'optimization_audit': result.get('optimization_audit',{}),
-        'selection_policy_note': 'Bounded involvement preference; close same-position calls use minutes, repeatable xGI and position-specific opponent context. Published xP is unchanged; totals use the selected captain.',
+        'selection_policy_note': 'A close attacking matchup can decide the last XI slot. Totals use published player points and the selected captain.',
+        'selection_reason': result.get('weekly_selection_reasons', {}).get(f'GW{gw}', ''),
         'source_gameweek': gw, 'source': 'utils.shared_team_optimizer',
     }
     _atomic_write_text(root / 'fpl_optimal_team.json', json.dumps(output, ensure_ascii=False, indent=2))

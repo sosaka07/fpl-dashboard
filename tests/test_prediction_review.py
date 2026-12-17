@@ -289,6 +289,19 @@ class ReviewTests(unittest.TestCase):
 
 
 class VenueTests(unittest.TestCase):
+    def test_badges_prefer_the_current_dynamic_fixture_rating(self):
+        from utils.matchup_context import displayed_fixture_rating
+
+        player = {
+            "next_gameweek": 16, "team_fdr": 2, "fdr": 5,
+            "dynamic_opponent_fdr_by_gw": {"GW16": 3.343, "GW17": 2.0},
+            "dynamic_team_fdr_by_gw": {"GW16": 4.686},
+        }
+        self.assertEqual(displayed_fixture_rating(player), 3.343)
+        self.assertEqual(displayed_fixture_rating(player, opponent=False), 4.686)
+        player["dynamic_opponent_fdr_by_gw"]["GW16"] = float("nan")
+        self.assertEqual(displayed_fixture_rating(player), 2)
+
     def test_candidate_neutrality_and_effect_bounds(self):
         from models.fixture_strength import predict_rates
         from models.fixture_venue import adjusted_rates, venue_model, fit_venue_effects

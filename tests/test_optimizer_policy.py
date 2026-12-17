@@ -13,6 +13,53 @@ from utils.matchup_context import opponent_defence, defensive_records
 
 
 class CloseCallSelectionTests(unittest.TestCase):
+    def test_close_forward_swap_requires_matchup_evidence_and_respects_xp_band(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        squad = []
+        for position, values in ((1, [4, 2]), (2, [5, 5, 5, 3, 3]),
+                                 (3, [6, 6, 6, 6, 4.81]), (4, [8, 6, 4.58])):
+            for xp in values:
+                player = self.player(len(squad) + 1, xp=xp)
+                player["element_type"] = position
+                squad.append(player)
+        midfield, forward = squad[11], squad[-1]
+        midfield.update(fixture_team_xg=1.45, predicted_xg=.34, predicted_xa=.22)
+        forward.update(fixture_team_xg=2.24, predicted_xg=.47, predicted_xa=.11)
+
+        with patch("utils.shared_team_optimizer.forward_matchup", return_value=None):
+            raw = weekly_lineup_projection(squad, 13)
+        self.assertIn(midfield, raw["xi"])
+
+        with patch("utils.shared_team_optimizer.forward_matchup", return_value=(7, 6, 3.68)):
+            trial = weekly_lineup_projection(squad, 13)
+            self.assertIn(forward, trial["xi"])
+            self.assertNotIn(midfield, trial["xi"])
+            self.assertEqual(trial["captain"], raw["captain"])
+            self.assertAlmostEqual(raw["total_xp"] - trial["total_xp"], .23)
+            self.assertIn("6 goals from 3.68 xG", trial["selection_reason"])
+            self.assertEqual(trial["formation"], "3-4-3")
+            forward["predicted_xp_by_gw"]["GW13"] = 4.55
+            self.assertIn(midfield, weekly_lineup_projection(squad, 13)["xi"])
+
+    def test_close_keeper_swap_uses_clean_sheet_evidence_and_keeps_one_keeper(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        squad = []
+        for position, values in ((1, [4.6, 4.4]), (2, [5, 5, 5, 3, 3]),
+                                 (3, [6, 6, 6, 6, 5]), (4, [8, 6, 4])):
+            for xp in values:
+                player = self.player(len(squad) + 1, xp=xp)
+                player["element_type"] = position
+                squad.append(player)
+        starter, reserve = squad[:2]
+        starter.update(fixture_cs_prob=28, fixture_opponent_xg=1.45)
+        reserve.update(fixture_cs_prob=44, fixture_opponent_xg=.95)
+        with patch("utils.shared_team_optimizer.venue_position_matchup", return_value=(6, 5, 6.)):
+            result = weekly_lineup_projection(squad, 13)
+        self.assertIn(reserve, result["xi"])
+        self.assertEqual(result["bench"][0], starter)
+        self.assertEqual(sum(p["element_type"] == 1 for p in result["xi"]), 1)
+        self.assertIn("Clean-sheet chance 44% vs 28%", result["selection_reason"])
+
     def player(self, pid, xp=5., minutes=80., rates=(.3, .3, .3, .3, .3), opponent='Weak'):
         return dict(id=pid, web_name=str(pid), element_type=3, expected_minutes=minutes,
                     next_gameweek=13, predicted_xp_by_gw={'GW13': xp},

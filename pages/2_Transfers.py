@@ -24,7 +24,10 @@ import streamlit.components.v1 as components
 from utils.ui import load_css, render_neo_table, render_mobile_bottom_dock, render_page_logo
 from utils.model_target_registry import load_model_optimal_target, save_model_optimal_target
 from utils.shared_team_optimizer import compute_model_optimal_target, OPTIMIZER_POLICY_VERSION
-from utils.chip_transfer_plan import build_chip_transfer_plan, owned_transfer_evidence, owned_repair_package
+from utils.chip_transfer_plan import (
+    CURRENT_GW_PROTECTION_TOLERANCE, build_chip_transfer_plan,
+    owned_transfer_evidence, owned_repair_package,
+)
 
 
 st.set_page_config(
@@ -1194,6 +1197,8 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
         fpl_form = 0.0
 
     status_label = transfer_availability_display(player)
+    evidence = owned_transfer_evidence(player, pool, gws) if gws else {}
+    fixture_hold = bool(evidence.get("fixture_hold"))
     sell = False
     sell_reason = None
 
@@ -1221,6 +1226,7 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
     elif (
         priority >= 1.45
         and gain_per_gw >= 0.10
+        and not fixture_hold
         and (not healthy_role_fixture_shield or material_upgrade)
     ):
         sell = True
@@ -1231,6 +1237,7 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
         and consecutive_blanks >= 2
         and near_fdr >= 3.0
         and gain_per_gw >= 0.10
+        and not fixture_hold
     ):
         sell = True
         sell_reason = f"{consecutive_blanks} straight blanks + difficult run"
@@ -1263,6 +1270,20 @@ def squad_decision_classification(player, squad, pool, bank_m, gws):
         monitor_signals.append("affordable upgrade close")
     if priority >= 0.70:
         monitor_signals.append("sell pressure rising")
+
+    if monitor_signals and fixture_hold:
+        reason = "Keep for the upcoming fixture. Strong season rank and favourable matchup."
+        if evidence.get("matchup_reason"):
+            reason = f"Keep for the upcoming fixture. {evidence['matchup_reason']}"
+        return {
+            "decision": "KEEP", "player": player, "horizon_xp": horizon_xp,
+            "reason": reason,
+            "replacement": replacement.get("web_name", "") if replacement else "—",
+            "replacement_gain": replacement_gain,
+            "squad_role": squad_role,
+            "role_context": role_ctx,
+            "fixture_hold": True,
+        }
 
     if monitor_signals:
         return {
@@ -3625,6 +3646,7 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
     """Return legal one-transfer candidates using horizon score + weak-slot ordering."""
     candidates = []
     excluded_out_keys = set(excluded_out_keys or [])
+    current_before = None
 
     for player_out in squad:
         if player_key(player_out) in excluded_out_keys:
@@ -3651,6 +3673,10 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
         decision_tier, decision_label = planner_owned_decision_tier(
             player_out, squad, pool, bank_m, gws
         )
+        fixture_hold = (
+            decision_label != "SELL" and bool(gws)
+            and owned_transfer_evidence(player_out, pool, gws)["fixture_hold"]
+        )
         role_ctx = squad_role_context(player_out, squad, gws)
 
         for rec in replacements:
@@ -3658,6 +3684,13 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
             if gain < min_gain:
                 urgent_floor = max(0.50, float(min_gain) - 0.75)
                 if not (flagged_urgent and gain >= urgent_floor):
+                    continue
+            if fixture_hold:
+                if current_before is None:
+                    current_before = fixed_squad_horizon_objective(squad, gws[:1])
+                swapped = apply_transfer(squad, player_out, rec["player"])
+                immediate_gain = fixed_squad_horizon_objective(swapped, gws[:1]) - current_before
+                if immediate_gain <= CURRENT_GW_PROTECTION_TOLERANCE + 1e-9:
                     continue
             candidates.append({
                 "out": player_out,
@@ -3735,7 +3768,6 @@ def _single_transfer_candidates(squad, pool, bank_m, gws, min_gain=0.35, per_out
     return candidates
 
 
-CURRENT_GW_PROTECTION_TOLERANCE = 0.50
 CURRENT_GW_PROTECTION_PENALTY = 1.50
 
 # A long-horizon route should not rush a healthy, nailed, in-form owned asset out
@@ -5078,6 +5110,8 @@ def _build_transfer_route_single_hit_legacy(
         out_key = player_key(outgoing)
         if out_key in already_bought or out_key in already_sold:
             continue
+        fixture_hold = owned_transfer_evidence(outgoing, pool, [gw])["fixture_hold"]
+        minimum_gain = CURRENT_GW_PROTECTION_TOLERANCE if fixture_hold else 0.25
         for incoming in ranked_incoming.get(get_position_id(outgoing), {}).values():
             in_key = player_key(incoming)
             if in_key in already_bought or in_key in already_sold:
@@ -5097,7 +5131,7 @@ def _build_transfer_route_single_hit_legacy(
             immediate_gain = new_xi - base_score
             # GW gain is a filter for relevance, not a requirement to repay
             # an entire hit instantly: the subsequent route must still repay it.
-            if immediate_gain <= 0.25:
+            if immediate_gain <= minimum_gain + 1e-9:
                 continue
             rec = {
                 "out": outgoing, "in": incoming,
@@ -5245,6 +5279,8 @@ def _next_immediate_paid_upgrade(squad, pool, gw, bank_m, bought_keys, sold_keys
     for out in squad:
         if player_key(out) in bought_keys or player_key(out) in sold_keys:
             continue
+        fixture_hold = owned_transfer_evidence(out, pool, [gw])["fixture_hold"]
+        minimum_gain = CURRENT_GW_PROTECTION_TOLERANCE if fixture_hold else 0.25
         for inc in ranked_incoming.get(get_position_id(out), {}).values():
             if player_key(inc) in bought_keys or player_key(inc) in sold_keys:
                 continue
@@ -5252,7 +5288,7 @@ def _next_immediate_paid_upgrade(squad, pool, gw, bank_m, bought_keys, sold_keys
                 continue
             trial = apply_transfer(squad, out, inc)
             gain = float(best_gameweek_lineup(trial, gw, [gw])["total_xp"]) - start
-            if gain <= 0.25:
+            if gain <= minimum_gain + 1e-9:
                 continue
             # Primary priority: maximum immediate XI improvement. Price is a small tie break.
             key = (round(gain, 6), round(float(bank_m + get_cost_m(out) - get_cost_m(inc)), 6), str(player_key(inc)))
@@ -8063,6 +8099,8 @@ if route and signature == current_signature:
                     + '</div>',
                     unsafe_allow_html=True,
                 )
+                if lineup.get("selection_reason"):
+                    st.caption(lineup["selection_reason"])
 
             if idx < len(route) - 1:
                 st.divider()

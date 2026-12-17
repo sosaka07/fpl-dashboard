@@ -44,9 +44,11 @@ def _position_id(player):
 
 
 def _is_fully_available(player):
-    """Return whether the player is fully available. Used for display/context only."""
+    """Return whether the player is eligible for a Buy recommendation."""
     status = str(player.get("status", "a") or "a").lower()
-    chance = player.get("chance_of_playing_this_round")
+    chance = player.get("chance_of_playing_next_round")
+    if chance is None and player.get("availability_chance") is None:
+        chance = player.get("chance_of_playing_this_round")
     avail_chance = player.get("availability_chance")
 
     if status != "a":
@@ -618,7 +620,7 @@ def _planner_aligned_buckets(
                 continue
             # KEEP is effectively a player you would be happy to own; HOLD is monitor.
             if label == "KEEP":
-                aligned["BUY"].append(row)
+                aligned["MONITOR" if d.get("fixture_hold") else "BUY"].append(row)
             else:
                 aligned["MONITOR"].append(row)
             continue
@@ -637,7 +639,8 @@ def _planner_aligned_buckets(
         # player Team actually selects cannot simultaneously be labelled SELL/AVOID
         # by the generic market board. Keep him BUY when the profile is strong,
         # otherwise MONITOR.
-        if pid in team_target_keys and mins >= 60.0 and sell_p < 1.20:
+        available = _is_fully_available(p)
+        if available and pid in team_target_keys and mins >= 60.0 and sell_p < 1.20:
             if hp >= 0.55 and op >= 0.55:
                 row["reason"] = "Selected by Team for this exact horizon; Transfer Planner evidence supports ownership."
                 aligned["BUY"].append(row)
@@ -665,6 +668,7 @@ def _planner_aligned_buckets(
         role_risk = mins < 62.0
         if (
             (sell_p >= 1.20 or (role_risk and sell_p >= 0.75))
+            and row["ownership"] >= 1.0
             and hp < 0.78
         ):
             bits = []
@@ -681,7 +685,8 @@ def _planner_aligned_buckets(
         # BUY uses the same Planner opportunity/horizon/hold signals.  The player
         # must project strongly, have a stable role and carry low sell pressure.
         if (
-            hp >= 0.68
+            available
+            and hp >= 0.68
             and op >= 0.68
             and mins >= 70.0
             and sell_p < 0.55

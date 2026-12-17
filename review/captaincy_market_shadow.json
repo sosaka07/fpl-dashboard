@@ -1,0 +1,557 @@
+{
+  "prospective_picks": {
+    "GW16": {
+      "recorded_at": "2026-12-17T15:06:43+05:30",
+      "live_captain": "Haaland",
+      "live_vice_captain": "Groß",
+      "alternative_captain": "Groß",
+      "alternative_vice_captain": "Haaland",
+      "status": "awaiting_actuals",
+      "alternative_player_id": 124,
+      "live_captain_player_id": 411,
+      "shadow_rule_captain": "Groß",
+      "fixture_forecast_sha256": "94517bdb6dfc885b308ac471f049da6eed80aa277703fd5afd6692d70b1dcb29",
+      "rule_evidence": {
+        "status": "switched",
+        "market_gap": 0.27665408416700493,
+        "baseline": {
+          "id": 411,
+          "name": "Haaland",
+          "opponent": "hull city",
+          "current_xp": 6.42,
+          "half_xp": 5.92,
+          "football_xp": 5.31,
+          "expected_minutes": 83.6,
+          "football_goal_xp": 2.944452878783146,
+          "football_assist_xp": 0.11228068837124204,
+          "venue_xga": 1.2742857142857142,
+          "venue_ga": 1.1428571428571428,
+          "venue_matches": 7,
+          "position_conceded": {
+            "matches": 7,
+            "goals": 2,
+            "xg": 2.9699999999999998
+          }
+        },
+        "screened": [
+          {
+            "id": 124,
+            "name": "Groß",
+            "opponent": "ipswich town",
+            "current_xp": 5.67,
+            "half_xp": 5.67,
+            "football_xp": 5.33,
+            "expected_minutes": 83.6,
+            "football_goal_xp": 1.7542815756344254,
+            "football_assist_xp": 0.952349895735316,
+            "venue_xga": 2.25625,
+            "venue_ga": 2.375,
+            "venue_matches": 8,
+            "position_conceded": {
+              "matches": 8,
+              "goals": 7,
+              "xg": 11.190000000000001
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": true,
+              "venue_xga": true
+            }
+          }
+        ],
+        "selected": {
+          "id": 124,
+          "name": "Groß",
+          "opponent": "ipswich town",
+          "current_xp": 5.67,
+          "half_xp": 5.67,
+          "football_xp": 5.33,
+          "expected_minutes": 83.6,
+          "football_goal_xp": 1.7542815756344254,
+          "football_assist_xp": 0.952349895735316,
+          "venue_xga": 2.25625,
+          "venue_ga": 2.375,
+          "venue_matches": 8,
+          "position_conceded": {
+            "matches": 8,
+            "goals": 7,
+            "xg": 11.190000000000001
+          }
+        }
+      }
+    }
+  },
+  "rule": {
+    "minimum_market_disagreement": 0.15,
+    "market_weight_multiplier_on_disagreement": 0.5,
+    "maximum_reduced_market_xp_gap": 0.25,
+    "maximum_challenger_expected_minutes_deficit": 10,
+    "minimum_challenger_expected_minutes": 60,
+    "minimum_opponent_venue_matches": 3,
+    "decision": "When the baseline captain's fixture triggers the market disagreement threshold, consider starting-XI challengers whose xP gap shrinks to within 0.25 xP under the reduced blend. A challenger must pass the minutes checks, lead on football-only xP, and face an opponent with higher pre-deadline xG conceded per match at the corresponding venue. Rank qualifying challengers by football-only xP, then reduced-market xP. Record positional goals and xG conceded as supporting evidence."
+  },
+  "replay": {
+    "method": "Pre-deadline walk-forward fixture replay. Archived XI and minutes are fixed. Player scoring components respond to the scenario fixture grids. Both arms use the same baseline captain picker, with the shadow arm applying the recorded override. Bonus points count one copy of points and allow vice-captain fallback for nonappearance.",
+    "skipped_gameweeks": [
+      {
+        "gw": 1,
+        "reason": "no archived market inputs"
+      },
+      {
+        "gw": 2,
+        "reason": "missing archived scoring components"
+      },
+      {
+        "gw": 3,
+        "reason": "missing archived scoring components"
+      },
+      {
+        "gw": 4,
+        "reason": "missing archived scoring components"
+      },
+      {
+        "gw": 5,
+        "reason": "missing archived scoring components"
+      }
+    ],
+    "weeks": {
+      "6": {
+        "status": "captain_fixture_did_not_trigger",
+        "market_gap": 0.017061876343942073,
+        "live_rule_captain": "Haaland",
+        "shadow_captain": "Haaland",
+        "live_rule_bonus": 6,
+        "shadow_bonus": 6,
+        "delta": 0
+      },
+      "7": {
+        "status": "captain_fixture_did_not_trigger",
+        "market_gap": 0.14335600605671495,
+        "live_rule_captain": "Haaland",
+        "shadow_captain": "Haaland",
+        "live_rule_bonus": 13,
+        "shadow_bonus": 13,
+        "delta": 0
+      },
+      "8": {
+        "status": "captain_fixture_did_not_trigger",
+        "market_gap": 0.13831636263356667,
+        "live_rule_captain": "Haaland",
+        "shadow_captain": "Haaland",
+        "live_rule_bonus": 8,
+        "shadow_bonus": 8,
+        "delta": 0
+      },
+      "9": {
+        "status": "captain_fixture_did_not_trigger",
+        "market_gap": 0.09093618896476763,
+        "live_rule_captain": "Haaland",
+        "shadow_captain": "Haaland",
+        "live_rule_bonus": 2,
+        "shadow_bonus": 2,
+        "delta": 0
+      },
+      "10": {
+        "status": "no_qualifying_challenger",
+        "market_gap": 0.2696770198691649,
+        "baseline": {
+          "id": 4,
+          "name": "Gabriel",
+          "opponent": "hull city",
+          "current_xp": 5.86,
+          "half_xp": 5.54,
+          "football_xp": 5.12,
+          "expected_minutes": 83.6,
+          "football_goal_xp": 0.7822142842535594,
+          "football_assist_xp": 0.08226185152127734,
+          "venue_xga": 1.2625,
+          "venue_ga": 1.25,
+          "venue_matches": 4,
+          "position_conceded": {
+            "matches": 4,
+            "goals": 1,
+            "xg": 0.79
+          }
+        },
+        "screened": [
+          {
+            "id": 411,
+            "name": "Haaland",
+            "opponent": "nott m forest",
+            "current_xp": 5.56,
+            "half_xp": 5.56,
+            "football_xp": 5.13,
+            "expected_minutes": 83.4,
+            "football_goal_xp": 2.5047341343365686,
+            "football_assist_xp": 0.2126171832459613,
+            "venue_xga": 0.84,
+            "venue_ga": 0.75,
+            "venue_matches": 4,
+            "position_conceded": {
+              "matches": 4,
+              "goals": 0,
+              "xg": 1.0100000000000002
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": true,
+              "venue_xga": false
+            }
+          }
+        ],
+        "live_rule_captain": "Gabriel",
+        "shadow_captain": "Gabriel",
+        "live_rule_bonus": 8,
+        "shadow_bonus": 8,
+        "delta": 0
+      },
+      "11": {
+        "status": "no_qualifying_challenger",
+        "market_gap": 0.17197921961643337,
+        "baseline": {
+          "id": 112,
+          "name": "Van Hecke",
+          "opponent": "ipswich town",
+          "current_xp": 5.45,
+          "half_xp": 5.21,
+          "football_xp": 4.88,
+          "expected_minutes": 83.6,
+          "football_goal_xp": 1.4420294452311626,
+          "football_assist_xp": 0.1801362376350484,
+          "venue_xga": 2.426,
+          "venue_ga": 2.6,
+          "venue_matches": 5,
+          "position_conceded": {
+            "matches": 5,
+            "goals": 1,
+            "xg": 1.22
+          }
+        },
+        "screened": [
+          {
+            "id": 115,
+            "name": "De Cuyper",
+            "opponent": "hull city",
+            "current_xp": 5.68,
+            "half_xp": 5.32,
+            "football_xp": 4.83,
+            "expected_minutes": 75.9,
+            "football_goal_xp": 0.9473760054045092,
+            "football_assist_xp": 0.7237810515653957,
+            "venue_xga": 1.6480000000000001,
+            "venue_ga": 1.0,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 0,
+              "xg": 0.8
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": false,
+              "venue_xga": false
+            }
+          },
+          {
+            "id": 166,
+            "name": "N.Jackson",
+            "opponent": "sunderland",
+            "current_xp": 5.06,
+            "half_xp": 5.06,
+            "football_xp": 4.99,
+            "expected_minutes": 82.4,
+            "football_goal_xp": 2.084755536713597,
+            "football_assist_xp": 0.32551497317401773,
+            "venue_xga": 2.15,
+            "venue_ga": 2.6,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 4,
+              "xg": 3.7200000000000006
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": true,
+              "venue_xga": false
+            }
+          }
+        ],
+        "live_rule_captain": "Van Hecke",
+        "shadow_captain": "Van Hecke",
+        "live_rule_bonus": 6,
+        "shadow_bonus": 6,
+        "delta": 0
+      },
+      "12": {
+        "status": "switched",
+        "market_gap": 0.18210069504110016,
+        "baseline": {
+          "id": 366,
+          "name": "Wirtz",
+          "opponent": "everton",
+          "current_xp": 4.89,
+          "half_xp": 4.7,
+          "football_xp": 4.45,
+          "expected_minutes": 78.7,
+          "football_goal_xp": 0.9536174921419864,
+          "football_assist_xp": 0.8361136357145093,
+          "venue_xga": 1.31,
+          "venue_ga": 1.0,
+          "venue_matches": 5,
+          "position_conceded": {
+            "matches": 5,
+            "goals": 4,
+            "xg": 2.9200000000000004
+          }
+        },
+        "screened": [
+          {
+            "id": 112,
+            "name": "Van Hecke",
+            "opponent": "sunderland",
+            "current_xp": 5.03,
+            "half_xp": 4.8,
+            "football_xp": 4.47,
+            "expected_minutes": 83.6,
+            "football_goal_xp": 1.0398424009609577,
+            "football_assist_xp": 0.1411720034463301,
+            "venue_xga": 1.1320000000000001,
+            "venue_ga": 0.8,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 2,
+              "xg": 1.3200000000000003
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": true,
+              "venue_xga": false
+            }
+          },
+          {
+            "id": 330,
+            "name": "Bogle",
+            "opponent": "coventry city",
+            "current_xp": 4.76,
+            "half_xp": 4.76,
+            "football_xp": 4.43,
+            "expected_minutes": 83.6,
+            "football_goal_xp": 0.7445652955413103,
+            "football_assist_xp": 0.6641061112688867,
+            "venue_xga": 1.482,
+            "venue_ga": 2.0,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 1,
+              "xg": 0.89
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": false,
+              "venue_xga": true
+            }
+          },
+          {
+            "id": 60,
+            "name": "Hill",
+            "opponent": "fulham",
+            "current_xp": 4.63,
+            "half_xp": 4.63,
+            "football_xp": 4.57,
+            "expected_minutes": 83.6,
+            "football_goal_xp": 0.17471743626336747,
+            "football_assist_xp": 0.1339931289736502,
+            "venue_xga": 1.4220000000000002,
+            "venue_ga": 1.6,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 3,
+              "xg": 2.21
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": true,
+              "venue_xga": true
+            }
+          },
+          {
+            "id": 542,
+            "name": "E.Le Fée",
+            "opponent": "spurs",
+            "current_xp": 4.59,
+            "half_xp": 4.75,
+            "football_xp": 4.97,
+            "expected_minutes": 82.7,
+            "football_goal_xp": 1.9076174630743008,
+            "football_assist_xp": 0.4513728035562457,
+            "venue_xga": 1.614,
+            "venue_ga": 1.0,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 4,
+              "xg": 4.680000000000001
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": true,
+              "venue_xga": true
+            }
+          },
+          {
+            "id": 379,
+            "name": "Isak",
+            "opponent": "everton",
+            "current_xp": 4.65,
+            "half_xp": 4.49,
+            "football_xp": 4.27,
+            "expected_minutes": 79.1,
+            "football_goal_xp": 1.6818614348501921,
+            "football_assist_xp": 0.10622282746422267,
+            "venue_xga": 1.31,
+            "venue_ga": 1.0,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 1,
+              "xg": 2.7399999999999998
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": false,
+              "venue_xga": false
+            }
+          },
+          {
+            "id": 79,
+            "name": "Evanilson",
+            "opponent": "fulham",
+            "current_xp": 4.54,
+            "half_xp": 4.54,
+            "football_xp": 4.38,
+            "expected_minutes": 78.5,
+            "football_goal_xp": 1.6216770075163827,
+            "football_assist_xp": 0.25182581854661895,
+            "venue_xga": 1.4220000000000002,
+            "venue_ga": 1.6,
+            "venue_matches": 5,
+            "position_conceded": {
+              "matches": 5,
+              "goals": 1,
+              "xg": 0.89
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": false,
+              "venue_xga": true
+            }
+          }
+        ],
+        "selected": {
+          "id": 542,
+          "name": "E.Le Fée",
+          "opponent": "spurs",
+          "current_xp": 4.59,
+          "half_xp": 4.75,
+          "football_xp": 4.97,
+          "expected_minutes": 82.7,
+          "football_goal_xp": 1.9076174630743008,
+          "football_assist_xp": 0.4513728035562457,
+          "venue_xga": 1.614,
+          "venue_ga": 1.0,
+          "venue_matches": 5,
+          "position_conceded": {
+            "matches": 5,
+            "goals": 4,
+            "xg": 4.680000000000001
+          }
+        },
+        "live_rule_captain": "Wirtz",
+        "shadow_captain": "E.Le Fée",
+        "live_rule_bonus": 7,
+        "shadow_bonus": 1,
+        "delta": -6
+      },
+      "13": {
+        "status": "no_qualifying_challenger",
+        "market_gap": 0.16011638886826707,
+        "baseline": {
+          "id": 366,
+          "name": "Wirtz",
+          "opponent": "sunderland",
+          "current_xp": 5.54,
+          "half_xp": 5.29,
+          "football_xp": 5.0,
+          "expected_minutes": 78.3,
+          "football_goal_xp": 1.1980715947149356,
+          "football_assist_xp": 0.9369792867819076,
+          "venue_xga": 1.9649999999999999,
+          "venue_ga": 2.1666666666666665,
+          "venue_matches": 6,
+          "position_conceded": {
+            "matches": 6,
+            "goals": 9,
+            "xg": 5.989999999999999
+          }
+        },
+        "screened": [
+          {
+            "id": 68,
+            "name": "Tavernier",
+            "opponent": "brighton",
+            "current_xp": 5.22,
+            "half_xp": 5.22,
+            "football_xp": 5.05,
+            "expected_minutes": 83.6,
+            "football_goal_xp": 1.7315954424282032,
+            "football_assist_xp": 0.5961199600961922,
+            "venue_xga": 1.6383333333333334,
+            "venue_ga": 1.3333333333333333,
+            "venue_matches": 6,
+            "position_conceded": {
+              "matches": 6,
+              "goals": 3,
+              "xg": 4.989999999999999
+            },
+            "checks": {
+              "minutes": true,
+              "football_xp": true,
+              "venue_xga": false
+            }
+          }
+        ],
+        "live_rule_captain": "Wirtz",
+        "shadow_captain": "Wirtz",
+        "live_rule_bonus": 10,
+        "shadow_bonus": 10,
+        "delta": 0
+      },
+      "14": {
+        "status": "captain_fixture_did_not_trigger",
+        "market_gap": 0.022087597144004323,
+        "live_rule_captain": "Barnes",
+        "shadow_captain": "Barnes",
+        "live_rule_bonus": 2,
+        "shadow_bonus": 2,
+        "delta": 0
+      },
+      "15": {
+        "status": "captain_fixture_did_not_trigger",
+        "market_gap": 0.1388190859802766,
+        "live_rule_captain": "Barnes",
+        "shadow_captain": "Barnes",
+        "live_rule_bonus": 3,
+        "shadow_bonus": 3,
+        "delta": 0
+      }
+    },
+    "total_live_rule_bonus": 65,
+    "total_shadow_bonus": 59,
+    "switches": 1,
+    "points_added_on_switches": -6
+  }
+}

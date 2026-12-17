@@ -34,6 +34,50 @@ class ChipPlanTests(unittest.TestCase):
 
 
 class OwnedSquadRepairTests(unittest.TestCase):
+    def test_favourable_fixture_protects_proven_attacker_with_underlying_threat(self):
+        p = self.player(1, 3, 69, 4.9, minutes=74, points=81, blanks=True)
+        p.update(dynamic_opponent_fdr_by_gw={"GW13": 1.97}, fixture_team_xg=2.2,
+                 fixture_opponent_xg=1.0)
+        for row in p["current_season_history"]:
+            row.update(expected_goals=0.4, expected_assists=0.15)
+        self.assertTrue(owned_transfer_evidence(p, [p], [13])["fixture_hold"])
+        self.assertFalse(owned_transfer_evidence(
+            {**p, "status": "i"}, [p], [13])["fixture_hold"])
+        self.assertFalse(owned_transfer_evidence(
+            {**p, "dynamic_opponent_fdr_by_gw": {"GW13": 4.5}, "fixture_team_xg": 1.2},
+            [p], [13])["fixture_hold"])
+
+    def test_forward_matchup_protects_a_proven_forward_through_recent_blanks(self):
+        p = self.player(1, 4, 67, 4.58, minutes=78.5, points=81, blanks=True)
+        p.update(fixture_team_xg=2.24, fixture_opponent_xg=.98, predicted_xg=.47,
+                 upcoming_fixtures={"GW13": {"opponent_display": "Opponent (A)"}})
+        for row in p["current_season_history"]:
+            row.update(expected_goals=.12, expected_assists=.05)
+        with patch("utils.shared_team_optimizer.forward_matchup", return_value=(7, 6, 3.68)):
+            evidence = owned_transfer_evidence(p, [p], [13, 14])
+            self.assertTrue(evidence["repair_priority"])
+            self.assertTrue(evidence["fixture_hold"])
+            self.assertIn("6 goals from 3.68 xG", evidence["matchup_reason"])
+            weakened = {**p, "predicted_xg": .25}
+            self.assertFalse(owned_transfer_evidence(weakened, [weakened], [13, 14])["fixture_hold"])
+            self.assertFalse(owned_transfer_evidence(p, [p], [14, 15])["fixture_hold"])
+
+    def test_fixture_hold_uses_evidence_for_midfielders_defenders_and_keepers(self):
+        for position in (1, 2, 3):
+            with self.subTest(position=position):
+                p = self.player(1, position, 55, 4.5, minutes=78, points=81, blanks=True)
+                p.update(fixture_team_xg=2.1, fixture_opponent_xg=.9, fixture_cs_prob=43,
+                         predicted_xg=.23, predicted_xa=.24,
+                         upcoming_fixtures={"GW13": {"opponent_display": "Opponent (A)"}})
+                for row in p["current_season_history"]:
+                    row.update(expected_goals=.05, expected_assists=.04)
+                with patch("utils.shared_team_optimizer.venue_position_matchup", return_value=(7, 5, 5.60)) as matchup:
+                    evidence = owned_transfer_evidence(p, [p], [13])
+                    self.assertTrue(evidence["fixture_hold"])
+                    self.assertIn("Opponent", evidence["matchup_reason"])
+                    matchup.assert_called_once_with("Opponent", 13, False, "MID" if position == 3 else "TEAM")
+                    self.assertFalse(owned_transfer_evidence({**p, "status": "i"}, [p], [13])["fixture_hold"])
+
     def test_transfer_lineup_cache_preserves_results_order_and_private_containers(self):
         from utils.shared_team_optimizer import weekly_lineup_projection
         tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
@@ -204,9 +248,19 @@ class OwnedSquadRepairTests(unittest.TestCase):
                    gain=2.,score=2.,team_target_in=out['id']==1,team_target_out=out['id']==2)],
              'sell_urgency_score':lambda p:0.,'_availability_chance':lambda p:100.,
              'planner_owned_decision_tier':lambda *a:(1,'Hold'),
+             'owned_transfer_evidence':lambda *a:{"fixture_hold": False},
              'squad_role_context':lambda *a:dict(role='CORE XI',priority_weight=1.,current_starter=True),
              '_active_team_target_keys':lambda *a:{'2','3'},
              'TEAM_CORE_SELL_PRIORITY_OVERRIDE':1.6,'TEAM_CORE_SELL_URGENCY_OVERRIDE':1.05}
         exec(compile(ast.Module(body=nodes,type_ignores=[]),'candidate_logic','exec'),env)
+        result=env['_single_transfer_candidates']([a,b],[a,b,c,d],2.,[13,14])
+        self.assertEqual({r['out']['id'] for r in result},{1,2})
+        env['owned_transfer_evidence'] = lambda p, *args: {"fixture_hold": p is a}
+        env['apply_transfer'] = lambda squad, out, inc: [inc if p is out else p for p in squad]
+        env['CURRENT_GW_PROTECTION_TOLERANCE'] = 0.50
+        env['fixed_squad_horizon_objective'] = lambda squad, gws: 50.5 if c in squad else 50
+        result=env['_single_transfer_candidates']([a,b],[a,b,c,d],2.,[13,14])
+        self.assertEqual({r['out']['id'] for r in result},{2})
+        env['fixed_squad_horizon_objective'] = lambda squad, gws: 50.51 if c in squad else 50
         result=env['_single_transfer_candidates']([a,b],[a,b,c,d],2.,[13,14])
         self.assertEqual({r['out']['id'] for r in result},{1,2})

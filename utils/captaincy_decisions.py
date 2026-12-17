@@ -95,7 +95,7 @@ def _specific_risks(p, m, gw):
 
     if difficulty >= 4.0:
         reasons.append(f"Difficult GW{gw} fixture against {opponent}; opponent strength limits attacking opportunity")
-    elif difficulty >= 3.35:
+    elif difficulty >= 3.25:
         reasons.append(f"{opponent} offers meaningful resistance, limiting the likelihood of a multi-return haul")
     # Fixture projections already incorporate form/FDR and (upstream) H2H.
     # Cite the concrete xG/FDR values rather than asserting an unsupported
@@ -148,7 +148,7 @@ def _specific_risks(p, m, gw):
             reasons.append(f"Only {m['prob_8']:.1f}% modeled probability of an 8+ point haul; a captaincy double-return is not the most likely outcome against {opponent}")
         else:
             reasons.append(f"The {cs:.0%} clean-sheet probability against {opponent} leaves substantial downside if a goal is conceded")
-    return '; '.join(reasons[:3])
+    return '. '.join(reasons[:3])
 
 
 def ranked(players, gw, strategy='Balanced', limit=None):
@@ -202,13 +202,19 @@ def ranked(players, gw, strategy='Balanced', limit=None):
         if m['minutes'] >= 80: good.append('High expected playing time')
         elif m['minutes'] < 65: bad.append('Playing-time or substitution risk')
         if m['attacking'] >= 1.5: good.append('Meaningful modeled goal/assist upside')
+        components = p['xp_components_by_gw'].get(f'GW{gw}', {})
+        goal_points = {'DEF': 6., 'MID': 5., 'FWD': 4.}.get(m['pos'])
+        if goal_points and components.get('goal') is not None:
+            projected_xg = _num(components['goal']) / goal_points
+            projected_xa = _num(components.get('assist')) / 3.
+            good.append(f"{projected_xg:.2f} player xG and {projected_xa:.2f} xA")
         if m['pos'] in ('GKP','DEF') and m['cs'] >= 0.4: good.append('Favorable modeled clean-sheet chance')
         if m['pos'] in ('GKP','DEF') and m['cs'] < 0.3: bad.append('Limited clean-sheet probability')
         if m['sample'] < 3: bad.append('Limited recent full-match sample; modeled range uncertain')
         if m['prob_8'] >= 20: good.append('Meaningful modeled chance of an 8+ point return')
         if m['floor'] < 2: bad.append('Low-score downside remains possible')
         m.update(player=p, name=_field(p,'web_name','name',default='Player'),
-                 why='; '.join(good) or 'Competitive fixture-adjusted forecast',
+                 why='. '.join(good) or 'Competitive fixture-adjusted forecast',
                  why_not=_specific_risks(p, m, gw))
         from utils.matchup_context import player_context
         m['matchup_context'] = player_context(p, gw)

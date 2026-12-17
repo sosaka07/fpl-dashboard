@@ -11,6 +11,7 @@ import re
 
 import pandas as pd
 import streamlit as st
+from utils.matchup_context import displayed_fixture_rating
 
 
 
@@ -220,7 +221,7 @@ def render_floor_ceiling(
         display_df['team_venue'] = player_filtered_df.apply(
             lambda row: format_fdr_badge(
                 str(row.get('team_display', row.get('team_venue', 'N/A'))).replace(" (H)", "").replace(" (A)", "").strip(),
-                int(safe_num(row.get('fdr', row.get('opponent_fdr', 3)), 3))
+                displayed_fixture_rating(row, opponent=False)
             ),
             axis=1
         )
@@ -244,7 +245,7 @@ def render_floor_ceiling(
             clean_opp = opp_name.replace(" (H)", "").replace(" (A)", "").strip()
             label = f"{clean_opp} {venue_tag}".strip()
 
-            fdr_val = int(safe_num(row.get('team_fdr', row.get('fdr', 3)), 3))
+            fdr_val = displayed_fixture_rating(row)
             return format_fdr_badge(label, fdr_val)
 
         display_df['opponent_team'] = player_filtered_df.apply(format_opponent_badge, axis=1)

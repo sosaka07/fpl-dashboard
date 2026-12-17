@@ -2,6 +2,8 @@
 from itertools import combinations, product
 from utils.shared_team_optimizer import compute_model_optimal_target, player_selection_evidence, player_gw_xp
 
+CURRENT_GW_PROTECTION_TOLERANCE = 0.50
+
 
 def owned_transfer_evidence(player, pool, gws):
     # [KEYWORD: SHARED_PLAYER_EVIDENCE] Ownership changes transfer costs and
@@ -49,7 +51,12 @@ def owned_repair_package(squad, pool, gws, bank_m, capacity, score_fn, legal_fn,
             after = [score_fn(trial,g) for g in gws]
             immediate = after[0]-before[0]
             horizon = sum(after)-sum(before)
-            if immediate <= .25 or horizon <= 0:
+            minimum_gain = (
+                CURRENT_GW_PROTECTION_TOLERANCE
+                if any(evidence[str(p['id'])]['fixture_hold'] for p in outgoing)
+                else 0.25
+            )
+            if immediate <= minimum_gain + 1e-9 or horizon <= 0:
                 continue
             # Points remain honest: this is decision utility, never forecast xP.
             key = (immediate + .30*horizon, immediate, bank,

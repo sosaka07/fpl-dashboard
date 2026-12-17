@@ -24,9 +24,10 @@ st.set_page_config(
 render_page_logo()
 
 # --- 2. Helper Functions ---
-def format_fdr_badge(opponent: str, fdr: int) -> str:
+def format_fdr_badge(opponent: str, fdr: float) -> str:
     """Generates a color-coded FDR badge span."""
-    return f'<span class="fdr-badge fdr-{fdr}">{opponent} ({fdr})</span>'
+    color_band = max(1, min(5, int(fdr + .5)))
+    return f'<span class="fdr-badge fdr-{color_band}">{html.escape(opponent)} ({fdr:.2f})</span>'
 
 def safe_num(value, default=0.0):
     """Safely coerces values to float without throwing exceptions."""

@@ -13,9 +13,9 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
-from utils.matchup_context import defensive_records, opponent_defence
+from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v48_exact_weekly_xp'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v50_position_matchups'
 
 # [KEYWORD: BOUNDED_MANAGER_PREFERENCE] Decision preferences, not calibrated
 # points. No names, clubs or formations are prescribed. Protect the raw XI +
@@ -24,6 +24,7 @@ OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v48_exact_weekly_xp'
 BALANCED_SINGLE_WEEK_TOLERANCE = 1.50
 BALANCED_HORIZON_TOLERANCE_PER_GW = .35
 CAPTAIN_NEAR_TIE_XP = 1.0
+MATCHUP_XP_BAND = .25
 
 
 def close_call_profile(player, gw, records=None):
@@ -134,11 +135,33 @@ def player_selection_evidence(player, pool, gws):
     incoming_good = (fit and not repair and secure_role and fixtures[0] <= 3.25
                      and sum(fixtures)/len(fixtures) <= 3.6 and len(history) >= 3
                      and (form >= 4 or (gi is not None and gi >= .25)))
+    # Require evidence relevant to the player's position. An attacking team
+    # advantage alone does not support a goalkeeper or defender hold.
+    current_forecast = int(player.get('next_gameweek') or 0) == int(gws[0])
+    attacking = position in (3, 4)
+    team_xg = float(player.get('fixture_team_xg') or 0)
+    opponent_xg = float(player.get('fixture_opponent_xg') or 0)
+    clean_sheet_chance = float(player.get('fixture_cs_prob') or 0)
+    strong_matchup = current_forecast and (
+        (team_xg >= 1.7 and 0 < opponent_xg <= team_xg - 0.5)
+        if attacking else clean_sheet_chance >= 40
+    )
+    green_fixture = fixtures[0] <= 2.5 and (
+        attacking or not current_forecast or clean_sheet_chance >= 30
+    )
+    can_hold = proven and fit and minutes >= 70 and _fh_float(player.get("availability_multiplier"), 1.) >= .99
+    matchup_support = fixture_matchup_evidence(player, gws[0]) if can_hold else ""
+    fixture_hold = (
+        can_hold and (
+            bool(matchup_support) or ((green_fixture or strong_matchup)
+                                      and (not repair or (attacking and gi is not None and gi >= .25)))
+        )
+    )
     return {'season_position_rank':rank, 'proven_core':core, 'repair_priority':repair,
             'repeated_blanks':repeated_blanks, 'expected_minutes':minutes,
             'consecutive_blanks':consecutive_blanks,
             'repeatable_xgi90':gi, 'upcoming_fdr':fixtures, 'incoming_good':incoming_good,
-            'emerging_evidence':emerging,
+            'emerging_evidence':emerging, 'fixture_hold':fixture_hold, 'matchup_reason':matchup_support,
             'benchable_fixture':core and fixtures[0] >= 3.5 and any(f <= 3.25 for f in fixtures[1:])}
 
 
@@ -2961,9 +2984,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         raise RuntimeError('Final squad violates the proven-core construction policy')
 
     # [KEYWORD: ONE_WEEKLY_LINEUP_AUTHORITY] Squad construction chooses the
-    # legal 15. Every displayed week then uses the exact same published-xP
-    # selector as transfer routes, regardless of horizon length or chip.
-    # MILP role/covariance preferences must not bench a higher-xP legal XI.
+    # legal 15. Every displayed week then uses the same weekly selector as
+    # transfer routes, regardless of horizon length or chip.
     first_gw = target_gws[0]
     horizon_xp = 0.0
     horizon_captain_bonus_xp = 0.0
@@ -2973,6 +2995,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     weekly_bench = {}
     weekly_base_xp = {}
     weekly_total_xp = {}
+    weekly_selection_reasons = {}
     for gw in target_gws:
         projection = weekly_lineup_projection(squad, gw)
         if projection is None:
@@ -2992,6 +3015,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         weekly_bench[key] = [p.get('id') for p in week_bench]
         weekly_base_xp[key] = round(base, 4)
         weekly_total_xp[key] = round(base + captain_bonus, 4)
+        if projection["selection_reason"]:
+            weekly_selection_reasons[key] = projection["selection_reason"]
         horizon_xp += base
         horizon_captain_bonus_xp += captain_bonus
         reported_raw_objective += float(weights.get(key, 1.0)) * (base + captain_bonus)
@@ -3044,6 +3069,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "weekly_bench_ids": weekly_bench,
         "weekly_base_xp": weekly_base_xp,
         "weekly_total_xp": weekly_total_xp,
+        "weekly_selection_reasons": weekly_selection_reasons,
         "optimization_method": OPTIMIZER_POLICY_VERSION,
         "optimization_audit": {
             "candidate_pool_size": int(n),
@@ -3114,21 +3140,119 @@ def player_gw_xp(player, gw):
     return 0.0
 
 def fixed_squad_decision_xp(player, gw):
-    """Weekly-XI authority: use the same displayed/raw xP shown to the user.
-
-    Availability and expected minutes are already embedded upstream in predicted
-    xP. Once the legal 15-player squad is fixed, hidden price, bench, form or
-    role tie-breakers must not make a lower displayed-xP player start ahead of a
-    higher displayed-xP player.
-    """
+    """Base weekly selection and reporting use the published xP."""
     return player_gw_xp(player, gw)
 
-def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum_total_xp=None):
+
+def fixture_matchup_evidence(player, gw):
+    """Require a strong forecast and earlier venue evidence relevant to the position."""
+    if int(player.get("next_gameweek") or 0) != gw:
+        return ""
+    position = player.get("element_type")
+    team_xg = _fh_float(player.get("fixture_team_xg"))
+    player_xg = _fh_float(player.get("predicted_xg"))
+    player_xgi = player_xg + _fh_float(player.get("predicted_xa"))
+    opponent_xg = _fh_float(player.get("fixture_opponent_xg"))
+    clean_sheet = _fh_float(player.get("fixture_cs_prob"))
+    if position in (1, 2):
+        if not (0 < opponent_xg <= 1.15 and clean_sheet >= 40):
+            return ""
+        role, limit = "TEAM", 1.10
+    elif position in (3, 4):
+        if team_xg < 1.8 or (player_xg < .40 if position == 4 else player_xgi < .45):
+            return ""
+        role, limit = ("FWD", .45) if position == 4 else ("MID", .40)
+    else:
+        return ""
+    fixture = (player.get("upcoming_fixtures") or {}).get(f"GW{gw}") or {}
+    opponent = str(fixture.get("opponent_display") or "")
+    if not opponent.endswith((" (H)", " (A)")):
+        return ""
+    name = opponent[:-4]
+    home = opponent.endswith(" (H)")
+    evidence = (forward_matchup(name, gw, home) if role == "FWD"
+                else venue_position_matchup(name, gw, home, role))
+    if evidence is None:
+        return ""
+    games, goals, xg = evidence
+    if games < 4:
+        return ""
+    if role == "TEAM":
+        if xg / games > limit:
+            return ""
+        return f"{name} averaged {xg / games:.2f} xG in {games} matches at this venue."
+    if xg / games < limit:
+        return ""
+    listed = "forwards" if role == "FWD" else "midfielders"
+    return f"{name} conceded {goals} goals from {xg:.2f} xG to listed {listed} in {games} matches at this venue."
+
+
+def _close_matchup_swap(xi, candidates, gw, raw_xp, minimum_total_xp):
+    """Allow one tightly bounded swap with stronger position-specific evidence."""
+    starter_ids = {id(p) for p in xi}
+    baseline = sum(raw_xp[id(p)] for p in xi)
+    best = None
+    for alternative, formation, total in candidates:
+        loss = baseline - total
+        if not -1e-9 <= loss <= MATCHUP_XP_BAND + 1e-9:
+            continue
+        added = [p for p in alternative if id(p) not in starter_ids]
+        if len(added) != 1:
+            continue
+        player = added[0]
+        benched = next(p for p in xi if p not in alternative)
+        if not all(int(p.get("next_gameweek") or 0) == gw for p in (player, benched)):
+            continue
+        if (_fh_float(player.get("expected_minutes")) < 70
+                or _fh_float(player.get("availability_multiplier"), 1.) < .99
+                or player.get("status") in ("i", "s", "u")):
+            continue
+        position, other_position = player.get("element_type"), benched.get("element_type")
+        if position in (3, 4) and other_position in (3, 4):
+            team, rival_team = (_fh_float(p.get("fixture_team_xg")) for p in (player, benched))
+            xg, rival_xg = (_fh_float(p.get("predicted_xg")) for p in (player, benched))
+            xgi, rival_xgi = (xg + _fh_float(player.get("predicted_xa")),
+                              rival_xg + _fh_float(benched.get("predicted_xa")))
+            if rival_team <= 0 or team - rival_team < .50 or rival_xgi <= 0 or xgi < rival_xgi:
+                continue
+            if xg - rival_xg < .10 and xgi - rival_xgi < .12:
+                continue
+            comparison = (f"Team xG {team:.2f} vs {rival_team:.2f}, player xG {xg:.2f} vs "
+                          f"{rival_xg:.2f} and xGI {xgi:.2f} vs {rival_xgi:.2f}.")
+        elif position == other_position and position in (1, 2):
+            cs, rival_cs = (_fh_float(p.get("fixture_cs_prob")) for p in (player, benched))
+            opp, rival_opp = (_fh_float(p.get("fixture_opponent_xg")) for p in (player, benched))
+            if rival_cs <= 0 or cs - rival_cs < 12 or opp <= 0 or rival_opp - opp < .30:
+                continue
+            comparison = f"Clean-sheet chance {cs:.0f}% vs {rival_cs:.0f}%, opponent xG {opp:.2f} vs {rival_opp:.2f}."
+        else:
+            continue
+        evidence = fixture_matchup_evidence(player, gw)
+        if not evidence:
+            continue
+        score = (-loss, raw_xp[id(player)])
+        if best is None or score > best[0]:
+            reason = (
+                f"{player['web_name']} over {benched['web_name']} within {max(0.,loss):.2f} xP. "
+                f"{comparison} {evidence}"
+            )
+            best = (score, alternative, formation, reason, total)
+    if best is None:
+        return None
+    _, alternative, formation, reason, total = best
+    original_captain = choose_model_captain(xi, gw)
+    captain = choose_model_captain(alternative, gw)
+    if captain is not original_captain or total + raw_xp[id(captain)] < (minimum_total_xp or 0.) - 1e-9:
+        return None
+    return alternative, formation, reason
+
+
+def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum_total_xp=None,
+                          *, selection_notes=None):
     """
     Pick the best legal XI from an existing 15-player squad for one GW.
 
-    Maximize published XI xP over every legal formation. Causal involvement
-    preferences resolve exact xP ties only. Price never influences the XI.
+    Rank by published xP, then check for one well-supported close matchup swap.
     """
     if not squad:
         return [], [], '', 0.0
@@ -3267,6 +3391,15 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
 
     if not best_xi:
         return [], [], '', 0.0
+    reserve_xi = [bench_gkp if p is starting_gkp else p for p in best_xi]
+    raw_candidates.append((reserve_xi, best_formation, sum(raw_xp[id(p)] for p in reserve_xi)))
+    matchup = _close_matchup_swap(best_xi, raw_candidates, gw, raw_xp, minimum_total_xp)
+    if matchup:
+        best_xi, best_formation, reason = matchup
+        if bench_gkp in best_xi:
+            bench_gkp = starting_gkp
+        if selection_notes is not None:
+            selection_notes.append(reason)
     remaining = [p for p in squad if p not in best_xi and p is not bench_gkp]
     remaining.sort(key=lambda p: player_gw_xp(p, gw), reverse=True)
     week_bench = [bench_gkp] + remaining
@@ -3276,11 +3409,13 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
 
 def weekly_lineup_projection(squad, gw):
     """One forecast-accounting contract for a fixed squad: XI plus captain xP."""
-    xi, bench, formation, base = choose_best_weekly_xi(squad, gw, min_midfielders=2)
+    notes = []
+    xi, bench, formation, base = choose_best_weekly_xi(squad, gw, min_midfielders=2, selection_notes=notes)
     if len(xi) != 11:
         return None
     captain = choose_model_captain(xi, gw)
     return {'xi': xi, 'bench': bench, 'captain': captain, 'formation': formation,
+            'selection_reason': notes[0] if notes else '',
             'base_xp': float(base), 'total_xp': float(base + player_gw_xp(captain, gw))}
 
 
