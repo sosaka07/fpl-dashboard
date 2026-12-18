@@ -242,11 +242,6 @@ def render_fixture_predictions(
         f'<div class="market-freshness-inline">Market odds last updated: &nbsp; <strong>{html.escape(market_odds_refresh_text)}</strong></div>',
         unsafe_allow_html=True,
     )
-    fixture_card.caption(
-        "Copy uses the scores below. The Team page’s Scoreline lineup shows how these scores’ "
-        "clean sheets would change player points and the starting XI."
-    )
-
     def normalize_team_name(name: str) -> str:
         """Normalizes team strings and handles common EPL team name aliases."""
         if not name or pd.isna(name):
