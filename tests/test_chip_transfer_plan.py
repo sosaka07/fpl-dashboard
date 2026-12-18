@@ -35,6 +35,76 @@ class ChipPlanTests(unittest.TestCase):
 
 
 class OwnedSquadRepairTests(unittest.TestCase):
+    def test_paid_search_finds_club_slot_package_when_free_move_rolls(self):
+        from collections import Counter
+
+        tree = ast.parse(Path("pages/2_Transfers.py").read_text(encoding="utf8"))
+        names = {"_paid_club_slot_package", "apply_transfer", "transfer_is_legal"}
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+        backup, starter, forward, defender, hill, keeper = [
+            dict(id=i, team_id=team, element_type=position)
+            for i, team, position in ((1, 1, 1), (2, 1, 3), (3, 1, 4),
+                                      (4, 2, 2), (5, 1, 2), (6, 3, 1))
+        ]
+        squad = [backup, starter, forward, defender]
+        env = {
+            "Counter": Counter, "player_key": lambda p: p["id"], "get_cost_m": lambda p: 5,
+            "get_position_id": lambda p: p["element_type"], "availability_ok": lambda p: True,
+            "_availability_chance": lambda p: 100, "get_expected_minutes": lambda p: 90,
+            "_lineup_window_score": lambda s, weeks: (51 if hill in s else 50) * len(weeks),
+            "best_gameweek_lineup": lambda s, *args: {"xi": [p for p in s if p != backup]},
+        }
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), "paid_club_slot", "exec"), env)
+        self.assertFalse(env["transfer_is_legal"](squad, defender, hill, 2.3))
+        result = env["_paid_club_slot_package"](squad, [keeper, hill], {2: {5: hill}}, [16, 17], 2.3, 50)
+        key, updated, bank, moves = result
+        self.assertEqual(moves, [(backup, keeper), (defender, hill)])
+        self.assertEqual(key[:2], (51, 102))
+        self.assertIn(starter, updated)
+        self.assertAlmostEqual(bank, 2.3)
+
+    def test_club_slot_pair_can_release_backup_keeper_to_keep_starter(self):
+        from collections import Counter
+
+        tree = ast.parse(Path("pages/2_Transfers.py").read_text(encoding="utf8"))
+        names = {"_retain_starter_when_freeing_club_slot", "apply_transfer", "transfer_is_legal"}
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+        starter, backup, forward, outgoing, hill, midfielder, keeper = [
+            dict(id=i, team_id=club, element_type=pos)
+            for i, club, pos in ((1, 1, 3), (2, 1, 1), (3, 1, 4), (4, 2, 2),
+                                 (5, 1, 2), (6, 3, 3), (7, 4, 1))
+        ]
+        original = [starter, backup, forward, outgoing]
+        planned = [midfielder, backup, forward, hill]
+        transfers = [{"out": starter, "in": midfielder}, {"out": outgoing, "in": hill}]
+
+        def score(squad, weeks):
+            points = 50 if hill not in squad else (52 if midfielder in squad else 51.6)
+            return points * len(weeks)
+
+        env = {
+            "Counter": Counter, "player_key": lambda p: p["id"], "get_cost_m": lambda p: 5,
+            "get_position_id": lambda p: p["element_type"], "availability_ok": lambda p: True,
+            "_availability_chance": lambda p: 100, "get_expected_minutes": lambda p: 90,
+            "_lineup_window_score": score,
+            "best_gameweek_lineup": lambda squad, *a: {"xi": [p for p in squad if p != backup]},
+        }
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), "club_slot", "exec"), env)
+        alternate = env["_retain_starter_when_freeing_club_slot"](
+            original, planned, transfers, [keeper], 2.3, [17, 18], [17, 18], {}
+        )
+        _, final, bank, moves, _ = alternate
+        self.assertEqual(moves[0]["out"], backup)
+        self.assertEqual(moves[0]["in"], keeper)
+        self.assertEqual(moves[1]["in"], hill)
+        self.assertIn(starter, final)
+        self.assertNotIn(backup, final)
+        self.assertAlmostEqual(bank, 2.3)
+        env["_lineup_window_score"] = lambda squad, weeks: (55 if midfielder in squad else 51) * len(weeks)
+        self.assertIsNone(env["_retain_starter_when_freeing_club_slot"](
+            original, planned, transfers, [keeper], 2.3, [17, 18], [17, 18], {}
+        ))
+
     def test_five_week_route_checks_resale_without_ft_cap_package(self):
         tree = ast.parse(Path("pages/2_Transfers.py").read_text(encoding="utf8"))
         names = {"_build_transfer_route_core", "_lineup_window_score", "apply_transfer"}
@@ -238,7 +308,8 @@ class OwnedSquadRepairTests(unittest.TestCase):
     def test_route_preserves_requested_hit_and_two_ft_equivalence(self):
         # Exercise the real wrapper without executing the Streamlit page/UI.
         tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
-        node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='build_transfer_route')
+        nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef)
+               and n.name in {'build_transfer_route', '_select_transfer_route_week'}]
         a,b,c,d=[self.player(i,3 if i%2 else 2,50,5) for i in range(1,5)]
         first=dict(gw=13,squad=[a,b],transfers=[],bank_after=2.,gw_after=10.,hit_cost=0.,gain=0.)
         repair=dict(squad=[c,d],bank=1.,current_gain=2.,horizon_gain=2.,evidence={},moves=[(a,c),(b,d)])
@@ -247,8 +318,10 @@ class OwnedSquadRepairTests(unittest.TestCase):
              'best_gameweek_lineup':lambda s,g,t:{'total_xp':sum(p['predicted_xp_by_gw']['GW13'] for p in s)},
              'transfer_is_legal':lambda *a:True,'get_cost_m':lambda p:5.,
              'get_position_id':lambda p:p['element_type'],'availability_ok':lambda p:True,
-             'get_expected_minutes':lambda p:85.,'_full_horizon_gain_for_move':lambda *a:2.}
-        exec(compile(ast.Module(body=[node],type_ignores=[]),'transfer_wrapper','exec'),env)
+             'get_expected_minutes':lambda p:85.,'_full_horizon_gain_for_move':lambda *a:2.,
+             'player_key':lambda p:str(p['id']), '_execution_window':list,
+             '_retain_starter_when_freeing_club_slot':lambda *args:None}
+        exec(compile(ast.Module(body=nodes,type_ignores=[]),'transfer_wrapper','exec'),env)
         paid=env['build_transfer_route']([a,b],[a,b,c,d],[13],starting_ft=1,max_hits_per_gw=1)
         free=env['build_transfer_route']([a,b],[a,b,c,d],[13],starting_ft=2,max_hits_per_gw=0)
         self.assertEqual(paid[0]['squad'],free[0]['squad'])
@@ -267,10 +340,50 @@ class OwnedSquadRepairTests(unittest.TestCase):
         # Replanning the tail must retain initial sales, preventing an immediate
         # buyback of the weak asset that was just removed.
         tail_args={}
-        env['player_key']=lambda p:str(p['id'])
-        env['_build_transfer_route_core']=lambda **kw:tail_args.update(kw) or []
+        def reference(**kw):
+            if kw['target_gws']==[14]:
+                tail_args.update(kw)
+                return [dict(first, gw=14, transfers=[])]
+            return [copy.deepcopy(first)]
+        env['_build_transfer_route_multi_hit_reference']=reference
+        env['owned_repair_package']=lambda squad, pool, gws, *args: None if gws == [14] else copy.deepcopy(repair)
         env['build_transfer_route']([a,b],[a,b,e,f],[13,14],starting_ft=2,max_hits_per_gw=0)
         self.assertEqual(tail_args['recent_sales'],{'1':13,'2':13})
+
+    def test_later_week_matches_three_move_capacity_with_different_ft_balances(self):
+        tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef)
+                 and n.name in {'build_transfer_route', '_select_transfer_route_week'}]
+        squad = [{'id': i, 'web_name': str(i)} for i in range(3)]
+        arrivals = [{'id': i, 'web_name': str(i)} for i in range(3, 6)]
+
+        def reference(**kwargs):
+            gw = kwargs['target_gws'][0]
+            if gw == 16:
+                return [dict(gw=gw, squad=squad, transfers=[], bank_after=2.3, gw_after=50, gain=0)]
+            self.assertEqual(kwargs['starting_ft'] + kwargs['max_hits_per_gw'], 3)
+            self.assertEqual(kwargs['starting_bank_m'], 2.3)
+            moves = [{'out': out, 'in': inc} for out, inc in zip(squad, arrivals)]
+            return [dict(gw=gw, squad=arrivals, transfers=moves, bank_after=1.8,
+                         gw_after=53, gain=-5, hit_cost=8)]
+
+        env = dict(_build_transfer_route_multi_hit_reference=reference,
+                   owned_repair_package=lambda *args: None, transfer_is_legal=None,
+                   get_cost_m=None, player_key=lambda p: p['id'])
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), 'transfer_wrapper', 'exec'), env)
+        build = env['build_transfer_route']
+        for ft, hits in ((2, 0), (1, 1)):
+            route = build(squad, squad + arrivals, [16, 17], starting_bank_m=2.3,
+                          starting_ft=ft, max_hits_per_gw=hits)
+            self.assertEqual(route[0]['action'], 'ROLL')
+            self.assertEqual([(t['out']['id'], t['in']['id']) for t in route[1]['transfers']],
+                             [(0, 3), (1, 4), (2, 5)])
+            self.assertEqual(route[1]['hits_used'], hits)
+            self.assertEqual(route[1]['gw_after_net'], 53 - 4 * hits)
+        standalone = build(squad, squad + arrivals, [17], starting_bank_m=2.3,
+                           starting_ft=1, max_hits_per_gw=2)
+        self.assertEqual([t['in']['id'] for t in standalone[0]['transfers']], [3, 4, 5])
+        self.assertEqual(standalone[0]['hits_used'], 2)
 
     def test_fresh_target_membership_does_not_discard_legal_repairs(self):
         tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))

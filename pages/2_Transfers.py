@@ -546,6 +546,7 @@ _ROUTE_TEAM_TARGET_CACHE = {}
 # Page-run local: never shared between users or retained across prediction
 # refreshes. Keep the original player objects alive for identity-based keys.
 _WEEKLY_LINEUP_CACHE = {}
+TRANSFER_ROUTE_POLICY_VERSION = "weekly_capacity_v1"
 
 
 def _transfer_terminal_retention(horizon_len):
@@ -4585,6 +4586,81 @@ def _lineup_window_score(squad, gws):
     return float(total)
 
 
+def _retain_starter_when_freeing_club_slot(squad, planned_squad, transfers, pool, bank, gws, remaining, recently_sold):
+    """Compare a two-move club-slot release with selling a less-used teammate."""
+    if len(transfers) != 2:
+        return None
+
+    def club(player):
+        return str(player.get("team_id", player.get("team_name")))
+
+    release, upgrade = transfers
+    target_club = club(upgrade["in"])
+    protected = release["out"]
+    if (
+        club(protected) != target_club
+        or club(release["in"]) == target_club
+        or club(upgrade["out"]) == target_club
+        or sum(club(p) == target_club for p in squad) != 3
+    ):
+        return None
+
+    start_counts = Counter(
+        player_key(p)
+        for gw in gws
+        for p in best_gameweek_lineup(squad, gw, [gw])["xi"]
+    )
+    protected_starts = start_counts[player_key(protected)]
+    if not protected_starts:
+        return None
+
+    gw = gws[0]
+    before = _lineup_window_score(squad, remaining)
+    planned = _lineup_window_score(planned_squad, remaining)
+    planned_week = _lineup_window_score(planned_squad, [gw])
+    best = None
+    for blocker in squad:
+        if club(blocker) != target_club or start_counts[player_key(blocker)] >= protected_starts:
+            continue
+        for incoming in pool:
+            sold_gw = recently_sold.get(player_key(incoming))
+            if (
+                club(incoming) == target_club
+                or player_key(incoming) == player_key(upgrade["in"])
+                or get_position_id(incoming) != get_position_id(blocker)
+                or not availability_ok(incoming)
+                or _availability_chance(incoming) < 100
+                or (get_position_id(incoming) == 1 and get_expected_minutes(incoming) < 60)
+                or (sold_gw is not None and gw - sold_gw < 3)
+                or not transfer_is_legal(squad, blocker, incoming, bank)
+            ):
+                continue
+            first_squad = apply_transfer(squad, blocker, incoming)
+            first_bank = bank + get_cost_m(blocker) - get_cost_m(incoming)
+            for outgoing in squad:
+                if club(outgoing) == target_club or get_position_id(outgoing) != get_position_id(upgrade["out"]):
+                    continue
+                if not transfer_is_legal(first_squad, outgoing, upgrade["in"], first_bank):
+                    continue
+                final_squad = apply_transfer(first_squad, outgoing, upgrade["in"])
+                projected = _lineup_window_score(final_squad, remaining)
+                current = _lineup_window_score(final_squad, [gw])
+                # Retention can decide a close call while the legal pair
+                # still improves the squad and stays close to the original.
+                if projected <= before or planned - projected > .60 * len(remaining) or planned_week - current > .75:
+                    continue
+                final_bank = first_bank + get_cost_m(outgoing) - get_cost_m(upgrade["in"])
+                key = (round(projected, 8), round(current, 8),
+                       -start_counts[player_key(outgoing)], final_bank)
+                if best is None or key > best[0]:
+                    first_gain = _lineup_window_score(first_squad, remaining) - before
+                    best = (key, final_squad, final_bank, [
+                        {"out": blocker, "in": incoming, "paid": False, "gain": first_gain},
+                        {**upgrade, "out": outgoing, "gain": projected - before - first_gain},
+                    ], projected - before)
+    return best
+
+
 
 def _build_transfer_route_core(
     starting_squad,
@@ -4654,6 +4730,9 @@ def _build_transfer_route_core(
         hits_used = 0
         gross_horizon_gain = 0.0
         bank_before_gw = bank_m
+        squad_before_gw = squad
+        sales_before_gw = recently_sold.copy()
+        purchases_before_gw = recent_purchases.copy()
         free_transfer_hurdle = free_transfer_required_gain(
             decision_gws,
             ft_bank=max(1, ft_bank),
@@ -4865,6 +4944,15 @@ def _build_transfer_route_core(
                 "hit_target_xi": bool(rec.get("hit_target_xi", False)),
             })
 
+        if len(transfers) == 2:
+            alternative = _retain_starter_when_freeing_club_slot(
+                squad_before_gw, squad, transfers, pool, bank_before_gw, decision_gws, remaining, sales_before_gw
+            )
+            if alternative is not None:
+                _, squad, bank_m, transfers, gross_horizon_gain = alternative
+                recently_sold = {**sales_before_gw, **{player_key(t["out"]): int(gw) for t in transfers}}
+                recent_purchases = {**purchases_before_gw, **{player_key(t["in"]): int(gw) for t in transfers}}
+
         free_transfers_used = min(
             sum(1 for t in transfers if not t.get("paid")),
             free_slots_at_start,
@@ -4980,6 +5068,53 @@ def _mark_virtual_extra_transfers_as_hits(route, real_starting_ft, max_hits_per_
     return route
 
 
+def _paid_club_slot_package(squad, pool, ranked_incoming, gws, bank, before):
+    """Try a legal bench sale followed by the starting-XI upgrade it unlocks."""
+    gw = gws[0]
+    starters = {player_key(p) for p in best_gameweek_lineup(squad, gw, [gw])["xi"]}
+    owned = {player_key(p) for p in squad}
+
+    def club(p):
+        return str(p.get("team_id", p.get("team_name")))
+
+    counts = Counter(club(p) for p in squad)
+    keepers = [
+        p for p in pool if get_position_id(p) == 1 and availability_ok(p)
+        and _availability_chance(p) >= 100 and get_expected_minutes(p) >= 60
+    ]
+    best = None
+    for blocker in squad:
+        target_club = club(blocker)
+        if counts[target_club] != 3 or player_key(blocker) in starters:
+            continue
+        pos = get_position_id(blocker)
+        replacements = keepers if pos == 1 else ranked_incoming.get(pos, {}).values()
+        for replacement in replacements:
+            if club(replacement) == target_club or not transfer_is_legal(squad, blocker, replacement, bank):
+                continue
+            interim = apply_transfer(squad, blocker, replacement)
+            available_bank = bank + get_cost_m(blocker) - get_cost_m(replacement)
+            interim_score = _lineup_window_score(interim, [gw])
+            for outgoing in squad:
+                if club(outgoing) == target_club:
+                    continue
+                for incoming in ranked_incoming.get(get_position_id(outgoing), {}).values():
+                    if club(incoming) != target_club or player_key(incoming) in owned:
+                        continue
+                    if not transfer_is_legal(interim, outgoing, incoming, available_bank):
+                        continue
+                    trial = apply_transfer(interim, outgoing, incoming)
+                    score = _lineup_window_score(trial, [gw])
+                    if score <= max(before, interim_score) + .25 + 1e-9:
+                        continue
+                    total = _lineup_window_score(trial, gws)
+                    new_bank = available_bank + get_cost_m(outgoing) - get_cost_m(incoming)
+                    key = (round(score, 8), round(total, 8), new_bank)
+                    if best is None or key > best[0]:
+                        best = (key, trial, new_bank, [(blocker, replacement), (outgoing, incoming)])
+    return best
+
+
 def _build_transfer_route_single_hit_legacy(
     starting_squad,
     pool,
@@ -4992,6 +5127,8 @@ def _build_transfer_route_single_hit_legacy(
     free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20,
     progress_callback=None,
+    recent_purchases=None,
+    recent_sales=None,
 ):
     """Unified transfer-route builder.
 
@@ -5012,6 +5149,8 @@ def _build_transfer_route_single_hit_legacy(
         free_transfer_min_gain=free_transfer_min_gain,
         paid_transfer_extra_margin=paid_transfer_extra_margin,
         progress_callback=progress_callback,
+        recent_purchases=recent_purchases,
+        recent_sales=recent_sales,
     )
 
     hits = max(0, int(max_hits_per_gw or 0))
@@ -5034,6 +5173,8 @@ def _build_transfer_route_single_hit_legacy(
                 free_transfer_min_gain=free_transfer_min_gain,
                 paid_transfer_extra_margin=paid_transfer_extra_margin,
                 progress_callback=progress_callback,
+                recent_purchases=recent_purchases,
+                recent_sales=recent_sales,
             )
             if paired and int(paired[0].get("hits_used", 0) or 0) == 1:
                 import copy
@@ -5062,6 +5203,7 @@ def _build_transfer_route_single_hit_legacy(
         return _build_transfer_route_core(
             **common,
             starting_ft=starting_ft,
+            first_week_only=True,
         )
 
     # A -4 is not a free transfer.  First compute the best REAL free-transfer
@@ -5080,6 +5222,9 @@ def _build_transfer_route_single_hit_legacy(
 
     first = no_hit_route[0]
     gw = int(target_gws[0])
+    eligible_pool = [
+        p for p in pool if gw - (recent_sales or {}).get(player_key(p), gw - 3) >= 3
+    ] if recent_sales else pool
     base_squad = first["squad"]
     base_score = float(best_gameweek_lineup(base_squad, gw, [gw])["total_xp"])
     bank_after_free = float(starting_bank_m) + sum(
@@ -5106,7 +5251,7 @@ def _build_transfer_route_single_hit_legacy(
     # Limit costly full-XI recomputations, not eligibility to a hand-picked team.
     ranked_incoming = {}
     for position in POS_LIMITS:
-        choices = [p for p in pool if get_position_id(p) == position
+        choices = [p for p in eligible_pool if get_position_id(p) == position
                    and availability_ok(p)
                    and float(_availability_chance(p) or 100.0) >= 100.0]
         by_week = sorted(choices, key=lambda p: player_gw_xp(p, gw, optimizer=True), reverse=True)[:12]
@@ -5168,6 +5313,42 @@ def _build_transfer_route_single_hit_legacy(
             progress_callback=None,
             first_week_only=True,
         )
+        # The single-move search cannot see a club-capped purchase until its
+        # enabling sale is made. Evaluate both at the same deadline.
+        if not first["transfers"]:
+            unlocked = _paid_club_slot_package(base_squad, eligible_pool, ranked_incoming, target_gws, bank_after_free, base_score)
+            if unlocked:
+                key, unlocked_squad, bank, moves = unlocked
+                if not two_ft_route or len(two_ft_route[0]["transfers"]) < 2 or key[0] > two_ft_route[0]["gw_after"] + 1e-8:
+                    gross = _full_horizon_gain_for_move(base_squad, unlocked_squad, target_gws)
+                    two_ft_route = [dict(
+                        first, squad=unlocked_squad, bank_after=bank, gw_after=key[0],
+                        transfer_count=2, gain=gross, gross_gain=gross,
+                        transfers=[{"out": out, "in": inc, "paid": False, "gain": 0.0} for out, inc in moves],
+                    )]
+            if not two_ft_route or len(two_ft_route[0]["transfers"]) < 2:
+                # If the free-transfer route rolled and no dependent package
+                # qualified, try building on the best immediate single moves.
+                strongest = sorted(immediate, key=lambda item: item[0], reverse=True)[:5]
+                for _, move, trial in strongest:
+                    second = _next_immediate_paid_upgrade(
+                        trial, eligible_pool, gw, move["new_bank"],
+                        {player_key(move["in"])}, {player_key(move["out"])}, target_gws,
+                    )
+                    if second is None:
+                        continue
+                    _, outgoing, incoming, upgraded, gain = second
+                    gross = _full_horizon_gain_for_move(base_squad, upgraded, target_gws)
+                    two_ft_route = [dict(
+                        first, squad=upgraded, gw_after=_lineup_window_score(upgraded, [gw]),
+                        bank_after=move["new_bank"] + get_cost_m(outgoing) - get_cost_m(incoming),
+                        transfer_count=2, gain=gross, gross_gain=gross,
+                        transfers=[
+                            {"out": move["out"], "in": move["in"], "paid": False, "gain": move["gain"]},
+                            {"out": outgoing, "in": incoming, "paid": False, "gain": gain},
+                        ],
+                    )]
+                    break
         if two_ft_route and len(two_ft_route[0].get("transfers", [])) == int(starting_ft) + 1:
             virtual_first = two_ft_route[0]
             # A planned pair may have a different first move than the normal
@@ -5268,7 +5449,7 @@ def _build_transfer_route_single_hit_legacy(
     if package_candidate_route is not None:
         package_advantage = xi_route_total(package_candidate_route) - no_hit_total
         # Same objective, same hit accounting as the individual paid candidates.
-        if package_advantage > best_advantage + 1e-8:
+        if best_route is None or len(package_candidate_route[0]["transfers"]) > len(best_route[0]["transfers"]) or package_advantage > best_advantage + 1e-8:
             best_route, best_advantage = package_candidate_route, package_advantage
 
     if progress_callback is not None:
@@ -5320,6 +5501,7 @@ def _build_transfer_route_multi_hit_reference(
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20, progress_callback=None,
+    recent_purchases=None, recent_sales=None,
 ):
     """Extend the previously working one-hit algorithm up to five hits.
 
@@ -5333,7 +5515,8 @@ def _build_transfer_route_multi_hit_reference(
                   saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
                   free_transfer_min_gain=free_transfer_min_gain,
                   paid_transfer_extra_margin=paid_transfer_extra_margin,
-                  progress_callback=progress_callback)
+                  progress_callback=progress_callback, recent_purchases=recent_purchases,
+                  recent_sales=recent_sales)
     if hits <= 1:
         return _build_transfer_route_single_hit_legacy(**kwargs, max_hits_per_gw=hits)
     # Start from the established paid-route solver, then append paid upgrades
@@ -5343,12 +5526,15 @@ def _build_transfer_route_multi_hit_reference(
     if not route or not target_gws or int(route[0].get('hits_used', 0)) != 1:
         return route
     gw = int(target_gws[0]); first = copy.deepcopy(route[0]); squad = first['squad']
+    eligible_pool = [
+        p for p in pool if gw - (recent_sales or {}).get(player_key(p), gw - 3) >= 3
+    ] if recent_sales else pool
     bank = float(first['bank_after'])
     bought = {player_key(t['in']) for t in first['transfers']}
     sold = {player_key(t['out']) for t in first['transfers']}
     added = 0
     for _ in range(hits-1):
-        candidate = _next_immediate_paid_upgrade(squad,pool,gw,bank,bought,sold,target_gws)
+        candidate = _next_immediate_paid_upgrade(squad,eligible_pool,gw,bank,bought,sold,target_gws)
         if candidate is None:
             break
         _, out, inc, squad, gain = candidate
@@ -5372,33 +5558,17 @@ def _build_transfer_route_multi_hit_reference(
     first['description'] = ' | '.join(
         f"{t['out'].get('web_name')} → {t['in'].get('web_name')}" + (' (-4)' if t.get('paid') else '')
         for t in first['transfers'])
-    if len(target_gws) == 1:
-        return [first]
-    tail = _build_transfer_route_core(
-        starting_squad=squad, pool=pool, target_gws=list(target_gws)[1:],
-        starting_bank_m=bank, starting_ft=int(first.get('ft_for_next_gw',1)),
-        recent_purchases={player_key(t['in']): int(gw) for t in first['transfers']},
-        saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
-        free_transfer_min_gain=free_transfer_min_gain,
-        paid_transfer_extra_margin=paid_transfer_extra_margin,
-        progress_callback=None)
-    return [first]+tail
+    return [first]
 
 
-def build_transfer_route(
+def _select_transfer_route_week(
     starting_squad, pool, target_gws, starting_bank_m=0.0,
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20, progress_callback=None,
+    recent_purchases=None, recent_sales=None,
 ):
-    """Shared GW transfer choices for equivalent FT/hit capacities.
-
-    Define a reference ordering once from one FT and the additional requested
-    immediate transfers. Then mark up to the manager's actual FT balance as
-    free and the remaining same-week transfers as paid. Re-plan later weeks
-    using the real FT bank. This deliberately preserves the original 1-FT
-    and 1-FT+1-hit reference selection.
-    """
+    """Select a week's package by total capacity, then account for actual FTs."""
     import copy
     ft = min(5, max(1, int(starting_ft)))
     requested_hits = min(5, max(0, int(max_hits_per_gw)))
@@ -5408,10 +5578,8 @@ def build_transfer_route(
               hit_cost_points=hit_cost_points,
               free_transfer_min_gain=free_transfer_min_gain,
               paid_transfer_extra_margin=paid_transfer_extra_margin,
-              progress_callback=progress_callback)
-    if not horizon:
-        return _build_transfer_route_multi_hit_reference(
-            **kw, starting_ft=ft, max_hits_per_gw=requested_hits)
+              progress_callback=progress_callback,
+              recent_purchases=recent_purchases, recent_sales=recent_sales)
 
     # Equal immediate transfer capacity implies identical candidate ordering.
     # A reference route always starts with one actual FT; extra capacity is
@@ -5420,13 +5588,16 @@ def build_transfer_route(
     reference = _build_transfer_route_multi_hit_reference(
         **kw, starting_ft=1, max_hits_per_gw=capacity-1)
     if not reference:
-        return reference
+        return None
     # [KEYWORD: OWNED_SQUAD_REPAIR_BEFORE_TARGET_CHURN] A fresh optimal 15 is
     # context, not compulsory transfers for a manager with a strong existing
     # squad. Check weak form/role slots and funding pairs before selling a
     # proven asset or switching a fit keeper. No forecast xP is changed.
+    eligible_pool = [
+        p for p in pool if horizon[0] - (recent_sales or {}).get(player_key(p), horizon[0] - 3) >= 3
+    ] if recent_sales else pool
     repair = owned_repair_package(
-        starting_squad, pool, horizon, starting_bank_m, capacity,
+        starting_squad, eligible_pool, horizon, starting_bank_m, capacity,
         lambda squad, gw: float(best_gameweek_lineup(squad,gw,[gw])['total_xp']),
         transfer_is_legal, get_cost_m)
     if repair:
@@ -5460,9 +5631,20 @@ def build_transfer_route(
             first['decision_reason'] = 'Repair repeated role/form weakness; retain proven core and usable keepers.'
             first['owned_asset_evidence'] = evidence
             reference = [first]
-    result = copy.deepcopy(reference)
-    first = result[0]
+    first = copy.deepcopy(reference[0])
     transfers = first.get('transfers', [])
+    if len(transfers) == 2:
+        alternative = _retain_starter_when_freeing_club_slot(
+            starting_squad, first["squad"], transfers, eligible_pool, starting_bank_m,
+            _execution_window(horizon), horizon, recent_sales or {},
+        )
+        if alternative is not None:
+            _, first["squad"], first["bank_after"], transfers, gross = alternative
+            first["transfers"] = transfers
+            first["gross_gain"] = gross
+            first["gain"] = gross
+            first["hit_cost"] = 0.0
+            first["gw_after"] = _lineup_window_score(first["squad"], horizon[:1])
     count = len(transfers)
     free_used = min(ft, count)
     paid_used = max(0, count-free_used)
@@ -5483,23 +5665,40 @@ def build_transfer_route(
         f"{t['out'].get('web_name')} → {t['in'].get('web_name')}" +
         (f' (-{int(hit_cost_points)})' if t.get('paid') else '') for t in transfers
     ) if transfers else 'Roll free transfer'
-    # Do not reuse the reference's GW10+ route: the reference had only one FT.
-    # This also avoids inventing or losing any banked FTs after GW9.
-    if len(horizon)>1:
+    return first
+
+
+def build_transfer_route(
+    starting_squad, pool, target_gws, starting_bank_m=0.0,
+    starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
+    hit_cost_points=4.0, free_transfer_min_gain=0.40,
+    paid_transfer_extra_margin=0.20, progress_callback=None,
+):
+    """Reapply the same capacity-based selection to every Gameweek."""
+    horizon = list(target_gws)
+    route = []
+    squad, bank, ft = starting_squad, starting_bank_m, starting_ft
+    purchases, sales = {}, {}
+    for i, gw in enumerate(horizon):
         if progress_callback is not None:
-            progress_callback(0, len(horizon) - 1, horizon[1], "finalizing")
-        tail = _build_transfer_route_core(
-            starting_squad=first['squad'], pool=pool,
-            target_gws=horizon[1:], starting_bank_m=float(first['bank_after']),
-            starting_ft=int(first['ft_for_next_gw']), saved_ft_cap=saved_ft_cap,
-            recent_purchases={player_key(t['in']): int(horizon[0]) for t in transfers},
-            recent_sales={player_key(t['out']): int(horizon[0]) for t in transfers},
-            hit_cost_points=hit_cost_points,
-            free_transfer_min_gain=free_transfer_min_gain,
+            progress_callback(i, len(horizon), gw, "optimizing")
+        step = _select_transfer_route_week(
+            squad, pool, horizon[i:], starting_bank_m=bank, starting_ft=ft,
+            saved_ft_cap=saved_ft_cap, max_hits_per_gw=max_hits_per_gw,
+            hit_cost_points=hit_cost_points, free_transfer_min_gain=free_transfer_min_gain,
             paid_transfer_extra_margin=paid_transfer_extra_margin,
-            progress_callback=None)
-        result=[first]+tail
-    return result
+            recent_purchases=purchases, recent_sales=sales,
+        )
+        if step is None:
+            break
+        route.append(step)
+        squad, bank, ft = step["squad"], step["bank_after"], step["ft_for_next_gw"]
+        for transfer in step["transfers"]:
+            purchases[player_key(transfer["in"])] = int(gw)
+            sales[player_key(transfer["out"])] = int(gw)
+        if progress_callback is not None:
+            progress_callback(i + 1, len(horizon), gw, "completed")
+    return route
 
 # ==============================================================================
 # DISCOVERY TABLES
@@ -7019,11 +7218,11 @@ with st.sidebar:
 
     st.markdown("### 🩹 Paid transfers / hits")
     allow_hits = st.checkbox(
-        "Allow the route to take hits",
+        "Request paid transfers",
         value=False,
         help=(
-            "When enabled, the model may make extra transfers after all available "
-            "free transfers are used. Each extra transfer costs 4 FPL points."
+            "When enabled, the planner looks for extra moves that improve each Gameweek’s XI "
+            "before deductions. Each move beyond your free transfers costs 4 FPL points."
         ),
         key="transfer_allow_hits",
     )
@@ -7036,9 +7235,8 @@ with st.sidebar:
         step=1,
         disabled=not allow_hits,
         help=(
-            "For example, 2 allows up to two paid transfers (-8) in the same "
-            "Gameweek, but only if the projected remaining-horizon improvement "
-            "clears the hit cost."
+            "For example, 2 requests up to two paid transfers (-8) per Gameweek "
+            "if the planner finds a legal XI upgrade."
         ),
         key="transfer_max_hits_per_gw",
     )
@@ -7782,28 +7980,12 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                 total = max(1, int(total))
                 completed = max(0, min(int(completed), total))
                 pct = int(round(100.0 * completed / total))
-                if phase == "hit_search":
-                    progress_text.caption("Checking paid GW upgrades and future rotation…")
-                    progress_bar.progress(90)
-                    return
-                if phase == "hit_search_done":
-                    progress_text.caption("Paid-upgrade comparison completed")
-                    progress_bar.progress(99)
-                    return
-                if phase == "hit_rotation":
-                    progress_text.caption(f"Checking rotation after paid upgrade {completed + 1}/{total}…")
-                    progress_bar.progress(90 + round(pct * 0.08))
-                    return
-                if phase == "finalizing":
-                    progress_text.caption(f"Finalizing the remaining {total} gameweeks…")
-                    progress_bar.progress(99)
-                    return
                 if phase == "completed":
-                    label = f"Base transfer route: GW{gw} complete ({completed}/{total})"
+                    label = f"GW{gw} complete ({completed}/{total})"
                 else:
-                    label = f"Base transfer route: optimizing GW{gw} ({completed + 1}/{total})"
+                    label = f"Optimizing GW{gw} ({completed + 1}/{total})"
                 progress_text.caption(label)
-                progress_bar.progress(min(90, round(pct * 0.9)) if effective_max_hits else pct)
+                progress_bar.progress(pct)
 
         with st.spinner(f'Planning transfers across {len(target_gws)} gameweeks…', show_time=True), reuse_weekly_lineup_signals():
             route = build_transfer_route(
@@ -7823,6 +8005,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
         st.session_state["transfer_route"] = route
         st.session_state["transfer_route_signature"] = (
             OPTIMIZER_POLICY_VERSION,
+            TRANSFER_ROUTE_POLICY_VERSION,
             os.path.getmtime("fpl_predictions_latest.json"),
             tuple(sorted(player_key(p) for p in my_squad)),
             tuple(target_gws),
@@ -7921,6 +8104,7 @@ route = st.session_state.get("transfer_route") if transfer_chip_mode == 'Normal 
 signature = st.session_state.get("transfer_route_signature")
 current_signature = (
     OPTIMIZER_POLICY_VERSION,
+    TRANSFER_ROUTE_POLICY_VERSION,
     os.path.getmtime("fpl_predictions_latest.json"),
     tuple(sorted(player_key(p) for p in my_squad)),
     tuple(target_gws),
@@ -8022,8 +8206,8 @@ if route and signature == current_signature:
         "Transfer decisions are horizon-aware. Free transfers are not treated as "
         "costless: a move must clear a horizon-aware projected-gain hurdle because "
         "banking an FT has future value. The hurdle falls as the FT bank approaches "
-        "its cap. Paid transfers must still clear the 4-point hit cost plus an "
-        "additional safety margin."
+        "its cap. When you request paid transfers, the route shows the XI gain before "
+        "deductions and the score after each 4-point hit."
     )
 
     # ----------------------------------------------------------------------
