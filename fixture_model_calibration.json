@@ -1,6 +1,6 @@
 {
   "version": "step6_fixture_diagnostic_v4",
-  "saved_at_utc": "2026-12-20T12:23:49.119466+00:00",
+  "saved_at_utc": "2026-12-20T16:06:09.758340+00:00",
   "policy": {
     "mode": "SELF_CALIBRATING_GUARDED",
     "changes_predictions": true,
@@ -16,8 +16,8 @@
     "representative_score_diagnostics": true
   },
   "coverage": {
-    "completed_fixture_predictions_evaluated": 150,
-    "skipped_without_completed_actual": 15,
+    "completed_fixture_predictions_evaluated": 153,
+    "skipped_without_completed_actual": 12,
     "skipped_without_prediction": 5,
     "gameweeks_evaluated": [
       1,
@@ -37,134 +37,134 @@
       15,
       16
     ],
-    "official_fpl_results_available": 155,
+    "official_fpl_results_available": 158,
     "actual_result_sources": {
-      "official_fpl_api": 150,
+      "official_fpl_api": 153,
       "local_fixture_history": 0
     }
   },
   "season_to_date": {
-    "fixture_count": 150,
+    "fixture_count": 153,
     "xg": {
-      "home_sample_count": 145,
-      "home_mae": 1.0006,
-      "home_rmse": 1.2314,
-      "home_bias_pred_minus_actual": 0.0635,
-      "away_sample_count": 145,
-      "away_mae": 0.8842,
-      "away_rmse": 1.1372,
-      "away_bias_pred_minus_actual": 0.031
+      "home_sample_count": 148,
+      "home_mae": 0.9995,
+      "home_rmse": 1.2289,
+      "home_bias_pred_minus_actual": 0.0431,
+      "away_sample_count": 148,
+      "away_mae": 0.8781,
+      "away_rmse": 1.1298,
+      "away_bias_pred_minus_actual": 0.0312
     },
     "goals": {
-      "sample_count": 145,
-      "total_goals_mae": 1.3421,
-      "total_goals_rmse": 1.6595,
-      "total_goals_bias_pred_minus_actual": 0.0946,
-      "goal_difference_mae": 1.2969,
-      "goal_difference_rmse": 1.6928,
-      "goal_difference_bias_pred_minus_actual": 0.0325
+      "sample_count": 148,
+      "total_goals_mae": 1.3333,
+      "total_goals_rmse": 1.6485,
+      "total_goals_bias_pred_minus_actual": 0.0743,
+      "goal_difference_mae": 1.2944,
+      "goal_difference_rmse": 1.69,
+      "goal_difference_bias_pred_minus_actual": 0.0119
     },
     "outcomes": {
-      "result_sample_count": 150,
-      "correct_result_count": 72,
-      "result_accuracy": 0.48,
-      "brier_sample_count": 145,
-      "multiclass_brier_score": 0.6266
+      "result_sample_count": 153,
+      "correct_result_count": 74,
+      "result_accuracy": 0.4837,
+      "brier_sample_count": 148,
+      "multiclass_brier_score": 0.6232
     },
     "clean_sheets": {
-      "home_cs_sample_count": 145,
-      "home_cs_brier": 0.1924,
-      "away_cs_sample_count": 145,
-      "away_cs_brier": 0.1925,
-      "combined_cs_sample_count": 290,
-      "combined_cs_brier": 0.1924
+      "home_cs_sample_count": 148,
+      "home_cs_brier": 0.1921,
+      "away_cs_sample_count": 148,
+      "away_cs_brier": 0.1894,
+      "combined_cs_sample_count": 296,
+      "combined_cs_brier": 0.1907
     },
     "exact_score": {
-      "sample_count": 150,
+      "sample_count": 153,
       "hits": 10,
-      "hit_rate": 0.0667,
+      "hit_rate": 0.0654,
       "note": "Exact score is audit-only; do not tune the model to maximize exact-score hits."
     },
     "advanced": {
       "representative_score": {
-        "sample_count": 150,
-        "home_goal_mae": 1.0533,
-        "home_goal_bias_pred_minus_actual": -0.28,
-        "away_goal_mae": 0.92,
-        "away_goal_bias_pred_minus_actual": -0.32,
-        "total_goals_mae": 1.5467,
-        "total_goals_bias_pred_minus_actual": -0.6,
-        "goal_difference_mae": 1.4133,
-        "goal_difference_bias_pred_minus_actual": 0.04,
+        "sample_count": 153,
+        "home_goal_mae": 1.0588,
+        "home_goal_bias_pred_minus_actual": -0.3007,
+        "away_goal_mae": 0.9216,
+        "away_goal_bias_pred_minus_actual": -0.3333,
+        "total_goals_mae": 1.5621,
+        "total_goals_bias_pred_minus_actual": -0.634,
+        "goal_difference_mae": 1.4052,
+        "goal_difference_bias_pred_minus_actual": 0.0327,
         "note": "Representative-score errors evaluate the displayed headline score. They are separate from lambda/xG calibration and remain diagnostic."
       },
       "goal_distribution": {
         "team_goals": {
-          "sample_count": 290,
+          "sample_count": 296,
           "buckets": {
             "0": {
-              "expected_rate": 0.2549,
-              "actual_rate": 0.269,
-              "rate_gap_expected_minus_actual": -0.0141,
-              "actual_count": 78
+              "expected_rate": 0.2552,
+              "actual_rate": 0.2669,
+              "rate_gap_expected_minus_actual": -0.0116,
+              "actual_count": 79
             },
             "1": {
               "expected_rate": 0.3312,
-              "actual_rate": 0.3103,
-              "rate_gap_expected_minus_actual": 0.0208,
-              "actual_count": 90
+              "actual_rate": 0.3074,
+              "rate_gap_expected_minus_actual": 0.0238,
+              "actual_count": 91
             },
             "2": {
-              "expected_rate": 0.2306,
-              "actual_rate": 0.2621,
-              "rate_gap_expected_minus_actual": -0.0315,
-              "actual_count": 76
+              "expected_rate": 0.2304,
+              "actual_rate": 0.2669,
+              "rate_gap_expected_minus_actual": -0.0365,
+              "actual_count": 79
             },
             "3": {
-              "expected_rate": 0.1147,
-              "actual_rate": 0.0966,
-              "rate_gap_expected_minus_actual": 0.0181,
+              "expected_rate": 0.1145,
+              "actual_rate": 0.0946,
+              "rate_gap_expected_minus_actual": 0.0199,
               "actual_count": 28
             },
             "4+": {
-              "expected_rate": 0.0687,
-              "actual_rate": 0.0621,
-              "rate_gap_expected_minus_actual": 0.0066,
-              "actual_count": 18
+              "expected_rate": 0.0686,
+              "actual_rate": 0.0642,
+              "rate_gap_expected_minus_actual": 0.0044,
+              "actual_count": 19
             }
           }
         },
         "match_total_goals": {
-          "sample_count": 145,
+          "sample_count": 148,
           "buckets": {
             "0-1": {
-              "expected_rate": 0.2223,
-              "actual_rate": 0.2069,
-              "rate_gap_expected_minus_actual": 0.0154,
+              "expected_rate": 0.2225,
+              "actual_rate": 0.2027,
+              "rate_gap_expected_minus_actual": 0.0198,
               "actual_count": 30
             },
             "2": {
-              "expected_rate": 0.2322,
-              "actual_rate": 0.2966,
-              "rate_gap_expected_minus_actual": -0.0643,
+              "expected_rate": 0.2326,
+              "actual_rate": 0.2905,
+              "rate_gap_expected_minus_actual": -0.058,
               "actual_count": 43
             },
             "3": {
               "expected_rate": 0.218,
-              "actual_rate": 0.1793,
-              "rate_gap_expected_minus_actual": 0.0387,
-              "actual_count": 26
+              "actual_rate": 0.1824,
+              "rate_gap_expected_minus_actual": 0.0356,
+              "actual_count": 27
             },
             "4": {
-              "expected_rate": 0.157,
-              "actual_rate": 0.1586,
-              "rate_gap_expected_minus_actual": -0.0016,
-              "actual_count": 23
+              "expected_rate": 0.1569,
+              "actual_rate": 0.1689,
+              "rate_gap_expected_minus_actual": -0.012,
+              "actual_count": 25
             },
             "5+": {
-              "expected_rate": 0.1705,
-              "actual_rate": 0.1586,
-              "rate_gap_expected_minus_actual": 0.0119,
+              "expected_rate": 0.1701,
+              "actual_rate": 0.1554,
+              "rate_gap_expected_minus_actual": 0.0147,
               "actual_count": 23
             }
           }
@@ -173,60 +173,60 @@
       },
       "totals": {
         "over_2_5": {
-          "sample_count": 145,
-          "mean_predicted_probability": 0.5455,
-          "observed_rate": 0.4966,
-          "calibration_gap_pred_minus_actual": 0.0489,
-          "brier": 0.2466
+          "sample_count": 148,
+          "mean_predicted_probability": 0.545,
+          "observed_rate": 0.5068,
+          "calibration_gap_pred_minus_actual": 0.0382,
+          "brier": 0.2463
         },
         "over_3_5": {
-          "sample_count": 145,
-          "mean_predicted_probability": 0.3275,
-          "observed_rate": 0.3172,
-          "calibration_gap_pred_minus_actual": 0.0103,
-          "brier": 0.2163
+          "sample_count": 148,
+          "mean_predicted_probability": 0.3269,
+          "observed_rate": 0.3243,
+          "calibration_gap_pred_minus_actual": 0.0026,
+          "brier": 0.2186
         }
       },
       "margins": {
-        "sample_count": 145,
+        "sample_count": 148,
         "buckets": {
           "draw": {
-            "expected_rate": 0.2391,
-            "actual_rate": 0.3103,
-            "rate_gap_expected_minus_actual": -0.0712,
-            "brier": 0.2168,
-            "actual_count": 45
+            "expected_rate": 0.2394,
+            "actual_rate": 0.3108,
+            "rate_gap_expected_minus_actual": -0.0714,
+            "brier": 0.2167,
+            "actual_count": 46
           },
           "one_goal": {
-            "expected_rate": 0.376,
-            "actual_rate": 0.3172,
-            "rate_gap_expected_minus_actual": 0.0588,
-            "brier": 0.2233,
-            "actual_count": 46
+            "expected_rate": 0.3757,
+            "actual_rate": 0.3176,
+            "rate_gap_expected_minus_actual": 0.0581,
+            "brier": 0.223,
+            "actual_count": 47
           },
           "two_goal": {
             "expected_rate": 0.2224,
-            "actual_rate": 0.2207,
-            "rate_gap_expected_minus_actual": 0.0017,
-            "brier": 0.1721,
+            "actual_rate": 0.2162,
+            "rate_gap_expected_minus_actual": 0.0061,
+            "brier": 0.1697,
             "actual_count": 32
           },
           "three_plus": {
             "expected_rate": 0.1625,
-            "actual_rate": 0.1517,
-            "rate_gap_expected_minus_actual": 0.0108,
-            "brier": 0.1316,
-            "actual_count": 22
+            "actual_rate": 0.1554,
+            "rate_gap_expected_minus_actual": 0.0071,
+            "brier": 0.1329,
+            "actual_count": 23
           }
         }
       },
       "favourite_calibration": {
         "probability_bands": {
           "40-50": {
-            "sample_count": 74,
-            "mean_predicted_probability": 0.4479,
-            "observed_rate": 0.4324,
-            "calibration_gap_pred_minus_actual": 0.0155,
+            "sample_count": 76,
+            "mean_predicted_probability": 0.4474,
+            "observed_rate": 0.4342,
+            "calibration_gap_pred_minus_actual": 0.0132,
             "brier": 0.2481
           },
           "50-60": {
@@ -237,11 +237,11 @@
             "brier": 0.2435
           },
           "60-70": {
-            "sample_count": 15,
-            "mean_predicted_probability": 0.6444,
-            "observed_rate": 0.5333,
-            "calibration_gap_pred_minus_actual": 0.1111,
-            "brier": 0.2528
+            "sample_count": 16,
+            "mean_predicted_probability": 0.6478,
+            "observed_rate": 0.5625,
+            "calibration_gap_pred_minus_actual": 0.0853,
+            "brier": 0.2427
           },
           "70+": {
             "sample_count": 3,
@@ -252,11 +252,11 @@
           }
         },
         "home_favourites": {
-          "sample_count": 83,
-          "mean_predicted_probability": 0.5219,
-          "observed_rate": 0.5301,
-          "calibration_gap_pred_minus_actual": -0.0082,
-          "brier": 0.2441
+          "sample_count": 86,
+          "mean_predicted_probability": 0.5218,
+          "observed_rate": 0.5349,
+          "calibration_gap_pred_minus_actual": -0.0131,
+          "brier": 0.2424
         },
         "away_favourites": {
           "sample_count": 42,
@@ -276,37 +276,37 @@
       },
       "source_comparison": {
         "final_blended": {
-          "sample_count": 145,
-          "home_mae": 1.0006,
-          "home_bias_pred_minus_actual": 0.0635,
-          "away_mae": 0.8842,
-          "away_bias_pred_minus_actual": 0.031,
-          "total_goals_mae": 1.3421,
-          "total_goals_bias_pred_minus_actual": 0.0946,
-          "goal_difference_mae": 1.2969,
-          "goal_difference_bias_pred_minus_actual": 0.0325
+          "sample_count": 148,
+          "home_mae": 0.9995,
+          "home_bias_pred_minus_actual": 0.0431,
+          "away_mae": 0.8781,
+          "away_bias_pred_minus_actual": 0.0312,
+          "total_goals_mae": 1.3333,
+          "total_goals_bias_pred_minus_actual": 0.0743,
+          "goal_difference_mae": 1.2944,
+          "goal_difference_bias_pred_minus_actual": 0.0119
         },
         "market_only": {
-          "sample_count": 145,
-          "home_mae": 0.9994,
-          "home_bias_pred_minus_actual": 0.1085,
-          "away_mae": 0.8922,
-          "away_bias_pred_minus_actual": 0.0629,
-          "total_goals_mae": 1.3627,
-          "total_goals_bias_pred_minus_actual": 0.1714,
-          "goal_difference_mae": 1.3124,
-          "goal_difference_bias_pred_minus_actual": 0.0456
+          "sample_count": 148,
+          "home_mae": 0.9975,
+          "home_bias_pred_minus_actual": 0.0879,
+          "away_mae": 0.8858,
+          "away_bias_pred_minus_actual": 0.0622,
+          "total_goals_mae": 1.3529,
+          "total_goals_bias_pred_minus_actual": 0.1501,
+          "goal_difference_mae": 1.3077,
+          "goal_difference_bias_pred_minus_actual": 0.0257
         },
         "independent_model": {
-          "sample_count": 145,
-          "home_mae": 1.0244,
-          "home_bias_pred_minus_actual": 0.0333,
-          "away_mae": 0.869,
-          "away_bias_pred_minus_actual": -0.0855,
-          "total_goals_mae": 1.3387,
-          "total_goals_bias_pred_minus_actual": -0.0522,
-          "goal_difference_mae": 1.3154,
-          "goal_difference_bias_pred_minus_actual": 0.1188
+          "sample_count": 148,
+          "home_mae": 1.0241,
+          "home_bias_pred_minus_actual": 0.0122,
+          "away_mae": 0.8642,
+          "away_bias_pred_minus_actual": -0.0825,
+          "total_goals_mae": 1.3307,
+          "total_goals_bias_pred_minus_actual": -0.0703,
+          "goal_difference_mae": 1.3158,
+          "goal_difference_bias_pred_minus_actual": 0.0947
         },
         "note": "Compare only rows where each source existed pre-kickoff. This helps determine whether the independent model adds value over the market before any market/model weight is reconsidered."
       }
@@ -320,7 +320,7 @@
     "player_specific": false,
     "team_specific": false,
     "fixture_specific": false,
-    "xg_fixture_sample_count": 145,
+    "xg_fixture_sample_count": 148,
     "gameweeks_with_xg": [
       2,
       3,
@@ -340,53 +340,53 @@
     ],
     "home_lambda": {
       "factor": 1.0,
-      "candidate_ratio": 0.9371,
-      "shrunken_ratio": 0.9447,
+      "candidate_ratio": 0.9503,
+      "shrunken_ratio": 0.9562,
       "max_deviation": 0.1,
-      "sample_count": 145,
-      "authority": 0.8788,
+      "sample_count": 148,
+      "authority": 0.881,
       "active": false,
-      "mean_predicted": 1.6191,
-      "mean_actual": 1.5172
+      "mean_predicted": 1.6212,
+      "mean_actual": 1.5405
     },
     "away_lambda": {
       "factor": 1.0,
-      "candidate_ratio": 0.9812,
-      "shrunken_ratio": 0.9835,
+      "candidate_ratio": 0.9809,
+      "shrunken_ratio": 0.9831,
       "max_deviation": 0.1,
-      "sample_count": 145,
-      "authority": 0.8788,
+      "sample_count": 148,
+      "authority": 0.881,
       "active": false,
-      "mean_predicted": 1.3003,
-      "mean_actual": 1.2759
+      "mean_predicted": 1.2951,
+      "mean_actual": 1.2703
     },
     "validation": {
       "method": "chronological_held_out_gameweeks",
-      "current_goal_mae": 1.0498,
-      "candidate_goal_mae": 1.0620004433333332,
-      "goal_mae_delta_candidate_minus_current": 0.012200443333333144,
-      "current_total_goals_mae": 1.2237333333333331,
-      "candidate_total_goals_mae": 1.2567978866666667,
-      "current_goal_difference_mae": 1.7234666666666667,
-      "candidate_goal_difference_mae": 1.7157116733333333,
+      "current_goal_mae": 1.0024722222222222,
+      "candidate_goal_mae": 1.0199974444444444,
+      "goal_mae_delta_candidate_minus_current": 0.017525222222222192,
+      "current_total_goals_mae": 1.1709444444444443,
+      "candidate_total_goals_mae": 1.225224011111111,
+      "current_goal_difference_mae": 1.6313888888888888,
+      "candidate_goal_difference_mae": 1.6299971555555555,
       "passed": false,
       "train_through_gw": 14,
       "train_fixture_count": 130,
-      "holdout_fixture_count": 15,
-      "baseline_metric": 1.0498,
-      "candidate_metric": 1.062,
-      "delta_candidate_minus_baseline": 0.0122
+      "holdout_fixture_count": 18,
+      "baseline_metric": 1.0025,
+      "candidate_metric": 1.02,
+      "delta_candidate_minus_baseline": 0.0175
     },
     "guidance": "Applied only to the next fixture prediction after completed historical results are audited. Generic, shrunk, progressively bounded, and promoted only when incremental historical xG replay does not worsen per-team goal MAE. Structural weights stay locked.",
     "in_sample_validation": {
       "method": "completed_fixture_incremental_xg_replay_guard",
-      "current_goal_mae": 0.9424,
-      "candidate_goal_mae": 0.9389,
-      "goal_mae_delta_candidate_minus_current": -0.0035,
-      "current_total_goals_mae": 1.3421,
-      "candidate_total_goals_mae": 1.3366,
-      "current_goal_difference_mae": 1.2969,
-      "candidate_goal_difference_mae": 1.2937,
+      "current_goal_mae": 0.9388,
+      "candidate_goal_mae": 0.9365,
+      "goal_mae_delta_candidate_minus_current": -0.0022,
+      "current_total_goals_mae": 1.3333,
+      "candidate_total_goals_mae": 1.3318,
+      "current_goal_difference_mae": 1.2944,
+      "candidate_goal_difference_mae": 1.2924,
       "passed": true
     },
     "promotion_policy": "earlier_gw_fit_later_gw_validation_v1"
@@ -395,31 +395,31 @@
     "version": "fixture_outcome_self_calibration_v2_5gw",
     "enabled": true,
     "active": false,
-    "completed_fixture_count": 150,
-    "probability_sample_count": 145,
+    "completed_fixture_count": 153,
+    "probability_sample_count": 148,
     "minimum_completed_fixtures": 40,
     "minimum_probability_fixtures": 30,
-    "authority": 0.7838,
+    "authority": 0.7872,
     "max_factor_deviation": 0.15,
     "predicted_mean_rates": {
-      "H": 0.4267,
+      "H": 0.4285,
       "D": 0.2519,
-      "A": 0.3215
+      "A": 0.3196
     },
     "observed_rates": {
-      "H": 0.4069,
-      "D": 0.3103,
-      "A": 0.2828
+      "H": 0.4122,
+      "D": 0.3108,
+      "A": 0.277
     },
     "raw_observed_to_predicted_ratios": {
-      "H": 0.9537,
-      "D": 1.2322,
-      "A": 0.8796
+      "H": 0.9618,
+      "D": 1.234,
+      "A": 0.8669
     },
     "candidate_factors": {
-      "H": 0.9637,
+      "H": 0.9699,
       "D": 1.15,
-      "A": 0.9056
+      "A": 0.8952
     },
     "applied_factors": {
       "H": 1.0,
@@ -429,18 +429,18 @@
     "validation": {
       "method": "chronological_held_out_gameweeks",
       "train_fixture_count": 130,
-      "holdout_fixture_count": 15,
+      "holdout_fixture_count": 18,
       "train_through_gw": 14,
       "held_out_factors": {
         "H": 0.9574,
         "D": 1.15,
         "A": 0.906
       },
-      "raw_multiclass_brier": 0.5965,
-      "candidate_multiclass_brier": 0.5994,
-      "brier_delta_candidate_minus_raw": 0.0029,
-      "raw_top_outcome_accuracy": 0.5333,
-      "candidate_top_outcome_accuracy": 0.5333,
+      "raw_multiclass_brier": 0.5742,
+      "candidate_multiclass_brier": 0.5749,
+      "brier_delta_candidate_minus_raw": 0.0007,
+      "raw_top_outcome_accuracy": 0.5556,
+      "candidate_top_outcome_accuracy": 0.5556,
       "passed": false
     },
     "changes_structural_weights": false,
@@ -453,41 +453,41 @@
     "version": "fixture_source_weight_self_calibration_v1",
     "enabled": true,
     "active": false,
-    "sample_count": 115,
+    "sample_count": 118,
     "minimum_sample_count": 40,
     "baseline_analytic_weight": 0.55,
     "baseline_monte_carlo_weight": 0.44999999999999996,
     "raw_best_analytic_weight": 0.7,
-    "authority": 0.5897,
-    "max_allowed_move": 0.1125,
-    "candidate_analytic_weight": 0.6385,
-    "candidate_monte_carlo_weight": 0.3615,
+    "authority": 0.596,
+    "max_allowed_move": 0.115,
+    "candidate_analytic_weight": 0.6394,
+    "candidate_monte_carlo_weight": 0.3606,
     "applied_analytic_weight": 0.55,
     "applied_monte_carlo_weight": 0.44999999999999996,
     "validation": {
       "metric": "multiclass_brier",
-      "baseline_brier": 0.5993869088031157,
-      "candidate_brier": 0.5993869088031157,
+      "baseline_brier": 0.584067836772746,
+      "candidate_brier": 0.584067836772746,
       "brier_delta_candidate_minus_baseline": 0.0,
-      "baseline_top_outcome_accuracy": 0.5333333333333333,
-      "candidate_top_outcome_accuracy": 0.5333333333333333,
+      "baseline_top_outcome_accuracy": 0.5555555555555556,
+      "candidate_top_outcome_accuracy": 0.5555555555555556,
       "passed": false,
       "method": "chronological_held_out_gameweeks",
       "train_through_gw": 14,
       "train_fixture_count": 100,
-      "holdout_fixture_count": 15,
-      "baseline_metric": 0.5994,
-      "candidate_metric": 0.5994,
+      "holdout_fixture_count": 18,
+      "baseline_metric": 0.5841,
+      "candidate_metric": 0.5841,
       "delta_candidate_minus_baseline": 0.0
     },
     "guidance": "Uses only archived analytical and independent-MC probability vectors. The learned weight is shrunk toward 55/45, progressively bounded, and promoted only when historical Brier score does not worsen.",
     "in_sample_validation": {
       "metric": "multiclass_brier",
-      "baseline_brier": 0.6212,
-      "candidate_brier": 0.6204,
-      "brier_delta_candidate_minus_baseline": -0.0008,
-      "baseline_top_outcome_accuracy": 0.4957,
-      "candidate_top_outcome_accuracy": 0.4957,
+      "baseline_brier": 0.6183,
+      "candidate_brier": 0.6173,
+      "brier_delta_candidate_minus_baseline": -0.001,
+      "baseline_top_outcome_accuracy": 0.5,
+      "candidate_top_outcome_accuracy": 0.5,
       "passed": false
     },
     "promotion_policy": "earlier_gw_fit_later_gw_validation_v1"
@@ -496,90 +496,90 @@
     "version": "fixture_market_gate_self_calibration_v1",
     "enabled": true,
     "active": true,
-    "completed_fixture_count": 150,
-    "eligible_sample_count": 115,
+    "completed_fixture_count": 153,
+    "eligible_sample_count": 118,
     "minimum_completed_fixtures": 40,
     "minimum_total_samples": 24,
     "minimum_regime_samples": 8,
     "applied_weights": {
-      "aligned_full_market": 0.4866,
+      "aligned_full_market": 0.4871,
       "form_neutral_reduced_market": 0.2,
       "conflict_market_removed": 0.0
     },
     "regimes": {
       "aligned_full_market": {
-        "sample_count": 82,
+        "sample_count": 83,
         "baseline_weight": 0.4,
         "raw_best_weight": 0.55,
-        "raw_best_brier": 0.6066,
-        "authority": 0.5775,
-        "max_allowed_move": 0.1425,
-        "candidate_weight": 0.4866,
-        "applied_weight": 0.4866,
+        "raw_best_brier": 0.6009,
+        "authority": 0.5804,
+        "max_allowed_move": 0.1437,
+        "candidate_weight": 0.4871,
+        "applied_weight": 0.4871,
         "active": true,
         "validation": {
           "method": "chronological_held_out_gameweeks",
           "train_through_gw": 14,
           "train_fixture_count": 100,
-          "holdout_fixture_count": 13,
-          "baseline_metric": 0.5886,
-          "candidate_metric": 0.5874,
+          "holdout_fixture_count": 14,
+          "baseline_metric": 0.5686,
+          "candidate_metric": 0.5673,
           "delta_candidate_minus_baseline": -0.0013,
           "passed": true,
-          "baseline_brier": 0.5620306838901703,
-          "candidate_brier": 0.5600904715040109,
-          "baseline_top_outcome_accuracy": 0.6153846153846154,
-          "candidate_top_outcome_accuracy": 0.6153846153846154
+          "baseline_brier": 0.532130778990621,
+          "candidate_brier": 0.5300093112090125,
+          "baseline_top_outcome_accuracy": 0.6428571428571429,
+          "candidate_top_outcome_accuracy": 0.6428571428571429
         }
       },
       "form_neutral_reduced_market": {
-        "sample_count": 17,
+        "sample_count": 18,
         "baseline_weight": 0.2,
         "raw_best_weight": 0.05,
-        "raw_best_brier": 0.6903,
-        "authority": 0.2208,
-        "max_allowed_move": 0.0612,
-        "candidate_weight": 0.1669,
+        "raw_best_brier": 0.6957,
+        "authority": 0.2308,
+        "max_allowed_move": 0.0625,
+        "candidate_weight": 0.1654,
         "applied_weight": 0.2,
         "active": false,
         "validation": {
           "method": "chronological_held_out_gameweeks",
           "train_through_gw": 14,
           "train_fixture_count": 100,
-          "holdout_fixture_count": 1,
-          "baseline_metric": 0.5886,
-          "candidate_metric": 0.5874,
+          "holdout_fixture_count": 2,
+          "baseline_metric": 0.5686,
+          "candidate_metric": 0.5673,
           "delta_candidate_minus_baseline": -0.0013,
           "passed": false,
-          "baseline_brier": 0.8332587744000001,
-          "candidate_brier": 0.8321721318058974,
+          "baseline_brier": 0.8088020895999999,
+          "candidate_brier": 0.8085626238085184,
           "baseline_top_outcome_accuracy": 0.0,
           "candidate_top_outcome_accuracy": 0.0
         }
       },
       "conflict_market_removed": {
-        "sample_count": 16,
+        "sample_count": 17,
         "baseline_weight": 0.0,
-        "raw_best_weight": 0.05,
-        "raw_best_brier": 0.5792,
-        "authority": 0.2105,
-        "max_allowed_move": 0.06,
-        "candidate_weight": 0.0105,
+        "raw_best_weight": 0.075,
+        "raw_best_brier": 0.5732,
+        "authority": 0.2208,
+        "max_allowed_move": 0.0612,
+        "candidate_weight": 0.0166,
         "applied_weight": 0.0,
         "active": false,
         "validation": {
           "method": "chronological_held_out_gameweeks",
           "train_through_gw": 14,
           "train_fixture_count": 100,
-          "holdout_fixture_count": 1,
-          "baseline_metric": 0.5886,
-          "candidate_metric": 0.5874,
+          "holdout_fixture_count": 2,
+          "baseline_metric": 0.5686,
+          "candidate_metric": 0.5673,
           "delta_candidate_minus_baseline": -0.0013,
           "passed": false,
-          "baseline_brier": 0.6897277875452131,
-          "candidate_brier": 0.6971755340479365,
-          "baseline_top_outcome_accuracy": 0.0,
-          "candidate_top_outcome_accuracy": 0.0
+          "baseline_brier": 0.5839073837726065,
+          "candidate_brier": 0.5873910633949683,
+          "baseline_top_outcome_accuracy": 0.5,
+          "candidate_top_outcome_accuracy": 0.5
         }
       }
     },
@@ -589,9 +589,9 @@
       "method": "chronological_held_out_gameweeks",
       "train_through_gw": 14,
       "train_fixture_count": 100,
-      "holdout_fixture_count": 15,
-      "baseline_metric": 0.5886,
-      "candidate_metric": 0.5874,
+      "holdout_fixture_count": 18,
+      "baseline_metric": 0.5686,
+      "candidate_metric": 0.5673,
       "delta_candidate_minus_baseline": -0.0013,
       "passed": true
     },
@@ -601,43 +601,43 @@
     "version": "fixture_totals_dispersion_self_calibration_v1",
     "enabled": true,
     "active": false,
-    "completed_fixture_count": 150,
-    "sample_count": 145,
+    "completed_fixture_count": 153,
+    "sample_count": 148,
     "minimum_completed_fixtures": 40,
     "minimum_sample_count": 30,
     "raw_best_multiplier": 1.3,
-    "authority": 0.6444,
-    "max_allowed_move": 0.2917,
-    "candidate_multiplier": 1.1933,
+    "authority": 0.6491,
+    "max_allowed_move": 0.2967,
+    "candidate_multiplier": 1.1947,
     "applied_multiplier": 1.0,
     "validation": {
       "primary_metric": "mean_binary_brier_over_2_5_and_over_3_5",
-      "baseline_totals_brier": 0.2293853682908768,
-      "candidate_totals_brier": 0.22961932545602257,
-      "totals_brier_delta_candidate_minus_baseline": 0.00023395716514576503,
+      "baseline_totals_brier": 0.23843437294898143,
+      "candidate_totals_brier": 0.23872079305107563,
+      "totals_brier_delta_candidate_minus_baseline": 0.00028642010209420365,
       "clean_sheet_guard_metric": "mean_home_away_clean_sheet_brier",
-      "baseline_clean_sheet_brier": 0.17667824238848312,
-      "candidate_clean_sheet_brier": 0.17685578952455278,
-      "clean_sheet_brier_delta_candidate_minus_baseline": 0.00017754713606965566,
+      "baseline_clean_sheet_brier": 0.16572006700035974,
+      "candidate_clean_sheet_brier": 0.1659236593156065,
+      "clean_sheet_brier_delta_candidate_minus_baseline": 0.0002035923152467478,
       "clean_sheet_brier_tolerance": 0.0025,
       "passed": false,
       "method": "chronological_held_out_gameweeks",
       "train_through_gw": 14,
       "train_fixture_count": 130,
-      "holdout_fixture_count": 15,
-      "baseline_metric": 0.2294,
-      "candidate_metric": 0.2296,
-      "delta_candidate_minus_baseline": 0.0002
+      "holdout_fixture_count": 18,
+      "baseline_metric": 0.2384,
+      "candidate_metric": 0.2387,
+      "delta_candidate_minus_baseline": 0.0003
     },
     "guidance": "Changes only goal-count dispersion, not xG means. Promotion requires better O2.5/O3.5 Brier and a clean-sheet do-no-harm guard.",
     "in_sample_validation": {
       "primary_metric": "mean_binary_brier_over_2_5_and_over_3_5",
-      "baseline_totals_brier": 0.2316,
-      "candidate_totals_brier": 0.2315,
-      "totals_brier_delta_candidate_minus_baseline": -0.0001,
+      "baseline_totals_brier": 0.2327,
+      "candidate_totals_brier": 0.2326,
+      "totals_brier_delta_candidate_minus_baseline": -0.0,
       "clean_sheet_guard_metric": "mean_home_away_clean_sheet_brier",
-      "baseline_clean_sheet_brier": 0.1924,
-      "candidate_clean_sheet_brier": 0.1923,
+      "baseline_clean_sheet_brier": 0.1908,
+      "candidate_clean_sheet_brier": 0.1907,
       "clean_sheet_brier_delta_candidate_minus_baseline": -0.0001,
       "clean_sheet_brier_tolerance": 0.0025,
       "passed": true
@@ -648,52 +648,52 @@
     "version": "fixture_clean_sheet_self_calibration_v2_holdout",
     "enabled": true,
     "active": true,
-    "completed_fixture_count": 150,
+    "completed_fixture_count": 153,
     "minimum_completed_fixtures": 40,
     "minimum_side_samples": 30,
-    "home_factor": 0.9473,
-    "away_factor": 1.1027,
+    "home_factor": 0.9472,
+    "away_factor": 1.0909,
     "home": {
-      "sample_count": 145,
-      "predicted_mean": 0.2929,
-      "observed_rate": 0.269,
-      "raw_ratio": 0.9182,
-      "authority": 0.6444,
-      "max_allowed_factor_deviation": 0.1458,
-      "candidate_factor": 0.9473,
-      "applied_factor": 0.9473,
+      "sample_count": 148,
+      "predicted_mean": 0.2942,
+      "observed_rate": 0.2703,
+      "raw_ratio": 0.9186,
+      "authority": 0.6491,
+      "max_allowed_factor_deviation": 0.1483,
+      "candidate_factor": 0.9472,
+      "applied_factor": 0.9472,
       "active": true,
       "validation": {
         "metric": "held_out_binary_brier_clean_sheet",
         "train_fixture_count": 130,
-        "holdout_fixture_count": 15,
+        "holdout_fixture_count": 18,
         "train_through_gw": 14,
         "held_out_factor": 0.9676,
-        "baseline_brier": 0.1701,
-        "candidate_brier": 0.1681,
-        "brier_delta_candidate_minus_baseline": -0.002,
+        "baseline_brier": 0.1714,
+        "candidate_brier": 0.1699,
+        "brier_delta_candidate_minus_baseline": -0.0015,
         "passed": true
       }
     },
     "away": {
-      "sample_count": 145,
-      "predicted_mean": 0.232,
-      "observed_rate": 0.269,
-      "raw_ratio": 1.1593,
-      "authority": 0.6444,
-      "max_allowed_factor_deviation": 0.1458,
-      "candidate_factor": 1.1027,
-      "applied_factor": 1.1027,
+      "sample_count": 148,
+      "predicted_mean": 0.2311,
+      "observed_rate": 0.2635,
+      "raw_ratio": 1.14,
+      "authority": 0.6491,
+      "max_allowed_factor_deviation": 0.1483,
+      "candidate_factor": 1.0909,
+      "applied_factor": 1.0909,
       "active": true,
       "validation": {
         "metric": "held_out_binary_brier_clean_sheet",
         "train_fixture_count": 130,
-        "holdout_fixture_count": 15,
+        "holdout_fixture_count": 18,
         "train_through_gw": 14,
         "held_out_factor": 1.092,
-        "baseline_brier": 0.1817,
-        "candidate_brier": 0.179,
-        "brier_delta_candidate_minus_baseline": -0.0027,
+        "baseline_brier": 0.1581,
+        "candidate_brier": 0.1571,
+        "brier_delta_candidate_minus_baseline": -0.001,
         "passed": true
       }
     },
@@ -703,66 +703,66 @@
     "version": "fixture_confidence_self_calibration_v1",
     "enabled": true,
     "active": false,
-    "completed_fixture_count": 150,
-    "sample_count": 125,
+    "completed_fixture_count": 153,
+    "sample_count": 128,
     "minimum_completed_fixtures": 40,
     "minimum_sample_count": 30,
-    "raw_best_scale": 0.9,
-    "authority": 0.6098,
-    "max_allowed_move": 0.2583,
-    "candidate_scale": 0.939,
+    "raw_best_scale": 0.925,
+    "authority": 0.6154,
+    "max_allowed_move": 0.2633,
+    "candidate_scale": 0.9538,
     "applied_scale": 1.0,
     "validation": {
       "metric": "binary_brier_selected_outcome_confidence",
-      "baseline_brier": 0.24944077933333333,
-      "candidate_brier": 0.2497155058619672,
-      "brier_delta_candidate_minus_baseline": 0.0002747265286338618,
+      "baseline_brier": 0.24020746555555558,
+      "candidate_brier": 0.2415491304787246,
+      "brier_delta_candidate_minus_baseline": 0.0013416649231690059,
       "passed": false,
       "method": "chronological_held_out_gameweeks",
       "train_through_gw": 14,
       "train_fixture_count": 110,
-      "holdout_fixture_count": 15,
-      "baseline_metric": 0.2494,
-      "candidate_metric": 0.2497,
-      "delta_candidate_minus_baseline": 0.0003
+      "holdout_fixture_count": 18,
+      "baseline_metric": 0.2402,
+      "candidate_metric": 0.2415,
+      "delta_candidate_minus_baseline": 0.0013
     },
     "guidance": "Calibrates only displayed/archived selected-outcome confidence. It never changes H/D/A probabilities or fixture selection.",
     "in_sample_validation": {
       "metric": "binary_brier_selected_outcome_confidence",
-      "baseline_brier": 0.247,
-      "candidate_brier": 0.2467,
-      "brier_delta_candidate_minus_baseline": -0.0003,
+      "baseline_brier": 0.2457,
+      "candidate_brier": 0.2456,
+      "brier_delta_candidate_minus_baseline": -0.0001,
       "passed": true
     },
     "promotion_policy": "earlier_gw_fit_later_gw_validation_v1"
   },
   "calibration_impact": {
-    "sample_count": 135,
+    "sample_count": 138,
     "raw": {
-      "home_mae": 0.9982,
-      "away_mae": 0.8797,
-      "total_goals_mae": 1.3152,
-      "goal_difference_mae": 1.3132,
-      "home_bias": 0.1031,
-      "away_bias": 0.0582
+      "home_mae": 0.9971,
+      "away_mae": 0.8733,
+      "total_goals_mae": 1.3063,
+      "goal_difference_mae": 1.3101,
+      "home_bias": 0.0803,
+      "away_bias": 0.0578
     },
     "calibrated": {
-      "home_mae": 0.9946,
-      "away_mae": 0.8801,
-      "total_goals_mae": 1.3055,
-      "goal_difference_mae": 1.3117,
-      "home_bias": 0.0619,
-      "away_bias": 0.0653
+      "home_mae": 0.9936,
+      "away_mae": 0.8737,
+      "total_goals_mae": 1.2968,
+      "goal_difference_mae": 1.3087,
+      "home_bias": 0.04,
+      "away_bias": 0.0647
     },
     "change": {
-      "total_goals_mae_delta": -0.0097,
-      "goal_difference_mae_delta": -0.0015
+      "total_goals_mae_delta": -0.0095,
+      "goal_difference_mae_delta": -0.0014
     },
     "note": "Negative MAE delta means progressive fixture calibration improved the archived prediction."
   },
   "readiness": {
     "stage": "WEIGHT_REVIEW_READY",
-    "completed_fixtures": 150,
+    "completed_fixtures": 153,
     "automatic_adjustments_enabled": true,
     "guidance": "Population-level calibration may update automatically once evidence gates are met. Structural architecture/weights remain locked."
   },
@@ -24359,127 +24359,127 @@
     },
     "16": {
       "metrics": {
-        "fixture_count": 5,
+        "fixture_count": 8,
         "xg": {
-          "home_sample_count": 5,
-          "home_mae": 0.8068,
-          "home_rmse": 0.9459,
-          "home_bias_pred_minus_actual": 0.0896,
-          "away_sample_count": 5,
-          "away_mae": 0.81,
-          "away_rmse": 1.3219,
-          "away_bias_pred_minus_actual": -0.3696
+          "home_sample_count": 8,
+          "home_mae": 0.8591,
+          "home_rmse": 1.0066,
+          "home_bias_pred_minus_actual": -0.2989,
+          "away_sample_count": 8,
+          "away_mae": 0.7258,
+          "away_rmse": 1.1255,
+          "away_bias_pred_minus_actual": -0.2162
         },
         "goals": {
-          "sample_count": 5,
-          "total_goals_mae": 0.8216,
-          "total_goals_rmse": 1.1019,
-          "total_goals_bias_pred_minus_actual": -0.28,
-          "goal_difference_mae": 1.6168,
-          "goal_difference_rmse": 2.0174,
-          "goal_difference_bias_pred_minus_actual": 0.4592
+          "sample_count": 8,
+          "total_goals_mae": 0.8536,
+          "total_goals_rmse": 1.0569,
+          "total_goals_bias_pred_minus_actual": -0.5151,
+          "goal_difference_mae": 1.4496,
+          "goal_difference_rmse": 1.8555,
+          "goal_difference_bias_pred_minus_actual": -0.0826
         },
         "outcomes": {
-          "result_sample_count": 5,
-          "correct_result_count": 3,
-          "result_accuracy": 0.6,
-          "brier_sample_count": 5,
-          "multiclass_brier_score": 0.5659
+          "result_sample_count": 8,
+          "correct_result_count": 5,
+          "result_accuracy": 0.625,
+          "brier_sample_count": 8,
+          "multiclass_brier_score": 0.5274
         },
         "clean_sheets": {
-          "home_cs_sample_count": 5,
-          "home_cs_brier": 0.1729,
-          "away_cs_sample_count": 5,
-          "away_cs_brier": 0.0269,
-          "combined_cs_sample_count": 10,
-          "combined_cs_brier": 0.0999
+          "home_cs_sample_count": 8,
+          "home_cs_brier": 0.1748,
+          "away_cs_sample_count": 8,
+          "away_cs_brier": 0.0318,
+          "combined_cs_sample_count": 16,
+          "combined_cs_brier": 0.1033
         },
         "exact_score": {
-          "sample_count": 5,
+          "sample_count": 8,
           "hits": 1,
-          "hit_rate": 0.2,
+          "hit_rate": 0.125,
           "note": "Exact score is audit-only; do not tune the model to maximize exact-score hits."
         },
         "advanced": {
           "representative_score": {
-            "sample_count": 5,
-            "home_goal_mae": 0.8,
-            "home_goal_bias_pred_minus_actual": 0.0,
-            "away_goal_mae": 0.8,
-            "away_goal_bias_pred_minus_actual": -0.8,
-            "total_goals_mae": 1.2,
-            "total_goals_bias_pred_minus_actual": -0.8,
-            "goal_difference_mae": 1.6,
-            "goal_difference_bias_pred_minus_actual": 0.8,
+            "sample_count": 8,
+            "home_goal_mae": 1.0,
+            "home_goal_bias_pred_minus_actual": -0.5,
+            "away_goal_mae": 0.875,
+            "away_goal_bias_pred_minus_actual": -0.875,
+            "total_goals_mae": 1.625,
+            "total_goals_bias_pred_minus_actual": -1.375,
+            "goal_difference_mae": 1.375,
+            "goal_difference_bias_pred_minus_actual": 0.375,
             "note": "Representative-score errors evaluate the displayed headline score. They are separate from lambda/xG calibration and remain diagnostic."
           },
           "goal_distribution": {
             "team_goals": {
-              "sample_count": 10,
+              "sample_count": 16,
               "buckets": {
                 "0": {
-                  "expected_rate": 0.2581,
-                  "actual_rate": 0.1,
-                  "rate_gap_expected_minus_actual": 0.1581,
-                  "actual_count": 1
-                },
-                "1": {
-                  "expected_rate": 0.3244,
-                  "actual_rate": 0.5,
-                  "rate_gap_expected_minus_actual": -0.1756,
-                  "actual_count": 5
-                },
-                "2": {
-                  "expected_rate": 0.2267,
-                  "actual_rate": 0.2,
-                  "rate_gap_expected_minus_actual": 0.0267,
+                  "expected_rate": 0.2638,
+                  "actual_rate": 0.125,
+                  "rate_gap_expected_minus_actual": 0.1388,
                   "actual_count": 2
                 },
+                "1": {
+                  "expected_rate": 0.3284,
+                  "actual_rate": 0.375,
+                  "rate_gap_expected_minus_actual": -0.0466,
+                  "actual_count": 6
+                },
+                "2": {
+                  "expected_rate": 0.2249,
+                  "actual_rate": 0.3125,
+                  "rate_gap_expected_minus_actual": -0.0876,
+                  "actual_count": 5
+                },
                 "3": {
-                  "expected_rate": 0.1166,
-                  "actual_rate": 0.1,
-                  "rate_gap_expected_minus_actual": 0.0166,
+                  "expected_rate": 0.113,
+                  "actual_rate": 0.0625,
+                  "rate_gap_expected_minus_actual": 0.0505,
                   "actual_count": 1
                 },
                 "4+": {
-                  "expected_rate": 0.0742,
-                  "actual_rate": 0.1,
-                  "rate_gap_expected_minus_actual": -0.0258,
-                  "actual_count": 1
+                  "expected_rate": 0.0699,
+                  "actual_rate": 0.125,
+                  "rate_gap_expected_minus_actual": -0.0551,
+                  "actual_count": 2
                 }
               }
             },
             "match_total_goals": {
-              "sample_count": 5,
+              "sample_count": 8,
               "buckets": {
                 "0-1": {
-                  "expected_rate": 0.2071,
+                  "expected_rate": 0.2162,
                   "actual_rate": 0.0,
-                  "rate_gap_expected_minus_actual": 0.2071,
+                  "rate_gap_expected_minus_actual": 0.2162,
                   "actual_count": 0
                 },
                 "2": {
-                  "expected_rate": 0.2359,
-                  "actual_rate": 0.2,
-                  "rate_gap_expected_minus_actual": 0.0359,
+                  "expected_rate": 0.241,
+                  "actual_rate": 0.125,
+                  "rate_gap_expected_minus_actual": 0.116,
                   "actual_count": 1
                 },
                 "3": {
-                  "expected_rate": 0.2228,
-                  "actual_rate": 0.6,
-                  "rate_gap_expected_minus_actual": -0.3772,
-                  "actual_count": 3
+                  "expected_rate": 0.2216,
+                  "actual_rate": 0.5,
+                  "rate_gap_expected_minus_actual": -0.2784,
+                  "actual_count": 4
                 },
                 "4": {
-                  "expected_rate": 0.1604,
-                  "actual_rate": 0.0,
-                  "rate_gap_expected_minus_actual": 0.1604,
-                  "actual_count": 0
+                  "expected_rate": 0.157,
+                  "actual_rate": 0.25,
+                  "rate_gap_expected_minus_actual": -0.093,
+                  "actual_count": 2
                 },
                 "5+": {
-                  "expected_rate": 0.1738,
-                  "actual_rate": 0.2,
-                  "rate_gap_expected_minus_actual": -0.0262,
+                  "expected_rate": 0.1641,
+                  "actual_rate": 0.125,
+                  "rate_gap_expected_minus_actual": 0.0391,
                   "actual_count": 1
                 }
               }
@@ -24488,61 +24488,61 @@
           },
           "totals": {
             "over_2_5": {
-              "sample_count": 5,
-              "mean_predicted_probability": 0.557,
-              "observed_rate": 0.8,
-              "calibration_gap_pred_minus_actual": -0.243,
-              "brier": 0.249
+              "sample_count": 8,
+              "mean_predicted_probability": 0.5428,
+              "observed_rate": 0.875,
+              "calibration_gap_pred_minus_actual": -0.3322,
+              "brier": 0.2437
             },
             "over_3_5": {
-              "sample_count": 5,
-              "mean_predicted_probability": 0.3342,
-              "observed_rate": 0.2,
-              "calibration_gap_pred_minus_actual": 0.1342,
-              "brier": 0.1799
+              "sample_count": 8,
+              "mean_predicted_probability": 0.3211,
+              "observed_rate": 0.375,
+              "calibration_gap_pred_minus_actual": -0.0539,
+              "brier": 0.2351
             }
           },
           "margins": {
-            "sample_count": 5,
+            "sample_count": 8,
             "buckets": {
               "draw": {
-                "expected_rate": 0.234,
-                "actual_rate": 0.2,
-                "rate_gap_expected_minus_actual": 0.034,
-                "brier": 0.1749,
-                "actual_count": 1
-              },
-              "one_goal": {
-                "expected_rate": 0.3536,
-                "actual_rate": 0.4,
-                "rate_gap_expected_minus_actual": -0.0464,
-                "brier": 0.2484,
+                "expected_rate": 0.2412,
+                "actual_rate": 0.25,
+                "rate_gap_expected_minus_actual": -0.0088,
+                "brier": 0.1884,
                 "actual_count": 2
               },
+              "one_goal": {
+                "expected_rate": 0.3559,
+                "actual_rate": 0.375,
+                "rate_gap_expected_minus_actual": -0.0191,
+                "brier": 0.2336,
+                "actual_count": 3
+              },
               "two_goal": {
-                "expected_rate": 0.2293,
+                "expected_rate": 0.2268,
                 "actual_rate": 0.0,
-                "rate_gap_expected_minus_actual": 0.2293,
-                "brier": 0.0527,
+                "rate_gap_expected_minus_actual": 0.2268,
+                "brier": 0.0516,
                 "actual_count": 0
               },
               "three_plus": {
-                "expected_rate": 0.183,
-                "actual_rate": 0.4,
-                "rate_gap_expected_minus_actual": -0.217,
-                "brier": 0.3262,
-                "actual_count": 2
+                "expected_rate": 0.1761,
+                "actual_rate": 0.375,
+                "rate_gap_expected_minus_actual": -0.1989,
+                "brier": 0.2767,
+                "actual_count": 3
               }
             }
           },
           "favourite_calibration": {
             "probability_bands": {
               "40-50": {
-                "sample_count": 3,
-                "mean_predicted_probability": 0.492,
-                "observed_rate": 0.6667,
-                "calibration_gap_pred_minus_actual": -0.1747,
-                "brier": 0.2497
+                "sample_count": 5,
+                "mean_predicted_probability": 0.467,
+                "observed_rate": 0.6,
+                "calibration_gap_pred_minus_actual": -0.133,
+                "brier": 0.2481
               },
               "50-60": {
                 "sample_count": 0,
@@ -24552,11 +24552,11 @@
                 "brier": null
               },
               "60-70": {
-                "sample_count": 1,
-                "mean_predicted_probability": 0.6529,
-                "observed_rate": 0.0,
-                "calibration_gap_pred_minus_actual": 0.6529,
-                "brier": 0.4263
+                "sample_count": 2,
+                "mean_predicted_probability": 0.6759,
+                "observed_rate": 0.5,
+                "calibration_gap_pred_minus_actual": 0.1759,
+                "brier": 0.2585
               },
               "70+": {
                 "sample_count": 1,
@@ -24567,11 +24567,11 @@
               }
             },
             "home_favourites": {
-              "sample_count": 5,
-              "mean_predicted_probability": 0.5687,
-              "observed_rate": 0.6,
-              "calibration_gap_pred_minus_actual": -0.0313,
-              "brier": 0.2514
+              "sample_count": 8,
+              "mean_predicted_probability": 0.5502,
+              "observed_rate": 0.625,
+              "calibration_gap_pred_minus_actual": -0.0748,
+              "brier": 0.2299
             },
             "away_favourites": {
               "sample_count": 0,
@@ -24591,37 +24591,37 @@
           },
           "source_comparison": {
             "final_blended": {
-              "sample_count": 5,
-              "home_mae": 0.8068,
-              "home_bias_pred_minus_actual": 0.0896,
-              "away_mae": 0.81,
-              "away_bias_pred_minus_actual": -0.3696,
-              "total_goals_mae": 0.8216,
-              "total_goals_bias_pred_minus_actual": -0.28,
-              "goal_difference_mae": 1.6168,
-              "goal_difference_bias_pred_minus_actual": 0.4592
+              "sample_count": 8,
+              "home_mae": 0.8591,
+              "home_bias_pred_minus_actual": -0.2989,
+              "away_mae": 0.7258,
+              "away_bias_pred_minus_actual": -0.2162,
+              "total_goals_mae": 0.8536,
+              "total_goals_bias_pred_minus_actual": -0.5151,
+              "goal_difference_mae": 1.4496,
+              "goal_difference_bias_pred_minus_actual": -0.0826
             },
             "market_only": {
-              "sample_count": 5,
-              "home_mae": 0.8576,
-              "home_bias_pred_minus_actual": 0.2648,
-              "away_mae": 0.8714,
-              "away_bias_pred_minus_actual": -0.3366,
-              "total_goals_mae": 0.8818,
-              "total_goals_bias_pred_minus_actual": -0.0718,
-              "goal_difference_mae": 1.729,
-              "goal_difference_bias_pred_minus_actual": 0.6014
+              "sample_count": 8,
+              "home_mae": 0.8761,
+              "home_bias_pred_minus_actual": -0.1746,
+              "away_mae": 0.7605,
+              "away_bias_pred_minus_actual": -0.2002,
+              "total_goals_mae": 0.8811,
+              "total_goals_bias_pred_minus_actual": -0.3749,
+              "goal_difference_mae": 1.4864,
+              "goal_difference_bias_pred_minus_actual": 0.0256
             },
             "independent_model": {
-              "sample_count": 5,
-              "home_mae": 0.8428,
-              "home_bias_pred_minus_actual": -0.126,
-              "away_mae": 0.8086,
-              "away_bias_pred_minus_actual": -0.3586,
-              "total_goals_mae": 0.9442,
-              "total_goals_bias_pred_minus_actual": -0.4846,
-              "goal_difference_mae": 1.6142,
-              "goal_difference_bias_pred_minus_actual": 0.2326
+              "sample_count": 8,
+              "home_mae": 0.9041,
+              "home_bias_pred_minus_actual": -0.4561,
+              "away_mae": 0.7414,
+              "away_bias_pred_minus_actual": -0.2006,
+              "total_goals_mae": 0.944,
+              "total_goals_bias_pred_minus_actual": -0.6567,
+              "goal_difference_mae": 1.5105,
+              "goal_difference_bias_pred_minus_actual": -0.2555
             },
             "note": "Compare only rows where each source existed pre-kickoff. This helps determine whether the independent model adds value over the market before any market/model weight is reconsidered."
           }
@@ -25942,6 +25942,795 @@
           "live_team_form_matches_used": 150,
           "live_home_weight": 0.61,
           "live_away_weight": 0.61
+        },
+        {
+          "gameweek": 16,
+          "fixture_key": "brighton__ipswich town",
+          "home_team": "Brighton",
+          "away_team": "Ipswich Town",
+          "prediction_snapshot_source": "latest_pre_kickoff",
+          "fixture_model_version": "two_season_poisson_ridge_v1",
+          "fixture_joint_score_grid": [
+            [
+              0.049240811692149465,
+              0.028989975317814345,
+              0.01584354942234923,
+              0.004650842809167505,
+              0.0010241521949037962,
+              0.0001805221899482012,
+              2.65275165186899e-05,
+              3.342762748638381e-06,
+              3.6874077130820855e-07,
+              3.6173615189869744e-08,
+              3.1953773170234284e-09,
+              2.5673564394814196e-10,
+              1.8918982917347185e-11
+            ],
+            [
+              0.09816088603570257,
+              0.08837733159946734,
+              0.03471992008184837,
+              0.0101866685588802,
+              0.002242212513407225,
+              0.0003949766128544622,
+              5.8003297558930905e-05,
+              7.304042959733224e-06,
+              8.051310369884808e-07,
+              7.892426605685174e-08,
+              6.966252900221866e-09,
+              5.592507743134607e-10,
+              4.117618693471352e-11
+            ],
+            [
+              0.1167908167947019,
+              0.10283352988494619,
+              0.03918300441941933,
+              0.011172098962808304,
+              0.0024582335370954144,
+              0.00043278617507875857,
+              6.351819690942602e-05,
+              7.9935501980744e-06,
+              8.80563929715604e-07,
+              8.625999702247301e-08,
+              7.608322888938969e-09,
+              6.103416251361132e-10,
+              4.4902938867084e-11
+            ],
+            [
+              0.08546045388881442,
+              0.07521254304610572,
+              0.03308358968759876,
+              0.008407113598251244,
+              0.001797869080745224,
+              0.00031641516659401475,
+              4.6413488322162814e-05,
+              5.837622028711719e-06,
+              6.426803700816196e-07,
+              6.291710179277786e-08,
+              5.5457486039020746e-09,
+              4.445725692054039e-10,
+              3.268352969651785e-11
+            ],
+            [
+              0.04692948927883871,
+              0.04128709083806539,
+              0.018155862091060463,
+              0.005323190227895744,
+              0.0010147523420109533,
+              0.00017360957907837745,
+              2.5457438990871097e-05,
+              3.200184263539755e-06,
+              3.5212014698490657e-07,
+              3.4451589771840715e-08,
+              3.0348199583369144e-09,
+              2.4312783230712167e-10,
+              1.786186904454636e-11
+            ],
+            [
+              0.020633188391715747,
+              0.018144196396754565,
+              0.007975228700629096,
+              0.0023376686692937053,
+              0.0005139553925497866,
+              7.839592218168662e-05,
+              1.1177327765817295e-05,
+              1.4046152886918593e-06,
+              1.544713841879675e-07,
+              1.5105313308698983e-08,
+              1.3298566642095906e-09,
+              1.0647452667872152e-10,
+              7.817436663077886e-12
+            ],
+            [
+              0.007564424615157949,
+              0.006649141899637069,
+              0.002921386423782045,
+              0.0008559277989046795,
+              0.00018813459995080481,
+              3.3084857094271434e-05,
+              4.2063321198606134e-06,
+              5.1405913312397e-07,
+              5.651552671298343e-08,
+              5.523703430132151e-09,
+              4.860434637134252e-10,
+              3.889322967169147e-11,
+              2.85389910563278e-12
+            ],
+            [
+              0.0023784153581654474,
+              0.0020898256486011693,
+              0.0009178372051536437,
+              0.00026880474322733757,
+              5.9058465444367194e-05,
+              1.0383316768313959e-05,
+              1.5214075490275897e-06,
+              1.6582810589376612e-07,
+              1.7733202491343155e-08,
+              1.7326810344076876e-09,
+              1.523878131003656e-10,
+              1.218779152158421e-11,
+              8.938282910825745e-13
+            ],
+            [
+              0.0006546916324113219,
+              0.0005750493998901355,
+              0.00025246792067468567,
+              7.391191855347961e-05,
+              1.6232592069237153e-05,
+              2.8527305679319004e-06,
+              4.178955748911146e-07,
+              5.247621611865051e-08,
+              5.005711623370596e-09,
+              4.758318084368711e-10,
+              4.1836821496011404e-11,
+              3.3444613431455824e-12,
+              2.451530107239903e-13
+            ],
+            [
+              0.00016026702860010166,
+              0.00014072490709713406,
+              6.176320087735395e-05,
+              1.807540294551958e-05,
+              3.968287010349652e-06,
+              6.971223840874803e-07,
+              1.0207986903351503e-07,
+              1.2815528067076748e-08,
+              1.4079047219281977e-09,
+              1.1940002605385874e-10,
+              1.0215165051246725e-11,
+              8.163776477676801e-13,
+              5.981369101083454e-14
+            ],
+            [
+              3.5325460990283806e-05,
+              3.100877103400032e-05,
+              1.3605440496329372e-05,
+              3.980455137023678e-06,
+              8.735788313704998e-07,
+              1.534102265480254e-07,
+              2.2455526471629524e-08,
+              2.818050065130185e-09,
+              3.095217325041212e-10,
+              3.022116544985718e-11,
+              2.307081661340653e-12,
+              1.7944102804706802e-13,
+              1.3143589515924451e-14
+            ],
+            [
+              7.081361043792659e-06,
+              6.214326084264869e-06,
+              2.725849892734391e-06,
+              7.972511364029908e-07,
+              1.7491638685785506e-07,
+              3.0707271991157974e-08,
+              4.4932530357661355e-09,
+              5.636751085417459e-10,
+              6.188782802226768e-11,
+              6.041362839480872e-12,
+              5.308051498300922e-13,
+              3.6844280166861004e-14,
+              2.6269420433565015e-15
+            ],
+            [
+              1.3017284100822044e-06,
+              1.1420578796752579e-06,
+              5.008246345260168e-07,
+              1.4644087260810525e-07,
+              3.211992302014675e-08,
+              5.6370924592560815e-09,
+              8.24588862378127e-10,
+              1.0340951347401476e-10,
+              1.1349688540901186e-11,
+              1.107521902157704e-12,
+              9.728950555851552e-14,
+              7.769855229704656e-15,
+              4.944621164551715e-16
+            ]
+          ],
+          "diagnostic_recovery_source": "prediction_snapshots/GW16/latest_pre_kickoff_GW16.json",
+          "prediction_saved_at_utc": "2026-12-19T06:31:32.846197+00:00",
+          "actual_result_source": "official_fpl_api",
+          "predicted_home_xg": 2.26,
+          "predicted_away_xg": 0.848,
+          "raw_predicted_home_xg": 2.26,
+          "raw_predicted_away_xg": 0.848,
+          "fixture_calibration_home_factor": 1.0,
+          "fixture_calibration_away_factor": 1.0,
+          "predicted_score": "2-0",
+          "actual_home_goals": 4,
+          "actual_away_goals": 0,
+          "actual_score": "4-0",
+          "predicted_outcome": "H",
+          "predicted_outcome_source": "probabilities",
+          "actual_outcome": "H",
+          "outcome_correct": true,
+          "outcome_probs": {
+            "H": 0.6988,
+            "D": 0.1863,
+            "A": 0.1148
+          },
+          "home_cs_prob": 0.428,
+          "away_cs_prob": 0.1,
+          "representative_outcome": "home",
+          "outcome_confidence": 0.6988,
+          "raw_outcome_confidence": 0.6988,
+          "confidence_label": "High",
+          "exact_score_hit": false,
+          "market_home_xg": 2.427,
+          "market_away_xg": 0.816,
+          "independent_home_xg": 2.003,
+          "independent_away_xg": 0.933,
+          "home_goal_dispersion_alpha": 0.0,
+          "away_goal_dispersion_alpha": 0.0,
+          "market_home_win_prob": 0.73,
+          "market_draw_prob": 0.16899999999999998,
+          "market_away_win_prob": 0.10099999999999999,
+          "analytic_home_win_prob": 0.6988,
+          "analytic_draw_prob": 0.1863,
+          "analytic_away_win_prob": 0.1148,
+          "monte_carlo_home_win_prob": 0.611,
+          "monte_carlo_draw_prob": 0.20800000000000002,
+          "monte_carlo_away_win_prob": 0.18100000000000002,
+          "football_model_home_win_prob": 0.6694,
+          "football_model_draw_prob": 0.2029,
+          "football_model_away_win_prob": 0.1278,
+          "pre_outcome_calibration_home_win_prob": 0.6988,
+          "pre_outcome_calibration_draw_prob": 0.1863,
+          "pre_outcome_calibration_away_win_prob": 0.1148,
+          "market_form_alignment": "aligned_full_market",
+          "effective_market_weight": 0.4921913358761808,
+          "raw_home_goal_dispersion_alpha": 0.0842,
+          "raw_away_goal_dispersion_alpha": 0.005,
+          "totals_dispersion_calibration_factor": 1.0,
+          "live_team_form_matches_used": 150,
+          "live_home_weight": 0.61,
+          "live_away_weight": 0.61
+        },
+        {
+          "gameweek": 16,
+          "fixture_key": "nott'm forest__everton",
+          "home_team": "Nott'm Forest",
+          "away_team": "Everton",
+          "prediction_snapshot_source": "latest_pre_kickoff",
+          "fixture_model_version": "two_season_poisson_ridge_v1",
+          "fixture_joint_score_grid": [
+            [
+              0.09183406067325921,
+              0.07424652339169599,
+              0.04669440813296792,
+              0.017080315912054143,
+              0.004685148092371735,
+              0.0010282778291228931,
+              0.00018806974787833456,
+              2.948378318823193e-05,
+              4.044437540826423e-06,
+              4.931546784084829e-07,
+              5.411944489791019e-08,
+              5.399250596026051e-09,
+              4.937734737611763e-10
+            ],
+            [
+              0.10316441552062719,
+              0.1383738906795828,
+              0.06707425370699344,
+              0.024536163786068172,
+              0.006731292318009815,
+              0.0014773478328193395,
+              0.0002702018838838758,
+              4.235939663990969e-05,
+              5.810610960812269e-06,
+              7.085066263915131e-07,
+              7.775192823780127e-08,
+              7.756903326365583e-09,
+              7.09381227544598e-10
+            ],
+            [
+              0.08215785433468442,
+              0.09019798014488223,
+              0.050123637487670306,
+              0.017633552390254506,
+              0.004838469305786108,
+              0.0010619162898219752,
+              0.00019421996372304606,
+              3.0447610989880558e-05,
+              4.176603084301425e-06,
+              5.092643314634526e-07,
+              5.588669623815898e-08,
+              5.575496674887724e-09,
+              5.09885633476757e-10
+            ],
+            [
+              0.039370718107757705,
+              0.043225974069254804,
+              0.0237121958944336,
+              0.00878580711811888,
+              0.0023182015336640836,
+              0.0005088734263579071,
+              9.307035050220387e-05,
+              1.4590449871423558e-05,
+              2.001412618169088e-06,
+              2.440364196316319e-07,
+              2.6780443610582318e-08,
+              2.6717192763960304e-09,
+              2.443306550693016e-10
+            ],
+            [
+              0.014148284365569957,
+              0.015535688370026312,
+              0.008524076200830366,
+              0.0031173365934269973,
+              0.0008662534930206386,
+              0.0001828586647531962,
+              3.3449783733130136e-05,
+              5.2438305111960076e-06,
+              7.193074922608396e-07,
+              8.770625563707193e-08,
+              9.624798727088098e-09,
+              9.602021314736597e-10,
+              8.781076113790381e-11
+            ],
+            [
+              0.004068045595681502,
+              0.004466932157530171,
+              0.0024508922441046454,
+              0.0008965000364553668,
+              0.0002458943844190101,
+              5.4662570018431564e-05,
+              9.615909910168142e-06,
+              1.507723877352957e-06,
+              2.0681677242264979e-07,
+              2.521736689437264e-08,
+              2.767316329751844e-09,
+              2.760754485178835e-10,
+              2.5247060568317867e-11
+            ],
+            [
+              0.0009747420510174271,
+              0.001070311271864736,
+              0.0005872499887183867,
+              0.00021480637040948905,
+              5.892981246661164e-05,
+              1.2930759097134856e-05,
+              2.3953796659642634e-06,
+              3.611926914393198e-07,
+              4.95540202931954e-08,
+              6.0421414530607974e-09,
+              6.63052563858705e-10,
+              6.614772762447766e-11,
+              6.049172144369392e-12
+            ],
+            [
+              0.00020019345967839437,
+              0.0002198199793969522,
+              0.00012060856661258798,
+              4.411642987856524e-05,
+              1.2102812771256136e-05,
+              2.65622440544281e-06,
+              4.857056642309195e-07,
+              7.711997218019358e-08,
+              1.0175378307891047e-08,
+              1.2409047796684905e-09,
+              1.3617379726159075e-10,
+              1.3584965125221899e-11,
+              1.2423316214665556e-12
+            ],
+            [
+              3.597668807071823e-05,
+              3.9503481092490326e-05,
+              2.167426877276299e-05,
+              7.928020066679214e-06,
+              2.1749474430157755e-06,
+              4.773371926175758e-07,
+              8.730177004596294e-08,
+              1.3683127354267907e-08,
+              1.900978766431648e-09,
+              2.229561736478917e-10,
+              2.4470925430972823e-11,
+              2.441256435025899e-12,
+              2.2324946622272036e-13
+            ],
+            [
+              5.747023751755461e-06,
+              6.310359717464379e-06,
+              3.4622730464214947e-06,
+              1.266425659750213e-06,
+              3.474256005263185e-07,
+              7.624939512187506e-08,
+              1.3945440737732959e-08,
+              2.1861694268587993e-09,
+              2.998160707075381e-10,
+              3.702409314091349e-11,
+              3.908231141785547e-12,
+              3.8995900232310794e-13,
+              3.566104075538461e-14
+            ],
+            [
+              8.262478244205415e-07,
+              9.072321224949197e-07,
+              4.977643012514232e-07,
+              1.820707795394615e-07,
+              4.9948272745840216e-08,
+              1.0962084788850735e-08,
+              2.0048740003454757e-09,
+              3.142944630543399e-10,
+              4.311187949613477e-11,
+              5.255526849494304e-12,
+              5.840882061426927e-13,
+              5.6052196419103296e-14,
+              5.126763718793963e-15
+            ],
+            [
+              1.0799110257866566e-07,
+              1.1857497956641431e-07,
+              6.505737460778676e-08,
+              2.3796395301946394e-08,
+              6.52814095445065e-09,
+              1.4327166892641585e-09,
+              2.620308045337516e-10,
+              4.107712967136811e-11,
+              5.6345390997565236e-12,
+              6.870157874931893e-13,
+              7.537533879102836e-14,
+              7.615333303936257e-15,
+              6.699241479413013e-16
+            ],
+            [
+              1.2938383921438197e-08,
+              1.4206337821030599e-08,
+              7.794419526762375e-09,
+              2.8509957707104143e-09,
+              7.821194111805265e-10,
+              1.7164928308151434e-10,
+              3.139295126213709e-11,
+              4.921279090952762e-12,
+              6.750476077944376e-13,
+              8.230776546235503e-14,
+              9.032173510387932e-15,
+              9.008716286446946e-16,
+              8.343036296533717e-17
+            ]
+          ],
+          "diagnostic_recovery_source": "prediction_snapshots/GW16/latest_pre_kickoff_GW16.json",
+          "prediction_saved_at_utc": "2026-12-19T06:31:32.848619+00:00",
+          "actual_result_source": "official_fpl_api",
+          "predicted_home_xg": 1.442,
+          "predicted_away_xg": 1.089,
+          "raw_predicted_home_xg": 1.442,
+          "raw_predicted_away_xg": 1.089,
+          "fixture_calibration_home_factor": 1.0,
+          "fixture_calibration_away_factor": 1.0,
+          "predicted_score": "1-0",
+          "actual_home_goals": 2,
+          "actual_away_goals": 1,
+          "actual_score": "2-1",
+          "predicted_outcome": "H",
+          "predicted_outcome_source": "probabilities",
+          "actual_outcome": "H",
+          "outcome_correct": true,
+          "outcome_probs": {
+            "H": 0.4389,
+            "D": 0.29,
+            "A": 0.271
+          },
+          "home_cs_prob": 0.336,
+          "away_cs_prob": 0.23579999999999998,
+          "representative_outcome": "home",
+          "outcome_confidence": 0.4389,
+          "raw_outcome_confidence": 0.4389,
+          "confidence_label": "Medium",
+          "exact_score_hit": false,
+          "market_home_xg": 1.453,
+          "market_away_xg": 1.088,
+          "independent_home_xg": 1.425,
+          "independent_away_xg": 1.105,
+          "home_goal_dispersion_alpha": 0.0,
+          "away_goal_dispersion_alpha": 0.0,
+          "market_home_win_prob": 0.445,
+          "market_draw_prob": 0.287,
+          "market_away_win_prob": 0.268,
+          "analytic_home_win_prob": 0.4389,
+          "analytic_draw_prob": 0.29,
+          "analytic_away_win_prob": 0.271,
+          "monte_carlo_home_win_prob": 0.387,
+          "monte_carlo_draw_prob": 0.256,
+          "monte_carlo_away_win_prob": 0.35700000000000004,
+          "football_model_home_win_prob": 0.4355,
+          "football_model_draw_prob": 0.2892,
+          "football_model_away_win_prob": 0.2753,
+          "pre_outcome_calibration_home_win_prob": 0.4389,
+          "pre_outcome_calibration_draw_prob": 0.29,
+          "pre_outcome_calibration_away_win_prob": 0.271,
+          "market_form_alignment": "conflict_market_removed",
+          "effective_market_weight": 0.4921913358761808,
+          "raw_home_goal_dispersion_alpha": 0.0164,
+          "raw_away_goal_dispersion_alpha": 0.01,
+          "totals_dispersion_calibration_factor": 1.0,
+          "live_team_form_matches_used": 150,
+          "live_home_weight": 0.61,
+          "live_away_weight": 0.61
+        },
+        {
+          "gameweek": 16,
+          "fixture_key": "sunderland__crystal palace",
+          "home_team": "Sunderland",
+          "away_team": "Crystal Palace",
+          "prediction_snapshot_source": "latest_pre_kickoff",
+          "fixture_model_version": "two_season_poisson_ridge_v1",
+          "fixture_joint_score_grid": [
+            [
+              0.08303893192094619,
+              0.07427914350503857,
+              0.04970866199128866,
+              0.019258526785655525,
+              0.005595177643684169,
+              0.0013006630428395922,
+              0.0002519640612886023,
+              4.1837882653304e-05,
+              6.078730628574017e-06,
+              7.850685701892675e-07,
+              9.125334015343526e-08,
+              9.642756602879503e-09,
+              9.340475453706617e-10
+            ],
+            [
+              0.0912027939054317,
+              0.13518989775785073,
+              0.07366869387086604,
+              0.028541632835195754,
+              0.00829310504826534,
+              0.001927746083741445,
+              0.00037342684202938106,
+              6.200385497847148e-05,
+              9.008326398567488e-06,
+              1.1633789027465508e-06,
+              1.3522123460329717e-07,
+              1.4288282248414814e-08,
+              1.383982639286121e-09
+            ],
+            [
+              0.07541226026169782,
+              0.08768636230097683,
+              0.053520690368052945,
+              0.021166489091426405,
+              0.006151025464319404,
+              0.0014297492300527216,
+              0.00027694621588651296,
+              4.5982082252893645e-05,
+              6.680273910221554e-06,
+              8.626839722238821e-07,
+              1.0026653448471356e-07,
+              1.0594290147820127e-08,
+              1.0261323747773232e-09
+            ],
+            [
+              0.037291313390231305,
+              0.04336184457885363,
+              0.025192076751215008,
+              0.010254610462661936,
+              0.0030416685726380047,
+              0.0007071070547539202,
+              0.00013696188505615906,
+              2.2739038459299547e-05,
+              3.303368982920349e-06,
+              4.2657370423061004e-07,
+              4.9576751774046485e-08,
+              5.2381003935995015e-09,
+              5.073240050427932e-10
+            ],
+            [
+              0.013831921317277797,
+              0.016085182516478298,
+              0.009346565721423622,
+              0.0036199199854117193,
+              0.0011053813244313992,
+              0.00026230081196840503,
+              5.081310442953292e-05,
+              8.43580203115949e-06,
+              1.2254337450301727e-06,
+              1.5823606715567263e-07,
+              1.838943154725059e-08,
+              1.9428670037695363e-09,
+              1.8816284371301864e-10
+            ],
+            [
+              0.00410600261625351,
+              0.004774703781306647,
+              0.0027742797482596775,
+              0.0010746516311484358,
+              0.0003121455919194228,
+              7.627123536987008e-05,
+              1.508246565286445e-05,
+              2.504293121919568e-06,
+              3.637694015081124e-07,
+              4.6969890774942305e-08,
+              5.458336479410115e-09,
+              5.7665118754856e-10,
+              5.5844742411647726e-11
+            ],
+            [
+              0.0010159974037940928,
+              0.0011814159765942429,
+              0.0006864097912628992,
+              0.0002658752606962101,
+              7.723936504577083e-05,
+              1.7947290573221683e-05,
+              3.6553210462378264e-06,
+              6.195782021731887e-07,
+              9.001190364741544e-08,
+              1.1621712601943126e-08,
+              1.350479141530513e-09,
+              1.4266516954269087e-10,
+              1.3815431081007994e-11
+            ],
+            [
+              0.00021554715456166784,
+              0.00025063103315388845,
+              0.00014561004088658715,
+              5.639775720132357e-05,
+              1.638320444909739e-05,
+              3.8074223504141887e-06,
+              7.372080611561176e-07,
+              1.2872954017599048e-07,
+              1.9092520663323667e-08,
+              2.465454163879655e-09,
+              2.864776300241361e-10,
+              3.0261957967514194e-11,
+              2.9303529889450034e-12
+            ],
+            [
+              4.0024740425027065e-05,
+              4.6537456153712884e-05,
+              2.703547339358334e-05,
+              1.0470792519509746e-05,
+              3.041528168889207e-06,
+              7.068048535462218e-07,
+              1.3687726402467128e-07,
+              2.271553434453412e-08,
+              3.4716151547753908e-09,
+              4.5768966338021653e-10,
+              5.3189885313056704e-11,
+              5.618373539060628e-12,
+              5.440126216720132e-13
+            ],
+            [
+              6.608399004700766e-06,
+              7.683359851485245e-06,
+              4.4633028314981484e-06,
+              1.7285262681968389e-06,
+              5.020679949695669e-07,
+              1.1666610319097343e-07,
+              2.2591817322357856e-08,
+              3.749871402186566e-09,
+              5.444961432838017e-10,
+              7.398907186970987e-11,
+              8.779246881235336e-12,
+              9.274781687431983e-13,
+              8.980003498174546e-14
+            ],
+            [
+              9.823047434462386e-07,
+              1.1420396239323053e-06,
+              6.633750779330427e-07,
+              2.568927198627206e-07,
+              7.461249831766048e-08,
+              1.733672989104101e-08,
+              3.3569689034904337e-09,
+              5.571682972692421e-10,
+              8.091689605273406e-11,
+              1.0443430439951831e-11,
+              1.2775547446034768e-12,
+              1.3781130554117525e-13,
+              1.334514410503422e-14
+            ],
+            [
+              1.327850455665018e-07,
+              1.5437014245037995e-07,
+              8.966294820269388e-08,
+              3.4719831765779973e-08,
+              1.0083459773349092e-08,
+              2.34281266451426e-09,
+              4.5361803093378154e-10,
+              7.528391851991137e-11,
+              1.0932716289829401e-11,
+              1.4112607779557438e-12,
+              1.6391967907384128e-13,
+              1.82347715444091e-14,
+              1.8031263234682235e-15
+            ],
+            [
+              1.645944586694062e-08,
+              1.9134086230068133e-08,
+              1.1112917105593665e-08,
+              4.302922622159579e-09,
+              1.2495872451063575e-09,
+              2.9031260306859244e-10,
+              5.620696977398597e-11,
+              9.327684274836907e-12,
+              1.3544771379848198e-12,
+              1.7483286401780093e-13,
+              2.031061151733124e-14,
+              2.1445233153049785e-15,
+              2.1874677926345592e-16
+            ]
+          ],
+          "diagnostic_recovery_source": "prediction_snapshots/GW16/latest_pre_kickoff_GW16.json",
+          "prediction_saved_at_utc": "2026-12-19T06:31:32.852719+00:00",
+          "actual_result_source": "official_fpl_api",
+          "predicted_home_xg": 1.459,
+          "predicted_away_xg": 1.181,
+          "raw_predicted_home_xg": 1.459,
+          "raw_predicted_away_xg": 1.181,
+          "fixture_calibration_home_factor": 1.0,
+          "fixture_calibration_away_factor": 1.0,
+          "predicted_score": "1-0",
+          "actual_home_goals": 2,
+          "actual_away_goals": 2,
+          "actual_score": "2-2",
+          "predicted_outcome": "H",
+          "predicted_outcome_source": "probabilities",
+          "actual_outcome": "D",
+          "outcome_correct": false,
+          "outcome_probs": {
+            "H": 0.4202,
+            "D": 0.2832,
+            "A": 0.2967
+          },
+          "home_cs_prob": 0.3062,
+          "away_cs_prob": 0.2335,
+          "representative_outcome": "home",
+          "outcome_confidence": 0.4202,
+          "raw_outcome_confidence": 0.4202,
+          "confidence_label": "Medium",
+          "exact_score_hit": false,
+          "market_home_xg": 1.399,
+          "market_away_xg": 1.177,
+          "independent_home_xg": 1.553,
+          "independent_away_xg": 1.15,
+          "home_goal_dispersion_alpha": 0.0,
+          "away_goal_dispersion_alpha": 0.0,
+          "market_home_win_prob": 0.40700000000000003,
+          "market_draw_prob": 0.28600000000000003,
+          "market_away_win_prob": 0.307,
+          "analytic_home_win_prob": 0.4202,
+          "analytic_draw_prob": 0.2832,
+          "analytic_away_win_prob": 0.2967,
+          "monte_carlo_home_win_prob": 0.48100000000000004,
+          "monte_carlo_draw_prob": 0.231,
+          "monte_carlo_away_win_prob": 0.28800000000000003,
+          "football_model_home_win_prob": 0.4329,
+          "football_model_draw_prob": 0.28,
+          "football_model_away_win_prob": 0.2871,
+          "pre_outcome_calibration_home_win_prob": 0.4202,
+          "pre_outcome_calibration_draw_prob": 0.2832,
+          "pre_outcome_calibration_away_win_prob": 0.2967,
+          "market_form_alignment": "form_neutral_reduced_market",
+          "effective_market_weight": 0.4921913358761808,
+          "raw_home_goal_dispersion_alpha": 0.0112,
+          "raw_away_goal_dispersion_alpha": 0.0124,
+          "totals_dispersion_calibration_factor": 1.0,
+          "live_team_form_matches_used": 150,
+          "live_home_weight": 0.61,
+          "live_away_weight": 0.61
         }
       ]
     }
@@ -25949,7 +26738,7 @@
   "dynamic_fixture_learning": {
     "enabled": true,
     "version": "causal_candidate_controller_v7",
-    "input_signature": "ab6d023b86091d29ba672283ed992a9ba0ef5ef4feea22eb7ade6dc6c8b108e2",
+    "input_signature": "719d3e83ec4b604918973817afb76402524b43aab130fe72adc2e2bcf754435a",
     "selection_target_gw": 17,
     "training_through_gw": 16,
     "candidate_recipes": {
@@ -26583,19 +27372,19 @@
           15
         ],
         "completed_week": false,
-        "fixtures": 5,
-        "outcomes_correct": 3,
+        "fixtures": 8,
+        "outcomes_correct": 5,
         "exact_scores_correct": 1
       }
     ],
     "adaptive_summary": {
-      "fixtures": 155,
-      "outcomes_correct": 75,
+      "fixtures": 158,
+      "outcomes_correct": 77,
       "exact_scores_correct": 15,
-      "brier": 0.6193367966224943,
-      "log_loss": 1.0308756556840513,
-      "score_log_loss": 2.969326148013572,
-      "cs_brier": 0.19265986691628562
+      "brier": 0.6163704464340446,
+      "log_loss": 1.0267664956777263,
+      "score_log_loss": 2.9660639062226766,
+      "cs_brier": 0.19107098593415972
     },
     "ensemble_weights": {
       "established": 0.8275930115691769,
@@ -26609,36 +27398,36 @@
     "draw_model": {
       "version": "causal_draw_hurdle_v1",
       "coefficients": [
-        0.12880447639688392,
-        -0.030293607506514268,
-        0.03128903615807958
+        0.13332542650979148,
+        -0.04111693100383556,
+        0.03120150958737805
       ],
       "team_effects": {
-        "arsenal": -0.05251997260688656,
-        "aston villa": 0.051172558142849885,
-        "bournemouth": 0.18934058242540244,
-        "brentford": 0.13334367200442598,
-        "brighton": -0.06596842531181497,
-        "burnley": 0.020855562540791767,
-        "chelsea": -0.10734024849154582,
-        "coventry city": -0.13847885724101888,
-        "crystal palace": -0.08193236175035395,
-        "everton": 0.04784849859296567,
-        "fulham": 0.006523664766097522,
-        "hull city": 0.06888510611907431,
-        "ipswich town": -0.043022877373537716,
-        "leeds": 0.113255061430321,
-        "liverpool": 0.011731259707927662,
-        "man city": 0.02663760544595425,
-        "man utd": 0.021515837362106084,
-        "newcastle": -0.14009146156629632,
-        "nott m forest": 0.08156768169251032,
-        "spurs": 0.026850857428206032,
-        "sunderland": 0.00042990063285429554,
-        "west ham": -0.02593930526081056,
-        "wolves": 0.048538282998429085
+        "arsenal": -0.052394062384471043,
+        "aston villa": 0.05069909945290777,
+        "bournemouth": 0.18901101911246904,
+        "brentford": 0.13297242373065785,
+        "brighton": -0.07508128737651672,
+        "burnley": 0.02074899612780585,
+        "chelsea": -0.10783414826963718,
+        "coventry city": -0.1386192195202411,
+        "crystal palace": -0.049331461471372615,
+        "everton": 0.031785237976327874,
+        "fulham": 0.005774447108459129,
+        "hull city": 0.06908476255980849,
+        "ipswich town": -0.05317969875940298,
+        "leeds": 0.11249061041207475,
+        "liverpool": 0.011194680961677864,
+        "man city": 0.026504351053895276,
+        "man utd": 0.020882946892237013,
+        "newcastle": -0.14089753162044624,
+        "nott m forest": 0.06537751604312196,
+        "spurs": 0.026149252805251315,
+        "sunderland": 0.03267404602749134,
+        "west ham": -0.026272679226769412,
+        "wolves": 0.04825106788103963
       },
-      "sample_count": 505,
+      "sample_count": 508,
       "training_through_round": 54,
       "max_probability_shift": 0.06
     },
@@ -26646,11 +27435,11 @@
       "version": "learned_recent_process_v1",
       "coefficients": [
         0.0,
-        0.11128336638989192,
-        0.03186588106050706,
+        0.12710539426901257,
+        0.03178640152489898,
         0.0
       ],
-      "sample_count": 505,
+      "sample_count": 508,
       "training_through_round": 54,
       "max_rate_shift": 0.1
     },
@@ -26681,136 +27470,6 @@
           2.6189623579371277
         ]
       },
-      "burnley": {
-        "attack_all": [
-          -0.013815665665227277,
-          0.49333124181272076
-        ],
-        "attack_home": [
-          -0.008110808602046462,
-          0.2625866896723124
-        ],
-        "attack_away": [
-          -0.006000727900364541,
-          0.23074455214040834
-        ],
-        "concede_all": [
-          0.00662841560873172,
-          0.49333124181272076
-        ],
-        "concede_home": [
-          0.0002710873590960391,
-          0.2625866896723124
-        ],
-        "concede_away": [
-          0.00658787898182999,
-          0.23074455214040834
-        ]
-      },
-      "nott m forest": {
-        "attack_all": [
-          0.06120670065459689,
-          5.664990666905627
-        ],
-        "attack_home": [
-          -0.01804418453309674,
-          2.4863890284542194
-        ],
-        "attack_away": [
-          0.09113995963567895,
-          3.1786016384514073
-        ],
-        "concede_all": [
-          0.031053009138345737,
-          5.664990666905627
-        ],
-        "concede_home": [
-          -0.036162322113987726,
-          2.4863890284542194
-        ],
-        "concede_away": [
-          0.06801045151821739,
-          3.1786016384514073
-        ]
-      },
-      "fulham": {
-        "attack_all": [
-          -0.04943134586009487,
-          6.664990666905627
-        ],
-        "attack_home": [
-          -0.02483778615595422,
-          2.611580794718956
-        ],
-        "attack_away": [
-          -0.036642178135748486,
-          4.053409872186671
-        ],
-        "concede_all": [
-          0.11678745320477874,
-          6.664990666905627
-        ],
-        "concede_home": [
-          0.04835244010643517,
-          2.611580794718956
-        ],
-        "concede_away": [
-          0.10059159745696764,
-          4.053409872186671
-        ]
-      },
-      "west ham": {
-        "attack_all": [
-          0.0025761125071698176,
-          0.49333124181272076
-        ],
-        "attack_home": [
-          0.012074575512702216,
-          0.26159005257703827
-        ],
-        "attack_away": [
-          -0.009618973202475935,
-          0.23174118923568243
-        ],
-        "concede_all": [
-          -0.009457637394814719,
-          0.49333124181272076
-        ],
-        "concede_home": [
-          -0.0192568958951333,
-          0.26159005257703827
-        ],
-        "concede_away": [
-          0.009274923502365163,
-          0.23174118923568243
-        ]
-      },
-      "wolves": {
-        "attack_all": [
-          -0.013325459392782063,
-          0.49333124181272076
-        ],
-        "attack_home": [
-          -0.0021217577694778206,
-          0.23749371446990714
-        ],
-        "attack_away": [
-          -0.011497126312876246,
-          0.2558375273428136
-        ],
-        "concede_all": [
-          0.0053920808388434735,
-          0.49333124181272076
-        ],
-        "concede_home": [
-          -0.0051224986279115176,
-          0.23749371446990714
-        ],
-        "concede_away": [
-          0.010578772055713137,
-          0.2558375273428136
-        ]
-      },
       "newcastle": {
         "attack_all": [
           0.0753071665254402,
@@ -26835,370 +27494,6 @@
         "concede_away": [
           -0.13209442507164604,
           3.7267980070954705
-        ]
-      },
-      "everton": {
-        "attack_all": [
-          0.017352190005635405,
-          5.664990666905627
-        ],
-        "attack_home": [
-          0.03221046284803063,
-          2.4579443875586326
-        ],
-        "attack_away": [
-          -0.01123541250447738,
-          3.2070462793469945
-        ],
-        "concede_all": [
-          0.08781816869376374,
-          5.664990666905627
-        ],
-        "concede_home": [
-          0.04943557520357444,
-          2.4579443875586326
-        ],
-        "concede_away": [
-          0.06242132146129626,
-          3.2070462793469945
-        ]
-      },
-      "leeds": {
-        "attack_all": [
-          0.09488711635615212,
-          6.664990666905627
-        ],
-        "attack_home": [
-          0.14300396941814125,
-          3.497368571500556
-        ],
-        "attack_away": [
-          -0.03723091221190059,
-          3.167622095405071
-        ],
-        "concede_all": [
-          -0.15151386311340295,
-          6.664990666905627
-        ],
-        "concede_home": [
-          -0.1474780255387124,
-          3.497368571500556
-        ],
-        "concede_away": [
-          -0.04731052702933143,
-          3.167622095405071
-        ]
-      },
-      "sunderland": {
-        "attack_all": [
-          -0.009069804777315608,
-          5.664990666905627
-        ],
-        "attack_home": [
-          -0.0069337223822945855,
-          2.7267980070954705
-        ],
-        "attack_away": [
-          -0.004148266850800262,
-          2.9381926598101566
-        ],
-        "concede_all": [
-          0.032313277632052384,
-          5.664990666905627
-        ],
-        "concede_home": [
-          0.03798431787387992,
-          2.7267980070954705
-        ],
-        "concede_away": [
-          0.004452546064272642,
-          2.9381926598101566
-        ]
-      },
-      "coventry city": {
-        "attack_all": [
-          -0.06332360116000017,
-          6.171659425092906
-        ],
-        "attack_home": [
-          -0.028200629225557144,
-          2.9427837568280912
-        ],
-        "attack_away": [
-          -0.052265073865297,
-          3.2288756682648145
-        ],
-        "concede_all": [
-          0.15111745996392498,
-          6.171659425092906
-        ],
-        "concede_home": [
-          0.16497404972974244,
-          2.9427837568280912
-        ],
-        "concede_away": [
-          0.04152519025930872,
-          3.2288756682648145
-        ]
-      },
-      "brighton": {
-        "attack_all": [
-          -0.005828996570464893,
-          5.664990666905627
-        ],
-        "attack_home": [
-          0.04053784963424447,
-          2.613256627565547
-        ],
-        "attack_away": [
-          -0.05127905734294532,
-          3.0517340393400794
-        ],
-        "concede_all": [
-          -0.07358670994663173,
-          5.664990666905627
-        ],
-        "concede_home": [
-          -0.0443873618815392,
-          2.613256627565547
-        ],
-        "concede_away": [
-          -0.04538746092031514,
-          3.0517340393400794
-        ]
-      },
-      "brentford": {
-        "attack_all": [
-          0.06911883427815145,
-          6.664990666905627
-        ],
-        "attack_home": [
-          0.021256349465390248,
-          3.944577585933054
-        ],
-        "attack_away": [
-          0.07389483734530343,
-          2.7204130809725733
-        ],
-        "concede_all": [
-          0.07831739049297151,
-          6.664990666905627
-        ],
-        "concede_home": [
-          0.10535685004257028,
-          3.944577585933054
-        ],
-        "concede_away": [
-          -0.009340670738067536,
-          2.7204130809725733
-        ]
-      },
-      "crystal palace": {
-        "attack_all": [
-          0.04875937333740351,
-          5.664990666905627
-        ],
-        "attack_home": [
-          0.03944329635893587,
-          2.719369649014655
-        ],
-        "attack_away": [
-          0.02153267266056985,
-          2.9456210178909723
-        ],
-        "concede_all": [
-          0.1437355488401286,
-          5.664990666905627
-        ],
-        "concede_home": [
-          0.1059771097929206,
-          2.719369649014655
-        ],
-        "concede_away": [
-          0.0861815510065972,
-          2.9456210178909723
-        ]
-      },
-      "arsenal": {
-        "attack_all": [
-          0.10840060355675811,
-          5.664990666905627
-        ],
-        "attack_home": [
-          0.1277892056833773,
-          2.6699798525132703
-        ],
-        "attack_away": [
-          0.008280403136314961,
-          2.995010814392357
-        ],
-        "concede_all": [
-          -0.006835622269245553,
-          5.664990666905627
-        ],
-        "concede_home": [
-          -0.006732407976694392,
-          2.6699798525132703
-        ],
-        "concede_away": [
-          -0.0017421746196548448,
-          2.995010814392357
-        ]
-      },
-      "hull city": {
-        "attack_all": [
-          0.0033756656621945994,
-          6.171659425092906
-        ],
-        "attack_home": [
-          0.022229057053261184,
-          2.906032042828033
-        ],
-        "attack_away": [
-          -0.01890534726096234,
-          3.2656273822648734
-        ],
-        "concede_all": [
-          -0.012565448606613894,
-          6.171659425092906
-        ],
-        "concede_home": [
-          -0.001439924763403736,
-          2.906032042828033
-        ],
-        "concede_away": [
-          -0.013855795775106382,
-          3.2656273822648734
-        ]
-      },
-      "man city": {
-        "attack_all": [
-          0.08018852577160754,
-          6.664990666905627
-        ],
-        "attack_home": [
-          0.06821552926324365,
-          4.084083267545707
-        ],
-        "attack_away": [
-          0.036448133372472005,
-          2.58090739935992
-        ],
-        "concede_all": [
-          0.02931346473454263,
-          6.664990666905627
-        ],
-        "concede_home": [
-          0.024023788676212302,
-          4.084083267545707
-        ],
-        "concede_away": [
-          0.013091081742584325,
-          2.58090739935992
-        ]
-      },
-      "spurs": {
-        "attack_all": [
-          0.020298428331085274,
-          6.664990666905627
-        ],
-        "attack_home": [
-          0.024154840467747865,
-          2.995010814392357
-        ],
-        "attack_away": [
-          0.0013154915269279527,
-          3.6699798525132703
-        ],
-        "concede_all": [
-          -0.08705137091595767,
-          6.664990666905627
-        ],
-        "concede_home": [
-          -0.07537741141520568,
-          2.995010814392357
-        ],
-        "concede_away": [
-          -0.03808382491420139,
-          3.6699798525132703
-        ]
-      },
-      "liverpool": {
-        "attack_all": [
-          0.045392066868323505,
-          6.664990666905627
-        ],
-        "attack_home": [
-          0.059222318362080764,
-          4.2070462793469945
-        ],
-        "attack_away": [
-          -0.006530602633890339,
-          2.4579443875586326
-        ],
-        "concede_all": [
-          -0.01844420298188655,
-          6.664990666905627
-        ],
-        "concede_home": [
-          -0.06855411985326325,
-          4.2070462793469945
-        ],
-        "concede_away": [
-          0.04641847275660564,
-          2.4579443875586326
-        ]
-      },
-      "ipswich town": {
-        "attack_all": [
-          -0.13852259731447966,
-          5.171659425092906
-        ],
-        "attack_home": [
-          -0.11243546399416293,
-          2.426780407671783
-        ],
-        "attack_away": [
-          -0.055273811726712155,
-          2.7448790174211233
-        ],
-        "concede_all": [
-          0.10433741514966711,
-          5.171659425092906
-        ],
-        "concede_home": [
-          0.08321717739950829,
-          2.426780407671783
-        ],
-        "concede_away": [
-          0.052868824054785046,
-          2.7448790174211233
-        ]
-      },
-      "man utd": {
-        "attack_all": [
-          0.015850234949996038,
-          5.664990666905627
-        ],
-        "attack_home": [
-          0.06334397634197293,
-          2.58090739935992
-        ],
-        "attack_away": [
-          -0.04585375336299705,
-          3.084083267545707
-        ],
-        "concede_all": [
-          0.16601481220528005,
-          5.664990666905627
-        ],
-        "concede_home": [
-          0.13648237368576996,
-          2.58090739935992
-        ],
-        "concede_away": [
-          0.08404289994906439,
-          3.084083267545707
         ]
       },
       "bournemouth": {
@@ -27252,29 +27547,523 @@
           0.08107843309274293,
           2.611580794718956
         ]
+      },
+      "everton": {
+        "attack_all": [
+          0.018514909116644558,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.03221046284803063,
+          2.4579443875586326
+        ],
+        "attack_away": [
+          -0.00773819993920949,
+          4.2070462793469945
+        ],
+        "concede_all": [
+          0.11785291064185571,
+          6.664990666905627
+        ],
+        "concede_home": [
+          0.04943557520357444,
+          2.4579443875586326
+        ],
+        "concede_away": [
+          0.10034505929019176,
+          4.2070462793469945
+        ]
+      },
+      "crystal palace": {
+        "attack_all": [
+          0.05778324269828024,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.03944329635893587,
+          2.719369649014655
+        ],
+        "attack_away": [
+          0.0351450338537195,
+          3.9456210178909723
+        ],
+        "concede_all": [
+          0.1330117745826617,
+          6.664990666905627
+        ],
+        "concede_home": [
+          0.1059771097929206,
+          2.719369649014655
+        ],
+        "concede_away": [
+          0.07757964046945559,
+          3.9456210178909723
+        ]
+      },
+      "arsenal": {
+        "attack_all": [
+          0.10840060355675811,
+          5.664990666905627
+        ],
+        "attack_home": [
+          0.1277892056833773,
+          2.6699798525132703
+        ],
+        "attack_away": [
+          0.008280403136314961,
+          2.995010814392357
+        ],
+        "concede_all": [
+          -0.006835622269245553,
+          5.664990666905627
+        ],
+        "concede_home": [
+          -0.006732407976694392,
+          2.6699798525132703
+        ],
+        "concede_away": [
+          -0.0017421746196548448,
+          2.995010814392357
+        ]
+      },
+      "fulham": {
+        "attack_all": [
+          -0.04943134586009487,
+          6.664990666905627
+        ],
+        "attack_home": [
+          -0.02483778615595422,
+          2.611580794718956
+        ],
+        "attack_away": [
+          -0.036642178135748486,
+          4.053409872186671
+        ],
+        "concede_all": [
+          0.11678745320477874,
+          6.664990666905627
+        ],
+        "concede_home": [
+          0.04835244010643517,
+          2.611580794718956
+        ],
+        "concede_away": [
+          0.10059159745696764,
+          4.053409872186671
+        ]
+      },
+      "sunderland": {
+        "attack_all": [
+          -0.009657699940253792,
+          6.664990666905627
+        ],
+        "attack_home": [
+          -0.007843451310061098,
+          3.7267980070954705
+        ],
+        "attack_away": [
+          -0.004148266850800262,
+          2.9381926598101566
+        ],
+        "concede_all": [
+          0.04208571288928873,
+          6.664990666905627
+        ],
+        "concede_home": [
+          0.05021296976922674,
+          3.7267980070954705
+        ],
+        "concede_away": [
+          0.004452546064272642,
+          2.9381926598101566
+        ]
+      },
+      "hull city": {
+        "attack_all": [
+          0.0033756656621945994,
+          6.171659425092906
+        ],
+        "attack_home": [
+          0.022229057053261184,
+          2.906032042828033
+        ],
+        "attack_away": [
+          -0.01890534726096234,
+          3.2656273822648734
+        ],
+        "concede_all": [
+          -0.012565448606613894,
+          6.171659425092906
+        ],
+        "concede_home": [
+          -0.001439924763403736,
+          2.906032042828033
+        ],
+        "concede_away": [
+          -0.013855795775106382,
+          3.2656273822648734
+        ]
+      },
+      "leeds": {
+        "attack_all": [
+          0.09488711635615212,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.14300396941814125,
+          3.497368571500556
+        ],
+        "attack_away": [
+          -0.03723091221190059,
+          3.167622095405071
+        ],
+        "concede_all": [
+          -0.15151386311340295,
+          6.664990666905627
+        ],
+        "concede_home": [
+          -0.1474780255387124,
+          3.497368571500556
+        ],
+        "concede_away": [
+          -0.04731052702933143,
+          3.167622095405071
+        ]
+      },
+      "brentford": {
+        "attack_all": [
+          0.06911883427815145,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.021256349465390248,
+          3.944577585933054
+        ],
+        "attack_away": [
+          0.07389483734530343,
+          2.7204130809725733
+        ],
+        "concede_all": [
+          0.07831739049297151,
+          6.664990666905627
+        ],
+        "concede_home": [
+          0.10535685004257028,
+          3.944577585933054
+        ],
+        "concede_away": [
+          -0.009340670738067536,
+          2.7204130809725733
+        ]
+      },
+      "wolves": {
+        "attack_all": [
+          -0.013325459392782063,
+          0.49333124181272076
+        ],
+        "attack_home": [
+          -0.0021217577694778206,
+          0.23749371446990714
+        ],
+        "attack_away": [
+          -0.011497126312876246,
+          0.2558375273428136
+        ],
+        "concede_all": [
+          0.0053920808388434735,
+          0.49333124181272076
+        ],
+        "concede_home": [
+          -0.0051224986279115176,
+          0.23749371446990714
+        ],
+        "concede_away": [
+          0.010578772055713137,
+          0.2558375273428136
+        ]
+      },
+      "nott m forest": {
+        "attack_all": [
+          0.09542462947808938,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.034277931701295006,
+          3.4863890284542194
+        ],
+        "attack_away": [
+          0.09113995963567895,
+          3.1786016384514073
+        ],
+        "concede_all": [
+          0.031405628923882635,
+          6.664990666905627
+        ],
+        "concede_home": [
+          -0.030726914498180737,
+          3.4863890284542194
+        ],
+        "concede_away": [
+          0.06801045151821739,
+          3.1786016384514073
+        ]
+      },
+      "man utd": {
+        "attack_all": [
+          0.015850234949996038,
+          5.664990666905627
+        ],
+        "attack_home": [
+          0.06334397634197293,
+          2.58090739935992
+        ],
+        "attack_away": [
+          -0.04585375336299705,
+          3.084083267545707
+        ],
+        "concede_all": [
+          0.16601481220528005,
+          5.664990666905627
+        ],
+        "concede_home": [
+          0.13648237368576996,
+          2.58090739935992
+        ],
+        "concede_away": [
+          0.08404289994906439,
+          3.084083267545707
+        ]
+      },
+      "brighton": {
+        "attack_all": [
+          0.07504644940821646,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.13024641758921202,
+          3.613256627565547
+        ],
+        "attack_away": [
+          -0.05127905734294532,
+          3.0517340393400794
+        ],
+        "concede_all": [
+          -0.08163579881881818,
+          6.664990666905627
+        ],
+        "concede_home": [
+          -0.05626866522271043,
+          3.613256627565547
+        ],
+        "concede_away": [
+          -0.04538746092031514,
+          3.0517340393400794
+        ]
+      },
+      "man city": {
+        "attack_all": [
+          0.08018852577160754,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.06821552926324365,
+          4.084083267545707
+        ],
+        "attack_away": [
+          0.036448133372472005,
+          2.58090739935992
+        ],
+        "concede_all": [
+          0.02931346473454263,
+          6.664990666905627
+        ],
+        "concede_home": [
+          0.024023788676212302,
+          4.084083267545707
+        ],
+        "concede_away": [
+          0.013091081742584325,
+          2.58090739935992
+        ]
+      },
+      "west ham": {
+        "attack_all": [
+          0.0025761125071698176,
+          0.49333124181272076
+        ],
+        "attack_home": [
+          0.012074575512702216,
+          0.26159005257703827
+        ],
+        "attack_away": [
+          -0.009618973202475935,
+          0.23174118923568243
+        ],
+        "concede_all": [
+          -0.009457637394814719,
+          0.49333124181272076
+        ],
+        "concede_home": [
+          -0.0192568958951333,
+          0.26159005257703827
+        ],
+        "concede_away": [
+          0.009274923502365163,
+          0.23174118923568243
+        ]
+      },
+      "burnley": {
+        "attack_all": [
+          -0.013815665665227277,
+          0.49333124181272076
+        ],
+        "attack_home": [
+          -0.008110808602046462,
+          0.2625866896723124
+        ],
+        "attack_away": [
+          -0.006000727900364541,
+          0.23074455214040834
+        ],
+        "concede_all": [
+          0.00662841560873172,
+          0.49333124181272076
+        ],
+        "concede_home": [
+          0.0002710873590960391,
+          0.2625866896723124
+        ],
+        "concede_away": [
+          0.00658787898182999,
+          0.23074455214040834
+        ]
+      },
+      "ipswich town": {
+        "attack_all": [
+          -0.14370646677827248,
+          6.171659425092906
+        ],
+        "attack_home": [
+          -0.11243546399416293,
+          2.426780407671783
+        ],
+        "attack_away": [
+          -0.06614092432469929,
+          3.7448790174211233
+        ],
+        "concede_all": [
+          0.1690755734551712,
+          6.171659425092906
+        ],
+        "concede_home": [
+          0.08321717739950829,
+          2.426780407671783
+        ],
+        "concede_away": [
+          0.13882097667666243,
+          3.7448790174211233
+        ]
+      },
+      "liverpool": {
+        "attack_all": [
+          0.045392066868323505,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.059222318362080764,
+          4.2070462793469945
+        ],
+        "attack_away": [
+          -0.006530602633890339,
+          2.4579443875586326
+        ],
+        "concede_all": [
+          -0.01844420298188655,
+          6.664990666905627
+        ],
+        "concede_home": [
+          -0.06855411985326325,
+          4.2070462793469945
+        ],
+        "concede_away": [
+          0.04641847275660564,
+          2.4579443875586326
+        ]
+      },
+      "coventry city": {
+        "attack_all": [
+          -0.06332360116000017,
+          6.171659425092906
+        ],
+        "attack_home": [
+          -0.028200629225557144,
+          2.9427837568280912
+        ],
+        "attack_away": [
+          -0.052265073865297,
+          3.2288756682648145
+        ],
+        "concede_all": [
+          0.15111745996392498,
+          6.171659425092906
+        ],
+        "concede_home": [
+          0.16497404972974244,
+          2.9427837568280912
+        ],
+        "concede_away": [
+          0.04152519025930872,
+          3.2288756682648145
+        ]
+      },
+      "spurs": {
+        "attack_all": [
+          0.020298428331085274,
+          6.664990666905627
+        ],
+        "attack_home": [
+          0.024154840467747865,
+          2.995010814392357
+        ],
+        "attack_away": [
+          0.0013154915269279527,
+          3.6699798525132703
+        ],
+        "concede_all": [
+          -0.08705137091595767,
+          6.664990666905627
+        ],
+        "concede_home": [
+          -0.07537741141520568,
+          2.995010814392357
+        ],
+        "concede_away": [
+          -0.03808382491420139,
+          3.6699798525132703
+        ]
       }
     },
     "score_error_response": {
       "version": "conditional_score_errors_v1",
       "coefficients": [
-        0.11878943079173686,
-        -0.16248931234351666,
-        -0.0495952701535396,
-        0.050856112876478246
+        0.11815336833569796,
+        -0.16152211508103284,
+        -0.03276716137434829,
+        0.04396572493798652
       ],
-      "sample_count": 505,
+      "sample_count": 508,
       "training_through_round": 54
     },
     "venue_context_response": {
       "version": "opponent_adjusted_venue_context_v1",
       "coefficients": [
-        0.0288031418419966,
+        0.03050708916365962,
         0.0,
-        0.10006889175312712,
-        0.04078526623149758,
-        0.0
+        0.10657624330454533,
+        0.03849616298659453,
+        0.002378283801809608
       ],
-      "sample_count": 505,
+      "sample_count": 508,
       "training_through_round": 54,
       "max_probability_shift": 0.05
     },
@@ -27296,91 +28085,6 @@
           2.6189623579371277
         ]
       },
-      "burnley": {
-        "all": [
-          -0.0217697925956545,
-          0.013042849192546141,
-          0.49333124181272076
-        ],
-        "home": [
-          -0.012980666888075849,
-          0.02170088933933452,
-          0.2625866896723124
-        ],
-        "away": [
-          -0.010042599068327137,
-          -0.008011847530626986,
-          0.23074455214040834
-        ]
-      },
-      "nott m forest": {
-        "all": [
-          -0.034867036780267424,
-          0.1393732736502876,
-          5.664990666905627
-        ],
-        "home": [
-          0.030268867911439318,
-          0.057907726291902245,
-          2.4863890284542194
-        ],
-        "away": [
-          -0.07429375032203077,
-          0.1353229218571249,
-          3.1786016384514073
-        ]
-      },
-      "fulham": {
-        "all": [
-          -0.08954123762061002,
-          0.10703404943124784,
-          6.664990666905627
-        ],
-        "home": [
-          -0.09623147718517185,
-          -0.023825463964889024,
-          2.611580794718956
-        ],
-        "away": [
-          -0.03957507219678239,
-          0.16130324158556528,
-          4.053409872186671
-        ]
-      },
-      "west ham": {
-        "all": [
-          0.004434879292059073,
-          -0.010567842263288437,
-          0.49333124181272076
-        ],
-        "home": [
-          0.01251618092019471,
-          -0.00584025054831347,
-          0.26159005257703827
-        ],
-        "away": [
-          -0.007895438056105129,
-          -0.005339660709026891,
-          0.23174118923568243
-        ]
-      },
-      "wolves": {
-        "all": [
-          -0.011829679598540421,
-          0.025623814164078215,
-          0.49333124181272076
-        ],
-        "home": [
-          -0.0025122038149396875,
-          0.016537681651259715,
-          0.23749371446990714
-        ],
-        "away": [
-          -0.009988450163421337,
-          0.010587331489806923,
-          0.2558375273428136
-        ]
-      },
       "newcastle": {
         "all": [
           0.10265081791322161,
@@ -27396,244 +28100,6 @@
           0.18656705461376183,
           -0.06673154808276414,
           3.7267980070954705
-        ]
-      },
-      "everton": {
-        "all": [
-          -0.061476144719839025,
-          0.048881625892933066,
-          5.664990666905627
-        ],
-        "home": [
-          -0.0041728552194630324,
-          0.11890841913721759,
-          2.4579443875586326
-        ],
-        "away": [
-          -0.0787032961943671,
-          -0.04099647601944691,
-          3.2070462793469945
-        ]
-      },
-      "leeds": {
-        "all": [
-          0.08888102335115629,
-          0.019944719677635947,
-          6.664990666905627
-        ],
-        "home": [
-          0.13596132351058363,
-          -0.0480082630860473,
-          3.497368571500556
-        ],
-        "away": [
-          -0.009966606549829445,
-          0.0798934269172481,
-          3.167622095405071
-        ]
-      },
-      "sunderland": {
-        "all": [
-          0.007986718817356428,
-          0.03287907772276835,
-          5.664990666905627
-        ],
-        "home": [
-          -0.011282647180271365,
-          0.060038784155908555,
-          2.7267980070954705
-        ],
-        "away": [
-          0.022064485508269085,
-          -0.012408533245275381,
-          2.9381926598101566
-        ]
-      },
-      "coventry city": {
-        "all": [
-          0.0003125027045088235,
-          -0.04775633991446875,
-          6.171659425092906
-        ],
-        "home": [
-          0.042065998028201254,
-          -0.11301770385881472,
-          2.9427837568280912
-        ],
-        "away": [
-          -0.039961464272163176,
-          0.04134754383703292,
-          3.2288756682648145
-        ]
-      },
-      "brighton": {
-        "all": [
-          0.009265398070960492,
-          0.008840998359000698,
-          5.664990666905627
-        ],
-        "home": [
-          0.04924688221112049,
-          -0.07554846581303895,
-          2.613256627565547
-        ],
-        "away": [
-          -0.03348570478853904,
-          0.08296818280473763,
-          3.0517340393400794
-        ]
-      },
-      "brentford": {
-        "all": [
-          0.012746437518216698,
-          0.06702394584237706,
-          6.664990666905627
-        ],
-        "home": [
-          -0.04177518791734209,
-          0.0752649846663772,
-          3.944577585933054
-        ],
-        "away": [
-          0.06961281294878835,
-          0.017388997562205206,
-          2.7204130809725733
-        ]
-      },
-      "crystal palace": {
-        "all": [
-          -0.0502290880121434,
-          -0.034467625571253956,
-          5.664990666905627
-        ],
-        "home": [
-          -0.007745579171468142,
-          -0.08674648697433365,
-          2.719369649014655
-        ],
-        "away": [
-          -0.06240165654436341,
-          0.035958257963411344,
-          2.9456210178909723
-        ]
-      },
-      "arsenal": {
-        "all": [
-          0.03616746001004365,
-          0.09801456765094224,
-          5.664990666905627
-        ],
-        "home": [
-          0.07405416782886519,
-          -0.012870386233950868,
-          2.6699798525132703
-        ],
-        "away": [
-          -0.020640660579586967,
-          0.14769885649296333,
-          2.995010814392357
-        ]
-      },
-      "hull city": {
-        "all": [
-          0.14493235107941554,
-          0.022274440349025686,
-          6.171659425092906
-        ],
-        "home": [
-          0.11973299703500173,
-          0.10927604914409453,
-          2.906032042828033
-        ],
-        "away": [
-          0.08909383411683695,
-          -0.07268413971751335,
-          3.2656273822648734
-        ]
-      },
-      "man city": {
-        "all": [
-          -0.03616968593572092,
-          0.11606872957326012,
-          6.664990666905627
-        ],
-        "home": [
-          -0.008170518081209529,
-          0.06189810310670951,
-          4.084083267545707
-        ],
-        "away": [
-          -0.04857965551270037,
-          0.11206395307619323,
-          2.58090739935992
-        ]
-      },
-      "spurs": {
-        "all": [
-          -0.0530539871820251,
-          0.018229373776959597,
-          6.664990666905627
-        ],
-        "home": [
-          -0.0019452022240403631,
-          0.11603523556687195,
-          2.995010814392357
-        ],
-        "away": [
-          -0.07199674290723708,
-          -0.08047630349951532,
-          3.6699798525132703
-        ]
-      },
-      "liverpool": {
-        "all": [
-          0.02052686691769313,
-          0.02235858169138917,
-          6.664990666905627
-        ],
-        "home": [
-          0.045367589171077104,
-          0.028286525904236245,
-          4.2070462793469945
-        ],
-        "away": [
-          -0.023756020585587193,
-          0.0009763536982519192,
-          2.4579443875586326
-        ]
-      },
-      "ipswich town": {
-        "all": [
-          -0.10969798556538243,
-          -0.01746019053444603,
-          5.171659425092906
-        ],
-        "home": [
-          -0.06408531961516896,
-          0.025330990729925045,
-          2.426780407671783
-        ],
-        "away": [
-          -0.08810392079197031,
-          -0.04787864025063577,
-          2.7448790174211233
-        ]
-      },
-      "man utd": {
-        "all": [
-          -0.12992051309479805,
-          -0.01959970497845826,
-          5.664990666905627
-        ],
-        "home": [
-          -0.03872675542269061,
-          -0.005788916682357409,
-          2.58090739935992
-        ],
-        "away": [
-          -0.14127775145889326,
-          -0.021362628775837212,
-          3.084083267545707
         ]
       },
       "bournemouth": {
@@ -27669,211 +28135,534 @@
           0.03965182895661475,
           2.611580794718956
         ]
+      },
+      "everton": {
+        "all": [
+          -0.09019378232414278,
+          0.01746836117566546,
+          6.664990666905627
+        ],
+        "home": [
+          -0.0041728552194630324,
+          0.11890841913721759,
+          2.4579443875586326
+        ],
+        "away": [
+          -0.11392256701514136,
+          -0.07086642737225203,
+          4.2070462793469945
+        ]
+      },
+      "crystal palace": {
+        "all": [
+          -0.05099003139958808,
+          0.036011588604876896,
+          6.664990666905627
+        ],
+        "home": [
+          -0.007745579171468142,
+          -0.08674648697433365,
+          2.719369649014655
+        ],
+        "away": [
+          -0.06189104643623673,
+          0.12169532953159884,
+          3.9456210178909723
+        ]
+      },
+      "arsenal": {
+        "all": [
+          0.03616746001004365,
+          0.09801456765094224,
+          5.664990666905627
+        ],
+        "home": [
+          0.07405416782886519,
+          -0.012870386233950868,
+          2.6699798525132703
+        ],
+        "away": [
+          -0.020640660579586967,
+          0.14769885649296333,
+          2.995010814392357
+        ]
+      },
+      "fulham": {
+        "all": [
+          -0.08954123762061002,
+          0.10703404943124784,
+          6.664990666905627
+        ],
+        "home": [
+          -0.09623147718517185,
+          -0.023825463964889024,
+          2.611580794718956
+        ],
+        "away": [
+          -0.03957507219678239,
+          0.16130324158556528,
+          4.053409872186671
+        ]
+      },
+      "sunderland": {
+        "all": [
+          -0.009707282160533324,
+          0.0970435462608177,
+          6.664990666905627
+        ],
+        "home": [
+          -0.03321113413388301,
+          0.1450874357537186,
+          3.7267980070954705
+        ],
+        "away": [
+          0.022064485508269085,
+          -0.012408533245275381,
+          2.9381926598101566
+        ]
+      },
+      "hull city": {
+        "all": [
+          0.14493235107941554,
+          0.022274440349025686,
+          6.171659425092906
+        ],
+        "home": [
+          0.11973299703500173,
+          0.10927604914409453,
+          2.906032042828033
+        ],
+        "away": [
+          0.08909383411683695,
+          -0.07268413971751335,
+          3.2656273822648734
+        ]
+      },
+      "leeds": {
+        "all": [
+          0.08888102335115629,
+          0.019944719677635947,
+          6.664990666905627
+        ],
+        "home": [
+          0.13596132351058363,
+          -0.0480082630860473,
+          3.497368571500556
+        ],
+        "away": [
+          -0.009966606549829445,
+          0.0798934269172481,
+          3.167622095405071
+        ]
+      },
+      "brentford": {
+        "all": [
+          0.012746437518216698,
+          0.06702394584237706,
+          6.664990666905627
+        ],
+        "home": [
+          -0.04177518791734209,
+          0.0752649846663772,
+          3.944577585933054
+        ],
+        "away": [
+          0.06961281294878835,
+          0.017388997562205206,
+          2.7204130809725733
+        ]
+      },
+      "wolves": {
+        "all": [
+          -0.011829679598540421,
+          0.025623814164078215,
+          0.49333124181272076
+        ],
+        "home": [
+          -0.0025122038149396875,
+          0.016537681651259715,
+          0.23749371446990714
+        ],
+        "away": [
+          -0.009988450163421337,
+          0.010587331489806923,
+          0.2558375273428136
+        ]
+      },
+      "nott m forest": {
+        "all": [
+          0.011827490868546887,
+          0.09947508376209059,
+          6.664990666905627
+        ],
+        "home": [
+          0.08808857180783719,
+          0.011951221210746623,
+          3.4863890284542194
+        ],
+        "away": [
+          -0.07429375032203077,
+          0.1353229218571249,
+          3.1786016384514073
+        ]
+      },
+      "man utd": {
+        "all": [
+          -0.12992051309479805,
+          -0.01959970497845826,
+          5.664990666905627
+        ],
+        "home": [
+          -0.03872675542269061,
+          -0.005788916682357409,
+          2.58090739935992
+        ],
+        "away": [
+          -0.14127775145889326,
+          -0.021362628775837212,
+          3.084083267545707
+        ]
+      },
+      "brighton": {
+        "all": [
+          0.030696369861175618,
+          -0.009403084609149171,
+          6.664990666905627
+        ],
+        "home": [
+          0.07401678544837723,
+          -0.09002105169837293,
+          3.613256627565547
+        ],
+        "away": [
+          -0.03348570478853904,
+          0.08296818280473763,
+          3.0517340393400794
+        ]
+      },
+      "man city": {
+        "all": [
+          -0.03616968593572092,
+          0.11606872957326012,
+          6.664990666905627
+        ],
+        "home": [
+          -0.008170518081209529,
+          0.06189810310670951,
+          4.084083267545707
+        ],
+        "away": [
+          -0.04857965551270037,
+          0.11206395307619323,
+          2.58090739935992
+        ]
+      },
+      "west ham": {
+        "all": [
+          0.004434879292059073,
+          -0.010567842263288437,
+          0.49333124181272076
+        ],
+        "home": [
+          0.01251618092019471,
+          -0.00584025054831347,
+          0.26159005257703827
+        ],
+        "away": [
+          -0.007895438056105129,
+          -0.005339660709026891,
+          0.23174118923568243
+        ]
+      },
+      "burnley": {
+        "all": [
+          -0.0217697925956545,
+          0.013042849192546141,
+          0.49333124181272076
+        ],
+        "home": [
+          -0.012980666888075849,
+          0.02170088933933452,
+          0.2625866896723124
+        ],
+        "away": [
+          -0.010042599068327137,
+          -0.008011847530626986,
+          0.23074455214040834
+        ]
+      },
+      "ipswich town": {
+        "all": [
+          -0.11620802145261713,
+          -0.03400338950088081,
+          6.171659425092906
+        ],
+        "home": [
+          -0.06408531961516896,
+          0.025330990729925045,
+          2.426780407671783
+        ],
+        "away": [
+          -0.09944198462304812,
+          -0.06567792874330947,
+          3.7448790174211233
+        ]
+      },
+      "liverpool": {
+        "all": [
+          0.02052686691769313,
+          0.02235858169138917,
+          6.664990666905627
+        ],
+        "home": [
+          0.045367589171077104,
+          0.028286525904236245,
+          4.2070462793469945
+        ],
+        "away": [
+          -0.023756020585587193,
+          0.0009763536982519192,
+          2.4579443875586326
+        ]
+      },
+      "coventry city": {
+        "all": [
+          0.0003125027045088235,
+          -0.04775633991446875,
+          6.171659425092906
+        ],
+        "home": [
+          0.042065998028201254,
+          -0.11301770385881472,
+          2.9427837568280912
+        ],
+        "away": [
+          -0.039961464272163176,
+          0.04134754383703292,
+          3.2288756682648145
+        ]
+      },
+      "spurs": {
+        "all": [
+          -0.0530539871820251,
+          0.018229373776959597,
+          6.664990666905627
+        ],
+        "home": [
+          -0.0019452022240403631,
+          0.11603523556687195,
+          2.995010814392357
+        ],
+        "away": [
+          -0.07199674290723708,
+          -0.08047630349951532,
+          3.6699798525132703
+        ]
       }
     },
-    "learning_matches": 505,
-    "process_xg_matches": 155,
+    "learning_matches": 508,
+    "process_xg_matches": 158,
     "established_summary": {
-      "fixtures": 155,
-      "outcomes_correct": 74,
+      "fixtures": 158,
+      "outcomes_correct": 76,
       "exact_scores_correct": 15,
-      "brier": 0.618588977897093,
-      "log_loss": 1.0298534046847656,
-      "score_log_loss": 2.9701071952519125,
-      "cs_brier": 0.19256080423811017
+      "brier": 0.6156054286581872,
+      "log_loss": 1.0257225682692144,
+      "score_log_loss": 2.9667345488753223,
+      "cs_brier": 0.19097272748917613
     },
     "candidate_summaries": {
       "established": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 15,
-        "brier": 0.618588977897093,
-        "log_loss": 1.0298534046847656,
-        "score_log_loss": 2.9701071952519125,
-        "cs_brier": 0.19256080423811017
+        "brier": 0.6156054286581872,
+        "log_loss": 1.0257225682692144,
+        "score_log_loss": 2.9667345488753223,
+        "cs_brier": 0.19097272748917613
       },
       "post_market_results": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 15,
-        "brier": 0.618588977897093,
-        "log_loss": 1.0298534046847656,
-        "score_log_loss": 2.9701071952519125,
-        "cs_brier": 0.19256080423811017
+        "brier": 0.6156054286581872,
+        "log_loss": 1.0257225682692144,
+        "score_log_loss": 2.9667345488753223,
+        "cs_brier": 0.19097272748917613
       },
       "near_tie": {
-        "fixtures": 155,
-        "outcomes_correct": 76,
+        "fixtures": 158,
+        "outcomes_correct": 78,
         "exact_scores_correct": 15,
-        "brier": 0.6180882250909867,
-        "log_loss": 1.0291317147380399,
-        "score_log_loss": 2.969385505305187,
-        "cs_brier": 0.19252633221862608
+        "brier": 0.6151141838167538,
+        "log_loss": 1.0250145812961604,
+        "score_log_loss": 2.966026561902268,
+        "cs_brier": 0.19093891000170754
       },
       "less_outcome_market": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 15,
-        "brier": 0.6183404853048532,
-        "log_loss": 1.0298993199068416,
-        "score_log_loss": 2.9701531104739884,
-        "cs_brier": 0.19253789543274585
+        "brier": 0.6154984861882312,
+        "log_loss": 1.0259644774985153,
+        "score_log_loss": 2.966976458104623,
+        "cs_brier": 0.19097539305832703
       },
       "more_outcome_market": {
-        "fixtures": 155,
-        "outcomes_correct": 72,
+        "fixtures": 158,
+        "outcomes_correct": 74,
         "exact_scores_correct": 13,
-        "brier": 0.6195490471153318,
-        "log_loss": 1.0307152713735066,
-        "score_log_loss": 2.9709690619406537,
-        "cs_brier": 0.19266226713688772
+        "brier": 0.6164155986813785,
+        "log_loss": 1.0263743602579403,
+        "score_log_loss": 2.967386340864048,
+        "cs_brier": 0.19104762638299128
       },
       "less_rate_market": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 16,
-        "brier": 0.618299308274507,
-        "log_loss": 1.029824469881595,
-        "score_log_loss": 2.967750249958331,
-        "cs_brier": 0.19271020703753938
+        "brier": 0.6154464525151396,
+        "log_loss": 1.0258775078008961,
+        "score_log_loss": 2.9649500367854524,
+        "cs_brier": 0.1911368576041549
       },
       "football_only": {
-        "fixtures": 155,
-        "outcomes_correct": 69,
+        "fixtures": 158,
+        "outcomes_correct": 71,
         "exact_scores_correct": 14,
-        "brier": 0.6281079931290902,
-        "log_loss": 1.0433016454673973,
-        "score_log_loss": 2.981176298391183,
-        "cs_brier": 0.1942379287522261
+        "brier": 0.6257974659655526,
+        "log_loss": 1.0401055821295264,
+        "score_log_loss": 2.979517021029489,
+        "cs_brier": 0.19276250872801454
       },
       "venue_context": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 15,
-        "brier": 0.6191074554266592,
-        "log_loss": 1.0304265314347902,
-        "score_log_loss": 2.9706803220019373,
-        "cs_brier": 0.19267592717354548
+        "brier": 0.6160296617698137,
+        "log_loss": 1.026149520086166,
+        "score_log_loss": 2.967161500692274,
+        "cs_brier": 0.19106919921345397
       },
       "allocation_8": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 14,
-        "brier": 0.6207941738022335,
-        "log_loss": 1.0343403523731072,
-        "score_log_loss": 2.9746305136865447,
-        "cs_brier": 0.19261602521792393
+        "brier": 0.6179376299575774,
+        "log_loss": 1.0304373727998546,
+        "score_log_loss": 2.971623048561782,
+        "cs_brier": 0.19106388886719106
       },
       "allocation_20": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 14,
-        "brier": 0.6194998920715822,
-        "log_loss": 1.0317142852179464,
-        "score_log_loss": 2.968693914075545,
-        "cs_brier": 0.192373229224175
+        "brier": 0.6165765890630178,
+        "log_loss": 1.0276913694542393,
+        "score_log_loss": 2.9654803117667425,
+        "cs_brier": 0.19079608691628583
       },
       "score_shape_half": {
-        "fixtures": 155,
-        "outcomes_correct": 74,
+        "fixtures": 158,
+        "outcomes_correct": 76,
         "exact_scores_correct": 16,
-        "brier": 0.618588977897093,
-        "log_loss": 1.0298534046847656,
-        "score_log_loss": 2.967718963752264,
-        "cs_brier": 0.19274174446805367
+        "brier": 0.6156054286581872,
+        "log_loss": 1.0257225682692144,
+        "score_log_loss": 2.9647368740564986,
+        "cs_brier": 0.19114084677139553
       },
       "score_shape_half_near_tie": {
-        "fixtures": 155,
-        "outcomes_correct": 76,
+        "fixtures": 158,
+        "outcomes_correct": 78,
         "exact_scores_correct": 16,
-        "brier": 0.6180882250909867,
-        "log_loss": 1.0291317147380397,
-        "score_log_loss": 2.966997273805538,
-        "cs_brier": 0.19270555403105566
+        "brier": 0.6151141838167538,
+        "log_loss": 1.0250145812961604,
+        "score_log_loss": 2.9640288870834444,
+        "cs_brier": 0.19110534349459368
       },
       "draw_score_shape": {
-        "fixtures": 155,
-        "outcomes_correct": 76,
+        "fixtures": 158,
+        "outcomes_correct": 78,
         "exact_scores_correct": 16,
-        "brier": 0.6166690968739751,
-        "log_loss": 1.0261453965871588,
-        "score_log_loss": 2.964010955654657,
-        "cs_brier": 0.19271641247286722
+        "brier": 0.6139883908269596,
+        "log_loss": 1.022387538869933,
+        "score_log_loss": 2.9614018446572175,
+        "cs_brier": 0.19112097486795615
       },
       "recent_score_shape": {
-        "fixtures": 155,
-        "outcomes_correct": 76,
+        "fixtures": 158,
+        "outcomes_correct": 78,
         "exact_scores_correct": 17,
-        "brier": 0.6180251031694609,
-        "log_loss": 1.0290497603836908,
-        "score_log_loss": 2.966522054154104,
-        "cs_brier": 0.19265284363965696
+        "brier": 0.6150441658124568,
+        "log_loss": 1.024920576472568,
+        "score_log_loss": 2.9633524460999783,
+        "cs_brier": 0.19103369626095149
       },
       "error_score_shape": {
-        "fixtures": 155,
-        "outcomes_correct": 76,
-        "exact_scores_correct": 18,
-        "brier": 0.6180882250909867,
-        "log_loss": 1.0291317147380397,
-        "score_log_loss": 2.9699576965603174,
-        "cs_brier": 0.1931925953978423
+        "fixtures": 158,
+        "outcomes_correct": 78,
+        "exact_scores_correct": 19,
+        "brier": 0.6151141838167538,
+        "log_loss": 1.0250145812961604,
+        "score_log_loss": 2.9671060708520782,
+        "cs_brier": 0.19164587362922939
       }
     },
     "candidate_summary_evidence": "Fixed-recipe replays on examined history; recipe selection was not made independently before GW1. Adaptive strategy performance is adaptive_summary.",
     "scoreline_errors": {
-      "fixtures": 155,
-      "outcomes_correct": 75,
-      "exact_scores_correct": 15,
-      "wrong_outcome": 80,
-      "right_outcome_wrong_score": 60,
-      "draws": {
-        "actual": 46,
-        "predicted": 0,
-        "correct": 0
-      },
-      "right_outcome_errors": {
-        "wrong_total": 56,
-        "wrong_margin": 48,
-        "wrong_clean_sheet": 38
-      },
-      "point_total_mae": 1.4516129032258065,
-      "point_margin_mae": 1.4,
-      "two_one": {
-        "predicted": 61,
-        "actual": 16
-      },
-      "expected_exact_hits": 15.601914689147877
-    },
-    "established_scoreline_errors": {
-      "fixtures": 155,
-      "outcomes_correct": 74,
+      "fixtures": 158,
+      "outcomes_correct": 77,
       "exact_scores_correct": 15,
       "wrong_outcome": 81,
-      "right_outcome_wrong_score": 59,
+      "right_outcome_wrong_score": 62,
       "draws": {
-        "actual": 46,
+        "actual": 47,
         "predicted": 0,
         "correct": 0
       },
       "right_outcome_errors": {
-        "wrong_total": 56,
-        "wrong_margin": 47,
-        "wrong_clean_sheet": 36
+        "wrong_total": 58,
+        "wrong_margin": 49,
+        "wrong_clean_sheet": 39
       },
-      "point_total_mae": 1.4322580645161291,
-      "point_margin_mae": 1.4064516129032258,
+      "point_total_mae": 1.4683544303797469,
+      "point_margin_mae": 1.3924050632911393,
+      "two_one": {
+        "predicted": 61,
+        "actual": 17
+      },
+      "expected_exact_hits": 15.913072715368639
+    },
+    "established_scoreline_errors": {
+      "fixtures": 158,
+      "outcomes_correct": 76,
+      "exact_scores_correct": 15,
+      "wrong_outcome": 82,
+      "right_outcome_wrong_score": 61,
+      "draws": {
+        "actual": 47,
+        "predicted": 0,
+        "correct": 0
+      },
+      "right_outcome_errors": {
+        "wrong_total": 58,
+        "wrong_margin": 48,
+        "wrong_clean_sheet": 37
+      },
+      "point_total_mae": 1.4493670886075949,
+      "point_margin_mae": 1.3987341772151898,
       "two_one": {
         "predicted": 63,
-        "actual": 16
+        "actual": 17
       },
-      "expected_exact_hits": 15.496196493345064
+      "expected_exact_hits": 15.808318940953455
     },
     "benchmark": {
       "minimum_outcome_accuracy": 0.75,
       "minimum_exact_accuracy": 0.5,
       "achieved": false
     },
-    "archived_input_fixtures": 145,
+    "archived_input_fixtures": 148,
     "snapshot_cutoff": "stored_deadline_else_first_gameweek_kickoff",
     "evidence": "Causal reconstructed walk-forward simulation on examined history; not rewritten issued forecasts or untouched validation.",
     "targets_are_not_fit_stopping_rules": true,
