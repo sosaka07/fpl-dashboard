@@ -528,7 +528,7 @@ def normalize_team_name(name: str) -> str:
 # ==============================================================================
 def robust_recent_attack_rate(history, metric, season_rate, recent_rate, target_gw):
     """Trust a recent attacking surge in proportion to independent evidence."""
-    # [KEYWORD: DEFENDER_RECENCY_EVIDENCE_BREADTH] Preserve every observed xG/xA
+    # [KEYWORD: OUTFIELD_RECENCY_EVIDENCE_BREADTH] Preserve every observed xG/xA
     # event. Reduce only the EXTRA recency premium when one match dominates it.
     # Repeated chances retain authority; a weaker recent rate is never raised.
     # Target/future matches cannot inform the estimate.
@@ -3552,14 +3552,14 @@ def generate_predictions(start_gw=None, max_horizon=None):
             float(row.get("expected_assists_per_90", 0.0) or 0.0)
         )
 
-        defender_recent_xg_authority=1.0
-        defender_recent_xa_authority=1.0
+        recent_xg_authority=1.0
+        recent_xa_authority=1.0
         recent_xg_rate=history_profile['recent_xg90']
         recent_xa_rate=history_profile['recent_xa90']
-        if pos=="DEF" and has_current_data:
-            recent_xg_rate,defender_recent_xg_authority=robust_recent_attack_rate(
+        if pos in {"DEF", "MID", "FWD"} and has_current_data:
+            recent_xg_rate,recent_xg_authority=robust_recent_attack_rate(
                 live_history,'expected_goals',current_xg_90,history_profile['recent_xg90'],start_gw)
-            recent_xa_rate,defender_recent_xa_authority=robust_recent_attack_rate(
+            recent_xa_rate,recent_xa_authority=robust_recent_attack_rate(
                 live_history,'expected_assists',current_xa_90,history_profile['recent_xa90'],start_gw)
 
         # Recent xG/xA adds recency without allowing early-season noise to take
@@ -5943,8 +5943,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
                     6,
                 ) if pos != "GKP" else 0.0,
                 "defender_xg_concentration_factor": round(float(defender_xg_concentration_factor), 4),
-                "defender_recent_xg_authority": round(float(defender_recent_xg_authority),4),
-                "defender_recent_xa_authority": round(float(defender_recent_xa_authority),4),
+                "defender_recent_xg_authority": round(float(recent_xg_authority),4) if pos == "DEF" else 1.0,
+                "defender_recent_xa_authority": round(float(recent_xa_authority),4) if pos == "DEF" else 1.0,
                 "defender_robust_recent_xg90": round(float(recent_xg_rate),4) if pos=="DEF" else None,
                 "defender_robust_recent_xa90": round(float(recent_xa_rate),4) if pos=="DEF" else None,
                 "defender_xg_largest_match_share": round(float(defender_xg_largest_share), 4),
