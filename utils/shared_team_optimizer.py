@@ -422,6 +422,7 @@ def load_all_players(raw_data, target_gws):
 
     players = []
     seen_ids = set()
+    blend = _historical_optimizer_blend()
 
     for p in player_iterable:
         if not isinstance(p, dict):
@@ -439,7 +440,6 @@ def load_all_players(raw_data, target_gws):
         team_id, team_name = extract_team_info(p, dynamic_team_map)
         gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=False)
         optimizer_gw_xp_map = extract_gw_xp_map(p, target_gws, optimizer=True)
-        blend = _historical_optimizer_blend()
         if blend < 1.0:
             optimizer_gw_xp_map = {
                 gw: round((1.0-blend)*gw_xp_map.get(gw,0.0)+blend*xp, 4)
