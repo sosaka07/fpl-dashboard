@@ -9,6 +9,7 @@ import base64
 import json
 import os
 import re
+from inspect import signature
 from pathlib import Path
 import html
 import numpy as np
@@ -6329,12 +6330,35 @@ def _apply_xi_bench_swap(selected_player, counterpart, active_xi, active_bench, 
 
 
 
+_TEAM_PITCH_FRAGMENT = "team_pitch"
+_TEAM_PLAYER_ACTIONS_FRAGMENT = "team_player_actions"
+_TEAM_KEYED_FRAGMENTS = "key" in signature(st.fragment).parameters
+
+
 def _open_team_player_actions(player_id):
     st.session_state["team_selected_player_id"] = str(player_id)
+    if _TEAM_KEYED_FRAGMENTS:
+        st.rerun(_TEAM_PLAYER_ACTIONS_FRAGMENT)
 
 
 def _close_team_player_actions():
     st.session_state.pop("team_selected_player_id", None)
+
+
+def _dismiss_team_player_actions():
+    _close_team_player_actions()
+    if _TEAM_KEYED_FRAGMENTS:
+        st.rerun(_TEAM_PLAYER_ACTIONS_FRAGMENT)
+
+
+def _toggle_pending_team_player_removal(selected_id):
+    if st.session_state.get("team_pending_removed_player") == selected_id:
+        st.session_state.pop("team_pending_removed_player", None)
+    else:
+        st.session_state["team_pending_removed_player"] = selected_id
+    if _TEAM_KEYED_FRAGMENTS:
+        # The card itself also displays the pending removal marker.
+        st.rerun(_TEAM_PITCH_FRAGMENT)
 
 
 def _render_team_player_overlay(
@@ -6387,7 +6411,7 @@ def _render_team_player_overlay(
         h2.button(
             "✕",
             key=f"overlay_close_{selected_id}",
-            on_click=_close_team_player_actions,
+            on_click=_dismiss_team_player_actions,
             width="stretch",
         )
 
@@ -6522,16 +6546,13 @@ def _render_team_player_overlay(
             str(st.session_state.get("team_pending_removed_player", ""))
             == str(selected_id)
         )
-        if r2.button(
+        r2.button(
             "↩ Undo Remove" if pending else "🗑 Remove",
             key=f"overlay_remove_{selected_id}",
+            on_click=_toggle_pending_team_player_removal,
+            args=(selected_id,),
             width="stretch",
-        ):
-            if pending:
-                st.session_state.pop("team_pending_removed_player", None)
-            else:
-                st.session_state["team_pending_removed_player"] = str(selected_id)
-            st.rerun(scope="fragment")
+        )
 
         if show_replacements or pending:
             current_keys = {lineup_player_key(p) for p in (*active_xi, *active_bench)}
@@ -6696,8 +6717,33 @@ def _render_oldlook_row(
                 )
 
 
-# Render Pitch Visualizer
-@st.fragment
+def _render_team_player_actions(starting_xi, bench, all_players, target_gws, squad_data):
+    selected_id = st.session_state.get("team_selected_player_id")
+    if not selected_id:
+        return
+
+    with st.container(key="team_overlay_backdrop"):
+        st.button(
+            "Close player actions",
+            key=f"overlay_backdrop_close_{selected_id}",
+            on_click=_dismiss_team_player_actions,
+            width="stretch",
+        )
+
+    _render_team_player_overlay(
+        str(selected_id), starting_xi, bench, all_players, target_gws, squad_data,
+    )
+
+
+# Older Streamlit releases redraw the pitch fragment for these interactions.
+# Keyed reruns allow the panel to update independently of the 15 cards.
+if _TEAM_KEYED_FRAGMENTS:
+    _render_team_player_actions = st.fragment(
+        _render_team_player_actions, key=_TEAM_PLAYER_ACTIONS_FRAGMENT,
+    )
+
+
+@st.fragment(**({"key": _TEAM_PITCH_FRAGMENT} if _TEAM_KEYED_FRAGMENTS else {}))
 def render_pitch_visualizer(
     starting_xi,
     bench,
@@ -6757,28 +6803,7 @@ def render_pitch_visualizer(
                 is_bench=True,
             )
 
-        selected_id = st.session_state.get("team_selected_player_id")
-        if selected_id:
-            # A real Streamlit button sits behind the player-actions panel and
-            # above the pitch/bench. This gives the dimmed backdrop genuine
-            # click-to-dismiss behaviour on desktop and touch devices without
-            # relying on browser-side JavaScript or changing the visual layout.
-            with st.container(key="team_overlay_backdrop"):
-                st.button(
-                    "Close player actions",
-                    key=f"overlay_backdrop_close_{selected_id}",
-                    on_click=_close_team_player_actions,
-                    width="stretch",
-                )
-
-            _render_team_player_overlay(
-                str(selected_id),
-                starting_xi,
-                bench,
-                all_players,
-                target_gws,
-                squad_data,
-            )
+        _render_team_player_actions(starting_xi, bench, all_players, target_gws, squad_data)
 
 # Data Processing & Sidebar Filter
 raw_data = load_raw_data()
