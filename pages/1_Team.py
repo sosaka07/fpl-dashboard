@@ -62,63 +62,13 @@ components.html(r"""
 (() => {
   const doc = window.parent.document;
   const STATE_KEY = '__fplTeamFrameCleanupV1';
-  const previous = doc.body[STATE_KEY];
-  if (previous?.onClick) return;
-  previous?.observer?.disconnect();
-  const state = {observer: null, pending: false, feedback: null, onClick: null};
+  if (doc.body[STATE_KEY]) return;
+  const state = {observer: null, pending: false};
   doc.body[STATE_KEY] = state;
-  const realPanelSelector = '.st-key-team_player_overlay:not(.fpl-team-player-loading)';
-  const clearFeedback = () => {
-    if (!state.feedback) return;
-    const {shell, preview, timeout} = state.feedback;
-    window.parent.clearTimeout(timeout);
-    state.feedback = null;
-    preview?.remove();
-    shell.classList.remove('fpl-team-actions-closing');
-  };
-  state.onClick = (event) => {
-    const button = event.target.closest?.('button');
-    const shell = button?.closest('.st-key-team_visualiser_shell');
-    if (!shell || button.disabled) return;
-    const card = button.closest('[class*="st-key-oldlook_action_"]');
-    const dismiss = button.closest('[class*="st-key-overlay_close_"], .st-key-team_overlay_backdrop');
-    if (!card && !dismiss) return;
-    clearFeedback();
-    let preview = null;
-    const panel = shell.querySelector(realPanelSelector);
-    if (dismiss && panel) {
-      shell.classList.add('fpl-team-actions-closing');
-    } else if (card && !panel) {
-      preview = doc.createElement('div');
-      preview.className = 'st-key-team_player_overlay fpl-team-player-loading';
-      preview.setAttribute('role', 'status');
-      const name = doc.createElement('h3');
-      name.textContent = button.textContent.trim();
-      const message = doc.createElement('p');
-      message.textContent = 'Loading player actions…';
-      preview.append(name, message);
-      shell.append(preview);
-    } else {
-      return;
-    }
-    state.feedback = {
-      shell, preview, panel, timeout: window.parent.setTimeout(clearFeedback, 4000),
-    };
-  };
-  // Give immediate visual feedback while the native buttons update Streamlit.
-  doc.addEventListener('click', state.onClick, true);
   const update = () => {
     state.pending = false;
-    if (state.feedback) {
-      const {shell, preview, panel} = state.feedback;
-      if (!shell.isConnected || (preview && shell.querySelector(realPanelSelector)) ||
-          (panel && !panel.isConnected)) {
-        clearFeedback();
-      }
-    }
     const frames = [...doc.querySelectorAll('.st-key-team_capture_frame')];
     if (!frames.length) return;
-    if (frames.length === 1 && frames[0].getAttribute('data-fpl-old-preview') !== '1') return;
     const complete = frames.filter(node =>
       node.querySelectorAll('.st-key-oldlook_pitch_surface .player-card').length >= 11 &&
       node.querySelectorAll('.st-key-oldlook_bench_surface .player-card-bench').length >= 4
