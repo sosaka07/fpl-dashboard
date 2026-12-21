@@ -10,7 +10,16 @@ import re
 
 import pandas as pd
 import streamlit as st
-from utils.matchup_context import displayed_fixture_rating
+
+
+def _current_official_fixture(row, safe_num):
+    fixtures = row.get('upcoming_fixtures')
+    gw = safe_num(row.get('next_gameweek'))
+    if isinstance(fixtures, dict) and 1 <= gw <= 38:
+        fixture = fixtures.get(f'GW{int(gw)}')
+        if isinstance(fixture, dict):
+            return fixture
+    return {}
 
 
 def render_player_rankings(
@@ -138,9 +147,7 @@ def render_player_rankings(
         def format_team_badge(row):
             label = str(row.get('team_display', row.get('team_venue', 'N/A')))
             label = label.removesuffix(" (H)").removesuffix(" (A)").strip()
-            fixtures = row.get('upcoming_fixtures')
-            gw = safe_num(row.get('next_gameweek'))
-            fixture = fixtures.get(f'GW{int(gw)}', {}) if isinstance(fixtures, dict) and 1 <= gw <= 38 else {}
+            fixture = _current_official_fixture(row, safe_num)
             rating = safe_num(fixture.get('opponent_fdr'), safe_num(row.get('fdr')))
             if rating in (1, 2, 3, 4, 5):
                 return format_fdr_badge(label, rating, decimals=0)
@@ -167,8 +174,13 @@ def render_player_rankings(
             clean_opp = opp_name.replace(" (H)", "").replace(" (A)", "").strip()
             label = f"{clean_opp} {venue_tag}".strip()
 
-            fdr_val = displayed_fixture_rating(row)
-            return format_fdr_badge(label, fdr_val)
+            fixture = _current_official_fixture(row, safe_num)
+            # The player's side of the official fixture describes their opponent.
+            for value in (fixture.get('team_fdr'), fixture.get('fdr'), row.get('team_fdr')):
+                rating = safe_num(value)
+                if rating in (1, 2, 3, 4, 5):
+                    return format_fdr_badge(label, rating, decimals=0)
+            return html.escape(label)
 
         display_df['opponent_team'] = player_filtered_df.apply(format_opponent_badge, axis=1)
 
