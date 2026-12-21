@@ -344,11 +344,14 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
     # Effects: read-only structural checks; no mutation of predictions or gates.
     # This selector may LEGITIMATELY differ from both legacy conditioned-engine
     # leaders. Do not suppress other score-family or probability checks.
-    elif method == 'validated_two_season_joint_mode':
+    elif method == 'validated_two_season_joint_mode' or (
+        (row.get('fixture_market_reference') or {}).get('status') == 'fitted'
+    ):
         # [KEYWORD: JOINT_SCORE_MODEL_AUDIT] Independently reconstruct the grid,
         # then verify all public marginals; a version label cannot waive checks.
         from models.fixture_strength import forecast, summarize
         from models.fixture_availability import rate_modifiers
+        from models.fixture_market_reference import blend_reference, market_reference
         import numpy as np
         try:
             grid = np.asarray(row.get('fixture_joint_score_grid'),dtype=float)
@@ -361,20 +364,40 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
             market_rates = [row.get('market_lam_h') or 0,row.get('market_lam_a') or 0]
             market_probs = [row.get(k) or 0 for k in ('market_home_win_prob','market_draw_prob','market_away_win_prob')]
             available = min(market_rates)>0 and sum(market_probs)>0
-            if abs(rw-(joint_model['rate_weight'] if available else 0))>1e-8 or abs(ow-(joint_model['outcome_weight'] if available else 0))>1e-8:
-                raise ValueError('Blend weights do not match validated recipe')
+            available = row.get('fixture_legacy_market_eligible', available)
             modifiers = rate_modifiers(row.get('fixture_availability'),int(row['event']))
             if not np.allclose(row.get('fixture_availability_rate_modifiers',[1.,1.]),modifiers,atol=AVAILABILITY_JSON_TOL,rtol=0):
                 raise ValueError('Availability modifiers differ from saved bounded inputs')
-            expected = forecast(joint_model,home,away,market_rates if available else None,
-                               market_probs if available else None,rw,ow,
-                               rate_modifiers=modifiers)
+            market_fit = row.get('fixture_market_reference') or {}
+            if market_fit.get('status') == 'fitted':
+                reconstructed = market_reference(row, market_fit.get('forecast_cutoff'))
+                if reconstructed['status'] != 'fitted' or not np.allclose(
+                        reconstructed['rates'], market_fit['rates'], atol=1e-9, rtol=0):
+                    raise ValueError('Goal-line rates do not match eligible archived quotes')
+                freshness = float(market_fit['freshness'])
+                if not .25 <= freshness <= 1.:
+                    raise ValueError('Invalid goal-line quote freshness')
+                expected, weight = blend_reference(
+                    forecast(joint_model, home, away, rate_modifiers=modifiers),
+                    reconstructed, rate_weight=joint_model['rate_weight'], freshness=freshness,
+                )
+                if not all(approx(v, weight, 1e-9) for v in (rw, ow, market_fit['applied_grid_weight'])):
+                    raise ValueError('Market grid weight differs from reconstructed quote checks')
+                unadjusted, _ = blend_reference(
+                    forecast(joint_model, home, away), reconstructed,
+                    rate_weight=joint_model['rate_weight'], freshness=freshness,
+                )
+            else:
+                if abs(rw-(joint_model['rate_weight'] if available else 0))>1e-8 or abs(ow-(joint_model['outcome_weight'] if available else 0))>1e-8:
+                    raise ValueError('Blend weights do not match validated recipe')
+                expected = forecast(joint_model,home,away,market_rates if available else None,
+                                    market_probs if available else None,rw,ow,rate_modifiers=modifiers)
+                unadjusted = forecast(joint_model,home,away,market_rates if available else None,
+                                      market_probs if available else None,rw,ow)
             if not np.allclose(grid,expected,atol=1e-10,rtol=0):
                 raise ValueError('Archived grid differs from trained-model prediction')
             baseline = row.get('fixture_availability_baseline')
             if baseline is not None:
-                unadjusted = forecast(joint_model,home,away,market_rates if available else None,
-                                      market_probs if available else None,rw,ow)
                 if not np.allclose(baseline['joint_score_grid'],unadjusted,atol=1e-10,rtol=0):
                     raise ValueError('Saved no-availability comparison grid is inconsistent')
             selection=row.get('fixture_score_selection','outcome_conditioned')
@@ -462,7 +485,10 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
     if row.get('fixture_model_version') == 'two_season_poisson_ridge_v1' and joint_model is not None:
         rates = [row.get('market_lam_h') or 0,row.get('market_lam_a') or 0]
         market_mass = sum(row.get(k) or 0 for k in ('market_home_win_prob','market_draw_prob','market_away_win_prob'))
-        expected_mw = joint_model['outcome_weight'] if min(rates)>0 and market_mass>0 else 0.0
+        available = row.get('fixture_legacy_market_eligible', min(rates)>0 and market_mass>0)
+        market_fit = row.get('fixture_market_reference') or {}
+        expected_mw = (sf(market_fit.get('applied_grid_weight')) if market_fit.get('status') == 'fitted'
+                       else joint_model['outcome_weight'] if available else 0.0)
     # [KEYWORD: VALIDATED_MARKET_GATE_CONTRACT]
     # Preserve strict default weights. A learned weight is accepted only from a
     # causal, held-out-validated calibration payload and within semantic bounds.

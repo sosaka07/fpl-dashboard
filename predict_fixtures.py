@@ -629,6 +629,7 @@ def normalize_market_record(item):
             "last_update",
             "",
         ),
+        "bookmaker_breakdown": item.get("bookmaker_breakdown") or [],
     }
 
     return record
@@ -7515,6 +7516,18 @@ def predict_team_match_outcomes(*, local_only=False, availability_enabled=True):
                     # MARKET DATA
                     # -------------------------------
 
+                    "fixture_market_bookmaker_inputs": (
+                        market.get("bookmaker_breakdown") or [{
+                            "key": market.get("bookmaker_used"),
+                            "last_update": market.get("last_update"),
+                            "raw_h2h_odds": market.get("raw_h2h_odds"),
+                            "totals_lines": market.get("totals_lines"),
+                            "spreads_lines": market.get("spreads_lines"),
+                        }]
+                        if market else []
+                    ),
+                    "fixture_market_home_name": market.get("home_team") if market else None,
+                    "fixture_market_away_name": market.get("away_team") if market else None,
                     "market_lam_h":
                         round(
                             safe_float(

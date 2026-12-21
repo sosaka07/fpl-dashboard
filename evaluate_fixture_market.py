@@ -6,10 +6,11 @@ from pathlib import Path
 import subprocess
 
 import numpy as np
-from scipy.optimize import brentq, minimize_scalar
+from scipy.optimize import minimize_scalar
 
 from dynamic_fdr import normalize_team_name
-from models.fixture_outcomes import blend_outcome_grid
+from models.fixture_market_reference import blend_reference, fair_probabilities, market_reference
+from models.fixture_outcomes import blend_outcome_grid, market_evidence_freshness
 from models.fixture_strength import fit_strength, forecast, hda, load_matches, summarize
 from utils.prediction_archive import select_fixture_snapshot, utc_time
 
@@ -19,39 +20,11 @@ OUTCOMES = ('home_win_prob', 'draw_prob', 'away_win_prob')
 EPS = 1e-12
 
 
-def fair_probabilities(prices, method):
-    """Remove the overround from one complete, same-source 1X2 quote."""
-    prices = np.asarray(prices, dtype=float)
-    if prices.shape != (3,) or not np.isfinite(prices).all() or min(prices) <= 1:
-        raise ValueError('Expected three valid decimal odds')
-    implied = 1 / prices
-    total = implied.sum()
-    if method == 'proportional':
-        return implied / total
-    if method == 'power':
-        # At this bound each term is at most 1/6, even for odds near 1.0.
-        upper = math.log(6) / math.log(float(min(prices)))
-        exponent = brentq(lambda k: sum(implied ** k) - 1, 0, upper)
-        return implied ** exponent
-    if method == 'shin':
-        if total < 1 - EPS:
-            raise ValueError('Shin requires a nonnegative overround')
-        # Rationalized form of the Shin equation avoids subtraction near z=1.
-        scaled = implied ** 2 / total
-        def probabilities(z):
-            return 2 * scaled / (np.sqrt(z * z + 4 * (1 - z) * scaled) + z)
-
-        if total <= 1 + EPS:
-            return implied / total
-        return probabilities(brentq(lambda z: probabilities(z).sum() - 1, 0, 1))
-    raise ValueError(f'Unknown normalization: {method}')
-
-
 def fixture_key(home, away):
     return normalize_team_name(home), normalize_team_name(away)
 
 
-def archived_quotes(root):
+def archived_quotes(root, *, goal_quotes=None):
     """Use dated cache fetches or committed snapshots with a verifiable cutoff."""
     def git(*args):
         return subprocess.check_output(('git', '-C', str(root), *args))
@@ -84,6 +57,14 @@ def archived_quotes(root):
                     updated = utc_time(book.get('last_update'))
                     if not updated or updated > available:
                         continue
+                    if goal_quotes is not None:
+                        # Keep winner-only sources for the independent check.
+                        # Deduplicate unchanged feed records across commits.
+                        identity = json.dumps(book, sort_keys=True)
+                        entries = goal_quotes.setdefault(key, {})
+                        capture = (available, book, record.get('home_team'), record.get('away_team'))
+                        if identity not in entries or available < entries[identity][0]:
+                            entries[identity] = capture
                     raw = {normalize_team_name(k): v for k, v in book.get('raw_h2h_odds', {}).items()}
                     prices = (raw.get(key[0]), raw.get('draw'), raw.get(key[1]))
                     if any(v is None or not math.isfinite(v) or v <= 1 for v in prices):
@@ -128,7 +109,10 @@ def market_at(archive, key, cutoff, *, exclusive=False):
 def forecast_rows(root):
     history = json.loads((root / 'fixture_prediction_history.json').read_text(encoding='utf8'))
     matches = load_matches(root, before_gw=100)
-    quotes = archived_quotes(root)
+    goal_quotes = {}
+    quotes = archived_quotes(root, goal_quotes=goal_quotes)
+    config = json.loads((root / 'fixture_strength_model.json').read_text(encoding='utf8'))
+    goal_line_holdout_start = max(config.get('validation_gameweeks', [10])) + 1
     rows = []
     for gw in sorted(map(int, history)):
         valid = []
@@ -144,6 +128,10 @@ def forecast_rows(root):
         training = [m for m in matches if (m['season'] == 0 or m['gw'] < gw)
                     and utc_time(m['date']) + timedelta(hours=3) <= cutoff]
         model = fit_strength(training)
+        goal_lines_model = (
+            fit_strength(training, config['half_life'], config['ridge'], config['rho_mode'])
+            if gw >= goal_line_holdout_start else None
+        )
         for prediction, actual in valid:
             key = fixture_key(prediction['home_team'], prediction['away_team'])
             issued = utc_time(prediction['saved_at_utc'])
@@ -160,11 +148,39 @@ def forecast_rows(root):
             if not market and saved_market.min() > 0 and (not market_stamp or market_stamp <= issued):
                 market = {'archived': saved_market / saved_market.sum()}
             home, away = actual['home_goals'], actual['away_goals']
+            joint_grid = prediction.get('fixture_joint_score_grid')
+            goal_line_replay = None
+            if joint_grid and gw >= goal_line_holdout_start:
+                captures = [entry for entry in goal_quotes.get(key, {}).values() if entry[0] <= issued]
+                if captures:
+                    _, _, market_home, market_away = max(captures, key=lambda entry: entry[0])
+                    reference = market_reference({
+                        'home_team': market_home or prediction['home_team'],
+                        'away_team': market_away or prediction['away_team'],
+                        'kickoff_time': actual['kickoff_time'],
+                        'bookmaker_breakdown': [entry[1] for entry in captures],
+                    }, issued)
+                    if reference['status'] == 'fitted':
+                        football_grid = forecast(goal_lines_model, *key)
+                        freshness = market_evidence_freshness(
+                            training, *key, min(q['updated_at_utc'] for q in reference['sources']), issued,
+                        )
+                        candidate, weight = blend_reference(
+                            football_grid, reference, rate_weight=config['rate_weight'], freshness=freshness,
+                        )
+                        published = summarize(np.array(joint_grid), home, away)
+                        published['exact'] = int(prediction['final_predicted_score'] == f'{home}-{away}')
+                        goal_line_replay = {
+                            'candidate': summarize(candidate, home, away),
+                            'published': published,
+                            'football': summarize(football_grid, home, away),
+                            'weight': weight,
+                        }
             rows.append(dict(gw=gw, market=market, close=close, football=football,
                              archived=archived / archived.sum(), issued=issued,
                              result_available=kickoff + timedelta(hours=3),
                              result=0 if home > away else 2 if home < away else 1,
-                             home=home, away=away, grid=prediction.get('fixture_joint_score_grid'),
+                             home=home, away=away, grid=joint_grid, goal_line_replay=goal_line_replay,
                              issued_score=prediction['final_predicted_score']))
     return rows
 
@@ -325,6 +341,17 @@ def main():
         score_arms(training, testing)
     output['walk_forward_games'] = len(rolling)
     output['walk_forward'] = report(rolling)
+    eligible = [r for r in rows if r['goal_line_replay']]
+    metrics = ('log_loss', 'brier', 'score_log_loss', 'correct', 'exact', 'goal_mae', 'cs_brier', 'over25_brier')
+    output['paired_goal_lines_replay'] = {
+        'fixtures': len(eligible), 'gameweeks': sorted({r['gw'] for r in eligible}),
+        'comparison': 'Frozen two-season football settings with historical quote fits versus the archived issued grid',
+        'mean_grid_weight': float(np.mean([r['goal_line_replay']['weight'] for r in eligible])) if eligible else None,
+        'scores': {
+            arm: {m: float(np.mean([r['goal_line_replay'][arm][m] for r in eligible])) for m in metrics}
+            for arm in ('published', 'football', 'candidate')
+        } if eligible else {},
+    }
     print(json.dumps(output, indent=2))
 
 

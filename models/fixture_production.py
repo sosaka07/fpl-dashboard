@@ -7,6 +7,8 @@ from models.fixture_strength import load_matches,fit_strength,predict_rates,fore
 from models.fixture_availability import fixture_context, rate_modifiers
 from models.fixture_shadow import prepare_shadow, shadow_forecast
 from models.fixture_outcomes import market_evidence_freshness
+from models.fixture_market_reference import blend_reference, market_reference
+from utils.prediction_archive import utc_time
 
 MODEL_FILE = 'fixture_strength_model.json'
 
@@ -126,13 +128,18 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         return rows
     shadow,shadow_error=prepare_shadow(model,target_gw,root)
     prior_matches=load_matches(root,before_gw=int(target_gw))
-    forecast_cutoff=datetime.now(timezone.utc).isoformat()
+    forecast_cutoff=datetime.now(timezone.utc)
     output=[]
     for source in rows:
         row=dict(source)
         market_rates=[row.get('market_lam_h') or 0,row.get('market_lam_a') or 0]
         market_probs=[row.get(k) or 0 for k in ('market_home_win_prob','market_draw_prob','market_away_win_prob')]
         has_market = min(market_rates)>0 and sum(market_probs)>0
+        quote_time = utc_time(row.get('market_last_update'))
+        kickoff = utc_time(row.get('kickoff_time'))
+        if quote_time and (quote_time > forecast_cutoff or (kickoff and quote_time >= kickoff)):
+            has_market = False
+        row['fixture_legacy_market_eligible'] = has_market
         rw = model['rate_weight'] if has_market else 0.0
         ow = model['outcome_weight'] if has_market else 0.0
         availability = fixture_context(availability_context,row['home_team'],row['away_team'],target_gw)
@@ -141,6 +148,22 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                                             row.get('market_last_update'),forecast_cutoff)
         grid=forecast(model,row['home_team'],row['away_team'],market_rates if has_market else None,
                       market_probs if has_market else None,rw,ow,rate_modifiers=modifiers,market_freshness=freshness)
+        reference = market_reference(row, forecast_cutoff)
+        paired_reference = reference["status"] == "fitted"
+        if paired_reference:
+            reference['forecast_cutoff'] = forecast_cutoff.isoformat()
+            football_grid = forecast(model, row['home_team'], row['away_team'], rate_modifiers=modifiers)
+            reference_freshness = market_evidence_freshness(
+                prior_matches, row['home_team'], row['away_team'],
+                min(source['updated_at_utc'] for source in reference['sources']), forecast_cutoff,
+            )
+            row['fixture_market_reference_baseline_grid'] = grid.tolist()
+            grid, reference_weight = blend_reference(
+                football_grid, reference, rate_weight=model['rate_weight'], freshness=reference_freshness,
+            )
+            reference['applied_grid_weight'] = reference_weight
+            reference['freshness'] = reference_freshness
+        row['fixture_market_reference'] = reference
         score_selection=model.get('score_selection','outcome_conditioned')
         stats=summarize(grid,score_selection=score_selection)
         # [KEYWORD: SHADOW_DOES_NOT_SET_PREDICTIONS] Stored for future paired
@@ -167,7 +190,7 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         if draw_exception:
             label='Low'
         score_selected=100*probs[('home','draw','away').index(score_outcome)]
-        row['legacy_fixture_forecast']=dict(source)
+        row['legacy_fixture_forecast']={k: v for k, v in source.items() if k != 'fixture_market_bookmaker_inputs'}
         row['fixture_availability'] = availability
         row['fixture_venue_shadow'] = venue_shadow
         if model.get('dynamic_fixture_learning'):
@@ -179,6 +202,12 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                                   market_rates if has_market else None,market_probs if has_market else None,
                                   learning['established_rate_weight'] if has_market else 0.,
                                   learning['established_outcome_weight'] if has_market else 0.,rate_modifiers=modifiers)
+            if paired_reference:
+                control_football = forecast(control, row['home_team'], row['away_team'], rate_modifiers=modifiers)
+                control_grid, _ = blend_reference(
+                    control_football, reference, rate_weight=learning['established_rate_weight'],
+                    freshness=reference_freshness,
+                )
             row['fixture_dynamic_learning']={**learning,'baseline_joint_score_grid':control_grid.tolist()}
         if model.get('outcome_tiebreaker') and not model.get('draw_response'):
             policy=model['outcome_tiebreaker']
@@ -188,6 +217,11 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
             control_grid=forecast(control,row['home_team'],row['away_team'],
                                   market_rates if has_market else None,market_probs if has_market else None,
                                   rw,ow,rate_modifiers=modifiers)
+            if paired_reference:
+                control_football = forecast(control, row['home_team'], row['away_team'], rate_modifiers=modifiers)
+                control_grid, _ = blend_reference(
+                    control_football, reference, rate_weight=model['rate_weight'], freshness=reference_freshness,
+                )
             row['fixture_outcome_tiebreaker']={
                 'version':policy['version'],'status':'experimental',
                 'weight':.25,'margin':.05,
@@ -205,6 +239,11 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         baseline_grid = forecast(model,row['home_team'],row['away_team'],
                                  market_rates if has_market else None,
                                  market_probs if has_market else None,rw,ow,market_freshness=freshness)
+        if paired_reference and availability is not None:
+            unadjusted_football = forecast(model, row['home_team'], row['away_team'])
+            baseline_grid, _ = blend_reference(
+                unadjusted_football, reference, rate_weight=model['rate_weight'], freshness=reference_freshness,
+            )
         row['fixture_availability_baseline'] = (
             {**summarize(baseline_grid),'joint_score_grid':baseline_grid.tolist()}
             if availability is not None else None)
@@ -213,6 +252,9 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                       (freshness if c['model'].get('post_market_results') else 1.) for c in components) if has_market else 0.
         actual_ow=sum(c['weight']*c['model'].get('outcome_weight',ow)*
                       (freshness if c['model'].get('post_market_results') else 1.) for c in components) if has_market else 0.
+        if paired_reference:
+            actual_rw = actual_ow = reference_weight
+            base_probs = hda(football_grid)
         row['fixture_market_freshness_evidence']=freshness
         row['fixture_market_freshness_active']=any(c['model'].get('post_market_results') for c in components)
         row.update(fixture_model_version=model['schema'],fixture_model_training_matches=model['training_matches'],
@@ -227,6 +269,8 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                    fixture_joint_score_grid=grid.tolist(),
                    score_distribution_family='regularized_two_season_poisson_dc_market_joint',
                    fixture_source_diagnostics='legacy components retained; production analytical output uses the joint score grid')
+        if paired_reference:
+            row['score_distribution_family'] = 'football_dc_and_goal_lines_poisson_grid'
         row['source_lam_h']=round(stats['home_xg'],3)
         row['source_lam_a']=round(stats['away_xg'],3)
         row['independent_lam_h']=round(independent_rates[0],3)
@@ -265,6 +309,9 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
                    outcome_calibration_away_factor=1.0,
                    over_2_5_prob=round(100*sum(grid[h,a] for h in range(13) for a in range(13) if h+a>=3),2),
                    over_3_5_prob=round(100*sum(grid[h,a] for h in range(13) for a in range(13) if h+a>=4),2))
+        row['both_teams_to_score_prob'] = round(100 * grid[1:, 1:].sum(), 2)
+        row['home_win_to_nil_prob'] = round(100 * grid[1:, 0].sum(), 2)
+        row['away_win_to_nil_prob'] = round(100 * grid[0, 1:].sum(), 2)
         for key,p in zip(('home_win_prob','draw_prob','away_win_prob'),probs):
             row[key]=round(100*p,2)
         for key,p in zip(('pre_outcome_calibration_home_win_prob','pre_outcome_calibration_draw_prob',
@@ -292,6 +339,12 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
             row[f'conditional_sim_top{i}_prob']=None
         row['key_factor']=(f"Two-season regularized attack/defence model ({model['training_matches']} prior matches); "
                            f"market rate/outcome weights {rw:.0%}/{ow:.0%}; one coherent score distribution.")
+        if paired_reference:
+            row['key_factor'] = (
+                f"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps "
+                f"({len(reference['sources'])} sources, {reference_weight:.0%} grid weight). "
+                "Winner odds are an independent cross-check."
+            )
         if score_selection=='joint_modal_draw_v1':
             row['key_factor'] += ' Exact-score selection allows the highest-probability draw cell; aggregate H/D/A probabilities remain separate.'
         if model.get('outcome_tiebreaker'):
