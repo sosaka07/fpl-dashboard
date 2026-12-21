@@ -6331,24 +6331,20 @@ def _apply_xi_bench_swap(selected_player, counterpart, active_xi, active_bench, 
 
 
 _TEAM_PITCH_FRAGMENT = "team_pitch"
-_TEAM_PLAYER_ACTIONS_FRAGMENT = "team_player_actions"
 _TEAM_KEYED_FRAGMENTS = "key" in signature(st.fragment).parameters
+_TEAM_KEYED_POPOVERS = "key" in signature(st.popover).parameters
 
 
-def _open_team_player_actions(player_id):
-    st.session_state["team_selected_player_id"] = str(player_id)
+def _close_team_player_actions(player_id):
+    # Recreate this popover after a confirmed action or an explicit close.
+    revisions = st.session_state.setdefault("team_player_popover_revisions", {})
+    revisions[player_id] = revisions.get(player_id, 0) + 1
+
+
+def _dismiss_team_player_actions(player_id):
+    _close_team_player_actions(player_id)
     if _TEAM_KEYED_FRAGMENTS:
-        st.rerun(_TEAM_PLAYER_ACTIONS_FRAGMENT)
-
-
-def _close_team_player_actions():
-    st.session_state.pop("team_selected_player_id", None)
-
-
-def _dismiss_team_player_actions():
-    _close_team_player_actions()
-    if _TEAM_KEYED_FRAGMENTS:
-        st.rerun(_TEAM_PLAYER_ACTIONS_FRAGMENT)
+        st.rerun(_TEAM_PITCH_FRAGMENT)
 
 
 def _toggle_pending_team_player_removal(selected_id):
@@ -6361,31 +6357,22 @@ def _toggle_pending_team_player_removal(selected_id):
         st.rerun(_TEAM_PITCH_FRAGMENT)
 
 
+@st.fragment
 def _render_team_player_overlay(
-    selected_id,
+    selected,
+    is_bench,
     active_xi,
     active_bench,
     all_players,
     target_gws,
     squad_data,
 ):
-    selected = next(
-        (
-            p for p in (list(active_xi) + list(active_bench))
-            if str(p.get("id")) == str(selected_id)
-        ),
-        None,
-    )
-    if selected is None:
-        _close_team_player_actions()
-        return
-
+    selected_id = str(selected.get("id"))
     selected_key = lineup_player_key(selected)
-    is_bench = any(lineup_player_key(p) == selected_key for p in active_bench)
     action_gw = int(target_gws[0])
     horizon_xp = lineup_horizon_xp([selected], target_gws)
 
-    with st.container(key="team_player_overlay"):
+    with st.container(key=f"team_player_overlay_{selected_id}"):
         h1, h2 = st.columns([5, 1])
         h1.markdown(
             f"### {selected.get('web_name', 'Player')} · "
@@ -6408,12 +6395,15 @@ def _render_team_player_overlay(
             f"{horizon_xp:.1f} xP · {gw_range_label}"
         )
 
-        h2.button(
+        close_clicked = h2.button(
             "✕",
             key=f"overlay_close_{selected_id}",
             on_click=_dismiss_team_player_actions,
+            args=(selected_id,),
             width="stretch",
         )
+        if close_clicked and not _TEAM_KEYED_FRAGMENTS:
+            st.rerun()
 
         if not is_bench:
             c1, c2 = st.columns(2)
@@ -6448,7 +6438,7 @@ def _render_team_player_overlay(
                     "captain_key": selected_key,
                     "vice_key": vc_key,
                 }
-                _close_team_player_actions()
+                _close_team_player_actions(selected_id)
                 st.rerun()
 
             if c2.button(
@@ -6481,7 +6471,7 @@ def _render_team_player_overlay(
                     "captain_key": c_key,
                     "vice_key": selected_key,
                 }
-                _close_team_player_actions()
+                _close_team_player_actions(selected_id)
                 st.rerun()
 
         st.markdown("##### Lineup")
@@ -6534,7 +6524,7 @@ def _render_team_player_overlay(
                 if not ok:
                     st.error(err)
                 else:
-                    _close_team_player_actions()
+                    _close_team_player_actions(selected_id)
                     st.rerun()
 
         r1, r2 = st.columns(2)
@@ -6546,13 +6536,15 @@ def _render_team_player_overlay(
             str(st.session_state.get("team_pending_removed_player", ""))
             == str(selected_id)
         )
-        r2.button(
+        removal_clicked = r2.button(
             "↩ Undo Remove" if pending else "🗑 Remove",
             key=f"overlay_remove_{selected_id}",
             on_click=_toggle_pending_team_player_removal,
             args=(selected_id,),
             width="stretch",
         )
+        if removal_clicked and not _TEAM_KEYED_FRAGMENTS:
+            st.rerun()
 
         if show_replacements or pending:
             current_keys = {lineup_player_key(p) for p in (*active_xi, *active_bench)}
@@ -6597,7 +6589,7 @@ def _render_team_player_overlay(
                     if not ok:
                         st.error(err)
                     else:
-                        _close_team_player_actions()
+                        _close_team_player_actions(selected_id)
                         st.rerun()
             else:
                 st.caption("No available replacements at this position.")
@@ -6637,6 +6629,7 @@ def _render_team_player_overlay(
 def _render_oldlook_card(
     player,
     target_gws,
+    render_actions,
     *,
     row_key,
     is_bench=False,
@@ -6655,17 +6648,21 @@ def _render_oldlook_card(
             ),
             unsafe_allow_html=True,
         )
-        st.button(
-            str(player.get("web_name") or "Player"),
-            key=f"oldlook_action_{row_key}_{player_id}",
-            on_click=_open_team_player_actions,
-            args=(player_id,),
-        )
+        revision = st.session_state.get("team_player_popover_revisions", {}).get(player_id, 0)
+        label = str(player.get("web_name") or "Player")
+        popover_key = f"oldlook_action_{row_key}_{player_id}_{revision}"
+        if _TEAM_KEYED_POPOVERS:
+            popover = st.popover(label, key=popover_key, width="stretch")
+        else:
+            popover = st.container(key=popover_key).popover(label, width="stretch")
+        with popover:
+            render_actions(player, is_bench)
 
 
 def _render_oldlook_row(
     players,
     target_gws,
+    render_actions,
     *,
     row_key,
     is_bench=False,
@@ -6710,37 +6707,12 @@ def _render_oldlook_row(
                 _render_oldlook_card(
                     player,
                     target_gws,
+                    render_actions,
                     row_key=row_key,
                     is_bench=is_bench,
                     captain_key=captain_key,
                     vice_key=vice_key,
                 )
-
-
-def _render_team_player_actions(starting_xi, bench, all_players, target_gws, squad_data):
-    selected_id = st.session_state.get("team_selected_player_id")
-    if not selected_id:
-        return
-
-    with st.container(key="team_overlay_backdrop"):
-        st.button(
-            "Close player actions",
-            key=f"overlay_backdrop_close_{selected_id}",
-            on_click=_dismiss_team_player_actions,
-            width="stretch",
-        )
-
-    _render_team_player_overlay(
-        str(selected_id), starting_xi, bench, all_players, target_gws, squad_data,
-    )
-
-
-# Older Streamlit releases redraw the pitch fragment for these interactions.
-# Keyed reruns allow the panel to update independently of the 15 cards.
-if _TEAM_KEYED_FRAGMENTS:
-    _render_team_player_actions = st.fragment(
-        _render_team_player_actions, key=_TEAM_PLAYER_ACTIONS_FRAGMENT,
-    )
 
 
 @st.fragment(**({"key": _TEAM_PITCH_FRAGMENT} if _TEAM_KEYED_FRAGMENTS else {}))
@@ -6758,6 +6730,11 @@ def render_pitch_visualizer(
 
     bench = goalkeeper_first_bench(bench)
 
+    def render_actions(player, is_bench):
+        _render_team_player_overlay(
+            player, is_bench, starting_xi, bench, all_players, target_gws, squad_data,
+        )
+
     gkp = [p for p in starting_xi if p['element_type'] == 1]
     defs = [p for p in starting_xi if p['element_type'] == 2]
     mids = [p for p in starting_xi if p['element_type'] == 3]
@@ -6770,25 +6747,25 @@ def render_pitch_visualizer(
     with st.container(key="team_visualiser_shell"):
         with st.container(key="oldlook_pitch_surface"):
             _render_oldlook_row(
-                gkp, target_gws,
+                gkp, target_gws, render_actions,
                 row_key="gkp",
                 captain_key=captain_key,
                 vice_key=vice_key,
             )
             _render_oldlook_row(
-                defs, target_gws,
+                defs, target_gws, render_actions,
                 row_key="def",
                 captain_key=captain_key,
                 vice_key=vice_key,
             )
             _render_oldlook_row(
-                mids, target_gws,
+                mids, target_gws, render_actions,
                 row_key="mid",
                 captain_key=captain_key,
                 vice_key=vice_key,
             )
             _render_oldlook_row(
-                fwds, target_gws,
+                fwds, target_gws, render_actions,
                 row_key="fwd",
                 captain_key=captain_key,
                 vice_key=vice_key,
@@ -6798,12 +6775,10 @@ def render_pitch_visualizer(
             st.subheader("🪑 Bench")
         with st.container(key="oldlook_bench_surface"):
             _render_oldlook_row(
-                bench, target_gws,
+                bench, target_gws, render_actions,
                 row_key="bench",
                 is_bench=True,
             )
-
-        _render_team_player_actions(starting_xi, bench, all_players, target_gws, squad_data)
 
 # Data Processing & Sidebar Filter
 raw_data = load_raw_data()
@@ -6880,7 +6855,7 @@ def _invalidate_team_horizon_state():
         "custom_starting_xi",
         "custom_bench",
         "custom_lineup_active",
-        "team_selected_player_id",
+        "team_player_popover_revisions",
         "team_pending_removed_player",
     ):
         st.session_state.pop(_key, None)

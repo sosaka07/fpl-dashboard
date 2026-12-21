@@ -485,7 +485,8 @@
 [class*="st-key-cardrow_"] .player-name { margin-bottom: 3px !important; }
 [class*="st-key-cardrow_"] .player-pos-team { margin-bottom: 7px !important; }
 
-[class*="st-key-oldlook_card_"] div[data-testid="stElementContainer"]:has(> div[data-testid="stButton"]) {
+[class*="st-key-oldlook_card_"] div[data-testid="stElementContainer"]:has(> div[data-testid="stPopover"]),
+[class*="st-key-oldlook_card_"] [data-testid="stVerticalBlock"][class*="st-key-oldlook_action_"] {
     position: absolute !important;
     inset: 0 !important;
     z-index: 20 !important;
@@ -495,8 +496,8 @@
     padding: 0 !important;
 }
 
-[class*="st-key-oldlook_card_"] div[data-testid="stButton"],
-[class*="st-key-oldlook_card_"] div[data-testid="stButton"] button {
+[class*="st-key-oldlook_card_"] div[data-testid="stPopover"],
+[class*="st-key-oldlook_card_"] div[data-testid="stPopover"] button {
     position: absolute !important;
     inset: 0 !important;
     width: 100% !important;
@@ -514,7 +515,7 @@
 
 .st-key-oldlook_bench_surface > div[data-testid="stVerticalBlock"] { gap: 0 !important; }
 
-.st-key-team_player_overlay {
+[class*="st-key-team_player_overlay_"] {
     position: absolute !important;
     z-index: 50 !important;
     top: 36px !important;
@@ -530,7 +531,7 @@
     padding: 18px !important;
 }
 
-.st-key-team_visualiser_shell:has(.st-key-team_player_overlay)::before {
+.st-key-team_visualiser_shell:has([class*="st-key-team_player_overlay_"])::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -540,8 +541,8 @@
     pointer-events: none;
 }
 
-.st-key-team_player_overlay { pointer-events: auto; }
-.st-key-team_player_overlay [data-testid="stExpander"] { margin-top: 12px !important; }
+[class*="st-key-team_player_overlay_"] { pointer-events: auto; }
+[class*="st-key-team_player_overlay_"] [data-testid="stExpander"] { margin-top: 12px !important; }
 
 @media (max-width: 640px) {
     .st-key-oldlook_pitch_surface,
@@ -612,7 +613,7 @@
     [class*="st-key-cardrow_"] .player-pos-team { font-size: 0.45rem !important; margin-bottom: 3px !important; }
     
 
-    .st-key-team_player_overlay {
+    [class*="st-key-team_player_overlay_"] {
         top: 18px !important;
         width: 94% !important;
         max-height: 72vh !important;
@@ -874,18 +875,35 @@ div[data-testid="stHorizontalBlock"] {
     box-shadow: none !important;
     cursor: pointer !important;
 }
-.st-key-team_visualiser_shell:has(.st-key-team_player_overlay)::before {
+.st-key-team_visualiser_shell:has([class*="st-key-team_player_overlay_"])::before {
     pointer-events: none !important;
+}
+
+[data-testid="stPopoverBody"]:has([class*="st-key-team_player_overlay_"]) {
+    width: min(430px, 88vw) !important;
+    max-height: 75dvh;
+    overflow-y: auto;
+}
+[data-testid="stPopoverBody"] [class*="st-key-team_player_overlay_"] {
+    position: static !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
 }
 
 /* Weekly xP uses its own compact table so global neo-table mobile rules cannot
    make the first column sticky / create an endless horizontal scroll area. */
-.st-key-team_player_overlay .weekly-xp-table-wrap {
+[class*="st-key-team_player_overlay_"] .weekly-xp-table-wrap {
     width: 100% !important;
     max-width: 100% !important;
     overflow: hidden !important;
 }
-.st-key-team_player_overlay table.weekly-xp-table {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table {
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
@@ -896,8 +914,8 @@ div[data-testid="stHorizontalBlock"] {
     box-shadow: 3px 3px 0 var(--fpl-border) !important;
     margin: 0 !important;
 }
-.st-key-team_player_overlay table.weekly-xp-table th,
-.st-key-team_player_overlay table.weekly-xp-table td {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table th,
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td {
     min-width: 0 !important;
     max-width: none !important;
     padding: 8px 7px !important;
@@ -910,7 +928,7 @@ div[data-testid="stHorizontalBlock"] {
     position: static !important;
     left: auto !important;
 }
-.st-key-team_player_overlay table.weekly-xp-table th {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table th {
     background: var(--fpl-table-head) !important;
     color: var(--fpl-text) !important;
     font-weight: 900 !important;
@@ -918,7 +936,7 @@ div[data-testid="stHorizontalBlock"] {
     border-bottom: 2px solid var(--fpl-border) !important;
     border-right: 1px solid var(--fpl-border-soft) !important;
 }
-.st-key-team_player_overlay table.weekly-xp-table td {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td {
     background: var(--fpl-card) !important;
     color: var(--fpl-text) !important;
     font-weight: 700 !important;
@@ -926,16 +944,16 @@ div[data-testid="stHorizontalBlock"] {
     border-right: 1px solid var(--fpl-border-soft) !important;
 }
 
-.st-key-team_player_overlay table.weekly-xp-table th:last-child,
-.st-key-team_player_overlay table.weekly-xp-table td:last-child {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table th:last-child,
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td:last-child {
     border-right: 0 !important;
 }
-.st-key-team_player_overlay table.weekly-xp-table th:nth-child(1),
-.st-key-team_player_overlay table.weekly-xp-table td:nth-child(1) { width: 22% !important; }
-.st-key-team_player_overlay table.weekly-xp-table th:nth-child(2),
-.st-key-team_player_overlay table.weekly-xp-table td:nth-child(2) { width: 48% !important; }
-.st-key-team_player_overlay table.weekly-xp-table th:nth-child(3),
-.st-key-team_player_overlay table.weekly-xp-table td:nth-child(3) { width: 30% !important; }
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table th:nth-child(1),
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td:nth-child(1) { width: 22% !important; }
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table th:nth-child(2),
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td:nth-child(2) { width: 48% !important; }
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table th:nth-child(3),
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td:nth-child(3) { width: 30% !important; }
 
 @media (max-width: 640px) {
     /* Keep existing card size/spacing exactly as-is. Put C/VC in the top-right
@@ -959,15 +977,15 @@ div[data-testid="stHorizontalBlock"] {
         padding-right: 20px !important;
     }
 
-    .st-key-team_player_overlay table.weekly-xp-table {
+    [class*="st-key-team_player_overlay_"] table.weekly-xp-table {
         font-size: 0.68rem !important;
     }
-    .st-key-team_player_overlay table.weekly-xp-table th,
-    .st-key-team_player_overlay table.weekly-xp-table td {
+    [class*="st-key-team_player_overlay_"] table.weekly-xp-table th,
+    [class*="st-key-team_player_overlay_"] table.weekly-xp-table td {
         padding: 6px 4px !important;
         line-height: 1.2 !important;
     }
-    .st-key-team_player_overlay table.weekly-xp-table .fdr-badge {
+    [class*="st-key-team_player_overlay_"] table.weekly-xp-table .fdr-badge {
         display: inline-block !important;
         max-width: 100% !important;
         min-width: 0 !important;
@@ -987,7 +1005,7 @@ div[data-testid="stHorizontalBlock"] {
    Give phones a wider outside-tap gutter and a shorter modal viewport.
    ===================================================================== */
 @media (max-width: 640px) {
-    .st-key-team_player_overlay {
+    [class*="st-key-team_player_overlay_"] {
         top: 28px !important;
         width: 86% !important;
         max-height: 64vh !important;
@@ -996,7 +1014,7 @@ div[data-testid="stHorizontalBlock"] {
 }
 
 @media (max-width: 380px) {
-    .st-key-team_player_overlay {
+    [class*="st-key-team_player_overlay_"] {
         width: 88% !important;
         max-height: 62vh !important;
         padding: 9px !important;
@@ -1034,7 +1052,7 @@ div[data-testid="stHorizontalBlock"] {
        the scroll position of the pitch/bench container, so tapping a player at
        the top of the pitch always opens the complete panel in the visible
        screen rather than partly below the fold. */
-    .st-key-team_player_overlay {
+    [class*="st-key-team_player_overlay_"] {
         position: fixed !important;
         top: 50% !important;
         left: 50% !important;
@@ -1061,7 +1079,7 @@ div[data-testid="stHorizontalBlock"] {
 }
 
 @media (max-width: 380px) {
-    .st-key-team_player_overlay {
+    [class*="st-key-team_player_overlay_"] {
         width: 84vw !important;
         max-height: 66dvh !important;
         padding: 9px !important;
@@ -1141,31 +1159,31 @@ div[data-testid="stHorizontalBlock"] {
 /* Player action modal: use the active theme surface instead of the old
    hard-coded light panel. This fixes white-on-white text in Dark mode while
    retaining a light panel with black text in Light mode. */
-.st-key-team_player_overlay {
+[class*="st-key-team_player_overlay_"] {
     background: var(--fpl-card) !important;
     color: var(--fpl-text) !important;
     border-color: var(--fpl-border) !important;
     box-shadow: 8px 8px 0 var(--fpl-border) !important;
 }
 
-.st-key-team_player_overlay h1,
-.st-key-team_player_overlay h2,
-.st-key-team_player_overlay h3,
-.st-key-team_player_overlay h4,
-.st-key-team_player_overlay h5,
-.st-key-team_player_overlay p,
-.st-key-team_player_overlay label,
-.st-key-team_player_overlay [data-testid="stMarkdownContainer"],
-.st-key-team_player_overlay [data-testid="stMarkdownContainer"] *,
-.st-key-team_player_overlay [data-testid="stWidgetLabel"],
-.st-key-team_player_overlay [data-testid="stWidgetLabel"] * {
+[class*="st-key-team_player_overlay_"] h1,
+[class*="st-key-team_player_overlay_"] h2,
+[class*="st-key-team_player_overlay_"] h3,
+[class*="st-key-team_player_overlay_"] h4,
+[class*="st-key-team_player_overlay_"] h5,
+[class*="st-key-team_player_overlay_"] p,
+[class*="st-key-team_player_overlay_"] label,
+[class*="st-key-team_player_overlay_"] [data-testid="stMarkdownContainer"],
+[class*="st-key-team_player_overlay_"] [data-testid="stMarkdownContainer"] *,
+[class*="st-key-team_player_overlay_"] [data-testid="stWidgetLabel"],
+[class*="st-key-team_player_overlay_"] [data-testid="stWidgetLabel"] * {
     color: var(--fpl-text) !important;
     -webkit-text-fill-color: var(--fpl-text) !important;
 }
 
 /* Keep captions/subtitles inside the modal visible but secondary. */
-.st-key-team_player_overlay [data-testid="stCaptionContainer"],
-.st-key-team_player_overlay [data-testid="stCaptionContainer"] * {
+[class*="st-key-team_player_overlay_"] [data-testid="stCaptionContainer"],
+[class*="st-key-team_player_overlay_"] [data-testid="stCaptionContainer"] * {
     color: var(--fpl-muted) !important;
     -webkit-text-fill-color: var(--fpl-muted) !important;
 }
@@ -1197,34 +1215,34 @@ div[data-testid="stHorizontalBlock"] {
 
 /* Preserve native button/select theming inside the modal; only make sure
    secondary button text cannot disappear against its current surface. */
-.st-key-team_player_overlay button:not([kind="primary"]) {
+[class*="st-key-team_player_overlay_"] button:not([kind="primary"]) {
     color: var(--fpl-text) !important;
     -webkit-text-fill-color: var(--fpl-text) !important;
 }
 
 
 /* ===== v14 Weekly xP typography alignment ===== */
-.st-key-team_player_overlay table.weekly-xp-table {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table {
     font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont,
                  "Segoe UI", Roboto, sans-serif !important;
 }
 
-.st-key-team_player_overlay table.weekly-xp-table th {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table th {
     font-family: inherit !important;
     font-weight: 800 !important;
     letter-spacing: 0 !important;
 }
 
-.st-key-team_player_overlay table.weekly-xp-table td {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td {
     font-family: inherit !important;
     font-weight: 500 !important;
 }
 
-.st-key-team_player_overlay table.weekly-xp-table td:first-child {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table td:first-child {
     font-weight: 700 !important;
 }
 
-.st-key-team_player_overlay table.weekly-xp-table .fdr-badge {
+[class*="st-key-team_player_overlay_"] table.weekly-xp-table .fdr-badge {
     font-weight: 700 !important;
     color: #111111 !important;
     -webkit-text-fill-color: #111111 !important;
@@ -2692,7 +2710,7 @@ div[data-testid="stHorizontalBlock"] {
 @media (max-width: 640px) {
 
     /* Balanced modal size: compact, but not cramped. */
-    .st-key-team_player_overlay {
+    [class*="st-key-team_player_overlay_"] {
         position: fixed !important;
         top: 50% !important;
         left: 50% !important;
@@ -2711,12 +2729,12 @@ div[data-testid="stHorizontalBlock"] {
         box-sizing: border-box !important;
     }
 
-    .st-key-team_player_overlay > div[data-testid="stVerticalBlock"] {
+    [class*="st-key-team_player_overlay_"] > div[data-testid="stVerticalBlock"] {
         gap: 0.52rem !important;
     }
 
     /* ---------- Header ---------- */
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_close_"]) {
         display: grid !important;
         grid-template-columns: minmax(0, 1fr) 34px !important;
@@ -2724,7 +2742,7 @@ div[data-testid="stHorizontalBlock"] {
         align-items: start !important;
     }
 
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_close_"])
     > div[data-testid="stColumn"] {
         width: auto !important;
@@ -2733,7 +2751,7 @@ div[data-testid="stHorizontalBlock"] {
         flex: none !important;
     }
 
-    .st-key-team_player_overlay h3 {
+    [class*="st-key-team_player_overlay_"] h3 {
         margin: 0 !important;
         padding-right: 0.15rem !important;
         font-size: 1.00rem !important;
@@ -2741,13 +2759,13 @@ div[data-testid="stHorizontalBlock"] {
         letter-spacing: -0.01em !important;
     }
 
-    .st-key-team_player_overlay [data-testid="stCaptionContainer"] {
+    [class*="st-key-team_player_overlay_"] [data-testid="stCaptionContainer"] {
         margin-top: 0.10rem !important;
         font-size: 0.62rem !important;
         line-height: 1.20 !important;
     }
 
-    .st-key-team_player_overlay [class*="st-key-overlay_close_"] button {
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_close_"] button {
         width: 32px !important;
         min-width: 32px !important;
         height: 32px !important;
@@ -2759,19 +2777,19 @@ div[data-testid="stHorizontalBlock"] {
     }
 
     /* ---------- Captain / Vice Captain ---------- */
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_c_"]),
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_vc_"]) {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 0.45rem !important;
     }
 
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_c_"])
     > div[data-testid="stColumn"],
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_vc_"])
     > div[data-testid="stColumn"] {
         width: auto !important;
@@ -2780,8 +2798,8 @@ div[data-testid="stHorizontalBlock"] {
         flex: none !important;
     }
 
-    .st-key-team_player_overlay [class*="st-key-overlay_c_"] button,
-    .st-key-team_player_overlay [class*="st-key-overlay_vc_"] button {
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_c_"] button,
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_vc_"] button {
         width: 100% !important;
         min-height: 2.25rem !important;
         padding: 0.34rem 0.42rem !important;
@@ -2794,7 +2812,7 @@ div[data-testid="stHorizontalBlock"] {
     }
 
     /* ---------- Section rhythm ---------- */
-    .st-key-team_player_overlay h5 {
+    [class*="st-key-team_player_overlay_"] h5 {
         margin: 0.18rem 0 0.02rem !important;
         font-size: 0.72rem !important;
         line-height: 1.05 !important;
@@ -2802,30 +2820,30 @@ div[data-testid="stHorizontalBlock"] {
         letter-spacing: 0.025em !important;
     }
 
-    .st-key-team_player_overlay [data-testid="stSelectbox"] {
+    [class*="st-key-team_player_overlay_"] [data-testid="stSelectbox"] {
         margin: 0 !important;
     }
 
-    .st-key-team_player_overlay [data-testid="stSelectbox"] label,
-    .st-key-team_player_overlay [data-testid="stWidgetLabel"] {
+    [class*="st-key-team_player_overlay_"] [data-testid="stSelectbox"] label,
+    [class*="st-key-team_player_overlay_"] [data-testid="stWidgetLabel"] {
         margin-bottom: 0.12rem !important;
         font-size: 0.61rem !important;
         line-height: 1.10 !important;
     }
 
-    .st-key-team_player_overlay [data-baseweb="select"] > div {
+    [class*="st-key-team_player_overlay_"] [data-baseweb="select"] > div {
         min-height: 2.35rem !important;
         height: 2.35rem !important;
         border-radius: 0.72rem !important;
     }
 
-    .st-key-team_player_overlay [data-baseweb="select"] span {
+    [class*="st-key-team_player_overlay_"] [data-baseweb="select"] span {
         font-size: 0.65rem !important;
     }
 
     /* ---------- Main action buttons ---------- */
-    .st-key-team_player_overlay [class*="st-key-overlay_swap_go_"] button,
-    .st-key-team_player_overlay [class*="st-key-overlay_replace_go_"] button {
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_swap_go_"] button,
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_replace_go_"] button {
         min-height: 2.35rem !important;
         padding: 0.34rem 0.45rem !important;
         border-radius: 0.78rem !important;
@@ -2834,14 +2852,14 @@ div[data-testid="stHorizontalBlock"] {
     }
 
     /* Replace + Remove remain side-by-side and readable. */
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_replace_go_"]) {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         gap: 0.45rem !important;
     }
 
-    .st-key-team_player_overlay
+    [class*="st-key-team_player_overlay_"]
     div[data-testid="stHorizontalBlock"]:has([class*="st-key-overlay_replace_go_"])
     > div[data-testid="stColumn"] {
         width: auto !important;
@@ -2850,7 +2868,7 @@ div[data-testid="stHorizontalBlock"] {
         flex: none !important;
     }
 
-    .st-key-team_player_overlay [class*="st-key-overlay_remove_"] button {
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_remove_"] button {
         min-height: 2.35rem !important;
         padding: 0.34rem 0.45rem !important;
         border-radius: 0.78rem !important;
@@ -2859,17 +2877,17 @@ div[data-testid="stHorizontalBlock"] {
     }
 
     /* ---------- Weekly xP stays at the bottom ---------- */
-    .st-key-team_player_overlay [data-testid="stExpander"] {
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] {
         margin-top: 0.10rem !important;
     }
 
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary {
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary {
         min-height: 2.35rem !important;
         padding: 0.34rem 0.50rem !important;
         border-radius: 0.78rem !important;
     }
 
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary p {
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary p {
         margin: 0 !important;
         font-size: 0.64rem !important;
         line-height: 1.05 !important;
@@ -2878,14 +2896,14 @@ div[data-testid="stHorizontalBlock"] {
 }
 
 @media (max-width: 380px) {
-    .st-key-team_player_overlay {
+    [class*="st-key-team_player_overlay_"] {
         width: 90vw !important;
         max-height: 70dvh !important;
         padding: 10px !important;
     }
 
-    .st-key-team_player_overlay [class*="st-key-overlay_c_"] button,
-    .st-key-team_player_overlay [class*="st-key-overlay_vc_"] button {
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_c_"] button,
+    [class*="st-key-team_player_overlay_"] [class*="st-key-overlay_vc_"] button {
         font-size: 0.62rem !important;
         padding-left: 0.28rem !important;
         padding-right: 0.28rem !important;
@@ -2898,14 +2916,14 @@ div[data-testid="stHorizontalBlock"] {
    Surgical visual-only override. No Team logic or table behaviour changes.
    ===================================================================== */
 @media (max-width: 640px) {
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary {
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary {
         min-height: 2.55rem !important;
         padding: 0.42rem 0.58rem !important;
         overflow: visible !important;
     }
 
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary p,
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary span {
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary p,
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary span {
         font-size: 0.72rem !important;
         line-height: 1.15 !important;
         font-weight: 800 !important;
@@ -2914,7 +2932,7 @@ div[data-testid="stHorizontalBlock"] {
         text-overflow: clip !important;
     }
 
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary
     [data-testid="stMarkdownContainer"] {
         min-width: 0 !important;
         overflow: visible !important;
@@ -2922,8 +2940,8 @@ div[data-testid="stHorizontalBlock"] {
 }
 
 @media (max-width: 380px) {
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary p,
-    .st-key-team_player_overlay [data-testid="stExpander"] > details > summary span {
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary p,
+    [class*="st-key-team_player_overlay_"] [data-testid="stExpander"] > details > summary span {
         font-size: 0.69rem !important;
     }
 }
