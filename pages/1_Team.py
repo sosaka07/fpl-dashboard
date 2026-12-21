@@ -6384,9 +6384,12 @@ def _render_team_player_overlay(
             f"{horizon_xp:.1f} xP · {gw_range_label}"
         )
 
-        if h2.button("✕", key=f"overlay_close_{selected_id}", width="stretch"):
-            _close_team_player_actions()
-            st.rerun(scope="fragment")
+        h2.button(
+            "✕",
+            key=f"overlay_close_{selected_id}",
+            on_click=_close_team_player_actions,
+            width="stretch",
+        )
 
         if not is_bench:
             c1, c2 = st.columns(2)
@@ -6510,77 +6513,73 @@ def _render_team_player_overlay(
                     _close_team_player_actions()
                     st.rerun()
 
-        st.markdown("##### Replace Player")
-        current_keys = {
-            lineup_player_key(p)
-            for p in (list(active_xi) + list(active_bench))
-        }
-        candidates = [
-            p for p in all_players
-            if p.get("element_type") == selected.get("element_type")
-            and lineup_player_key(p) not in current_keys
-            and float(p.get("availability_multiplier", 1.0) or 0.0) > 0.0
-        ]
-        candidates = sorted(
-            candidates,
-            key=lambda p: lineup_horizon_xp([p], target_gws),
-            reverse=True,
+        r1, r2 = st.columns(2)
+        show_replacements = r1.toggle(
+            "Show replacements",
+            key=f"overlay_show_replacements_{selected_id}",
         )
+        pending = (
+            str(st.session_state.get("team_pending_removed_player", ""))
+            == str(selected_id)
+        )
+        if r2.button(
+            "↩ Undo Remove" if pending else "🗑 Remove",
+            key=f"overlay_remove_{selected_id}",
+            width="stretch",
+        ):
+            if pending:
+                st.session_state.pop("team_pending_removed_player", None)
+            else:
+                st.session_state["team_pending_removed_player"] = str(selected_id)
+            st.rerun(scope="fragment")
 
-        if candidates:
+        if show_replacements or pending:
+            current_keys = {lineup_player_key(p) for p in (*active_xi, *active_bench)}
+            ranked_candidates = sorted(
+                (
+                    (lineup_horizon_xp([p], target_gws), p)
+                    for p in all_players
+                    if p.get("element_type") == selected.get("element_type")
+                    and lineup_player_key(p) not in current_keys
+                    and float(p.get("availability_multiplier", 1.0) or 0.0) > 0.0
+                ),
+                key=lambda option: option[0],
+                reverse=True,
+            )
             repl_labels = {
                 (
                     f"{p.get('web_name')} · {p.get('team_name')} · "
                     f"£{(float(p.get('now_cost', 0) or 0)/10.0):.1f}m · "
-                    f"{lineup_horizon_xp([p], target_gws):.1f} xP"
-                ): lineup_player_key(p)
-                for p in candidates
+                    f"{xp:.1f} xP"
+                ): p
+                for xp, p in ranked_candidates
             }
-            repl_label = st.selectbox(
-                f"{POS_MAP.get(selected.get('element_type'), 'Players')} ranked by xP",
-                options=list(repl_labels.keys()),
-                key=f"overlay_replace_{selected_id}",
-            )
-            r1, r2 = st.columns(2)
-
-            if r1.button(
-                "🔁 Replace",
-                type="primary",
-                key=f"overlay_replace_go_{selected_id}",
-                width="stretch",
-            ):
-                repl_key = repl_labels[repl_label]
-                repl = next(
-                    p for p in candidates
-                    if lineup_player_key(p) == repl_key
+            if repl_labels:
+                repl_label = st.selectbox(
+                    f"{POS_MAP.get(selected.get('element_type'), 'Players')} ranked by xP",
+                    options=list(repl_labels),
+                    key=f"overlay_replace_{selected_id}",
                 )
-                ok, err = _replace_player_in_active_team(
-                    selected,
-                    repl,
-                    active_xi,
-                    active_bench,
-                    squad_data,
-                )
-                if not ok:
-                    st.error(err)
-                else:
-                    _close_team_player_actions()
-                    st.rerun()
-
-            pending = (
-                str(st.session_state.get("team_pending_removed_player", ""))
-                == str(selected_id)
-            )
-            if r2.button(
-                "↩ Undo Remove" if pending else "🗑 Remove",
-                key=f"overlay_remove_{selected_id}",
-                width="stretch",
-            ):
-                if pending:
-                    st.session_state.pop("team_pending_removed_player", None)
-                else:
-                    st.session_state["team_pending_removed_player"] = str(selected_id)
-                st.rerun(scope="fragment")
+                if st.button(
+                    "🔁 Replace",
+                    type="primary",
+                    key=f"overlay_replace_go_{selected_id}",
+                    width="stretch",
+                ):
+                    ok, err = _replace_player_in_active_team(
+                        selected,
+                        repl_labels[repl_label],
+                        active_xi,
+                        active_bench,
+                        squad_data,
+                    )
+                    if not ok:
+                        st.error(err)
+                    else:
+                        _close_team_player_actions()
+                        st.rerun()
+            else:
+                st.caption("No available replacements at this position.")
 
         with st.expander(
             f"📊 Weekly xP · {horizon_xp:.1f} total",
