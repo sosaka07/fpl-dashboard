@@ -880,20 +880,33 @@ div[data-testid="stHorizontalBlock"] {
 }
 
 [data-testid="stPopoverBody"]:has([class*="st-key-team_player_overlay_"]) {
-    width: min(430px, 88vw) !important;
-    max-height: 75dvh;
-    overflow-y: auto;
+    position: fixed !important;
+    inset: 50% auto auto 50% !important;
+    transform: translate(-50%, -50%) !important;
+    width: min(760px, 88vw) !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 0 0 100vmax rgba(17, 17, 17, 0.28) !important;
 }
+
 [data-testid="stPopoverBody"] [class*="st-key-team_player_overlay_"] {
     position: static !important;
     transform: none !important;
     width: 100% !important;
     max-width: none !important;
-    max-height: none !important;
-    overflow: visible !important;
-    border: 0 !important;
-    padding: 0 !important;
-    box-shadow: none !important;
+    box-sizing: border-box !important;
+}
+
+@media (max-width: 640px) {
+    [data-testid="stPopoverBody"]:has([class*="st-key-team_player_overlay_"]) {
+        width: min(430px, 88vw) !important;
+        border-radius: 18px !important;
+    }
 }
 
 /* Weekly xP uses its own compact table so global neo-table mobile rules cannot
