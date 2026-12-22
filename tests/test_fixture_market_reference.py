@@ -85,6 +85,8 @@ def test_production_passes_the_pipeline_audit_with_paired_quotes():
 
     archived = json.loads(Path('fpl_fixture_predictions.json').read_text(encoding='utf-8'))[0]
     source = dict(archived.get('legacy_fixture_forecast', archived))
+    source['fixture_market_home_name'] = source['home_team']
+    source['fixture_market_away_name'] = source['away_team']
     now = datetime.now(timezone.utc)
     source['kickoff_time'] = (now + timedelta(hours=2)).isoformat()
     quote_time = (now - timedelta(hours=1)).isoformat()

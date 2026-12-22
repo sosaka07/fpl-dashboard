@@ -32,7 +32,8 @@ def evaluate(root=Path('.')):
                          # Grade the score selector actually issued with the
                          # prediction, while keeping the simultaneous control.
                          'experimental':summarize(grids[1],hg,ag,
-                             score_selection=pred.get('fixture_score_selection','outcome_conditioned'))})
+                             score_selection=pred.get('fixture_score_selection','outcome_conditioned'),
+                             chance_context=pred.get('fixture_chance_context'))})
     metrics=('correct','exact','brier','log_loss','score_log_loss','cs_brier')
     aggregate={arm:{m:mean(r[arm][m] for r in rows) for m in metrics}
                for arm in ('control','experimental')} if rows else {}

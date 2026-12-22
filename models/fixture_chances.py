@@ -5,7 +5,7 @@ from dynamic_fdr import normalize_team_name
 from models.fixture_strength import fit_strength
 
 
-def chance_targets(matches, actual_history, weight=.5):
+def chance_targets(matches, actual_history, weight=.5, *, mark_coverage=False):
     # [KEYWORD: CHANCES_BEFORE_FINISHING] A fixed 50/50 goal/xG target reduces
     # single-match conversion noise. Old-season goals remain the prior. Never
     # reuse an event-total xG value for two fixtures in a double Gameweek.
@@ -15,6 +15,8 @@ def chance_targets(matches, actual_history, weight=.5):
     output=[];coverage=0
     for row in matches:
         copy=dict(row)
+        if mark_coverage:
+            copy['has_xg'] = False
         if row['season']==1 and all(counts[(row['gw'],row[side])]==1 for side in ('home','away')):
             observed=[]
             bucket=actual_history.get(str(row['gw']),{})
@@ -32,6 +34,8 @@ def chance_targets(matches, actual_history, weight=.5):
                 for key,xg in zip(('hg','ag'),observed):
                     copy[key]=(1-weight)*row[key]+weight*xg
                 coverage+=1
+                if mark_coverage:
+                    copy['has_xg'] = True
         output.append(copy)
     return output,coverage
 

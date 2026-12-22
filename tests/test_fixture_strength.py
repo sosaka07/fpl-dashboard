@@ -73,10 +73,12 @@ class FixtureStrengthTests(unittest.TestCase):
         rows=json.loads(Path('fpl_fixture_predictions.json').read_text(encoding='utf8'))
         gw=int(rows[0]['event']);model=runtime_model(gw)
         sources=[r.get('legacy_fixture_forecast',r) for r in rows]
-        with patch('models.fixture_production.runtime_model',return_value={**model,'score_selection':'outcome_conditioned'}):
+        with patch('models.fixture_production.runtime_model',return_value={**model,'score_selection':'outcome_conditioned'}), patch(
+                'models.fixture_production.score_band_policy',return_value=None):
             baseline=apply_model(sources,gw)
         challenger={**model,'score_selection':'joint_modal_draw_v1'}
-        with patch('models.fixture_production.runtime_model',return_value=challenger):
+        with patch('models.fixture_production.runtime_model',return_value=challenger), patch(
+                'models.fixture_production.score_band_policy',return_value=None):
             candidate=apply_model(sources,gw)
         for before,after in zip(baseline,candidate):
             for key in ('fixture_joint_score_grid','predicted_home_xg','predicted_away_xg',

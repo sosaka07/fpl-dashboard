@@ -312,8 +312,9 @@ def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0
     return grid
 
 
-def summarize(grid,hg=None,ag=None,*,score_selection='outcome_conditioned'):
-    if score_selection not in ('outcome_conditioned','joint_modal_draw_v1'):
+def summarize(grid,hg=None,ag=None,*,score_selection='outcome_conditioned',chance_context=None):
+    from models.fixture_score_calibration import SCORE_SELECTION, CHANCE_SELECTION, chance_score
+    if score_selection not in ('outcome_conditioned','joint_modal_draw_v1',SCORE_SELECTION,CHANCE_SELECTION):
         raise ValueError('Unknown exact-score selection policy')
     probs = hda(grid)
     leader = int(np.argmax(probs))
@@ -329,6 +330,19 @@ def summarize(grid,hg=None,ag=None,*,score_selection='outcome_conditioned'):
     if score_selection=='joint_modal_draw_v1' and modal[1]==modal[2] and modal[0]>best[0]:
         conditional=sorted((v,h,a) for v,h,a in scores if h==a)[::-1]
         best=conditional[0]
+    if score_selection in (SCORE_SELECTION, CHANCE_SELECTION):
+        h = round(sum(h * v for v,h,a in scores))
+        a = round(sum(a * v for v,h,a in scores))
+        if h == a or (0 if h > a else 2) == leader:
+            if score_selection == CHANCE_SELECTION:
+                h, a = chance_score(grid, (h, a), chance_context)
+            best = (float(grid[h, a]), h, a)
+            bucket = 0 if h > a else 2 if h < a else 1
+            conditional = [best] + sorted(
+                (cell for cell in scores if cell[1:] != (h, a)
+                 and (0 if cell[1] > cell[2] else 2 if cell[1] < cell[2] else 1) == bucket),
+                reverse=True,
+            )
     result = {'probs':probs.tolist(),'score':[best[1],best[2]],'score_probability':best[0],
               'home_xg':float(sum(h*v for v,h,a in scores)),'away_xg':float(sum(a*v for v,h,a in scores)),
               'home_cs':float(grid[:,0].sum()),'away_cs':float(grid[0,:].sum()),
