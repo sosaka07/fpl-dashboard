@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-22T07:51:59.894375+00:00",
+  "generated_at_utc": "2026-12-23T07:47:40.786876+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
@@ -40122,7 +40122,7 @@
     "skipped": [
       1
     ],
-    "generated_at_utc": "2026-12-22T07:52:05.849423+00:00",
+    "generated_at_utc": "2026-12-23T07:47:53.041630+00:00",
     "joint_goal_event_formula": "P(play)*(1-exp(-player_xG/P(play))-(player_xG/P(play))*exp(-team_xG))",
     "joint_goal_adjustment": "clip(balanced_bonus + 2*P(player_goal_and_team_2plus) - 1, -1, 1); decision preference only",
     "evidence": "Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.",
@@ -41063,7 +41063,7 @@
       },
       {
         "gw": 16,
-        "signature": "5ad6345367315787b2f7d71573aca54f43e083644b1d8e67d222c5041717839c",
+        "signature": "6ea5f7bfcc0a95139d75e74e5108a9b975c4f547c8502326cf1a87eb5e8ce1e2",
         "candidates": {
           "legacy": {
             "actual": 82.0,

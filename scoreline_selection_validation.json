@@ -17,7 +17,8 @@
     12,
     13,
     14,
-    15
+    15,
+    16
   ],
   "development_weeks": [
     2,
@@ -31,64 +32,65 @@
     10,
     11,
     12,
-    13
+    13,
+    14
   ],
   "holdout_weeks": [
-    14,
-    15
+    15,
+    16
   ],
   "development": {
-    "n": 120,
+    "n": 130,
     "saved_hits": 8,
     "alternate_hits": 10,
-    "saved_exact_accuracy": 0.0667,
-    "alternate_exact_accuracy": 0.0833,
-    "saved_goals_mae": 0.9625,
-    "alternate_goals_mae": 0.9458,
-    "alternate_top3_hits": 39,
-    "alternate_top3_rate": 0.325,
-    "predicted_home_xg_bias": 0.0641,
-    "predicted_away_xg_bias": 0.0954,
-    "home_xg_mae": 1.0038,
-    "away_xg_mae": 0.8624,
+    "saved_exact_accuracy": 0.0615,
+    "alternate_exact_accuracy": 0.0769,
+    "saved_goals_mae": 0.9692,
+    "alternate_goals_mae": 0.9538,
+    "alternate_top3_hits": 40,
+    "alternate_top3_rate": 0.3077,
+    "predicted_home_xg_bias": 0.0684,
+    "predicted_away_xg_bias": 0.0915,
+    "home_xg_mae": 0.9991,
+    "away_xg_mae": 0.8608,
     "original_score_modes": [
       [
         "2-1",
-        43
+        45
       ],
       [
         "0-1",
-        21
+        23
       ],
       [
         "1-2",
-        20
+        22
       ],
       [
         "1-0",
-        19
+        21
       ],
       [
         "2-0",
-        9
+        11
       ]
     ],
     "alternate_score_modes": [
       [
         "1-0",
-        35
+        39
       ],
       [
         "2-1",
-        28
+        30
       ],
       [
         "0-1",
-        25
+        27
       ],
       [
         "1-2",
-        17
+        19
       ],
       [
         "2-0",
@@ -98,55 +100,59 @@
   },
   "holdout": {
     "n": 20,
-    "saved_hits": 0,
-    "alternate_hits": 0,
-    "saved_exact_accuracy": 0.0,
-    "alternate_exact_accuracy": 0.0,
+    "saved_hits": 1,
+    "alternate_hits": 1,
+    "saved_exact_accuracy": 0.05,
+    "alternate_exact_accuracy": 0.05,
     "saved_goals_mae": 1.225,
-    "alternate_goals_mae": 1.175,
-    "alternate_top3_hits": 3,
-    "alternate_top3_rate": 0.15,
-    "predicted_home_xg_bias": 0.0539,
-    "predicted_away_xg_bias": -0.2548,
-    "home_xg_mae": 1.0299,
-    "away_xg_mae": 1.0331,
+    "alternate_goals_mae": 1.2,
+    "alternate_top3_hits": 5,
+    "alternate_top3_rate": 0.25,
+    "predicted_home_xg_bias": -0.0684,
+    "predicted_away_xg_bias": -0.4416,
+    "home_xg_mae": 1.0316,
+    "away_xg_mae": 0.9806,
     "original_score_modes": [
       [
-        "1-2",
-        5
-      ],
-      [
-        "0-1",
-        5
-      ],
-      [
         "2-1",
-        4
+        6
       ],
       [
         "1-0",
-        4
+        5
+      ],
+      [
+        "1-2",
+        3
+      ],
+      [
+        "0-1",
+        3
       ],
       [
         "2-0",
-        2
+        3
       ]
     ],
     "alternate_score_modes": [
       [
         "1-0",
-        7
-      ],
-      [
-        "1-2",
-        5
-      ],
-      [
-        "0-1",
-        5
+        6
       ],
       [
         "2-1",
+        4
+      ],
+      [
+        "2-0",
+        4
+      ],
+      [
+        "1-2",
+        3
+      ],
+      [
+        "0-1",
         3
       ]
     ]
@@ -154,7 +160,7 @@
   "skipped": {
     "post_kickoff": 5,
     "invalid_score": 5,
-    "missing_snapshot": 2
+    "missing_snapshot": 1
   },
   "reason": "Passed development and chronological holdout tests"
 }
