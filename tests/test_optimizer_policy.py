@@ -13,6 +13,37 @@ from utils.matchup_context import opponent_defence, defensive_records
 
 
 class CloseCallSelectionTests(unittest.TestCase):
+    def test_regular_attacker_can_start_without_changing_points_or_captain(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        squad = []
+        for position, values in ((1, [4, 2]), (2, [5, 5, 5, 4.3, 3]),
+                                 (3, [6, 6, 6, 3.99, 3]), (4, [8, 6, 4.21])):
+            for xp in values:
+                p = self.player(len(squad) + 1, xp=xp)
+                p.update(element_type=position)
+                squad.append(p)
+        reserve, starter = squad[10], squad[-1]
+        reserve.update(predicted_xg=.26, predicted_xa=.10, availability_multiplier=1.,
+                       expected_minutes=82.7)
+        for row in reserve['current_season_history']:
+            row['expected_goals'] = .72
+        original = json.dumps(squad)
+        result = weekly_lineup_projection(squad, 13)
+        self.assertIn(reserve, result['xi'])
+        self.assertIn(starter, result['bench'])
+        self.assertEqual(result['formation'], '4-4-2')
+        self.assertIn('60+', result['selection_reason'])
+        self.assertEqual(json.dumps(squad), original)
+        for field, value in [('expected_minutes', 79.9), ('availability_multiplier', .75),
+                             ('next_gameweek', 12), ('status', 'i')]:
+            with self.subTest(field=field), patch.dict(reserve, {field: value}):
+                self.assertIn(starter, weekly_lineup_projection(squad, 13)['xi'])
+        with patch.dict(reserve['current_season_history'][-1], minutes=59):
+            base = weekly_lineup_projection(squad, 13)
+        self.assertIn(starter, base['xi'])
+        self.assertIs(result['captain'], base['captain'])
+        self.assertAlmostEqual(base['total_xp'] - result['total_xp'], .22)
+
     def test_close_forward_swap_requires_matchup_evidence_and_respects_xp_band(self):
         from utils.shared_team_optimizer import weekly_lineup_projection
         squad = []

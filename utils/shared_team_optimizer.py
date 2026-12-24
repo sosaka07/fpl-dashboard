@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v50_position_matchups'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v51_regular_attackers'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -50,6 +50,7 @@ BALANCED_SINGLE_WEEK_TOLERANCE = 1.50
 BALANCED_HORIZON_TOLERANCE_PER_GW = .35
 CAPTAIN_NEAR_TIE_XP = 1.0
 MATCHUP_XP_BAND = .25
+REGULAR_ATTACKER_XP_BAND = .50
 
 
 def close_call_profile(player, gw, records=None):
@@ -3114,7 +3115,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "performance_sacrifice_limit": round(performance_close_call,4),
             "primary_objective_basis": 'displayed_xi_and_captain_xp',
             "selection_preference": 'bounded_recent_involvement',
-            "weekly_lineup_policy": 'maximum_published_base_xp; preferences_break_exact_ties_only',
+            "weekly_lineup_policy": 'published_xp_with_one_matchup_or_regular_attacker_swap',
             "close_call_policy": 'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
             "player_evidence_source": 'utils.shared_team_optimizer.player_selection_evidence',
             "close_call_evidence": close_call_selection_values(squad, target_gws[0])[1],
@@ -3278,12 +3279,77 @@ def _close_matchup_swap(xi, candidates, gw, raw_xp, minimum_total_xp):
     return alternative, formation, reason
 
 
+def _regular_attacker_signal(player, gw):
+    """Return a selection preference and eligibility, never projected points."""
+    pos = player.get('element_type')
+    minutes = _fh_float(player.get('expected_minutes'))
+    if (pos not in (3, 4) or _fh_float(player.get('next_gameweek')) != gw or minutes < 60
+            or _fh_float(player.get('availability_multiplier')) != 1
+            or player.get('status') not in (None, 'a')):
+        return 0., False
+    rows = [r for r in player.get('current_season_history') or []
+            if isinstance(r, dict) and gw - 4 <= _fh_float(r.get('round')) < gw]
+    if {_fh_float(r['round']) for r in rows} != set(range(gw - 4, gw)) or len(rows) != 4:
+        return 0., False
+    if any(r.get('team_name') and r['team_name'] != player.get('team_name') for r in rows):
+        return 0., False
+    played = [_fh_float(r.get('minutes')) for r in rows]
+    total = sum(played)
+    xg, xa = (_fh_float(player.get(k), -1) for k in ('predicted_xg', 'predicted_xa'))
+    if total < 240 or min(xg, xa) < 0 or any(
+            _fh_float(r.get(k), -1) < 0 for r in rows for k in ('expected_goals', 'expected_assists')):
+        return 0., False
+    preference = .01 * (total / 4 - minutes)
+    if sum(m >= 80 for m in played) >= 3 and xg + xa < .45:
+        goal_value = 5 if pos == 3 else 4
+        recent = sum(goal_value * float(r['expected_goals']) + 3 * float(r['expected_assists'])
+                     for r in rows) * minutes / total
+        preference += min(.5, .2 * max(0., recent - goal_value * xg - 3 * xa))
+    return preference, minutes >= 80 and min(played) >= 60
+
+
+def _regular_attacker_swap(xi, squad, gw, raw_xp, min_midfielders, minimum_total_xp):
+    starters = {id(p) for p in xi}
+    captain = None
+    best, margin = None, 1e-8
+    for reserve in squad:
+        if id(reserve) in starters or reserve.get('element_type') not in (3, 4):
+            continue
+        preference, eligible = _lineup_signal(_regular_attacker_signal, reserve, gw)
+        if not eligible:
+            continue
+        for starter in xi:
+            gap = raw_xp[id(starter)] - raw_xp[id(reserve)]
+            if (starter['element_type'] == 1 or not 0 <= gap <= REGULAR_ATTACKER_XP_BAND
+                    or _fh_float(starter.get('expected_minutes'), 91) > float(reserve['expected_minutes'])):
+                continue
+            gain = preference - _lineup_signal(_regular_attacker_signal, starter, gw)[0] - gap
+            if gain <= margin:
+                continue
+            trial = [reserve if p is starter else p for p in xi]
+            d, m, f = (sum(p['element_type'] == pos for p in trial) for pos in (2, 3, 4))
+            if d < 3 or m < min_midfielders or f < 1:
+                continue
+            captain = captain or choose_model_captain(xi, gw)
+            if starter is captain or choose_model_captain(trial, gw) is not captain:
+                continue
+            if sum(raw_xp[id(p)] for p in trial) + raw_xp[id(captain)] < (minimum_total_xp or 0.) - 1e-9:
+                continue
+            margin = gain
+            reason = (f"{reserve['web_name']} over {starter['web_name']} within {gap:.2f} xP. "
+                      f"Projected for {float(reserve['expected_minutes']):.1f} minutes after 60+ in "
+                      "each of the last four gameweeks. Recent minutes and attacking involvement "
+                      "favoured the switch.")
+            best = trial, f'{d}-{m}-{f}', reason
+    return best
+
+
 def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum_total_xp=None,
                           *, selection_notes=None):
     """
     Pick the best legal XI from an existing 15-player squad for one GW.
 
-    Rank by published xP, then check for one well-supported close matchup swap.
+    Rank by published xP, then allow at most one matchup or regular attacker swap.
     """
     if not squad:
         return [], [], '', 0.0
@@ -3443,6 +3509,8 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     reserve_xi = [bench_gkp if p is starting_gkp else p for p in best_xi]
     raw_candidates.append((reserve_xi, best_formation, sum(raw_xp[id(p)] for p in reserve_xi)))
     matchup = _close_matchup_swap(best_xi, raw_candidates, gw, raw_xp, minimum_total_xp)
+    if not matchup:
+        matchup = _regular_attacker_swap(best_xi, squad, gw, raw_xp, min_midfielders, minimum_total_xp)
     if matchup:
         best_xi, best_formation, reason = matchup
         if bench_gkp in best_xi:
