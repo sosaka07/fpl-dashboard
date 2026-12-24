@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-24T09:33:55.108761+00:00",
+  "generated_at_utc": "2026-12-24T10:12:13.754689+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
@@ -40122,7 +40122,7 @@
     "skipped": [
       1
     ],
-    "generated_at_utc": "2026-12-24T09:34:06.878884+00:00",
+    "generated_at_utc": "2026-12-24T10:12:21.064652+00:00",
     "joint_goal_event_formula": "P(play)*(1-exp(-player_xG/P(play))-(player_xG/P(play))*exp(-team_xG))",
     "joint_goal_adjustment": "clip(balanced_bonus + 2*P(player_goal_and_team_2plus) - 1, -1, 1); decision preference only",
     "evidence": "Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.",
@@ -40775,10 +40775,10 @@
     ]
   },
   "bench_learning": {
-    "selected_bench_policy": "usable",
-    "validation_passed": true,
+    "selected_bench_policy": "legacy",
+    "validation_passed": false,
     "training_through_gw": 16,
-    "reason": "prior_checks_passed",
+    "reason": "later_regression_or_no_development_gain",
     "development_weeks": [
       2,
       3,
@@ -40799,19 +40799,19 @@
       16
     ],
     "development_points": {
-      "legacy": 699.0,
-      "usable": 700.0
+      "legacy": 698.0,
+      "usable": 696.0
     },
     "validation_points": {
       "legacy": 233.0,
       "usable": 233.0
     },
-    "version": "shared_xp_lineup_v50_position_matchups",
+    "version": "shared_xp_lineup_v51_regular_attackers",
     "target_gw": 17,
     "records": [
       {
         "gw": 2,
-        "signature": "afd14e166f2282593ebe2f118f235dccd26e4f0ab7b7bb9a85abbb8a42a9341f",
+        "signature": "f9aa773f331e226195dc71a30e60a6e22743cd6ac592460dd3370d6edfb145b6",
         "candidates": {
           "legacy": {
             "actual": 91.0,
@@ -40829,7 +40829,7 @@
       },
       {
         "gw": 3,
-        "signature": "2c68d91eb2d9444c51554d2eb08fc43559ce54ac9a69fb67df2e4565743b0708",
+        "signature": "ade877c31a7b7c2c1b8d234ba31001c2224e4de09d443becebc0741c1e632d81",
         "candidates": {
           "legacy": {
             "actual": 55.0,
@@ -40847,7 +40847,7 @@
       },
       {
         "gw": 4,
-        "signature": "c8d430c6738777b6ef526ef382fa24e79ccc138d9977262fc798025750f5da83",
+        "signature": "1d0b44d13dc4fab441ccb4ed9647cbd1a1cd8e6d6235513f0882140f3d62332c",
         "candidates": {
           "legacy": {
             "actual": 79.0,
@@ -40865,7 +40865,7 @@
       },
       {
         "gw": 5,
-        "signature": "856ee37e158c53be825fe51e7ae8c02630222894467402c0ae4ca87d6fc9a732",
+        "signature": "3e1bfe3c0c07b97b3de375f852ce2ef7416fcc5d14b8ed5d205d2438130dcf41",
         "candidates": {
           "legacy": {
             "actual": 53.0,
@@ -40883,25 +40883,25 @@
       },
       {
         "gw": 6,
-        "signature": "5bc63cce45f385dd38019abd4490d9d1912086175037fd064fa2c2d6ce4fc1cb",
+        "signature": "aecaae6224f004e2dbea272003b32ea33078ab2bb77a26b38a89a427858dc97f",
         "candidates": {
           "legacy": {
-            "actual": 79.0,
-            "predicted": 59.28,
-            "bench_cost": 18.5,
+            "actual": 75.0,
+            "predicted": 59.21,
+            "bench_cost": 20.4,
             "captain_points": 6.0
           },
           "usable": {
-            "actual": 79.0,
-            "predicted": 59.28,
-            "bench_cost": 18.5,
+            "actual": 75.0,
+            "predicted": 59.21,
+            "bench_cost": 20.4,
             "captain_points": 6.0
           }
         }
       },
       {
         "gw": 7,
-        "signature": "4d4f50c1ab28b18725a5a892e7763bf0a6d2dd6c2486897acb6cab1938c3ea09",
+        "signature": "eaec2211dde868f101975e83991c4ad21e5cc49090557110a5fb914d7ccfe36d",
         "candidates": {
           "legacy": {
             "actual": 68.0,
@@ -40919,7 +40919,7 @@
       },
       {
         "gw": 8,
-        "signature": "5c86dfab03f8688392964131ffc5e02b02be3cfa984b7bbdf32574c75e849f91",
+        "signature": "7960dbe31731942bfd8c9342f688f762f6d03e372af091da8229b18397d71acc",
         "candidates": {
           "legacy": {
             "actual": 54.0,
@@ -40937,7 +40937,7 @@
       },
       {
         "gw": 9,
-        "signature": "dc013eb2db2f87290f5d2e370bceeadcf6f547a302d6c5344652e65ee7998f3e",
+        "signature": "28dcd7fbb04301dc6811444d000ad789d25be4c4dabd4c95c20f727ff9c2602f",
         "candidates": {
           "legacy": {
             "actual": 48.0,
@@ -40955,7 +40955,7 @@
       },
       {
         "gw": 10,
-        "signature": "3e0e2b744ed67d8bbeff235d69bfa052e702c9a5d3ba28a04fcc3e048ef4a537",
+        "signature": "ab3b0b5b02f474d86ff08e108942ccf2bb75a556d3ec20933d77b77a25a362cf",
         "candidates": {
           "legacy": {
             "actual": 73.0,
@@ -40973,7 +40973,7 @@
       },
       {
         "gw": 11,
-        "signature": "3589ad20a44ca7a87db6c7ee06a84b483c7dee585976d557377d8a9ea7e0dd2b",
+        "signature": "0deb04da5e31a87424f0049ead78e8991bb7e27cae645e33456135652876c715",
         "candidates": {
           "legacy": {
             "actual": 39.0,
@@ -40991,12 +40991,12 @@
       },
       {
         "gw": 12,
-        "signature": "6d25d52d8a5837ea2ffe7daf56fcba6c52440283ad8cefa3389eec75cdc1abe5",
+        "signature": "ba58bccf48bb70ae0f93c96b6e5b9d7d84bf555484ba1598f3e86f431d8849c3",
         "candidates": {
           "legacy": {
-            "actual": 60.0,
+            "actual": 63.0,
             "predicted": 57.53,
-            "bench_cost": 20.9,
+            "bench_cost": 20.7,
             "captain_points": 7.0
           },
           "usable": {
@@ -41009,7 +41009,7 @@
       },
       {
         "gw": 13,
-        "signature": "5405839d45ac182de4c74f20fea51301b5341ff6a58b666edc786d6130e7adbb",
+        "signature": "75afa7f6b90be49a442dd0bd474fba431b0b5c7298113823ba21365f58f075b4",
         "candidates": {
           "legacy": {
             "actual": 73.0,
@@ -41027,7 +41027,7 @@
       },
       {
         "gw": 14,
-        "signature": "fd636fc57c6bb787a5518009ae00854dcf420740b38e4cf21d4061dd604425e5",
+        "signature": "2f51b5d981a2dd6b2869f91365350f7f741a398d98d27680bbe5e382b35121f5",
         "candidates": {
           "legacy": {
             "actual": 40.0,
@@ -41045,7 +41045,7 @@
       },
       {
         "gw": 15,
-        "signature": "6b14249a9c6c400bd5e1cd436f3ac2c216a1c14625466be85cbe96c464e46ba2",
+        "signature": "4b89bcb2d0d8db3dc80fe114e071e4908b9654f33344bd4147b3807f5fd695b3",
         "candidates": {
           "legacy": {
             "actual": 38.0,
@@ -41063,7 +41063,7 @@
       },
       {
         "gw": 16,
-        "signature": "6ea5f7bfcc0a95139d75e74e5108a9b975c4f547c8502326cf1a87eb5e8ce1e2",
+        "signature": "fea47a3ed574927e058b15c671a53b527c90abd5eb14ce07750a70ad95a843e1",
         "candidates": {
           "legacy": {
             "actual": 82.0,

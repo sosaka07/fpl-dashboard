@@ -59603,7 +59603,7 @@
   "captain_name": "B.Fernandes",
   "vice_captain_id": 411,
   "vice_captain_name": "Haaland",
-  "optimization_method": "shared_xp_lineup_v50_position_matchups",
+  "optimization_method": "shared_xp_lineup_v51_regular_attackers",
   "optimization_audit": {
     "candidate_pool_size": 686,
     "stage1_squad": [
@@ -59648,7 +59648,7 @@
     "performance_sacrifice_limit": 1.5,
     "primary_objective_basis": "displayed_xi_and_captain_xp",
     "selection_preference": "bounded_recent_involvement",
-    "weekly_lineup_policy": "maximum_published_base_xp; preferences_break_exact_ties_only",
+    "weekly_lineup_policy": "published_xp_with_one_matchup_or_regular_attacker_swap",
     "close_call_policy": "within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup",
     "player_evidence_source": "utils.shared_team_optimizer.player_selection_evidence",
     "close_call_evidence": [
@@ -59699,7 +59699,7 @@
     ],
     "single_week_reserve_leader_quota": "flexible",
     "core_exception_used": false,
-    "bench_policy": "usable",
+    "bench_policy": "legacy",
     "bench_cover_reference": "legal_forecast_XI; compatible vacancies shared over three reserve slots",
     "bench_cover_weights_used": {
       "GW17": {
