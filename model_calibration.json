@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-23T07:47:40.786876+00:00",
+  "generated_at_utc": "2026-12-24T09:33:55.108761+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
@@ -40122,7 +40122,7 @@
     "skipped": [
       1
     ],
-    "generated_at_utc": "2026-12-23T07:47:53.041630+00:00",
+    "generated_at_utc": "2026-12-24T09:34:06.878884+00:00",
     "joint_goal_event_formula": "P(play)*(1-exp(-player_xG/P(play))-(player_xG/P(play))*exp(-team_xG))",
     "joint_goal_adjustment": "clip(balanced_bonus + 2*P(player_goal_and_team_2plus) - 1, -1, 1); decision preference only",
     "evidence": "Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.",
