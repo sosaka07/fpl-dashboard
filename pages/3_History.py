@@ -18,7 +18,7 @@ import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.ui import load_css, render_mobile_bottom_dock, render_page_logo, render_neo_table
-from utils.fixture_confidence import fixture_confidence, percent
+from utils.fixture_confidence import fixture_confidence, history_outcome_display, percent
 
 
 st.set_page_config(
@@ -2387,13 +2387,16 @@ if fixture_history:
         # [KEYWORD: FIXTURE_CONFIDENCE_HISTORY] Audit the saved 1X2 opinion
         # separately from the representative scoreline; never rescore archives.
         confidence = fixture_confidence(pred, home, away, actual)
+        displayed_outcome, displayed_probability = history_outcome_display(
+            pred, confidence, home, away
+        )
         outcome_audits.append(confidence)
         rows.append({
             "Fixture": f"{home} vs {away}",
-            "Most-likely outcome": confidence['label'],
-            "Outcome probability": percent(confidence['probability']),
+            "Outcome summary": displayed_outcome,
+            "Outcome probability": percent(displayed_probability),
             "Actual outcome": confidence['actual_label'],
-            "1X2 correct": ('✅' if confidence['correct'] is True else
+            "Top 1X2 correct": ('✅' if confidence['correct'] is True else
                             '❌' if confidence['correct'] is False else '—'),
             "Probability of actual outcome": percent(confidence['actual_probability']),
             "Predicted score": pred_score,
@@ -2449,8 +2452,9 @@ if fixture_history:
                       help='Lower is better. Scores all three saved probabilities against the final result; averaged over home/draw/away.')
 
     st.caption(
-        'Outcome probability is the saved chance of the most-likely home win, draw or away win. '
-        '1X2 correct checks that outcome; Exact checks the precise score. '
+        'When the predicted score is a draw and a win leads the 1X2 forecast, the outcome summary '
+        'shows the win or draw and adds their saved probabilities. '
+        'Top 1X2 correct checks the single most likely result. Exact checks the precise score. '
         'Probability of actual outcome shows how much probability the model assigned to what happened. '
         'Missing historical probabilities stay unavailable; pending matches are not scored.'
     )

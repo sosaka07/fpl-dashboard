@@ -1,6 +1,8 @@
 import unittest
 
-from utils.fixture_confidence import fixture_confidence, most_likely_exact_score, percent
+from utils.fixture_confidence import (
+    fixture_confidence, history_outcome_display, most_likely_exact_score, percent,
+)
 
 
 class FixtureConfidenceTests(unittest.TestCase):
@@ -25,6 +27,20 @@ class FixtureConfidenceTests(unittest.TestCase):
         self.assertEqual(result['other'], 52)
         self.assertIsNone(result['correct'])
         self.assertIsNone(result['brier'])
+
+    def test_history_draw_summary_uses_saved_combined_probability(self):
+        cases = (
+            (self.prediction(39.23, 32.53, 28.24), ('Home win or draw', '71.8%')),
+            (self.prediction(25, 30, 45), ('Away win or draw', '75.0%')),
+            (self.prediction(25, 50, 25), ('Draw', '50.0%')),
+            (dict(self.prediction(), final_predicted_score='2-1'), ('Home win', '48.0%')),
+            (self.prediction(None, 30, 20), ('Unavailable', '—')),
+        )
+        for prediction, expected in cases:
+            with self.subTest(prediction=prediction):
+                confidence = fixture_confidence(prediction, 'Home', 'Away')
+                label, probability = history_outcome_display(prediction, confidence, 'Home', 'Away')
+                self.assertEqual((label, percent(probability)), expected)
 
     def test_draw_actual_scores_the_saved_distribution(self):
         source = self.prediction()
