@@ -10,6 +10,7 @@ import os
 import unicodedata
 import html
 from collections import Counter
+from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
@@ -19,6 +20,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.ui import load_css, render_mobile_bottom_dock, render_page_logo, render_neo_table
 from utils.fixture_confidence import fixture_confidence, history_outcome_display, percent
+from utils.prediction_archive import utc_time
 
 
 st.set_page_config(
@@ -1240,6 +1242,31 @@ def gameweek_is_complete(gw, fixture_history):
     return total > 0 and done == total
 
 
+def current_history_gameweek(fixture_history, actual_gws, now):
+    """Use the latest Gameweek that has started, even if results are pending."""
+    started = set(actual_gws)
+    for key, records in fixture_history.items():
+        if not str(key).isdigit() or not isinstance(records, dict):
+            continue
+        for record in records.values():
+            if not isinstance(record, dict):
+                continue
+            kickoff = utc_time((record.get("actual") or {}).get("kickoff_time"))
+            if kickoff is None:
+                kickoff = utc_time(latest_fixture_prediction(record).get("kickoff_time"))
+            if kickoff is not None and kickoff <= now:
+                started.add(int(key))
+                break
+    return max(started, default=None)
+
+
+def history_gameweek_index(gameweeks, current_gw):
+    """Prefer the current week or the closest earlier week with an archive."""
+    if current_gw is None:
+        return 0
+    return max((i for i, gw in enumerate(gameweeks) if gw <= current_gw), default=0)
+
+
 def choose_history_snapshot(container, completed):
     """Show the frozen, actually displayed pre-deadline XI when available.
 
@@ -1465,6 +1492,7 @@ pred_gws = {int(k) for k in pred_history.keys() if str(k).isdigit()}
 player_pred_gws = {int(k) for k in player_pred_history.keys() if str(k).isdigit()}
 actual_gws = {int(k) for k in actual_history.keys() if str(k).isdigit()}
 all_gws = sorted(pred_gws | player_pred_gws | actual_gws)
+current_gw = current_history_gameweek(fixture_history, actual_gws, datetime.now(timezone.utc))
 
 # History should stop at the latest genuinely relevant Gameweek.  Team/player
 # archives can contain future test snapshots (for example GW13), which should
@@ -1472,9 +1500,8 @@ all_gws = sorted(pred_gws | player_pred_gws | actual_gws)
 # Once actual results exist, the only unfinished Gameweek we expose is the
 # immediate next one.  This preserves the normal completed-GW history while
 # still allowing the current/upcoming GW to be audited live.
-if actual_gws:
-    latest_relevant_gw = max(actual_gws) + 1
-    all_gws = [gw for gw in all_gws if gw <= latest_relevant_gw]
+if current_gw is not None:
+    all_gws = [gw for gw in all_gws if gw <= current_gw + 1]
 
 if not all_gws:
     st.info(
@@ -1487,7 +1514,9 @@ if not all_gws:
 selected_gw = st.selectbox(
     "Gameweek",
     all_gws,
-    index=len(all_gws)-1,
+    index=(history_gameweek_index(all_gws, current_gw)
+           if history_view == 'Gameweek History' else len(all_gws) - 1),
+    key=("player_history_gw" if history_view == 'Gameweek History' else "captaincy_history_gw"),
     format_func=lambda x: f"Gameweek {x}",
 )
 
@@ -2279,7 +2308,7 @@ if fixture_history:
     fixture_gw = st.selectbox(
         "Fixture history Gameweek",
         fixture_gws,
-        index=len(fixture_gws) - 1,
+        index=history_gameweek_index(fixture_gws, current_gw),
         format_func=lambda x: f"Gameweek {x}",
         key="fixture_history_gw",
     )
@@ -2394,23 +2423,20 @@ if fixture_history:
         rows.append({
             "Fixture": f"{home} vs {away}",
             "Outcome summary": displayed_outcome,
-            "Outcome probability": percent(displayed_probability),
-            "Actual outcome": confidence['actual_label'],
-            "Top 1X2 correct": ('✅' if confidence['correct'] is True else
-                            '❌' if confidence['correct'] is False else '—'),
-            "Probability of actual outcome": percent(confidence['actual_probability']),
             "Predicted score": pred_score,
             "Actual score": actual_score,
-            "Pred xG": pred_xg_display,
-            "Exact score %": optional(pred.get("final_confidence")),
-            "H win %": optional(pred.get("home_win_prob")),
-            "Draw %": optional(pred.get("draw_prob")),
-            "A win %": optional(pred.get("away_win_prob")),
             "Exact": "✅" if exact is True else ("❌" if exact is False else "—"),
             "Scoreline outcome": (
                 "✅" if outcome_correct is True
                 else ("❌" if outcome_correct is False else "—")
             ),
+            "Outcome probability": percent(displayed_probability),
+            "Probability of actual outcome": percent(confidence['actual_probability']),
+            "Pred xG": pred_xg_display,
+            "Exact score %": optional(pred.get("final_confidence")),
+            "H win %": optional(pred.get("home_win_prob")),
+            "Draw %": optional(pred.get("draw_prob")),
+            "A win %": optional(pred.get("away_win_prob")),
             "Total-goal error": total_err if total_err is not None else "—",
             "Goal-diff error": diff_err if diff_err is not None else "—",
             "Prediction source": pred_source,
@@ -2454,7 +2480,8 @@ if fixture_history:
     st.caption(
         'When the predicted score is a draw and a win leads the 1X2 forecast, the outcome summary '
         'shows the win or draw and adds their saved probabilities. '
-        'Top 1X2 correct checks the single most likely result. Exact checks the precise score. '
+        'Exact checks the precise score. Scoreline outcome checks whether that score correctly '
+        'called a home win, draw or away win. '
         'Probability of actual outcome shows how much probability the model assigned to what happened. '
         'Missing historical probabilities stay unavailable; pending matches are not scored.'
     )
