@@ -1514,8 +1514,7 @@ if not all_gws:
 selected_gw = st.selectbox(
     "Gameweek",
     all_gws,
-    index=(history_gameweek_index(all_gws, current_gw)
-           if history_view == 'Gameweek History' else len(all_gws) - 1),
+    index=history_gameweek_index(all_gws, current_gw),
     key=("player_history_gw" if history_view == 'Gameweek History' else "captaincy_history_gw"),
     format_func=lambda x: f"Gameweek {x}",
 )

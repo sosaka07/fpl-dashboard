@@ -345,7 +345,7 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
     # Effects: read-only structural checks; no mutation of predictions or gates.
     # This selector may LEGITIMATELY differ from both legacy conditioned-engine
     # leaders. Do not suppress other score-family or probability checks.
-    elif method in ('validated_two_season_joint_mode', 'rounded_grid_xg_v1', 'recent_chance_score_v1') or (
+    elif method in ('validated_two_season_joint_mode', 'rounded_grid_xg_v1', 'recent_chance_score_v1', 'conditioned_chance_score_v1') or (
         (row.get('fixture_market_reference') or {}).get('status') == 'fitted'
     ):
         # [KEYWORD: JOINT_SCORE_MODEL_AUDIT] Independently reconstruct the grid,
@@ -354,7 +354,9 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
         from models.fixture_availability import rate_modifiers
         from models.fixture_market_reference import blend_reference, market_reference
         from models.fixture_score_calibration import SCORE_SELECTION, VERSION, apply_score_bands
-        from models.fixture_score_calibration import CHANCE_SELECTION, chance_history, recent_chances
+        from models.fixture_score_calibration import (CHANCE_SELECTION, COMPONENT_VERSION,
+            chance_history, recent_chances, improves, selection_method, venue_evidence, venue_grid)
+        from utils.prediction_archive import utc_time
         import numpy as np
         try:
             grid = np.asarray(row.get('fixture_joint_score_grid'),dtype=float)
@@ -400,7 +402,40 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
             selection = row.get('fixture_score_selection','outcome_conditioned')
             expected_selection = joint_model.get('score_selection','outcome_conditioned')
             context = None
-            if selection in (SCORE_SELECTION, CHANCE_SELECTION):
+            policy = row.get('fixture_score_band_policy') or {}
+            if policy.get('version') == COMPONENT_VERSION:
+                flags = policy['components']
+                if (policy['holdout_fixtures'] < 60 or len(policy['holdout_gameweeks']) != 6
+                        or not max(policy['holdout_gameweeks']) <= policy['training_through_gw'] < int(row['event'])
+                        or policy['active'] != any(flags.values())
+                        or flags['bands'] != bool(policy['factors'])):
+                    raise ValueError('Invalid component validation')
+                if policy['active'] and not improves(policy['validation']['candidate'], policy['validation']['baseline']):
+                    raise ValueError('Selected components did not pass validation')
+                if not np.allclose(row['fixture_pre_score_calibration_grid'], expected, atol=1e-10, rtol=0):
+                    raise ValueError('Invalid component control grid')
+                if flags['bands']:
+                    expected = apply_score_bands(expected, policy['factors'])
+                    unadjusted = apply_score_bands(unadjusted, policy['factors'])
+                if flags['venue'] or flags['form']:
+                    from models.fixture_strength import load_matches
+                    if prior_matches is None:
+                        prior_matches = load_matches(before_gw=int(row['event']))
+                    args = (int(row['event']), utc_time(row['fixture_venue_cutoff']), row['home_team'], row['away_team'])
+                    if flags['venue']:
+                        evidence = venue_evidence(prior_matches, *args)
+                        if evidence != row['fixture_venue_evidence']:
+                            raise ValueError('Venue evidence mismatch')
+                        expected = venue_grid(expected, evidence)
+                        unadjusted = venue_grid(unadjusted, evidence)
+                    if flags['form']:
+                        if chances is None:
+                            chances = chance_history('.', prior_matches)
+                        context = recent_chances(chances, *args)
+                        if context != row.get('fixture_chance_context'):
+                            raise ValueError('Recent chance evidence mismatch')
+                expected_selection = selection_method(policy, expected_selection, context)
+            elif selection in (SCORE_SELECTION, CHANCE_SELECTION):
                 policy = row.get('fixture_score_band_policy') or {}
                 if (policy.get('version') != VERSION or policy.get('active') is not True
                         or not 0 < policy.get('training_through_gw', 99) < int(row['event'])
@@ -706,7 +741,7 @@ def main() -> int:
         joint_models = {int(r['event']):runtime_model(int(r['event']),path.parent) for r in data}
     prior_matches = None
     chances = None
-    if any(r.get('fixture_venue_evidence') for r in data):
+    if any(r.get('fixture_venue_evidence') or r.get('fixture_chance_context') for r in data):
         from models.fixture_strength import load_matches
         prior_matches = load_matches(path.parent, before_gw=max(int(r['event']) for r in data))
         from models.fixture_score_calibration import chance_history

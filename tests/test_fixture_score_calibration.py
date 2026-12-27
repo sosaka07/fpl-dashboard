@@ -5,11 +5,40 @@ import numpy as np
 
 from models.fixture_score_calibration import SCORE_SELECTION, apply_score_bands, score_bands
 from models.fixture_strength import score_grid, summarize
-from models.fixture_score_calibration import venue_grid, venue_evidence, validate_venue
-from models.fixture_score_calibration import CHANCE_SELECTION, recent_chances
+from models.fixture_score_calibration import venue_grid, venue_evidence, validate_components
+from models.fixture_score_calibration import (
+    CHANCE_SELECTION, FORM_SELECTION, recent_chances, selection_method, improves,
+)
 
 
 class FixtureScoreCalibrationTests(unittest.TestCase):
+    def test_form_does_not_require_rounding_venue_or_bands(self):
+        policy = dict(components=dict(form=True, rounding=False, venue=False, bands=False))
+        context = [[2., .8], [1., 2.]]
+        method = selection_method(policy, 'outcome_conditioned', context)
+        self.assertEqual(method, FORM_SELECTION)
+        self.assertEqual(selection_method(policy, 'outcome_conditioned', None), 'outcome_conditioned')
+        grid = score_grid(2.2, 1.1)
+        control = summarize(grid)
+        self.assertEqual(control['score'], [2, 1])
+        result = summarize(grid, score_selection=method, chance_context=context)
+        self.assertEqual(result['score'], [3, 0])
+        self.assertEqual(result['top_scores'][0]['score'], '3-0')
+        for field in ('home_xg', 'away_xg', 'home_cs', 'away_cs', 'probs'):
+            self.assertEqual(result[field], control[field])
+        grid = score_grid(1.32, 1.12)
+        self.assertEqual(summarize(grid, score_selection=method, chance_context=context)['score'],
+                         summarize(grid)['score'])
+
+    def test_more_exacts_cannot_hide_regressions(self):
+        baseline = dict(exact=6, outcomes=29, recent_exact=3, recent_outcomes=17,
+                        clean_hits=9, clean_calls=31, xg_error=31., score_loss=175., outcome_loss=62.)
+        better = dict(baseline, exact=8, clean_hits=10, clean_calls=32)
+        self.assertTrue(improves(better, baseline))
+        for field, value in [('xg_error', 32.), ('outcomes', 28), ('clean_hits', 8),
+                             ('clean_calls', 40), ('recent_outcomes', 16), ('score_loss', 176.)]:
+            self.assertFalse(improves({**better, field: value}, baseline))
+
     def test_recent_chance_selection_preserves_grid_and_outcome(self):
         grid = score_grid(1.9, 1.1)
         for context, score in [([[2., .8], [1., 2.]], [3, 0]),
@@ -58,10 +87,20 @@ class FixtureScoreCalibrationTests(unittest.TestCase):
 
     def test_no_activation_for_equal_results(self):
         cutoff = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
-        grid = score_grid(1.5, 1.4)
+        grid = score_grid(2.1, 1.2)
         rows = [(w, cutoff, grid, (1, 1), (2, 1), cutoff, 'Everton', 'Leeds')
                 for w in range(1, 7) for _ in range(10)]
-        self.assertFalse(validate_venue(rows, list(range(1, 7)), [])['active'])
+        self.assertFalse(validate_components(rows, list(range(1, 7)), [], [])['active'])
+
+    def test_form_can_qualify_by_itself(self):
+        from unittest.mock import patch
+        cutoff = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
+        grid = score_grid(2.2, 1.1)
+        rows = [(w, cutoff, grid, (3, 0), (2, 1), cutoff, 'Everton', 'Leeds')
+                for w in range(1, 7) for _ in range(10)]
+        with patch('models.fixture_score_calibration.recent_chances', return_value=[[2., .8], [1., 2.]]):
+            policy = validate_components(rows, list(range(1, 7)), [], [])
+        self.assertEqual(policy['components'], dict(bands=False, venue=False, rounding=False, form=True))
 
     def test_bands_cover_draws_and_wide_results_without_losing_mass(self):
         grid = score_grid(1.6, 1.4)

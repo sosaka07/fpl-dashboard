@@ -145,94 +145,98 @@ def archived_score_grids(root, target_gw, cutoff):
     return rows
 
 
-def score_band_policy(root, target_gw, cutoff, matches=None, chances=None):
-    """Test fixed settings on three later weeks, each fit using earlier results."""
-    from models.fixture_strength import summarize
+COMPONENT_VERSION = 'fixture_components_v2'
+FORM_SELECTION = 'conditioned_chance_score_v1'
+COMPONENTS = ('bands', 'venue', 'rounding', 'form')
 
+
+def selection_method(policy, default, context):
+    flags = policy['components']
+    if flags['form'] and context is not None:
+        return CHANCE_SELECTION if flags['rounding'] else FORM_SELECTION
+    return SCORE_SELECTION if flags['rounding'] else default
+
+
+def improves(candidate, control):
+    """Require more exact scores without buying them with worse forecasts."""
+    return (candidate['exact'] > control['exact']
+            and all(candidate[k] >= control[k] for k in
+                    ('outcomes', 'recent_exact', 'recent_outcomes', 'clean_hits'))
+            and candidate['clean_hits'] * control['clean_calls'] >=
+                control['clean_hits'] * candidate['clean_calls']
+            and all(candidate[k] <= control[k] + 1e-9 for k in
+                    ('xg_error', 'score_loss', 'outcome_loss')))
+
+
+def score_band_policy(root, target_gw, cutoff, matches=None, chances=None):
     rows = archived_score_grids(root, int(target_gw), cutoff)
-    weeks = sorted({row[0] for row in rows if sum(r[0] == row[0] for r in rows) >= 10})
+    weeks = sorted({r[0] for r in rows if sum(x[0] == r[0] for x in rows) >= 10})
     if len(weeks) < 6:
         return None
-    holdout_weeks = weeks[-3:]
-    totals = {name: {'exact': 0, 'outcomes': 0, 'score_loss': 0., 'outcome_loss': 0.}
-              for name in ('baseline', 'candidate')}
-    count = 0
-    for gw in holdout_weeks:
-        testing = [row for row in rows if row[0] == gw]
-        first_forecast = min(row[5] for row in testing)
-        training = [row for row in rows if row[0] < gw and row[1] + timedelta(hours=3) <= first_forecast]
-        if len(training) < 30:
-            return None
-        factors = fit_score_bands(training)
-        for _, _, grid, actual, issued, *_ in testing:
-            before = summarize(grid, *actual)
-            after = summarize(apply_score_bands(grid, factors), *actual, score_selection=SCORE_SELECTION)
-            for name, stats, score in (('baseline', before, issued), ('candidate', after, after['score'])):
-                totals[name]['exact'] += tuple(score) == actual
-                totals[name]['outcomes'] += int(np.sign(score[0] - score[1]) == np.sign(actual[0] - actual[1]))
-                totals[name]['score_loss'] += stats['score_log_loss']
-                totals[name]['outcome_loss'] += stats['log_loss']
-            count += 1
-    before, after = totals['baseline'], totals['candidate']
-    passed = (after['exact'] > before['exact'] and after['outcomes'] >= before['outcomes']
-              and after['score_loss'] < before['score_loss'] and after['outcome_loss'] <= before['outcome_loss'])
-    policy = {'version': VERSION, 'active': passed, 'training_through_gw': max(row[0] for row in rows),
-            'holdout_gameweeks': holdout_weeks, 'holdout_fixtures': count,
-            'validation': totals, 'factors': fit_score_bands(rows) if passed else None}
-    if passed and matches is not None:
-        policy['venue'] = validate_venue(rows, weeks[-6:], matches, chances)
+    policy = validate_components(rows, weeks[-6:], matches or [], chances or [])
+    policy['training_through_gw'] = max(r[0] for r in rows)
+    policy['factors'] = fit_score_bands(rows) if policy['components']['bands'] else None
     return policy
 
 
-def validate_venue(rows, weeks, matches, chances=None):
-    """Compare paired forecasts. The first weeks may lack enough data for bands."""
+def validate_components(rows, weeks, matches, chances):
+    """Replay every subset on the same games. A disabled band fit cannot veto form."""
     from models.fixture_strength import summarize
 
-    totals = {k: dict(exact=0, outcomes=0, score_loss=0., outcome_loss=0.,
-                      recent_exact=0, recent_outcomes=0) for k in ('control', 'venue')}
-    count = 0
-    trial = dict(eligible=0, changed=0, exact=0, recent_exact=0, clean_calls=0,
-                 clean_hits=0, high_calls=0, high_hits=0)
+    totals = [dict(exact=0, outcomes=0, recent_exact=0, recent_outcomes=0,
+                   clean_hits=0, clean_calls=0, xg_error=0., score_loss=0., outcome_loss=0.)
+              for _ in range(16)]
+    targets = {(m['gw'], m['home'], m['away']): (m['hg'], m['ag'])
+               for m in chances if m.get('has_xg')}
+    count = known = contexts = band_games = 0
     for gw in weeks:
         testing = [r for r in rows if r[0] == gw]
         first = min(r[5] for r in testing)
         prior = [r for r in rows if r[0] < gw and r[1] + timedelta(hours=3) <= first]
         factors = fit_score_bands(prior) if len(prior) >= 30 else None
         for _, _, grid, actual, _, saved, home, away in testing:
-            if factors is not None:
-                grid = apply_score_bands(grid, factors)
+            target = targets.get((gw, normalize_team_name(home), normalize_team_name(away)))
             evidence = venue_evidence(matches, gw, saved, home, away)
-            for key, candidate in [('control', grid), ('venue', venue_grid(grid, evidence))]:
-                stats = summarize(candidate, *actual, score_selection=SCORE_SELECTION)
-                h, a = stats['score']
-                hit = int(np.sign(h-a) == np.sign(actual[0]-actual[1]))
-                entry = totals[key]
-                entry['exact'] += stats['exact']
-                entry['outcomes'] += hit
-                if gw in weeks[-3:]:
-                    entry['recent_exact'] += stats['exact']
-                    entry['recent_outcomes'] += hit
-                entry['score_loss'] += stats['score_log_loss']
-                entry['outcome_loss'] += stats['log_loss']
-                if key == 'venue' and chances:
-                    context = recent_chances(chances, gw, saved, home, away)
-                    pick = chance_score(candidate, (h, a), context)
-                    trial['eligible'] += int(context is not None)
-                    trial['changed'] += int(pick != (h, a))
-                    trial['exact'] += int(pick == actual)
-                    trial['recent_exact'] += int(gw in weeks[-3:] and pick == actual)
-                    for i, goal in enumerate(pick):
-                        if goal == (h, a)[i]:
-                            continue
-                        kind = 'clean' if goal == 0 else 'high'
-                        trial[kind + '_calls'] += 1
-                        trial[kind + '_hits'] += int(actual[i] == 0 if goal == 0 else actual[i] >= 3)
+            context = recent_chances(chances, gw, saved, home, away)
             count += 1
-    old, new = totals['control'], totals['venue']
-    passed = (count >= 60 and new['exact'] > old['exact'] and new['outcomes'] > old['outcomes']
-              and all(new[k] >= old[k] for k in ('recent_exact', 'recent_outcomes'))
-              and all(new[k] <= old[k] for k in ('score_loss', 'outcome_loss')))
-    trial['active'] = (passed and trial['eligible'] >= 50 and trial['exact'] > new['exact']
-                       and trial['recent_exact'] >= new['recent_exact'])
-    return dict(version=VENUE_VERSION, active=passed, weeks=weeks, fixtures=count, validation=totals,
-                chance_selection=trial)
+            known += int(target is not None)
+            contexts += int(context is not None)
+            band_games += int(factors is not None)
+            bands = apply_score_bands(grid, factors) if factors else grid
+            grids = (grid, bands, venue_grid(grid, evidence), venue_grid(bands, evidence))
+            for i, candidate in enumerate(grids):
+                for rounded in (0, 4):
+                    stats = summarize(candidate, *actual, score_selection=(
+                        SCORE_SELECTION if rounded else 'outcome_conditioned'))
+                    base = tuple(stats['score'])
+                    for form in (0, 8):
+                        entry = totals[i + rounded + form]
+                        pick = chance_score(candidate, base, context) if form else base
+                        hit = int(np.sign(pick[0]-pick[1]) == np.sign(actual[0]-actual[1]))
+                        entry['exact'] += int(pick == actual)
+                        entry['outcomes'] += hit
+                        entry['clean_calls'] += pick.count(0)
+                        entry['clean_hits'] += sum(u == v == 0 for u, v in zip(pick, actual))
+                        if gw in weeks[-3:]:
+                            entry['recent_exact'] += int(pick == actual)
+                            entry['recent_outcomes'] += hit
+                        if target is not None:
+                            entry['xg_error'] += (abs(stats['home_xg']-target[0])
+                                                  + abs(stats['away_xg']-target[1])) / 2
+                        entry['score_loss'] += stats['score_log_loss']
+                        entry['outcome_loss'] += stats['log_loss']
+    eligible = [0]
+    for mask, candidate in enumerate(totals):
+        if count < 60 or not improves(candidate, totals[0]):
+            continue
+        if (mask & 3 and known != count) or (mask & 1 and band_games < 30) or (mask & 8 and contexts < 50):
+            continue
+        # Each enabled component must add value in the selected combination.
+        if all(improves(candidate, totals[mask ^ bit]) for bit in (1, 2, 4, 8) if mask & bit):
+            eligible.append(mask)
+    best = max(eligible, key=lambda i: (totals[i]['exact'], totals[i]['outcomes'], -i.bit_count()))
+    flags = {name: bool(best & (1 << i)) for i, name in enumerate(COMPONENTS)}
+    return dict(version=COMPONENT_VERSION, active=bool(best), components=flags,
+                holdout_gameweeks=weeks, holdout_fixtures=count, xg_fixtures=known,
+                form_fixtures=contexts, band_fixtures=band_games,
+                validation=dict(baseline=totals[0], candidate=totals[best]))

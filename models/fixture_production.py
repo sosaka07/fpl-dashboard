@@ -10,7 +10,7 @@ from models.fixture_outcomes import market_evidence_freshness
 from models.fixture_market_reference import blend_reference, market_reference
 from models.fixture_score_calibration import SCORE_SELECTION, apply_score_bands, score_band_policy
 from models.fixture_score_calibration import venue_evidence, venue_grid
-from models.fixture_score_calibration import CHANCE_SELECTION, chance_history, recent_chances
+from models.fixture_score_calibration import CHANCE_SELECTION, FORM_SELECTION, chance_history, recent_chances, selection_method
 from utils.prediction_archive import utc_time
 
 MODEL_FILE = 'fixture_strength_model.json'
@@ -173,28 +173,29 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
             reference['freshness'] = reference_freshness
         row['fixture_market_reference'] = reference
         score_selection=model.get('score_selection','outcome_conditioned')
-        if score_factors is not None:
+        if score_policy:
+            flags = score_policy['components']
             row['fixture_score_band_policy'] = score_policy
             row['fixture_pre_score_calibration_grid'] = grid.tolist()
             row['fixture_pre_score_calibration_score'] = '-'.join(
                 map(str, summarize(grid, score_selection=score_selection)['score'])
             )
-            grid = apply_score_bands(grid, score_factors)
-            score_selection = SCORE_SELECTION
-            if score_policy.get('venue', {}).get('active'):
+            if score_factors is not None:
+                grid = apply_score_bands(grid, score_factors)
+            if flags['venue'] or flags['form']:
+                row['fixture_venue_cutoff'] = forecast_cutoff.isoformat()
+            if flags['form']:
+                context = recent_chances(chances, int(target_gw), forecast_cutoff,
+                                         row['home_team'], row['away_team'])
+                row['fixture_chance_context'] = context
+            score_selection = selection_method(score_policy, score_selection, context)
+            if flags['venue']:
                 venue = venue_evidence(prior_matches, int(target_gw), forecast_cutoff,
                                        row['home_team'], row['away_team'])
                 row['fixture_venue_evidence'] = venue
-                row['fixture_venue_cutoff'] = forecast_cutoff.isoformat()
                 row['fixture_pre_venue_score'] = '-'.join(map(str, summarize(
-                    grid, score_selection=SCORE_SELECTION)['score']))
+                    grid, score_selection=score_selection, chance_context=context)['score']))
                 grid = venue_grid(grid, venue)
-                if score_policy['venue']['chance_selection']['active']:
-                    context = recent_chances(chances, int(target_gw), forecast_cutoff,
-                                             row['home_team'], row['away_team'])
-                    if context is not None:
-                        row['fixture_chance_context'] = context
-                        score_selection = CHANCE_SELECTION
         stats=summarize(grid,score_selection=score_selection,chance_context=context)
         # [KEYWORD: SHADOW_DOES_NOT_SET_PREDICTIONS] Stored for future paired
         # scoring only. All published fields below still use `grid` and `stats`.
@@ -280,8 +281,8 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
             )
         if score_factors is not None:
             baseline_grid = apply_score_bands(baseline_grid, score_factors)
-            if venue is not None:
-                baseline_grid = venue_grid(baseline_grid, venue)
+        if venue is not None:
+            baseline_grid = venue_grid(baseline_grid, venue)
         row['fixture_availability_baseline'] = (
             {**summarize(baseline_grid),'joint_score_grid':baseline_grid.tolist()}
             if availability is not None else None)
@@ -385,17 +386,16 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
             )
         if score_selection=='joint_modal_draw_v1':
             row['key_factor'] += ' Exact-score selection allows the highest-probability draw cell; aggregate H/D/A probabilities remain separate.'
+        if score_factors is not None:
+            row['key_factor'] += ' Draw and goal-total probabilities use prior results.'
+        if venue is not None:
+            row['key_factor'] += f" Venue adjustment uses {venue['matches']} prior matches."
         if score_selection in (SCORE_SELECTION, CHANCE_SELECTION):
-            row['representative_reason'] = 'Representative score from rounded calibrated expected goals.'
-            row['key_factor'] += ' Draw and goal-total bands learn from prior results. The score uses rounded calibrated expected goals.'
-            if score_selection == CHANCE_SELECTION:
-                row['representative_reason'] = 'Calibrated goals with a five-match xG and xGC check for clean sheets and three-goal performances.'
-                row['key_factor'] += ' Close wins are checked against recent xG, opponent xGC and the grid probabilities of scoring zero or at least three.'
-            if venue is not None:
-                row['key_factor'] += (
-                    f" The grid includes {venue['matches']} prior matches this season "
-                    "with the home team at home or the away team away."
-                )
+            row['representative_reason'] = 'Representative score from rounded expected goals.'
+            row['key_factor'] += ' The score uses rounded expected goals.'
+        if score_selection in (FORM_SELECTION, CHANCE_SELECTION):
+            row['representative_reason'] = 'Close wins are checked against five matches of xG and xGC.'
+            row['key_factor'] += ' Recent xG and xGC inform clean-sheet and three-goal calls.'
         if model.get('outcome_tiebreaker'):
             row['key_factor'] += ' Experimental outcome learner receives up to 25% weight only inside a five-percentage-point outcome tie, with a three-point probability-shift cap; prospective accuracy unproven.'
         if model.get('dynamic_fixture_learning'):
