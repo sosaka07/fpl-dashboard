@@ -19,7 +19,7 @@ import requests
 from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csr_matrix, vstack as sparse_vstack
 from utils.ui import load_css, render_mobile_bottom_dock, render_page_logo, render_neo_table
-from utils.fixture_confidence import fixture_confidence, history_outcome_display, percent
+from utils.fixture_confidence import fixture_confidence, history_outcome_result, percent
 from utils.prediction_archive import utc_time
 
 
@@ -2325,6 +2325,7 @@ if fixture_history:
     rows = []
     exact_hits = 0
     outcome_hits = 0
+    graded_outcomes = 0
     completed = 0
     total_goal_abs_error = []
     goal_diff_abs_error = []
@@ -2375,7 +2376,6 @@ if fixture_history:
         actual_score = str(actual.get("score", "Pending")) if actual else "Pending"
 
         exact = None
-        outcome_correct = None
         total_err = None
         diff_err = None
 
@@ -2387,16 +2387,11 @@ if fixture_history:
 
                 exact = (ph == ah and pa == aa)
 
-                def _outcome(h, a):
-                    return "H" if h > a else ("A" if h < a else "D")
-
-                outcome_correct = _outcome(ph, pa) == _outcome(ah, aa)
                 total_err = abs((ph + pa) - (ah + aa))
                 diff_err = abs((ph - pa) - (ah - aa))
 
                 completed += 1
                 exact_hits += int(exact)
-                outcome_hits += int(outcome_correct)
                 total_goal_abs_error.append(total_err)
                 goal_diff_abs_error.append(diff_err)
             except Exception:
@@ -2416,17 +2411,20 @@ if fixture_history:
         # [KEYWORD: FIXTURE_CONFIDENCE_HISTORY] Audit the saved 1X2 opinion
         # separately from the representative scoreline; never rescore archives.
         confidence = fixture_confidence(pred, home, away, actual)
-        displayed_outcome, displayed_probability = history_outcome_display(
+        displayed_outcome, displayed_probability, outcome_correct = history_outcome_result(
             pred, confidence, home, away
         )
+        if outcome_correct is not None:
+            graded_outcomes += 1
+            outcome_hits += int(outcome_correct)
         outcome_audits.append(confidence)
         rows.append({
             "Fixture": f"{home} vs {away}",
-            "Outcome summary": displayed_outcome,
+            "Predicted outcome": displayed_outcome,
             "Predicted score": pred_score,
             "Actual score": actual_score,
             "Exact": "✅" if exact is True else ("❌" if exact is False else "—"),
-            "Scoreline outcome": (
+            "Outcome correct": (
                 "✅" if outcome_correct is True
                 else ("❌" if outcome_correct is False else "—")
             ),
@@ -2451,9 +2449,9 @@ if fixture_history:
             delta_color="off",
         )
         c2.metric(
-            "Scoreline outcome accuracy",
-            f"{100.0 * outcome_hits / completed:.1f}%",
-            delta=f"{outcome_hits}/{completed}",
+            "Predicted outcome accuracy",
+            f"{100.0 * outcome_hits / graded_outcomes:.1f}%" if graded_outcomes else "—",
+            delta=f"{outcome_hits}/{graded_outcomes}" if graded_outcomes else None,
             delta_color="off",
         )
         c3.metric(
@@ -2471,19 +2469,17 @@ if fixture_history:
         w1, w2 = st.columns(2)
         if audited:
             hits = sum(item['correct'] for item in audited)
-            w1.metric('Most-likely outcome accuracy', f'{100 * hits / len(audited):.1f}%',
+            w1.metric('1X2 favourite accuracy', f'{100 * hits / len(audited):.1f}%',
                       delta=f'{hits}/{len(audited)} audited fixtures', delta_color='off')
         if scored:
             w2.metric('1X2 Brier score', f'{sum(scored) / len(scored):.3f}',
                       help='Lower is better. Scores all three saved probabilities against the final result; averaged over home/draw/away.')
 
     st.caption(
-        'When the predicted score is a draw and a win leads the 1X2 forecast, the outcome summary '
-        'shows the win or draw and adds their saved probabilities. '
-        'Exact checks the precise score. Scoreline outcome checks whether that score correctly '
-        'called a home win, draw or away win. '
+        'Exact checks the score. Outcome correct counts either result for a win or draw prediction. '
+        'The probability for that prediction combines both results. The 1X2 metric grades only the single favourite. '
         'Probability of actual outcome shows how much probability the model assigned to what happened. '
-        'Missing historical probabilities stay unavailable; pending matches are not scored.'
+        'Missing historical probabilities stay unavailable. Pending matches are excluded.'
     )
     if rows:
         render_neo_table(

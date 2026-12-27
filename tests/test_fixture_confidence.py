@@ -1,7 +1,7 @@
 import unittest
 
 from utils.fixture_confidence import (
-    fixture_confidence, history_outcome_display, most_likely_exact_score, percent,
+    fixture_confidence, history_outcome_display, history_outcome_result, most_likely_exact_score, percent,
 )
 
 
@@ -41,6 +41,20 @@ class FixtureConfidenceTests(unittest.TestCase):
                 confidence = fixture_confidence(prediction, 'Home', 'Away')
                 label, probability = history_outcome_display(prediction, confidence, 'Home', 'Away')
                 self.assertEqual((label, percent(probability)), expected)
+
+    def test_history_grades_the_displayed_prediction(self):
+        for probs, score, expected in [
+            ((29.38, 27.85, 42.77), '2-2', [False, True, True, None]),
+            ((39.23, 32.53, 28.24), '1-1', [True, True, False, None]),
+            ((29.38, 27.85, 42.77), '1-2', [False, False, True, None]),
+            ((25, 50, 25), '1-1', [False, True, False, None]),
+            ((None, 30, 20), '1-1', [None]*4),
+        ]:
+            pred = dict(self.prediction(*probs), final_predicted_score=score)
+            for result, correct in zip([(2, 0), (1, 1), (1, 3), None], expected):
+                actual = result and dict(home_goals=result[0], away_goals=result[1])
+                confidence = fixture_confidence(pred, 'Home', 'Away', actual)
+                self.assertIs(history_outcome_result(pred, confidence, 'Home', 'Away')[2], correct)
 
     def test_draw_actual_scores_the_saved_distribution(self):
         source = self.prediction()

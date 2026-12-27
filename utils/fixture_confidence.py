@@ -85,11 +85,18 @@ def fixture_confidence(prediction, home, away, actual=None):
 
 
 def history_outcome_display(prediction, confidence, home, away):
-    """Include the draw in the History summary when the published score is level."""
+    return history_outcome_result(prediction, confidence, home, away)[:2]
+
+
+def history_outcome_result(prediction, confidence, home, away):
+    """Return the displayed prediction, its probability and its own result."""
     score, _ = published_fixture_score({'final_predicted_score': prediction.get('final_predicted_score')})
     label, probability = confidence['label'], confidence['probability']
     if (score is not None and score[0] == score[1]
             and label in (f'{home} win', f'{away} win') and probability is not None):
         # Both are disjoint outcomes from the validated, saved 1X2 distribution.
-        return f'{label} or draw', min(100., probability + float(prediction['draw_prob']))
-    return label, probability
+        correct = confidence['correct']
+        if correct is not None:
+            correct = correct or confidence['actual_label'] == 'Draw'
+        return f'{label} or draw', min(100., probability + float(prediction['draw_prob'])), correct
+    return label, probability, confidence['correct']
