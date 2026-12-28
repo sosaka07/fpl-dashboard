@@ -7,6 +7,55 @@ from unittest.mock import patch
 from utils.chip_transfer_plan import build_chip_transfer_plan, owned_transfer_evidence, owned_repair_package
 
 
+class PublicSquadTransferImportTests(unittest.TestCase):
+    def setUp(self):
+        import requests
+
+        tree = ast.parse(Path("pages/2_Transfers.py").read_text(encoding="utf8"))
+        names = {"normalize_fpl_entry_id", "estimate_public_free_transfers",
+                 "fetch_public_fpl_squad", "apply_transfer_fpl_squad"}
+        nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
+        self.session = {}
+        self.env = {"requests": requests, "st": SimpleNamespace(session_state=self.session),
+                    "FPL_API_BASE": "https://fantasy.premierleague.com/api", "TOTAL_GAMEWEEKS": 38}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), "fpl_import", "exec"), self.env)
+
+    def test_import_seeds_two_free_transfers_after_a_roll(self):
+        picks = {"picks": [{"element": i} for i in range(1, 16)], "entry_history": {"bank": 15}}
+        history = {
+            "current": [{"event": gw, "event_transfers": 0 if gw == 17 else 1}
+                        for gw in range(1, 18)],
+            "chips": [],
+        }
+        with patch("requests.get", side_effect=[
+            SimpleNamespace(status_code=200, json=lambda: {"started_event": 1}),
+            SimpleNamespace(status_code=404),
+            SimpleNamespace(status_code=200, json=lambda: picks),
+            SimpleNamespace(status_code=200, json=lambda: history),
+        ]):
+            imported, error = self.env["fetch_public_fpl_squad"](31729, preferred_gw=18)
+        self.assertIsNone(error)
+        self.assertEqual(imported["gameweek"], 17)
+        self.assertEqual(imported["estimated_free_transfers"], 2)
+        self.assertEqual(self.env["apply_transfer_fpl_squad"](imported, [{"id": i} for i in range(1, 16)]),
+                         (True, None))
+        self.assertEqual(self.session["_pending_transfer_starting_itb"], 1.5)
+        self.assertEqual(self.session["_pending_transfer_starting_ft"], 2)
+
+    def test_transfer_chips_preserve_the_bank_and_paid_moves_consume_it(self):
+        estimate = self.env["estimate_public_free_transfers"]
+        history = {
+            "current": [{"event": gw, "event_transfers": used, "event_transfers_cost": cost}
+                        for gw, used, cost in [(4, 0, 0), (5, 0, 0), (6, 8, 0), (7, 7, 0), (8, 3, 4)]],
+            "chips": [{"event": 6, "name": "freehit"}, {"event": 7, "name": "wildcard"}],
+        }
+        self.assertEqual(estimate(history, 7, 4), 2)
+        self.assertEqual(estimate(history, 8, 4), 1)
+        self.assertIsNone(estimate(history, 8, 1))
+        self.assertIsNone(estimate({"current": history["current"], "chips": []}, 8, 4))
+        self.assertIsNone(estimate(None, 8, 4))
+
+
 class ChipPlanTests(unittest.TestCase):
     def setUp(self):
         self.squad = [dict(id=i, element_type=pos) for i, pos in enumerate([1]*2+[2]*5+[3]*5+[4]*3)]

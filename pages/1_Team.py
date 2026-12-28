@@ -8336,7 +8336,6 @@ if squad_data:
             "start_gw": int(target_gws[0]),
             "end_gw": int(target_gws[-1]),
             "bank_m": round(handoff_bank_m, 1),
-            "starting_ft": 1,
             "auto_build_route": True,
             "source": (
                 "Team page · official FPL bank"

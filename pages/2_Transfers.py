@@ -6893,6 +6893,39 @@ def normalize_fpl_entry_id(value):
     return entry_id if entry_id > 0 else None
 
 
+def estimate_public_free_transfers(history, last_public_gw, first_gw=None):
+    """Replay 2026/27 transfer allowances through the last public deadline."""
+    if not isinstance(history, dict):
+        return None
+    weeks = history.get("current")
+    chips = history.get("chips")
+    if not isinstance(weeks, list) or not isinstance(chips, list):
+        return None
+
+    try:
+        by_week = {int(row["event"]): row for row in weeks}
+        first_gw = int(first_gw) if first_gw is not None else min(by_week)
+        unlimited = {int(chip["event"]) for chip in chips
+                     if chip["name"] in {"wildcard", "freehit"}}
+        if len(by_week) != len(weeks) or not 1 <= first_gw <= last_public_gw:
+            return None
+        if any(gw not in by_week for gw in range(first_gw, last_public_gw + 1)):
+            return None
+
+        free = 1  # No transfer usage from building the initial squad carries forward.
+        for gw in range(first_gw + 1, last_public_gw + 1):
+            if gw in unlimited:
+                continue  # Wildcard and Free Hit preserve the bank without adding one.
+            used = int(by_week[gw]["event_transfers"])
+            cost = by_week[gw].get("event_transfers_cost")
+            if used < 0 or (cost is not None and int(cost) != 4 * max(0, used - free)):
+                return None
+            free = min(5, max(0, free - used) + 1)
+        return free
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def fetch_public_fpl_squad(entry_id, preferred_gw=None):
     """Load the latest publicly published 15-player squad for an FPL Entry ID."""
     entry_id = normalize_fpl_entry_id(entry_id)
@@ -6950,12 +6983,23 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
         except (TypeError, ValueError):
             bank_m = 0.0
 
+        history = None
+        try:
+            history_response = requests.get(f"{FPL_API_BASE}/entry/{entry_id}/history/", timeout=10)
+            if history_response.status_code == 200:
+                history = history_response.json()
+        except (requests.RequestException, ValueError):
+            pass  # Public history is optional. Keep the squad import usable.
+
         return {
             "entry_id": entry_id,
             "entry_name": entry_data.get("name") or "",
             "gameweek": gw,
             "element_ids": unique_ids,
             "bank_m": bank_m,
+            "estimated_free_transfers": estimate_public_free_transfers(
+                history, gw, entry_data.get("started_event"),
+            ),
         }, None
 
     return None, (
@@ -6986,6 +7030,7 @@ def apply_transfer_fpl_squad(import_result, all_players):
         "entry_name": import_result.get("entry_name", ""),
         "gameweek": import_result.get("gameweek"),
         "bank_m": imported_bank_m,
+        "estimated_free_transfers": import_result.get("estimated_free_transfers"),
     }
     # Keep the imported official bank in a durable non-widget key. Streamlit
     # may remove widget state when navigating to another page, but this value
@@ -6994,6 +7039,8 @@ def apply_transfer_fpl_squad(import_result, all_players):
 
     # Apply on the next rerun, before the sidebar number_input is instantiated.
     st.session_state["_pending_transfer_starting_itb"] = imported_bank_m
+    if import_result.get("estimated_free_transfers") is not None:
+        st.session_state["_pending_transfer_starting_ft"] = import_result["estimated_free_transfers"]
     for pos_id in [1, 2, 3, 4]:
         st.session_state.pop(f"transfer_team_pos_{pos_id}", None)
     return True, None
@@ -7141,9 +7188,8 @@ if team_import_payload and imported_team_players:
         )
         st.session_state["transfer_starting_itb"] = handoff_bank_m
         st.session_state["persisted_transfer_starting_itb"] = handoff_bank_m
-        st.session_state["transfer_starting_ft"] = int(
-            team_import_payload.get("starting_ft", 1) or 1
-        )
+        if team_import_payload.get("starting_ft") is not None:
+            st.session_state["transfer_starting_ft"] = int(team_import_payload["starting_ft"])
 
 # If an FPL-ID import just loaded, sync its official bank value before the
 # sidebar widget is instantiated. This keeps manual Transfers and imported
@@ -7154,6 +7200,11 @@ if "_pending_transfer_starting_itb" in st.session_state:
     )
     st.session_state["transfer_starting_itb"] = imported_itb
     st.session_state["persisted_transfer_starting_itb"] = imported_itb
+
+if "_pending_transfer_starting_ft" in st.session_state:
+    st.session_state["transfer_starting_ft"] = st.session_state.pop("_pending_transfer_starting_ft")
+elif "transfer_starting_ft" not in st.session_state and "persisted_transfer_starting_ft" in st.session_state:
+    st.session_state["transfer_starting_ft"] = st.session_state["persisted_transfer_starting_ft"]
 
 # Streamlit can remove page-widget keys while navigating between pages.
 # Restore Money in the bank from our durable copy whenever Transfers is opened.
@@ -7257,7 +7308,9 @@ with st.sidebar:
         value=1,
         step=1,
         key="transfer_starting_ft",
+        help="Public FPL imports estimate this from published gameweeks. Adjust it if you have made transfers since the last public deadline.",
     )
+    st.session_state["persisted_transfer_starting_ft"] = int(starting_ft)
     saved_ft_cap = st.number_input(
         "Saved FT cap",
         min_value=1,
@@ -7638,7 +7691,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             else:
                 with st.spinner("Loading the latest public FPL squad..."):
                     imported_squad, import_error = fetch_public_fpl_squad(
-                        normalized_entry, preferred_gw=start_gw
+                        normalized_entry, preferred_gw=gws[0]
                     )
                 if import_error or not imported_squad:
                     st.error(import_error or "Could not load that FPL squad.")
@@ -7669,6 +7722,11 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             import_label += (
                 f" · Bank **£{float(transfer_import_info.get('bank_m', 0.0) or 0.0):.1f}m**"
             )
+            estimate = transfer_import_info.get("estimated_free_transfers")
+            if estimate is None:
+                import_label += " · Free transfers could not be estimated. Check the sidebar count."
+            else:
+                import_label += f" · Estimated free transfers after GW{transfer_import_info['gameweek']}: **{estimate}**"
             st.caption(import_label)
 
     # --------------------------------------------------------------------------
