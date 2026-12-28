@@ -43,6 +43,11 @@ class CloseCallSelectionTests(unittest.TestCase):
         self.assertIn(starter, base['xi'])
         self.assertIs(result['captain'], base['captain'])
         self.assertAlmostEqual(base['total_xp'] - result['total_xp'], .22)
+        projected = weekly_lineup_projection(squad, 13, points_only=True)
+        self.assertIn(starter, projected['xi'])
+        self.assertIn(reserve, projected['bench'])
+        self.assertEqual(projected['selection_reason'], '')
+        self.assertAlmostEqual(projected['total_xp'], base['total_xp'])
 
     def test_close_forward_swap_requires_matchup_evidence_and_respects_xp_band(self):
         from utils.shared_team_optimizer import weekly_lineup_projection

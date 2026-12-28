@@ -3376,7 +3376,7 @@ def _regular_attacker_swap(xi, squad, gw, raw_xp, min_midfielders, minimum_total
 
 
 def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum_total_xp=None,
-                          *, selection_notes=None):
+                          *, selection_notes=None, points_only=False):
     """
     Pick the best legal XI from an existing 15-player squad for one GW.
 
@@ -3393,22 +3393,31 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
     if len(gkps) < 2 or len(defs) < 5 or len(mids) < 5 or len(fwds) < 3:
         return [], [], '', 0.0
 
-    # Transfer searches evaluate many lineups. Calculate each player's signal
-    # once per squad instead of rereading history for every combination.
-    raw_xp={id(p):player_gw_xp(p,gw) for p in squad}
-    xi_values, close_evidence = close_call_selection_values(squad, gw)
-    captain_values={id(p):raw_xp[id(p)]+_lineup_signal(captain_selection_bonus,p,gw) for p in squad}
-    def xi_utility(p):
-        return xi_values[id(p)]
-
-    starting_gkp = max(gkps, key=lambda p:(raw_xp[id(p)],xi_utility(p)))
-    bench_gkp = next(p for p in gkps if p is not starting_gkp)
-
     formations = [
         (3, 5, 2), (3, 4, 3), (4, 4, 2), (4, 5, 1),
         (4, 3, 3), (5, 4, 1), (5, 3, 2), (5, 2, 3),
     ]
     formations = [f for f in formations if f[1] >= min_midfielders]
+    raw_xp = {id(p): player_gw_xp(p, gw) for p in squad}
+    if points_only:
+        ranked = [sorted(group, key=lambda p: raw_xp[id(p)], reverse=True)
+                  for group in (gkps, defs, mids, fwds)]
+        best_xi, best_formation, best_score = [], '', -1.0
+        for formation in formations:
+            xi = [p for group, count in zip(ranked, (1, *formation)) for p in group[:count]]
+            score = sum(raw_xp[id(p)] for p in xi)
+            if score > best_score + 1e-9:
+                best_xi, best_score = xi, score
+                best_formation = '-'.join(map(str, formation))
+        selected = {id(p) for p in best_xi}
+        bench = sorted((p for p in squad if id(p) not in selected),
+                       key=lambda p: (p['element_type'] != 1, -raw_xp[id(p)]))
+        return best_xi, bench, best_formation, best_score
+
+    xi_values, close_evidence = close_call_selection_values(squad, gw)
+    captain_values={id(p):raw_xp[id(p)]+_lineup_signal(captain_selection_bonus,p,gw) for p in squad}
+    starting_gkp = max(gkps, key=lambda p:(raw_xp[id(p)],xi_values[id(p)]))
+    bench_gkp = next(p for p in gkps if p is not starting_gkp)
 
     # Multiweek lineups retain a small same-fixture concentration preference.
     # One-week decisions already price CS dependence in the bounded signal.
@@ -3555,13 +3564,15 @@ def choose_best_weekly_xi(squad, gw, min_midfielders=2, horizon_length=1,minimum
 
 
 
-def weekly_lineup_projection(squad, gw):
+def weekly_lineup_projection(squad, gw, *, points_only=False):
     """One forecast-accounting contract for a fixed squad: XI plus captain xP."""
     notes = []
-    xi, bench, formation, base = choose_best_weekly_xi(squad, gw, min_midfielders=2, selection_notes=notes)
+    xi, bench, formation, base = choose_best_weekly_xi(
+        squad, gw, min_midfielders=2, selection_notes=notes, points_only=points_only
+    )
     if len(xi) != 11:
         return None
-    captain = choose_model_captain(xi, gw)
+    captain = max(xi, key=lambda p: player_gw_xp(p, gw)) if points_only else choose_model_captain(xi, gw)
     return {'xi': xi, 'bench': bench, 'captain': captain, 'formation': formation,
             'selection_reason': notes[0] if notes else '',
             'base_xp': float(base), 'total_xp': float(base + player_gw_xp(captain, gw))}

@@ -4471,8 +4471,7 @@ def _legacy_partial_gameweek_lineup(squad, gw, target_gws=None):
 
 
 def best_gameweek_lineup(squad, gw, target_gws=None):
-    # [KEYWORD: TRANSFER_TEAM_LINEUP_AUTHORITY] Route scores use the same
-    # bounded selection/captain preference as Team, never a second forecast.
+    # Route XIs maximize published points, including the captain, like one-week Optimal Team.
     from utils.shared_team_optimizer import weekly_lineup_projection
     if len(squad or [])!=15:return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
     # Preserve input order as well as identity: exact ties must resolve exactly
@@ -4482,7 +4481,7 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
     key = (int(gw), tuple(id(p) for p in squad))
     entry = cache.get(key) if cache is not None else None
     if entry is None:
-        result = weekly_lineup_projection(squad,gw)
+        result = weekly_lineup_projection(squad, gw, points_only=True)
         if result is None:
             return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
         if cache is not None:
@@ -5667,7 +5666,7 @@ def _build_transfer_route_candidate(
     starting_squad, pool, target_gws, starting_bank_m=0.0,
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
-    paid_transfer_extra_margin=0.20, progress_callback=None,
+    paid_transfer_extra_margin=0.20, progress_callback=None, opening=None,
 ):
     """Reapply the same capacity-based selection to every Gameweek."""
     horizon = list(target_gws)
@@ -5677,7 +5676,7 @@ def _build_transfer_route_candidate(
     for i, gw in enumerate(horizon):
         if progress_callback is not None:
             progress_callback(i, len(horizon), gw, "optimizing")
-        step = _select_transfer_route_week(
+        step = opening if i == 0 and opening is not None else _select_transfer_route_week(
             squad, pool, horizon[i:], starting_bank_m=bank, starting_ft=ft,
             saved_ft_cap=saved_ft_cap, max_hits_per_gw=max_hits_per_gw,
             hit_cost_points=hit_cost_points, free_transfer_min_gain=free_transfer_min_gain,
@@ -5694,6 +5693,42 @@ def _build_transfer_route_candidate(
         if progress_callback is not None:
             progress_callback(i + 1, len(horizon), gw, "completed")
     return route
+
+
+def _one_free_transfer_openings(squad, pool, horizon, rolling_step, proposed, route_options):
+    """Test one-move starts independently of how a multi-move package pairs its sales."""
+    gw = horizon[0]
+    bank = rolling_step['bank_after']
+    ft = rolling_step['ft_remaining_after_moves']
+    single = _select_transfer_route_week(
+        squad, pool, horizon, starting_bank_m=bank, starting_ft=1, **route_options,
+    )
+    offers = {}
+    package = proposed.get('transfers', [])
+    pairs = [(sell['out'], buy['in']) for sell in package for buy in package]
+    for out, incoming in pairs + [(t['out'], t['in']) for t in (single or {}).get('transfers', [])]:
+        if transfer_is_legal(squad, out, incoming, bank):
+            offers[player_key(out), player_key(incoming)] = (out, incoming)
+
+    openings = []
+    for out, incoming in offers.values():
+        after = apply_transfer(squad, out, incoming)
+        xp = best_gameweek_lineup(after, gw, [gw])['total_xp']
+        if xp + 1e-8 < rolling_step['gw_before']:
+            continue
+        gain = xp - rolling_step['gw_before']
+        openings.append(dict(
+            rolling_step, squad=after, action='TRANSFER',
+            description=f"{out['web_name']} → {incoming['web_name']}",
+            transfers=[{'out': out, 'in': incoming, 'paid': False, 'gain': gain}],
+            transfer_count=1, free_transfers_used=1, ft_remaining_after_moves=ft-1,
+            ft_for_next_gw=min(route_options['saved_ft_cap'], ft),
+            gain=gain, gross_gain=gain, gw_after=xp, gw_after_net=xp,
+            bank_after=bank + get_cost_m(out) - get_cost_m(incoming),
+        ))
+    # Keep continuation work bounded even with five banked transfers.
+    openings.sort(key=lambda step: (step['gw_after'], step['bank_after']), reverse=True)
+    return openings[:3]
 
 
 def build_transfer_route(
@@ -5724,19 +5759,35 @@ def build_transfer_route(
     rolling_points = sum(step["gw_rolling"] for step in rolling_route)
     best_route, best_points = rolling_route, rolling_points
 
-    hit_limits = [0, max_hits_per_gw] if max_hits_per_gw > 0 else [0]
-    for candidate_index, hit_limit in enumerate(hit_limits):
+    route_options = dict(saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
+                         free_transfer_min_gain=free_transfer_min_gain,
+                         paid_transfer_extra_margin=paid_transfer_extra_margin)
+    compare_banked_transfer = starting_ft >= 2 and len(horizon) > 1
+    scenarios = [(0, None)]
+    if max_hits_per_gw > 0:
+        scenarios.append((max_hits_per_gw, None))
+    max_scenarios = len(scenarios) + (3 if compare_banked_transfer else 0)
+    scenario_index = 0
+    best_transfer_count = 0
+    while scenario_index < len(scenarios):
+        hit_limit, opening = scenarios[scenario_index]
+        offset = scenario_index * len(horizon)
+
         def report_progress(completed, total, gw, phase):
-            progress_callback(candidate_index * len(horizon) + completed,
-                              len(hit_limits) * len(horizon), gw, phase)
+            progress_callback(offset + completed, max_scenarios * len(horizon), gw, phase)
 
         candidate = _build_transfer_route_candidate(
             starting_squad, pool, horizon, starting_bank_m=starting_bank_m,
-            starting_ft=starting_ft, saved_ft_cap=saved_ft_cap, max_hits_per_gw=hit_limit,
-            hit_cost_points=hit_cost_points, free_transfer_min_gain=free_transfer_min_gain,
-            paid_transfer_extra_margin=paid_transfer_extra_margin,
+            starting_ft=starting_ft, max_hits_per_gw=hit_limit, opening=opening,
             progress_callback=report_progress if progress_callback is not None else None,
+            **route_options,
         )
+        scenario_index += 1
+        if (scenario_index == 1 and compare_banked_transfer and candidate
+                and 'transfers' in candidate[0] and len(candidate[0]['transfers']) != 1):
+            scenarios[1:1] = [(0, step) for step in _one_free_transfer_openings(
+                starting_squad, pool, horizon, rolling_route[0], candidate[0], route_options,
+            )]
         if [step["gw"] for step in candidate] != horizon:
             continue
         assessed = []
@@ -5748,9 +5799,16 @@ def build_transfer_route(
                 gw_rolling=rolling_step["gw_rolling"],
             ))
         net_points = sum(step["gw_after_net"] for step in assessed)
-        # A tie keeps the simpler route. Paid moves must beat both benchmarks.
-        if net_points > best_points + 1e-8:
+        transfer_count = sum(step.get('transfer_count', 0) for step in assessed)
+        # Prefer saving the transfer when two free plans have equal expected points.
+        # Paid routes still have to beat the best free plan outright.
+        free_tie = (hit_limit == 0 and abs(net_points - best_points) <= 1e-8
+                    and transfer_count < best_transfer_count)
+        if net_points > best_points + 1e-8 or free_tie:
             best_route, best_points = assessed, net_points
+            best_transfer_count = transfer_count
+    if progress_callback is not None:
+        progress_callback(max_scenarios * len(horizon), max_scenarios * len(horizon), horizon[-1], "completed")
     return best_route
 
 
@@ -8312,11 +8370,9 @@ if route and signature == current_signature:
             )
 
     st.caption(
-        "Transfer decisions are horizon-aware. Free transfers are not treated as "
-        "costless: a move must clear a horizon-aware projected-gain hurdle because "
-        "banking an FT has future value. The hurdle falls as the FT bank approaches "
-        "its cap. Net gain compares the projected weekly XIs, including captaincy and "
-        "hit deductions, against keeping your starting squad for the whole horizon."
+        "With multiple free transfers, the planner can compare using one now and banking "
+        "the rest. Weekly XIs and captains maximize projected points. Net gain compares "
+        "the full route after any hits with keeping your starting squad."
     )
 
     # ----------------------------------------------------------------------

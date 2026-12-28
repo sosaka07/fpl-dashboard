@@ -243,7 +243,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
         squad = [self.player(i+1, pos, 50, 3+i/10) for i,pos in
                  enumerate([1]*2+[2]*5+[3]*5+[4]*3)]
         original = copy.deepcopy(squad)
-        expected = weekly_lineup_projection(squad, 13)
+        expected = weekly_lineup_projection(squad, 13, points_only=True)
         with patch('utils.shared_team_optimizer.weekly_lineup_projection',
                    wraps=weekly_lineup_projection) as solve:
             first = env['best_gameweek_lineup'](squad, 13, [13,14])
@@ -259,7 +259,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
             refreshed = copy.deepcopy(squad)
             refreshed[0]['predicted_xp_by_gw']['GW13'] = 20
             self.assertEqual(env['best_gameweek_lineup'](refreshed,13),
-                             weekly_lineup_projection(refreshed,13))
+                             weekly_lineup_projection(refreshed, 13, points_only=True))
             self.assertEqual(solve.call_count, 4)
         self.assertEqual(squad, original)
         # Another page run/session has an independent, initially empty cache.
@@ -285,7 +285,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
             for row in p['current_season_history']:row['total_points']=points
             p['xp_components_by_gw']={'GW13':dict(goal=1.,assist=1.,clean_sheet=.3)}
         before=copy.deepcopy(squad)
-        result=weekly_lineup_projection(squad,13)
+        result=weekly_lineup_projection(squad, 13, points_only=True)
         self.assertIn(high,result['xi']);self.assertIn(low,result['bench'])
         expected=sum(player_gw_xp(p,13) for p in result['xi'])+player_gw_xp(result['captain'],13)
         self.assertAlmostEqual(result['total_xp'],expected)
@@ -298,7 +298,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
         env={'player_key':lambda p:str(p['id']),'_FIXED_SQUAD_OBJECTIVE_CACHE':{}}
         exec(compile(ast.Module(body=nodes,type_ignores=[]),'published_xp_accounting','exec'),env)
         self.assertAlmostEqual(env['best_gameweek_lineup'](squad,13)['total_xp'],expected)
-        horizon=sum(weekly_lineup_projection(squad,g)['total_xp'] for g in (13,14))
+        horizon=sum(weekly_lineup_projection(squad, g, points_only=True)['total_xp'] for g in (13,14))
         self.assertAlmostEqual(env['fixed_squad_horizon_objective'](squad,[13,14]),horizon)
         for p in squad:p.pop('optimizer_xp_by_gw')
         self.assertEqual(squad,before)
@@ -469,6 +469,42 @@ class OwnedSquadRepairTests(unittest.TestCase):
                                             max_hits_per_gw=1)
         self.assertEqual([s['action'] for s in route], ['ROLL', 'ROLL'])
         self.assertEqual([s['ft_for_next_gw'] for s in route], [5, 5])
+
+    def test_recommendation_can_buy_one_player_from_a_two_transfer_package(self):
+        tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        names = {'build_transfer_route', '_one_free_transfer_openings'}
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+        first = dict(id=1, web_name='Expensive midfielder', cost=8, xp=3)
+        second = dict(id=2, web_name='Cheap midfielder', cost=5, xp=3)
+        target = dict(id=3, web_name='Target midfielder', cost=7, xp=5)
+        alternate = dict(id=4, web_name='Other midfielder', cost=6, xp=4)
+        squad = [first, second]
+        env = {
+            'best_gameweek_lineup': lambda squad, gw, _: {'total_xp': sum(p['xp'] for p in squad)},
+            'player_key': lambda p: p['id'], 'get_cost_m': lambda p: p['cost'],
+            'transfer_is_legal': lambda squad, out, incoming, bank: bank + out['cost'] >= incoming['cost'],
+            'apply_transfer': lambda squad, out, incoming: [incoming if p is out else p for p in squad],
+            '_select_transfer_route_week': lambda *a, **kw: {'transfers': []},
+        }
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), 'bank_transfer', 'exec'), env)
+
+        def candidate(*args, opening, **kwargs):
+            if opening:
+                extra = 3 if opening['ft_for_next_gw'] == 2 else 0
+                future = [*opening['squad'], dict(xp=extra)]
+                return [opening, dict(gw=19, squad=future, hit_cost=0, transfer_count=2)]
+            package = [{'out': first, 'in': alternate}, {'out': second, 'in': target}]
+            return [dict(gw=gw, squad=[target, alternate], hit_cost=0, transfers=package, transfer_count=2)
+                    for gw in (18, 19)]
+
+        env['_build_transfer_route_candidate'] = candidate
+        result = env['build_transfer_route'](squad, [*squad, target, alternate], [18, 19], starting_ft=2)
+        step = result[0]
+        self.assertEqual(step["description"], "Expensive midfielder → Target midfielder")
+        self.assertEqual(step["free_transfers_used"], 1)
+        self.assertEqual(step["ft_remaining_after_moves"], 1)
+        self.assertEqual(step["ft_for_next_gw"], 2)
+        self.assertEqual(sum(step["gw_after_net"] for step in result), 19)
 
     def test_fresh_target_membership_does_not_discard_legal_repairs(self):
         tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
