@@ -218,14 +218,16 @@ class OptimizerPolicyTests(unittest.TestCase):
                 self.assertEqual(str(result['weekly_captain_ids'][key]),str(projection['captain']['id']))
                 self.assertAlmostEqual(result['weekly_base_xp'][key],projection['base_xp'],places=4)
 
-    def test_one_week_displays_the_maximum_xp_and_captain(self):
+    def test_one_week_uses_the_fixture_core_with_a_legal_captain(self):
         result = self.targets[self.start]['result']
         key = f'GW{self.start}'
         xp = {p['id']: p['gw_xp_map'][key] for p in result['starting_xi']}
-        self.assertEqual(result['optimization_audit']['selection_preference'], 'published_xp')
-        self.assertAlmostEqual(xp[result['weekly_captain_ids'][key]], max(xp.values()))
-        self.assertAlmostEqual(result['captain_adjusted_total_xp'],
-                               result['optimization_audit']['stage1_raw_objective'])
+        audit = result['optimization_audit']
+        self.assertEqual(audit['horizon_fixture_core'], 'applied')
+        self.assertEqual(audit['planned_opening_proven_starters'], 8)
+        captain_xp = xp[result['weekly_captain_ids'][key]]
+        self.assertGreaterEqual(captain_xp + CAPTAIN_NEAR_TIE_XP, max(xp.values()))
+        self.assertAlmostEqual(result['captain_adjusted_total_xp'], sum(xp.values()) + captain_xp, places=2)
 
     def test_multigw_primary_matches_displayed_xi_and_captain_points(self):
         for end in (self.start+4,self.start+7):
@@ -415,6 +417,23 @@ class SingleWeekBenchBudgetTests(unittest.TestCase):
 
 
 class ProvenCorePolicyTests(unittest.TestCase):
+    def test_core_shortlist_skips_lower_scoring_teammates_at_each_position(self):
+        from utils.shared_team_optimizer import season_core_shortlist
+
+        def player(pid, position, club, points):
+            return dict(id=pid, team_name=club, element_type=position,
+                        total_points=points, status='a', expected_minutes=85,
+                        next_gameweek=6, current_season_history=[
+                            dict(round=gw, minutes=90, starts=1, total_points=4)
+                            for gw in range(1, 6)
+                        ])
+
+        for pos in (1, 2, 3, 4):
+            with self.subTest(position=pos):
+                pool = [player(1, pos, 'A', 90), player(2, pos, 'A', 100),
+                        player(3, pos, 'B', 80), player(4, pos, 'C', 70)]
+                self.assertEqual([p['id'] for p in season_core_shortlist(pool, pos, 3)], [2, 3, 4])
+
     def test_bench_cover_tracks_missing_starters_and_applies_availability_once(self):
         import copy
         from utils.shared_team_optimizer import bench_cover_weights,appearance_probability
@@ -463,11 +482,29 @@ class ProvenCorePolicyTests(unittest.TestCase):
                                                      list(range(6,end+1)),budget=1000)
                 self.assertIsNone(error)
                 ids={int(p['id']) for p in result['squad']}
+                self.assertEqual(result['optimization_audit']['horizon_fixture_core'], 'fallback')
                 self.assertGreaterEqual(len(ids & set(range(10,15))),2)
-                self.assertGreaterEqual(len(ids & set(range(20,25))),4)
+                self.assertGreaterEqual(len(ids & set(range(20,25))),3)
                 self.assertGreaterEqual(len(ids & set(range(30,33))),2)
                 self.assertTrue({26,34}.isdisjoint(ids))
                 self.assertIn(2,ids)
                 self.assertEqual(len(ids),15)
                 self.assertLessEqual(result['squad_cost'],100.)
         self.assertEqual(rows,original)
+
+        # With usable fixture evidence the new policy can fill the two open
+        # forward spots without buying the second and third ranked strikers.
+        add(35,4,45,15,5)
+        for player in rows:
+            player['upcoming_fixtures'] = {
+                f'GW{gw}': {'team_fdr': 4 if player['id'] in (31, 32) else 2}
+                for gw in range(6, 11)
+            }
+        for gws, chips in (([6, 7, 8], {}), ([6], {6: 'Free Hit'})):
+            with self.subTest(gameweeks=gws, chips=chips):
+                result, error = solve_joint_squad_and_xi(load_all_players(rows, gws), gws, chip_schedule=chips)
+                self.assertIsNone(error)
+                audit = result['optimization_audit']
+                self.assertEqual(audit['horizon_fixture_core'], 'applied')
+                self.assertEqual(audit['planned_opening_proven_starters'], 8)
+                self.assertEqual({p['id'] for p in result['squad'] if p['element_type'] == 4}, {30, 33, 35})

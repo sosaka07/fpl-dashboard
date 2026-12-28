@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v52_single_week_points'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v55_all_horizon_fixture_core'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -1730,8 +1730,67 @@ def evidence_adjusted_decision_xp(player, forecast_xp, horizon_length):
     return max(0.0, base + correction)
 
 
+def season_core_shortlist(players, position, limit):
+    """Rank eligible players by points, retaining the highest-ranked per club."""
+    qualified = [
+        player for player in players
+        if player.get('element_type') == position
+        and float(player.get('expected_minutes', 0) or 0) >= 60
+        and player.get('status') not in ('i', 's', 'u')
+        and player_reliability_profile(player).get('meaningful_apps', 0) >= 3
+    ]
+    qualified.sort(key=lambda player: (
+        float(player.get('total_points', 0) or 0),
+        float(player.get('points_per_match', 0) or 0),
+        float(player.get('form', 0) or 0),
+    ), reverse=True)
+    clubs = {}
+    for player in qualified:
+        club = player.get('team_id') or player.get('team_name') or player['id']
+        clubs.setdefault(str(club), player)
+    return list(clubs.values())[:limit]
+
+
+def _has_green_fixture(player, gw):
+    fixture = (player.get('upcoming_fixtures') or {}).get(f'GW{gw}') or {}
+    return 1 <= _fh_float(fixture.get('team_fdr'), 5) <= 2
+
+
+def _has_recent_starter_form(player, gw):
+    history = sorted(
+        (row for row in (player.get('current_season_history') or [])
+         if isinstance(row, dict) and 0 < _fh_float(row.get('round')) < gw),
+        key=lambda row: _fh_float(row.get('round')),
+    )[-4:]
+    return (len(history) >= 3
+            and sum(_fh_float(row.get('minutes')) >= 60 for row in history) >= 3
+            and sum(_fh_float(row.get('total_points')) for row in history) >= 5 * len(history))
+
+
+def _fixture_core_player_pool(players, target_gws, lead_forward_id):
+    duplicate_leaders = set()
+    for position in (2, 3):
+        ranked = sorted(
+            (player for player in players if player.get('element_type') == position),
+            key=lambda player: (_fh_float(player.get('total_points')),
+                                _fh_float(player.get('points_per_match'))),
+            reverse=True,
+        )[:5]
+        seen_clubs = set()
+        for player in ranked:
+            club = player.get('team_name') or player.get('team_id') or player['id']
+            if club in seen_clubs:
+                duplicate_leaders.add(player['id'])
+            seen_clubs.add(club)
+
+    return [player for player in players if player['id'] not in duplicate_leaders
+            and (player.get('element_type') != 4 or player['id'] == lead_forward_id
+                 or any(_has_green_fixture(player, gw) for gw in target_gws))]
+
+
 def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None,
-                             *, risk_preference='standard', core_policy='flexible', bench_policy=None):
+                             *, risk_preference='standard', core_policy='flexible', bench_policy=None,
+                             _allow_fixture_core=True):
     """
     Joint MILP:
       - chooses the legal 15-player squad;
@@ -1776,11 +1835,27 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         if pid is not None and str(pid).strip()
     }
     complete_user_owned_squad = len(locked_identity_set) == 15
-    single_week_points_first = (
-        g == 1 and not locked_identity_set and core_policy == 'flexible'
-        and risk_preference == 'standard'
-        and chip_schedule.get(target_gws[0]) in (None, 'Free Hit')
+    fixture_core_eligible = (
+        not locked_identity_set and core_policy == 'flexible' and risk_preference == 'standard'
+        and (not chip_schedule or (g == 1 and chip_schedule == {target_gws[0]: 'Free Hit'}))
     )
+    use_fixture_core = fixture_core_eligible and _allow_fixture_core
+    single_week_points_first = g == 1 and fixture_core_eligible and not use_fixture_core
+    fixture_core_status = ('applied' if use_fixture_core else
+                           'fallback' if fixture_core_eligible else 'inactive')
+    original_players = players
+    core_targets = {1: (2, 1), 2: (5, 3), 3: (5, 3), 4: (3, 2)}
+    if use_fixture_core:
+        core_targets = {1: (3, 1), 2: (5, 3), 3: (5, 3), 4: (3, 1)}
+    use_core = not complete_user_owned_squad and not single_week_points_first
+    core_shortlists = {
+        pos: season_core_shortlist(players, pos, limit)
+        for pos, (limit, _) in core_targets.items()
+    } if use_core else {}
+    if use_fixture_core:
+        proven_forwards = core_shortlists[4]
+        lead_forward_id = proven_forwards[0]['id'] if proven_forwards else None
+        players = _fixture_core_player_pool(players, target_gws, lead_forward_id)
 
     backup_keeper_id = None
     keeper_pair_audit = {
@@ -1810,6 +1885,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     _preserve_optimizer_ids = list(locked_identity_set)
     _preserve_optimizer_ids.extend(str(p['id']) for p in players
         if season_rank_by_id[str(p['id'])]<={1:2,2:10,3:5,4:3}.get(int(p.get('element_type',0) or 0),0))
+    _preserve_optimizer_ids.extend(str(p['id']) for shortlist in core_shortlists.values() for p in shortlist)
     if backup_keeper_id is not None:
         _preserve_optimizer_ids.append(str(backup_keeper_id))
     if not complete_user_owned_squad:
@@ -2465,26 +2541,21 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # Points rank establishes
     # the core; xP still chooses the squad/XI and rotation within that policy.
     # User-owned locked squads remain legal and are never rebuilt by this rule.
-    core_targets = {1: (2, 1), 2: (5, 3), 3: (5, 4), 4: (3, 2)}
     enforced_core_ids={}
     core_minimums={}
-    if not complete_user_owned_squad and not single_week_points_first:
+    if use_core:
         # A differential is a usable player, not a near-zero-minute cash slot.
         for i,p in enumerate(players):
             if str(p.get('id')) not in locked_identity_set and int(p.get('element_type',0) or 0)!=1 and float(p.get('expected_minutes',0) or 0)<60:
                 row=np.zeros(total_vars);row[i]=1.;add_row(row,0.,0.)
-        for pos, (rank_count, required) in core_targets.items():
+        for pos, (_, required) in core_targets.items():
             pool = [ (i, p) for i, p in enumerate(players)
                      if int(p.get('element_type', 0) or 0) == pos
                      and float(p.get('expected_minutes', 0) or 0) >= 60
                      and p.get('status') not in ('i','s','u')
                      and int(player_reliability_profile(p).get('meaningful_apps', 0) or 0) >= 3 ]
-            pool.sort(key=lambda item: (
-                float(item[1].get('total_points', 0) or 0),
-                float(item[1].get('points_per_match', 0) or 0),
-                float(item[1].get('form', 0) or 0)), reverse=True)
-            # Equal season points share a rank; rank is from the original pool.
-            leaders=[(i,p) for i,p in pool if season_rank_by_id[str(p['id'])]<=rank_count]
+            leader_ids = {str(p['id']) for p in core_shortlists[pos]}
+            leaders = [(i, p) for i, p in pool if str(p['id']) in leader_ids]
             if pos==2:
                 # [KEYWORD: STRICT_TOP_FIVE_DEFENDER_CORE] Ranks 6-10 remain
                 # rotation options, but cannot replace the three top-five core
@@ -2553,6 +2624,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         mask = np.array([1.0 if str(p.get('team_id')) == team else 0.0 for p in players])
         coeff = np.zeros(total_vars); coeff[squad_slice] = mask
         add_row(coeff, 0, 3)
+        if use_fixture_core or (g > 1 and not locked_identity_set):
+            midfielders = mask * pos_masks[3]
+            if np.count_nonzero(midfielders) > 1:
+                coeff = np.zeros(total_vars)
+                coeff[squad_slice] = midfielders
+                add_row(coeff, 0, 1)
 
     # --------------------------------------------------------------
     # DEFENSIVE CORRELATION CONTROL
@@ -2887,6 +2964,41 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         for objective in objectives:
             objective[variable_index] -= penalty
 
+    if use_fixture_core:
+        # Constrain the opening XI used to build the squad. The shared weekly
+        # selector still decides which players start and captain each week.
+        proven_ids = {p['id'] for shortlist in core_shortlists.values() for p in shortlist}
+        opening_gw = target_gws[0]
+        opening_proven = np.zeros(total_vars)
+        opening_green_defender_or_forward = np.zeros(total_vars)
+        for i, player in enumerate(players):
+            opening_index = starter_offset + i
+            if player['id'] in proven_ids:
+                opening_proven[opening_index] = 1
+                continue
+
+            position = player['element_type']
+            green_opener = _has_green_fixture(player, opening_gw)
+            if not green_opener and not _has_recent_starter_form(player, opening_gw):
+                upper_bounds[opening_index] = 0
+            if green_opener and position in (2, 4):
+                opening_green_defender_or_forward[opening_index] = 1
+
+            if position != 1:
+                for gi, gw in enumerate(target_gws):
+                    if _has_green_fixture(player, gw):
+                        index = starter_offset + gi * n + i
+                        preference = .60 * weights.get(f'GW{gw}', 1.)
+                        performance_xi_coeff[index] += preference
+                        weighted_xi_coeff[index] += preference
+
+        add_row(opening_proven, 8, 8)
+        add_row(opening_green_defender_or_forward, 1, np.inf)
+        for pos, (_, minimum) in core_targets.items():
+            row = opening_proven.copy()
+            row[starter_offset:starter_offset + n] *= pos_masks[pos]
+            add_row(row, minimum, np.inf)
+
     A = sparse_vstack(rows, format="csr")
     constraints = LinearConstraint(A, np.array(lbs), np.array(ubs))
     bounds = Bounds(lower_bounds, upper_bounds)
@@ -2936,6 +3048,14 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     )
 
     if not primary_res.success or primary_res.x is None:
+        # Early-season samples, blank weeks and tight budgets can prevent a
+        # legal fixture-core squad. Retry with the previous construction rules.
+        if use_fixture_core and primary_res.status == 2:
+            return solve_joint_squad_and_xi(
+                original_players, target_gws, locked_player_ids, budget, chip_schedule,
+                risk_preference=risk_preference, core_policy=core_policy,
+                bench_policy=bench_policy, _allow_fixture_core=False,
+            )
         return None, (
             f"Optimizer failed: status={primary_res.status}; "
             f"reason={primary_res.message}"
@@ -3044,7 +3164,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     weekly_total_xp = {}
     weekly_selection_reasons = {}
     for gw in target_gws:
-        if single_week_points_first:
+        if g == 1 and (use_fixture_core or single_week_points_first):
             xi = [players[i] for i in squad_idx if res.x[starter_offset+i] > .5]
             xi.sort(key=lambda p: (p['element_type'], -player_gw_xp(p, gw)))
             week_bench = [players[i] for i in squad_idx if res.x[starter_offset+i] <= .5]
@@ -3145,7 +3265,11 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "performance_sacrifice_limit": round(performance_close_call,4),
             "primary_objective_basis": 'displayed_xi_and_captain_xp',
             "selection_preference": 'published_xp' if single_week_points_first else 'bounded_recent_involvement',
-            "weekly_lineup_policy": 'published_xp' if single_week_points_first else 'published_xp_with_one_matchup_or_regular_attacker_swap',
+            "weekly_lineup_policy": (
+                'fixture_core_opening_xi' if g == 1 and use_fixture_core else
+                'published_xp' if single_week_points_first else
+                'published_xp_with_one_matchup_or_regular_attacker_swap'
+            ),
             "close_call_policy": 'equal_xi_and_captain_xp_then_bench_xp' if single_week_points_first else
             'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
             "player_evidence_source": 'utils.shared_team_optimizer.player_selection_evidence',
@@ -3153,11 +3277,16 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "single_week_reserve_leader_quota": core_policy if not complete_user_owned_squad else 'user_owned_squad_preserved',
             "core_exception_used":bool(res.x[core_exception_offset]>.5),
             "bench_policy":bench_policy,
+            "horizon_fixture_core": fixture_core_status,
+            "planned_opening_proven_starters": (
+                int(round(np.dot(opening_proven, res.x))) if use_fixture_core else None
+            ),
             "bench_cover_reference":'legal_forecast_XI; compatible vacancies shared over three reserve slots',
             "bench_cover_weights_used":{f'GW{gw}':bench_cover_weights(players,gw) for gw in target_gws},
             "selected_squad_cover_weights":{f'GW{gw}':bench_cover_weights(squad,gw) for gw in target_gws},
             "proven_core": {str(pos):{'minimum':core_minimums[pos],'target':core_targets[pos][1],
-                'selected':len(final_ids & ids),'rank_source':'full_unpruned_player_pool'}
+                'selected':len(final_ids & ids),'rank_source':'full_unpruned_player_pool',
+                'shortlist':[p.get('web_name') for p in core_shortlists[pos]]}
                 for pos,ids in enforced_core_ids.items()},
         },
         "keeper_pair_audit": keeper_pair_audit,

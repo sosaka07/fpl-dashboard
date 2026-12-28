@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-28T12:03:47.154745+00:00",
+  "generated_at_utc": "2026-12-28T20:31:22.001125+00:00",
   "calibration_version": "step7_bounded_feedback_v1",
   "prediction_snapshot_used": "latest",
   "policy": {
@@ -42563,7 +42563,7 @@
     "skipped": [
       1
     ],
-    "generated_at_utc": "2026-12-28T12:03:52.017726+00:00",
+    "generated_at_utc": "2026-12-28T20:31:27.857620+00:00",
     "joint_goal_event_formula": "P(play)*(1-exp(-player_xG/P(play))-(player_xG/P(play))*exp(-team_xG))",
     "joint_goal_adjustment": "clip(balanced_bonus + 2*P(player_goal_and_team_2plus) - 1, -1, 1); decision preference only",
     "evidence": "Reconstructed fixed-policy comparison on examined frozen forecasts; not rewritten issued captain rankings.",
@@ -43320,19 +43320,19 @@
       17
     ],
     "development_points": {
-      "legacy": 762.0,
-      "usable": 762.0
+      "legacy": 802.0,
+      "usable": 802.0
     },
     "validation_points": {
-      "legacy": 232.0,
-      "usable": 232.0
+      "legacy": 267.0,
+      "usable": 267.0
     },
-    "version": "shared_xp_lineup_v52_single_week_points",
+    "version": "shared_xp_lineup_v55_all_horizon_fixture_core",
     "target_gw": 18,
     "records": [
       {
         "gw": 2,
-        "signature": "4a2964cd479ed11e0063d2fd186f6636a9d956073b16c0bed9d3c5dc674a45dc",
+        "signature": "054b12f1edd6b479a450a124a79bd471ef291bafb638922de1c860089b22794c",
         "candidates": {
           "legacy": {
             "actual": 91.0,
@@ -43350,7 +43350,7 @@
       },
       {
         "gw": 3,
-        "signature": "b8415bb6f16d32a78a4cf321695054bfacf786ea5b5c18f47366512793a21ed8",
+        "signature": "c84fbd8131d1b1135b58f0b75d7d391dbe8ad0ff9765b6257650747d595c8d8a",
         "candidates": {
           "legacy": {
             "actual": 55.0,
@@ -43368,252 +43368,252 @@
       },
       {
         "gw": 4,
-        "signature": "d3d57b0d457cc5020afcf361acc631ff15ba92db33d6e20d9eb24b9a878af316",
+        "signature": "d2175fda86ed4e031344b55eee28e56d72ad7063a1a60092980bb75d70e0b70a",
         "candidates": {
           "legacy": {
-            "actual": 97.0,
-            "predicted": 57.73,
-            "bench_cost": 17.0,
+            "actual": 93.0,
+            "predicted": 55.43,
+            "bench_cost": 19.5,
             "captain_points": 12.0
           },
           "usable": {
-            "actual": 97.0,
-            "predicted": 57.73,
-            "bench_cost": 17.0,
+            "actual": 93.0,
+            "predicted": 55.43,
+            "bench_cost": 24.6,
             "captain_points": 12.0
           }
         }
       },
       {
         "gw": 5,
-        "signature": "703e3846e85317255c6c5667ff73dc1e994fdade6ef7c909e66bb3a735ecc033",
+        "signature": "e1327e91e003171a15a5ce8be4112cf176effa751957674bdfd0a1d21ae20d4a",
         "candidates": {
           "legacy": {
-            "actual": 45.0,
-            "predicted": 60.65,
-            "bench_cost": 18.1,
+            "actual": 48.0,
+            "predicted": 59.68,
+            "bench_cost": 18.0,
             "captain_points": 6.0
           },
           "usable": {
-            "actual": 45.0,
-            "predicted": 60.65,
-            "bench_cost": 18.1,
+            "actual": 48.0,
+            "predicted": 59.68,
+            "bench_cost": 18.5,
             "captain_points": 6.0
           }
         }
       },
       {
         "gw": 6,
-        "signature": "b96bae1ba218c94daa2465d7278fd07ce54ad8ba40ab517b970c5a864fef2e97",
+        "signature": "bc66f5730afa1453932d2bb32253111a221b5c4cb13383fb0d7d2b65edda99f2",
         "candidates": {
           "legacy": {
-            "actual": 41.0,
-            "predicted": 61.35,
-            "bench_cost": 16.8,
-            "captain_points": 2.0
+            "actual": 61.0,
+            "predicted": 58.62,
+            "bench_cost": 19.5,
+            "captain_points": 6.0
           },
           "usable": {
-            "actual": 41.0,
-            "predicted": 61.35,
-            "bench_cost": 16.8,
-            "captain_points": 2.0
+            "actual": 61.0,
+            "predicted": 58.62,
+            "bench_cost": 20.1,
+            "captain_points": 6.0
           }
         }
       },
       {
         "gw": 7,
-        "signature": "01a7c1fd711abf840ac18252267945a0ec23af2578c377adc5f2e2194f7fde49",
+        "signature": "0b29a2e88e3948fff0e5332ada5d966723be473c5fcb809912e8abd17444dc47",
         "candidates": {
           "legacy": {
-            "actual": 76.0,
-            "predicted": 62.95,
-            "bench_cost": 16.7,
+            "actual": 80.0,
+            "predicted": 61.15,
+            "bench_cost": 19.8,
             "captain_points": 13.0
           },
           "usable": {
-            "actual": 76.0,
-            "predicted": 62.95,
-            "bench_cost": 16.7,
+            "actual": 80.0,
+            "predicted": 61.15,
+            "bench_cost": 19.8,
             "captain_points": 13.0
           }
         }
       },
       {
         "gw": 8,
-        "signature": "5f036d301c2d031a0da65d418b976eb414959d1e801305e93e5552133f3c649e",
+        "signature": "f874914a0cd0f02b682a48495c7cca6196c9555f15c542af5039319a1fb05b62",
         "candidates": {
           "legacy": {
-            "actual": 61.0,
-            "predicted": 61.68,
-            "bench_cost": 16.5,
-            "captain_points": 1.0
+            "actual": 51.0,
+            "predicted": 58.83,
+            "bench_cost": 18.0,
+            "captain_points": 8.0
           },
           "usable": {
-            "actual": 61.0,
-            "predicted": 61.68,
-            "bench_cost": 16.5,
-            "captain_points": 1.0
+            "actual": 51.0,
+            "predicted": 58.83,
+            "bench_cost": 25.9,
+            "captain_points": 8.0
           }
         }
       },
       {
         "gw": 9,
-        "signature": "3439fcfa3e6f4fd7f3d1b57fa6fb42941f0d9d9866cd58a011d16c3b5dca52c1",
+        "signature": "3406abb44e2140ae5df7a18a043929b0a84103da8401259e92e5add7e9896689",
         "candidates": {
           "legacy": {
-            "actual": 67.0,
-            "predicted": 58.08,
-            "bench_cost": 20.1,
+            "actual": 61.0,
+            "predicted": 56.86,
+            "bench_cost": 18.5,
             "captain_points": 2.0
           },
           "usable": {
-            "actual": 67.0,
-            "predicted": 58.08,
-            "bench_cost": 20.1,
+            "actual": 61.0,
+            "predicted": 56.86,
+            "bench_cost": 19.6,
             "captain_points": 2.0
           }
         }
       },
       {
         "gw": 10,
-        "signature": "fcace2bfab0a563c70cc693f521df8fa1f329c534832017934e11d8c4f784774",
+        "signature": "d291ffb36c8b9eb3361596406cdffc0a4efe1f01773159681eeb8c0f267e5e6b",
         "candidates": {
           "legacy": {
-            "actual": 80.0,
-            "predicted": 63.08,
-            "bench_cost": 22.0,
-            "captain_points": 6.0
+            "actual": 71.0,
+            "predicted": 61.74,
+            "bench_cost": 20.7,
+            "captain_points": 8.0
           },
           "usable": {
-            "actual": 80.0,
-            "predicted": 63.08,
-            "bench_cost": 22.0,
-            "captain_points": 6.0
+            "actual": 71.0,
+            "predicted": 61.74,
+            "bench_cost": 20.7,
+            "captain_points": 8.0
           }
         }
       },
       {
         "gw": 11,
-        "signature": "05dabb2acfd70c125eda7bdde7ad3789efe1a8bdc1f2dff04c3e553bc9def404",
+        "signature": "2d7c62371c2c366d2ad07bd34d7b6c8a6d8baf079d2261bfa903dcd9b7555291",
         "candidates": {
           "legacy": {
-            "actual": 36.0,
-            "predicted": 61.54,
-            "bench_cost": 22.1,
-            "captain_points": 2.0
+            "actual": 48.0,
+            "predicted": 59.84,
+            "bench_cost": 18.8,
+            "captain_points": 6.0
           },
           "usable": {
-            "actual": 36.0,
-            "predicted": 61.54,
-            "bench_cost": 22.1,
-            "captain_points": 2.0
+            "actual": 48.0,
+            "predicted": 59.84,
+            "bench_cost": 22.4,
+            "captain_points": 6.0
           }
         }
       },
       {
         "gw": 12,
-        "signature": "19f1d5ea62ddd964711c7a25e015a15e604dc0cfa9365b6b8702c1c0746cddec",
+        "signature": "d8fbb6c07e4f88813e9825b9dd9e4bde7aa02c223618c92d08b9b17d7d010df1",
         "candidates": {
           "legacy": {
-            "actual": 48.0,
-            "predicted": 58.77,
-            "bench_cost": 27.9,
-            "captain_points": 2.0
+            "actual": 68.0,
+            "predicted": 57.19,
+            "bench_cost": 19.8,
+            "captain_points": 7.0
           },
           "usable": {
-            "actual": 48.0,
-            "predicted": 58.77,
-            "bench_cost": 27.9,
-            "captain_points": 2.0
+            "actual": 68.0,
+            "predicted": 57.19,
+            "bench_cost": 23.6,
+            "captain_points": 7.0
           }
         }
       },
       {
         "gw": 13,
-        "signature": "3b4b1bf740f38314c5a7898b39039b62973daf95d765189195860c896502f30d",
+        "signature": "e8a146bc2f496fb70181920272775a64828805af6942990b433ed2a5786013c9",
         "candidates": {
           "legacy": {
-            "actual": 65.0,
-            "predicted": 60.02,
-            "bench_cost": 18.8,
-            "captain_points": 8.0
+            "actual": 75.0,
+            "predicted": 55.49,
+            "bench_cost": 19.1,
+            "captain_points": 10.0
           },
           "usable": {
-            "actual": 65.0,
-            "predicted": 60.02,
-            "bench_cost": 18.8,
-            "captain_points": 8.0
+            "actual": 75.0,
+            "predicted": 55.49,
+            "bench_cost": 19.1,
+            "captain_points": 10.0
           }
         }
       },
       {
         "gw": 14,
-        "signature": "8d0aa7514358d2ba07c27de090e98008bac7879628eb2307a5cab26ab533d19f",
+        "signature": "3339591c8f60543bb662e845e94dbc747ea9a9446fa584788133014d17300221",
         "candidates": {
           "legacy": {
-            "actual": 57.0,
-            "predicted": 61.43,
-            "bench_cost": 18.5,
+            "actual": 62.0,
+            "predicted": 61.02,
+            "bench_cost": 17.9,
             "captain_points": 2.0
           },
           "usable": {
-            "actual": 57.0,
-            "predicted": 61.43,
-            "bench_cost": 18.5,
+            "actual": 62.0,
+            "predicted": 61.02,
+            "bench_cost": 18.0,
             "captain_points": 2.0
           }
         }
       },
       {
         "gw": 15,
-        "signature": "6639eb28aff385d96dddda53e1fa9d81425b16970a9867e5e67965d2f827a995",
+        "signature": "9c5af8b84288661b8a688b8a816505ffcd8bae859524fd2b73fce5e78422f300",
         "candidates": {
           "legacy": {
-            "actual": 39.0,
-            "predicted": 59.14,
-            "bench_cost": 17.2,
+            "actual": 47.0,
+            "predicted": 57.65,
+            "bench_cost": 20.8,
             "captain_points": 3.0
           },
           "usable": {
-            "actual": 39.0,
-            "predicted": 59.14,
-            "bench_cost": 17.2,
+            "actual": 47.0,
+            "predicted": 57.65,
+            "bench_cost": 20.8,
             "captain_points": 3.0
           }
         }
       },
       {
         "gw": 16,
-        "signature": "4458658378f6d3065af667a06844346dc7c5ec6035821d4e6085417e9bc12ea8",
+        "signature": "db9c2f05b52bc71035c3131b68e08c60319dfa9ff34bd1df76a133500141a764",
         "candidates": {
           "legacy": {
-            "actual": 82.0,
-            "predicted": 63.02,
-            "bench_cost": 18.9,
+            "actual": 94.0,
+            "predicted": 62.33,
+            "bench_cost": 22.1,
             "captain_points": 13.0
           },
           "usable": {
-            "actual": 82.0,
-            "predicted": 63.02,
-            "bench_cost": 18.9,
+            "actual": 94.0,
+            "predicted": 62.33,
+            "bench_cost": 22.0,
             "captain_points": 13.0
           }
         }
       },
       {
         "gw": 17,
-        "signature": "2a7f3c28f727d71a225fbcaed0f868e664b0a2e76a4dab2f8177c2b2417a3404",
+        "signature": "d0fba4e5ab92252b1ed5d492ff41498593abbffb75960184115a8ca29ffcf7ac",
         "candidates": {
           "legacy": {
-            "actual": 54.0,
-            "predicted": 58.76,
-            "bench_cost": 16.4,
+            "actual": 64.0,
+            "predicted": 56.85,
+            "bench_cost": 17.7,
             "captain_points": 6.0
           },
           "usable": {
-            "actual": 54.0,
-            "predicted": 58.76,
-            "bench_cost": 16.4,
+            "actual": 64.0,
+            "predicted": 56.85,
+            "bench_cost": 17.7,
             "captain_points": 6.0
           }
         }
