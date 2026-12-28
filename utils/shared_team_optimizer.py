@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v51_regular_attackers'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v52_single_week_points'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -1776,6 +1776,11 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         if pid is not None and str(pid).strip()
     }
     complete_user_owned_squad = len(locked_identity_set) == 15
+    single_week_points_first = (
+        g == 1 and not locked_identity_set and core_policy == 'flexible'
+        and risk_preference == 'standard'
+        and chip_schedule.get(target_gws[0]) in (None, 'Free Hit')
+    )
 
     backup_keeper_id = None
     keeper_pair_audit = {
@@ -1786,7 +1791,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         )
     }
     locked_keepers=[p for p in players if p.get('element_type')==1 and str(p.get('id')) in locked_identity_set]
-    if not complete_user_owned_squad and len(locked_keepers)<2 and not any(v=='Bench Boost' for v in chip_schedule.values()):
+    if (not single_week_points_first and not complete_user_owned_squad and len(locked_keepers)<2
+            and not any(v=='Bench Boost' for v in chip_schedule.values())):
         backup_keeper_id,keeper_pair_audit=choose_keeper_backup(players)
 
     # [KEYWORD: CORE_RANK_BEFORE_PRUNING] Rank the complete player universe.
@@ -2462,7 +2468,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     core_targets = {1: (2, 1), 2: (5, 3), 3: (5, 4), 4: (3, 2)}
     enforced_core_ids={}
     core_minimums={}
-    if not complete_user_owned_squad:
+    if not complete_user_owned_squad and not single_week_points_first:
         # A differential is a usable player, not a near-zero-minute cash slot.
         for i,p in enumerate(players):
             if str(p.get('id')) not in locked_identity_set and int(p.get('element_type',0) or 0)!=1 and float(p.get('expected_minutes',0) or 0)<60:
@@ -2681,6 +2687,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             and not (complete_user_owned_squad and player_is_locked)
         ):
             upper_bounds[i] = 0.0
+        if single_week_points_first and p.get('status') == 'u':
+            upper_bounds[i] = 0.0
 
         if player_is_locked and upper_bounds[i] > 0.0:
             lower_bounds[i] = 1.0
@@ -2707,7 +2715,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[3]
         # For model-generated horizons prioritize a balanced XI over 5-2-3;
         # preserve legal 2-mid formations for imported/user-owned squads.
-        add_row(coeff, 2 if complete_user_owned_squad else 3, 5)
+        add_row(coeff, 2 if complete_user_owned_squad or single_week_points_first else 3, 5)
 
         coeff = np.zeros(total_vars); coeff[start:end] = pos_masks[4]
         add_row(coeff, 1, 3)
@@ -2716,7 +2724,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         coeff = np.zeros(total_vars); coeff[captain_start:captain_end] = 1.0
         add_row(coeff, 1, 1)
 
-        if target_gws:
+        if not single_week_points_first:
             # [KEYWORD: CAPTAIN_BOUNDED_PREFERENCE] A captain may differ
             # from the highest mean only within this explicit raw-xP gap.
             for i in range(n):
@@ -2902,16 +2910,23 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # Future keeper value, matchup risk and defensive correlation stay inside
     # that secondary window, rather than changing the primary xP reference.
     single_gw_free_hit_mode = len(target_gws) == 1
-    if single_gw_free_hit_mode:
+    if single_week_points_first:
+        PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = 0.0
+        performance_xi_coeff = primary_xi_coeff.copy()
+        # Among equally strong starting XIs, use the remaining budget for cover.
+        weighted_xi_coeff.fill(0.0)
+        weighted_xi_coeff[squad_slice] = xp_by_gw[0]
+        weighted_xi_coeff[starter_offset:starter_offset+n] = -xp_by_gw[0]
+    elif single_gw_free_hit_mode:
         PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = BALANCED_SINGLE_WEEK_TOLERANCE
     else:
         # [KEYWORD: BOUNDED_CONSISTENCY_TIEBREAK] Evidence can choose a near-tie,
         # not trade away 1+ projected point per week. Banked cash is never a goal
         # in itself; useful spending competes in the protected Stage-1 objective.
         PERFORMANCE_CLOSE_CALL_TOLERANCE_PER_GW = BALANCED_HORIZON_TOLERANCE_PER_GW
-    BUDGET_TIEBREAK_TOLERANCE_PER_GW = 0.01
+    BUDGET_TIEBREAK_TOLERANCE_PER_GW = 0.0 if single_week_points_first else 0.01
 
-    _milp_options = {"presolve": True, "mip_rel_gap": 0.0005}
+    _milp_options = {"presolve": True, "mip_rel_gap": 0.0 if single_week_points_first else 0.0005}
     primary_res = milp(
         c=-primary_xi_coeff,
         integrality=integrality,
@@ -2935,7 +2950,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # competes if no selected teammate exceeds his raw forecast by >1 point.
     # The primary solve above remains an unrestricted expectation reference.
     captain_preference_rows=[]
-    for gi,gw in enumerate(target_gws):
+    for gi,gw in enumerate([] if single_week_points_first else target_gws):
         utility=np.array([max(0.,xp_by_gw[gi,i]+captain_selection_bonus(p,gw))
                           for i,p in enumerate(players)])
         relaxation=float(utility.max()+1.)
@@ -2957,7 +2972,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         np.r_[np.array(ubs),np.inf,np.full(len(captain_preference_rows),np.inf)],
     )
 
-    performance_res = milp(
+    performance_res = primary_res if single_week_points_first else milp(
         c=-performance_xi_coeff,
         integrality=integrality,
         bounds=bounds,
@@ -3029,7 +3044,19 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     weekly_total_xp = {}
     weekly_selection_reasons = {}
     for gw in target_gws:
-        projection = weekly_lineup_projection(squad, gw)
+        if single_week_points_first:
+            xi = [players[i] for i in squad_idx if res.x[starter_offset+i] > .5]
+            xi.sort(key=lambda p: (p['element_type'], -player_gw_xp(p, gw)))
+            week_bench = [players[i] for i in squad_idx if res.x[starter_offset+i] <= .5]
+            week_bench.sort(key=lambda p: (p['element_type'] != 1, -player_gw_xp(p, gw)))
+            captain = players[int(np.argmax(res.x[captain_offset:captain_offset+n]))]
+            formation = "-".join(str(sum(p['element_type'] == pos for p in xi)) for pos in (2, 3, 4))
+            projection = {
+                'xi': xi, 'bench': week_bench, 'captain': captain, 'formation': formation,
+                'base_xp': sum(player_gw_xp(p, gw) for p in xi), 'selection_reason': '',
+            }
+        else:
+            projection = weekly_lineup_projection(squad, gw)
         if projection is None:
             return None, f'Could not select a legal published-xP XI for GW{gw}'
         xi = projection['xi']
@@ -3058,10 +3085,13 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             formation = projection['formation']
 
     squad_keepers = [p for p in squad if p.get('element_type') == 1]
-    primary_keeper = next(
-        (p for p in squad_keepers if p.get('id') != backup_keeper_id),
-        squad_keepers[0] if squad_keepers else None,
-    )
+    if single_week_points_first:
+        primary_keeper = next(p for p in first_xi if p.get('element_type') == 1)
+    else:
+        primary_keeper = next(
+            (p for p in squad_keepers if p.get('id') != backup_keeper_id),
+            squad_keepers[0] if squad_keepers else None,
+        )
     keeper_pair_audit = {
         **keeper_pair_audit,
         "current_keeper": (
@@ -3114,9 +3144,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "milp_raw_objective": round(float(np.dot(primary_xi_coeff,res.x)),4),
             "performance_sacrifice_limit": round(performance_close_call,4),
             "primary_objective_basis": 'displayed_xi_and_captain_xp',
-            "selection_preference": 'bounded_recent_involvement',
-            "weekly_lineup_policy": 'published_xp_with_one_matchup_or_regular_attacker_swap',
-            "close_call_policy": 'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
+            "selection_preference": 'published_xp' if single_week_points_first else 'bounded_recent_involvement',
+            "weekly_lineup_policy": 'published_xp' if single_week_points_first else 'published_xp_with_one_matchup_or_regular_attacker_swap',
+            "close_call_policy": 'equal_xi_and_captain_xp_then_bench_xp' if single_week_points_first else
+            'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
             "player_evidence_source": 'utils.shared_team_optimizer.player_selection_evidence',
             "close_call_evidence": close_call_selection_values(squad, target_gws[0])[1],
             "single_week_reserve_leader_quota": core_policy if not complete_user_owned_squad else 'user_owned_squad_preserved',

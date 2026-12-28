@@ -546,7 +546,7 @@ _ROUTE_TEAM_TARGET_CACHE = {}
 # Page-run local: never shared between users or retained across prediction
 # refreshes. Keep the original player objects alive for identity-based keys.
 _WEEKLY_LINEUP_CACHE = {}
-TRANSFER_ROUTE_POLICY_VERSION = "weekly_capacity_v1"
+TRANSFER_ROUTE_POLICY_VERSION = "weekly_capacity_net_comparison_v2"
 
 
 def _transfer_terminal_retention(horizon_len):
@@ -5017,11 +5017,6 @@ def _build_transfer_route_core(
 
 
 
-def _route_total_net_gain(route):
-    """Same aggregate shown by the Transfer Planner summary card."""
-    return sum(float(step.get("gain", 0.0) or 0.0) for step in (route or []))
-
-
 def _route_total_hits(route):
     return sum(int(step.get("hits_used", 0) or 0) for step in (route or []))
 
@@ -5668,7 +5663,7 @@ def _select_transfer_route_week(
     return first
 
 
-def build_transfer_route(
+def _build_transfer_route_candidate(
     starting_squad, pool, target_gws, starting_bank_m=0.0,
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
@@ -5699,6 +5694,65 @@ def build_transfer_route(
         if progress_callback is not None:
             progress_callback(i + 1, len(horizon), gw, "completed")
     return route
+
+
+def build_transfer_route(
+    starting_squad, pool, target_gws, starting_bank_m=0.0,
+    starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
+    hit_cost_points=4.0, free_transfer_min_gain=0.40,
+    paid_transfer_extra_margin=0.20, progress_callback=None,
+):
+    """Recommend the highest-scoring complete route after deductions."""
+    horizon = list(target_gws)
+    if not horizon:
+        return []
+
+    rolling_route = []
+    ft = starting_ft
+    for index, gw in enumerate(horizon):
+        xp = float(best_gameweek_lineup(starting_squad, gw, [gw])["total_xp"])
+        next_ft = min(saved_ft_cap, ft + 1) if index + 1 < len(horizon) else ft
+        rolling_route.append(dict(
+            gw=gw, squad=starting_squad, action="ROLL", description="Roll free transfer",
+            transfers=[], transfer_count=0, free_transfers_used=0,
+            ft_remaining_after_moves=ft, ft_for_next_gw=next_ft,
+            hits_used=0, hit_cost=0.0, gain=0.0, gross_gain=0.0,
+            gw_before=xp, gw_after=xp, gw_after_net=xp, gw_rolling=xp,
+            bank_before=starting_bank_m, bank_after=starting_bank_m,
+        ))
+        ft = next_ft
+    rolling_points = sum(step["gw_rolling"] for step in rolling_route)
+    best_route, best_points = rolling_route, rolling_points
+
+    hit_limits = [0, max_hits_per_gw] if max_hits_per_gw > 0 else [0]
+    for candidate_index, hit_limit in enumerate(hit_limits):
+        def report_progress(completed, total, gw, phase):
+            progress_callback(candidate_index * len(horizon) + completed,
+                              len(hit_limits) * len(horizon), gw, phase)
+
+        candidate = _build_transfer_route_candidate(
+            starting_squad, pool, horizon, starting_bank_m=starting_bank_m,
+            starting_ft=starting_ft, saved_ft_cap=saved_ft_cap, max_hits_per_gw=hit_limit,
+            hit_cost_points=hit_cost_points, free_transfer_min_gain=free_transfer_min_gain,
+            paid_transfer_extra_margin=paid_transfer_extra_margin,
+            progress_callback=report_progress if progress_callback is not None else None,
+        )
+        if [step["gw"] for step in candidate] != horizon:
+            continue
+        assessed = []
+        for step, rolling_step in zip(candidate, rolling_route):
+            gw = step["gw"]
+            xp = float(best_gameweek_lineup(step["squad"], gw, [gw])["total_xp"])
+            assessed.append(dict(
+                step, gw_after=xp, gw_after_net=xp - float(step["hit_cost"]),
+                gw_rolling=rolling_step["gw_rolling"],
+            ))
+        net_points = sum(step["gw_after_net"] for step in assessed)
+        # A tie keeps the simpler route. Paid moves must beat both benchmarks.
+        if net_points > best_points + 1e-8:
+            best_route, best_points = assessed, net_points
+    return best_route
+
 
 # ==============================================================================
 # DISCOVERY TABLES
@@ -7218,11 +7272,11 @@ with st.sidebar:
 
     st.markdown("### 🩹 Paid transfers / hits")
     allow_hits = st.checkbox(
-        "Request paid transfers",
+        "Consider paid transfers",
         value=False,
         help=(
-            "When enabled, the planner looks for extra moves that improve each Gameweek’s XI "
-            "before deductions. Each move beyond your free transfers costs 4 FPL points."
+            "The planner recommends a hit only when the full route beats the free-transfer "
+            "route and rolling after the 4-point deduction per hit."
         ),
         key="transfer_allow_hits",
     )
@@ -7235,8 +7289,7 @@ with st.sidebar:
         step=1,
         disabled=not allow_hits,
         help=(
-            "For example, 2 requests up to two paid transfers (-8) per Gameweek "
-            "if the planner finds a legal XI upgrade."
+            "For example, 2 allows up to two paid transfers (-8) per Gameweek."
         ),
         key="transfer_max_hits_per_gw",
     )
@@ -8123,7 +8176,8 @@ if route and signature == current_signature:
     total_hit_cost = 0.0
 
     for step in route:
-        total_net_gain += float(step.get("gain", 0.0) or 0.0)
+        week_net_gain = step["gw_after_net"] - step["gw_rolling"]
+        total_net_gain += week_net_gain
         total_hits += int(step.get("hits_used", 0) or 0)
         total_hit_cost += float(step.get("hit_cost", 0.0) or 0.0)
 
@@ -8140,10 +8194,7 @@ if route and signature == current_signature:
                 if float(step.get("hit_cost", 0.0) or 0.0) > 0
                 else "0"
             ),
-            "Projected net horizon gain": round(
-                float(step.get("gain", 0.0) or 0.0),
-                2,
-            ),
+            "GW net gain vs rolling": round(week_net_gain, 2),
             "GW score before": round(step["gw_before"], 2),
             "GW score after": round(step["gw_after"], 2),
             "GW score after hit": round(
@@ -8164,7 +8215,7 @@ if route and signature == current_signature:
         f"{total_hits} / -{total_hit_cost:.0f}",
     )
     c3.metric(
-        "Projected route gain",
+        "Projected net gain vs rolling",
         f"{total_net_gain:+.2f} xP",
     )
     c4.metric("Horizon", f"GW{target_gws[0]} - GW{target_gws[-1]}")
@@ -8206,8 +8257,8 @@ if route and signature == current_signature:
         "Transfer decisions are horizon-aware. Free transfers are not treated as "
         "costless: a move must clear a horizon-aware projected-gain hurdle because "
         "banking an FT has future value. The hurdle falls as the FT bank approaches "
-        "its cap. When you request paid transfers, the route shows the XI gain before "
-        "deductions and the score after each 4-point hit."
+        "its cap. Net gain compares the projected weekly XIs, including captaincy and "
+        "hit deductions, against keeping your starting squad for the whole horizon."
     )
 
     # ----------------------------------------------------------------------

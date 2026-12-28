@@ -309,7 +309,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
         # Exercise the real wrapper without executing the Streamlit page/UI.
         tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
         nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef)
-               and n.name in {'build_transfer_route', '_select_transfer_route_week'}]
+               and n.name in {'_build_transfer_route_candidate', '_select_transfer_route_week'}]
         a,b,c,d=[self.player(i,3 if i%2 else 2,50,5) for i in range(1,5)]
         first=dict(gw=13,squad=[a,b],transfers=[],bank_after=2.,gw_after=10.,hit_cost=0.,gain=0.)
         repair=dict(squad=[c,d],bank=1.,current_gain=2.,horizon_gain=2.,evidence={},moves=[(a,c),(b,d)])
@@ -322,8 +322,8 @@ class OwnedSquadRepairTests(unittest.TestCase):
              'player_key':lambda p:str(p['id']), '_execution_window':list,
              '_retain_starter_when_freeing_club_slot':lambda *args:None}
         exec(compile(ast.Module(body=nodes,type_ignores=[]),'transfer_wrapper','exec'),env)
-        paid=env['build_transfer_route']([a,b],[a,b,c,d],[13],starting_ft=1,max_hits_per_gw=1)
-        free=env['build_transfer_route']([a,b],[a,b,c,d],[13],starting_ft=2,max_hits_per_gw=0)
+        paid=env['_build_transfer_route_candidate']([a,b],[a,b,c,d],[13],starting_ft=1,max_hits_per_gw=1)
+        free=env['_build_transfer_route_candidate']([a,b],[a,b,c,d],[13],starting_ft=2,max_hits_per_gw=0)
         self.assertEqual(paid[0]['squad'],free[0]['squad'])
         self.assertEqual(paid[0]['hit_cost'],4.)
         self.assertEqual(paid[0]['hits_used'],1)
@@ -335,7 +335,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
         first.update(squad=[e,f],transfers=[dict(out=a,**{'in':e}),dict(out=b,**{'in':f})],
                      gw_after=40.,gain=30.)
         repair['evidence']={str(a['id']):dict(proven_core=True)}
-        superior=env['build_transfer_route']([a,b],[a,b,e,f],[13],starting_ft=2,max_hits_per_gw=0)
+        superior=env['_build_transfer_route_candidate']([a,b],[a,b,e,f],[13],starting_ft=2,max_hits_per_gw=0)
         self.assertEqual([p['id'] for p in superior[0]['squad']],[5,6])
         # Replanning the tail must retain initial sales, preventing an immediate
         # buyback of the weak asset that was just removed.
@@ -347,13 +347,13 @@ class OwnedSquadRepairTests(unittest.TestCase):
             return [copy.deepcopy(first)]
         env['_build_transfer_route_multi_hit_reference']=reference
         env['owned_repair_package']=lambda squad, pool, gws, *args: None if gws == [14] else copy.deepcopy(repair)
-        env['build_transfer_route']([a,b],[a,b,e,f],[13,14],starting_ft=2,max_hits_per_gw=0)
+        env['_build_transfer_route_candidate']([a,b],[a,b,e,f],[13,14],starting_ft=2,max_hits_per_gw=0)
         self.assertEqual(tail_args['recent_sales'],{'1':13,'2':13})
 
     def test_later_week_matches_three_move_capacity_with_different_ft_balances(self):
         tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
         nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef)
-                 and n.name in {'build_transfer_route', '_select_transfer_route_week'}]
+                 and n.name in {'_build_transfer_route_candidate', '_select_transfer_route_week'}]
         squad = [{'id': i, 'web_name': str(i)} for i in range(3)]
         arrivals = [{'id': i, 'web_name': str(i)} for i in range(3, 6)]
 
@@ -371,7 +371,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
                    owned_repair_package=lambda *args: None, transfer_is_legal=None,
                    get_cost_m=None, player_key=lambda p: p['id'])
         exec(compile(ast.Module(body=nodes, type_ignores=[]), 'transfer_wrapper', 'exec'), env)
-        build = env['build_transfer_route']
+        build = env['_build_transfer_route_candidate']
         for ft, hits in ((2, 0), (1, 1)):
             route = build(squad, squad + arrivals, [16, 17], starting_bank_m=2.3,
                           starting_ft=ft, max_hits_per_gw=hits)
@@ -384,6 +384,42 @@ class OwnedSquadRepairTests(unittest.TestCase):
                            starting_ft=1, max_hits_per_gw=2)
         self.assertEqual([t['in']['id'] for t in standalone[0]['transfers']], [3, 4, 5])
         self.assertEqual(standalone[0]['hits_used'], 2)
+
+    def test_recommendation_compares_complete_net_routes_with_rolling(self):
+        tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                    and n.name == 'build_transfer_route')
+        env = {'best_gameweek_lineup': lambda squad, gw, _: {'total_xp': squad[gw - 18]}}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), 'route_selection', 'exec'), env)
+
+        def candidate(points, hits, weeks=(18, 19)):
+            return [dict(gw=gw, squad=points, hit_cost=4 if hits and gw == 18 else 0,
+                         action='HIT' if hits else 'TRANSFER', gain=999)
+                    for gw in weeks]
+
+        free = candidate([51, 52], False)
+        for paid, expected, net in (
+            (candidate([54, 52], True), 'TRANSFER', 103),
+            (candidate([54, 53], True), 'TRANSFER', 103),
+            (candidate([52, 56], True), 'HIT', 104),
+            (candidate([70, 70], True, (18,)), 'TRANSFER', 103),
+        ):
+            with self.subTest(expected=expected, paid=paid):
+                env['_build_transfer_route_candidate'] = (
+                    lambda *args, max_hits_per_gw, **kwargs: paid if max_hits_per_gw else free
+                )
+                route = env['build_transfer_route']([50, 50], [], [18, 19], max_hits_per_gw=1)
+                self.assertEqual(route[0]['action'], expected)
+                self.assertEqual(sum(s['gw_after_net'] for s in route), net)
+                self.assertEqual(sum(s['gw_after_net'] - s['gw_rolling'] for s in route), net - 100)
+
+        env['_build_transfer_route_candidate'] = lambda *args, max_hits_per_gw, **kwargs: (
+            candidate([52, 51], True) if max_hits_per_gw else candidate([49, 50], False)
+        )
+        route = env['build_transfer_route']([50, 50], [], [18, 19], starting_ft=4,
+                                            max_hits_per_gw=1)
+        self.assertEqual([s['action'] for s in route], ['ROLL', 'ROLL'])
+        self.assertEqual([s['ft_for_next_gw'] for s in route], [5, 5])
 
     def test_fresh_target_membership_does_not_discard_legal_repairs(self):
         tree=ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))

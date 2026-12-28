@@ -9,6 +9,12 @@ import pandas as pd
 from datetime import datetime, timezone
 from scipy.stats import poisson
 from utils.prediction_archive import select_player_snapshot
+from utils.matchup_context import (
+    attacking_matchup_factor,
+    attacking_matchup_history,
+    attacking_venue_factors,
+    defensive_records,
+)
 from dynamic_fdr import load_dynamic_team_ratings, effective_fdr
 
 # Transparent scoring mode: final player xP is the exact sum of FPL-rule components.
@@ -2554,6 +2560,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
     # Player-level forecast-vs-actual memory. This is built only from completed
     # Gameweeks and is used as a small, auditable calibration correction later.
     player_forecast_residual_profiles = build_player_forecast_residual_profiles(start_gw)
+    recent_attacking_matchups = attacking_matchup_history(defensive_records(), int(start_gw))
     if player_forecast_residual_profiles:
         print(
             f"[Player Residual Calibration] Built profiles for "
@@ -5735,6 +5742,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
             if gw == start_gw:
                 capped_model_xp *= current_availability_mult
 
+            haul_matchup_factor = 1.0
+            venue_goal_factor = venue_bonus_factor = 1.0
             if TRANSPARENT_COMPONENT_XP:
                 availability_for_gw = (
                     float(current_availability_mult) if gw == start_gw else 1.0
@@ -5744,6 +5753,15 @@ def generate_predictions(start_gw=None, max_horizon=None):
 
                 predicted_goal_events = 0.0
                 predicted_assist_events = 0.0
+                if (gw == start_gw and pos in {"MID", "FWD"} and expected_minutes >= 55
+                        and availability_for_gw == 1.0 and isinstance(live_history, list)):
+                    venue_goal_factor, venue_bonus_factor = attacking_venue_factors(
+                        live_history, int(start_gw), player_is_home,
+                    )
+                    haul_matchup_factor = attacking_matchup_factor(
+                        live_history, team_name, str(player_fix.get("opponent_display") or ""),
+                        int(start_gw), recent_attacking_matchups,
+                    )
                 if pos != "GKP":
                     predicted_goal_events = (
                         base_xg_90
@@ -5751,6 +5769,8 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         * effective_attack_quality_multiplier
                         * float(xg_calibration_factor)
                         * availability_for_gw
+                        * haul_matchup_factor
+                        * venue_goal_factor
                     )
                     predicted_assist_events = (
                         base_xa_90
@@ -5758,6 +5778,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
                         * effective_attack_quality_multiplier
                         * float(xa_calibration_factor)
                         * availability_for_gw
+                        * haul_matchup_factor
                     )
 
                 goal_points_per_event = {"FWD": 4.0, "MID": 5.0, "DEF": 6.0}.get(pos, 0.0)
@@ -5844,7 +5865,7 @@ def generate_predictions(start_gw=None, max_horizon=None):
             _bonus_sample = _bonus_n / (_bonus_n + 10.0)
             _bonus_bps_support = min(1.0, max(0.0, (_bps_rate - 12.0) / 14.0))
             _bonus_raw = min(0.42, _bonus_rate * _bonus_sample * (0.35 + 0.65 * _bonus_bps_support))
-            _bonus_forecast = _bonus_raw * float(_form_horizon_authority)
+            _bonus_forecast = _bonus_raw * float(_form_horizon_authority) * venue_bonus_factor
             if gw == start_gw:
                 _bonus_forecast *= float(current_availability_mult)
             # Historical residuals already contain unmodelled bonus.
@@ -5886,6 +5907,9 @@ def generate_predictions(start_gw=None, max_horizon=None):
                 "attack_quality_multiplier_raw": round(float(raw_quality_multiplier), 4),
                 "attack_quality_multiplier_effective": round(float(effective_attack_quality_multiplier), 4),
                 "fixture_overlap_damping": round(float(fixture_overlap_damping), 4),
+                "haul_matchup_factor": round(haul_matchup_factor, 4),
+                "venue_goal_factor": round(venue_goal_factor, 4),
+                "venue_bonus_factor": round(venue_bonus_factor, 4),
                 "availability_multiplier": round(
                     float(current_availability_mult if gw == start_gw else 1.0), 4
                 ),

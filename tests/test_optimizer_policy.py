@@ -200,9 +200,11 @@ class OptimizerPolicyTests(unittest.TestCase):
                           'bench':[p for p in result['squad'] if p not in xi],
                           'captain_id':players[cid]['id'],'vice_captain_id':vice})
 
-    def test_every_horizon_week_matches_the_transfer_lineup_authority(self):
+    def test_multiweek_horizons_match_the_transfer_lineup_authority(self):
         from utils.shared_team_optimizer import weekly_lineup_projection
         for target in self.targets.values():
+            if len(target['gws']) == 1:
+                continue
             result=target['result'];squad=result['squad']
             for gw in target['gws']:
                 key=f'GW{gw}';projection=weekly_lineup_projection(squad,gw)
@@ -210,6 +212,15 @@ class OptimizerPolicyTests(unittest.TestCase):
                                  {str(p['id']) for p in projection['xi']})
                 self.assertEqual(str(result['weekly_captain_ids'][key]),str(projection['captain']['id']))
                 self.assertAlmostEqual(result['weekly_base_xp'][key],projection['base_xp'],places=4)
+
+    def test_one_week_displays_the_maximum_xp_and_captain(self):
+        result = self.targets[self.start]['result']
+        key = f'GW{self.start}'
+        xp = {p['id']: p['gw_xp_map'][key] for p in result['starting_xi']}
+        self.assertEqual(result['optimization_audit']['selection_preference'], 'published_xp')
+        self.assertAlmostEqual(xp[result['weekly_captain_ids'][key]], max(xp.values()))
+        self.assertAlmostEqual(result['captain_adjusted_total_xp'],
+                               result['optimization_audit']['stage1_raw_objective'])
 
     def test_multigw_primary_matches_displayed_xi_and_captain_points(self):
         for end in (self.start+4,self.start+7):
@@ -372,9 +383,7 @@ class ExactWeeklyXpTests(unittest.TestCase):
 
 
 class SingleWeekBenchBudgetTests(unittest.TestCase):
-    def test_single_week_core_has_a_controlled_exception_for_a_stronger_xi(self):
-        # Expensive season leaders must not automatically displace the attack
-        # merely to sit on the bench. Two established defenders remain required.
+    def test_single_week_squad_spends_on_xi_before_season_leader_reserves(self):
         rows=[]
         def add(pid,pos,cost,xp,points):
             rows.append(dict(id=pid,web_name=str(pid),team_name='Club'+str(pid),team_id=pid,
@@ -396,8 +405,8 @@ class SingleWeekBenchBudgetTests(unittest.TestCase):
         ids={int(p['id']) for p in result['starting_xi']}
         self.assertTrue({20,21,22}<=ids)
         self.assertLessEqual(result['squad_cost'],100.)
-        self.assertGreaterEqual(sum(int(p['id']) in (10,11,12,13,14) for p in result['squad']),2)
-        self.assertEqual(result['optimization_audit']['proven_core']['2']['target'],3)
+        self.assertEqual(result['optimization_audit']['proven_core'], {})
+        self.assertEqual(result['optimization_audit']['performance_sacrifice_limit'], 0)
 
 
 class ProvenCorePolicyTests(unittest.TestCase):
@@ -422,7 +431,7 @@ class ProvenCorePolicyTests(unittest.TestCase):
         p=before[0];p.pop('xp_components_by_gw');p['current_season_history']=[dict(round=6,minutes=0)]
         self.assertEqual(appearance_probability(p,6),.98)
 
-    def test_core_and_usable_reserves_survive_every_horizon(self):
+    def test_core_and_usable_reserves_survive_multiweek_horizons(self):
         import copy
         rows=[]
         def add(pid,pos,cost,points,xp,minutes=85):
@@ -443,7 +452,7 @@ class ProvenCorePolicyTests(unittest.TestCase):
         for i in range(3):add(30+i,4,75-i*5,100-i*10,3)
         add(33,4,45,20,6);add(34,4,40,0,8,.5)
         original=copy.deepcopy(rows)
-        for end in (6,8,10):
+        for end in (8,10):
             with self.subTest(end=end):
                 result,error=solve_joint_squad_and_xi(load_all_players(rows,list(range(6,end+1))),
                                                      list(range(6,end+1)),budget=1000)

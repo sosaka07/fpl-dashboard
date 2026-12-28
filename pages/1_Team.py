@@ -7766,9 +7766,13 @@ if squad_data:
                     f"Current bench: **{active_bench_xp:.2f} xP**."
                 )
             else:
-                st.caption(
-                    f"🤖 Balanced model XI active · Bench: **{active_bench_xp:.2f} xP** · Forecast xP unchanged."
-                )
+                audit = squad_data.get("optimization_audit", {})
+                if audit.get("selection_preference") == "published_xp":
+                    st.caption(f"🤖 Highest projected XI · Bench: **{active_bench_xp:.2f} xP**")
+                else:
+                    st.caption(
+                        f"🤖 Balanced model XI active · Bench: **{active_bench_xp:.2f} xP** · Forecast xP unchanged."
+                    )
 
         # TEAM -> TRANSFERS handoff moved directly below the pitch.
 

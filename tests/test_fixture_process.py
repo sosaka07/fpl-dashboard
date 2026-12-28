@@ -171,3 +171,63 @@ class DefenderRecencyTests(unittest.TestCase):
                          'expected_goals',.1,.25,13))
         self.assertEqual(expected,robust_recent_attack_rate([{**r,'web_name':'Other'} for r in rows],
                          'expected_goals',.1,.25,13))
+
+
+class AttackingMatchupTests(unittest.TestCase):
+    def test_venue_factors_discount_persistent_weakness_only_at_matching_venue(self):
+        from utils.matchup_context import attacking_venue_factors
+
+        history = [
+            dict(round=gw, minutes=90, was_home=gw % 2 == 0,
+                 expected_goals=0.9 if gw % 2 == 0 else 0.2,
+                 bonus=2 if gw % 2 == 0 else 0)
+            for gw in range(1, 13)
+        ]
+        away = attacking_venue_factors(history, 13, False)
+        self.assertAlmostEqual(away[0], 0.78)
+        self.assertLess(away[1], 1.0)
+        self.assertEqual((1.0, 1.0), attacking_venue_factors(history, 13, True))
+        self.assertEqual((1.0, 1.0), attacking_venue_factors(history, 13, None))
+        self.assertEqual((1.0, 1.0), attacking_venue_factors(history[:4], 13, False))
+        future = dict(round=13, minutes=90, was_home=False, expected_goals=10, bonus=3)
+        self.assertEqual(away, attacking_venue_factors(history + [future], 13, False))
+        improved_away = [
+            {**row, "expected_goals": 0.8}
+            if not row["was_home"] and row["round"] >= 7 else row
+            for row in history
+        ]
+        self.assertEqual(1.0, attacking_venue_factors(improved_away, 13, False)[0])
+
+    def test_concentrated_haul_is_discounted_only_for_a_stronger_defence(self):
+        from utils.matchup_context import attacking_matchup_factor, attacking_matchup_history
+
+        records = [
+            (1, "brentford", "coventry city", 3, 1, 3.0, 1.0),
+            (4, "aston villa", "coventry city", 3, 1, 3.0, 1.0),
+            (2, "liverpool", "leeds", 1, 0, 1.0, 0.4),
+            (3, "liverpool", "everton", 1, 0, 1.0, 0.4),
+        ]
+        future_fixture = (5, "liverpool", "aston villa", 1, 7, 1.0, 7.0)
+        matchups = attacking_matchup_history(records, 5)
+        self.assertEqual(matchups, attacking_matchup_history(records + [future_fixture], 5))
+
+        appearances = [
+            dict(round=gw, minutes=90, was_home=True, expected_goals=xg, expected_assists=0.0)
+            for gw, xg in enumerate([0.1, 0.1, 0.1, 1.0], start=1)
+        ]
+        future_appearance = dict(round=5, minutes=90, was_home=False, expected_goals=10.0)
+        factor = attacking_matchup_factor(appearances, "Aston Villa", "Liverpool (H)", 5, matchups)
+        self.assertAlmostEqual(factor, 0.8)
+        self.assertEqual(factor, attacking_matchup_factor(
+            appearances + [future_appearance], "Aston Villa", "Liverpool (H)", 5, matchups
+        ))
+        self.assertEqual(1.0, attacking_matchup_factor(
+            appearances, "Aston Villa", "Coventry City (A)", 5, matchups
+        ))
+        self.assertEqual(1.0, attacking_matchup_factor(
+            appearances, "Aston Villa", "Liverpool (A)", 5, matchups
+        ))
+        self.assertEqual(1.0, attacking_matchup_factor(
+            [{**row, "expected_goals": 0.3} for row in appearances],
+            "Aston Villa", "Liverpool (H)", 5, matchups
+        ))

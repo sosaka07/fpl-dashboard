@@ -1,4 +1,4 @@
-"""Cached venue evidence and close-call context; never modifies forecast xP."""
+"""Cached venue evidence for player forecasts and lineup decisions."""
 import json
 import math
 from collections import Counter, defaultdict
@@ -142,6 +142,107 @@ def defensive_records(root=Path('.')):
         return _chance_records(str(paths[0].resolve()),stamps[0],
                                str(paths[1].resolve()),stamps[1])
     except (OSError,ValueError,TypeError,KeyError):return ()
+
+
+def attacking_matchup_history(records, before_gw):
+    """Summarize the defences faced using only completed prior gameweeks."""
+    conceded = defaultdict(list)
+    opponents = {}
+    for gw, home, away, _, _, home_xg, away_xg in sorted(records, key=lambda row: row[0]):
+        if gw >= before_gw or home_xg is None or away_xg is None:
+            continue
+        conceded[home].append((True, away_xg))
+        conceded[away].append((False, home_xg))
+        opponents[gw, home] = away
+        opponents[gw, away] = home
+
+    def shrunk_xgc(rows):
+        return (sum(xgc for _, xgc in rows) + 4 * 1.4) / (len(rows) + 4)
+
+    weakness = {}
+    for team, rows in conceded.items():
+        recent = shrunk_xgc(rows[-5:])
+        for home in (True, False):
+            venue = [row for row in rows if row[0] == home]
+            if len(venue) >= 2:
+                weakness[team, home] = .60 * shrunk_xgc(venue) + .40 * recent
+    return opponents, weakness
+
+
+def attacking_matchup_factor(history, team, opponent_display, before_gw, matchup_history):
+    """Reduce confidence in an isolated xGI haul against a weaker defence."""
+    if not opponent_display.endswith((' (H)', ' (A)')):
+        return 1.0
+    appearances = sorted(
+        (row for row in history if isinstance(row, dict)
+         and 0 < int(row.get('round') or 0) < before_gw
+         and float(row.get('minutes') or 0) >= 45),
+        key=lambda row: int(row['round']),
+    )[-5:]
+    if len(appearances) < 4:
+        return 1.0
+    chances = [
+        float(row.get('expected_goals') or 0) + float(row.get('expected_assists') or 0)
+        for row in appearances
+    ]
+    total = sum(chances)
+    if total < .60:
+        return 1.0
+    peak = appearances[chances.index(max(chances))]
+    if not isinstance(peak.get('was_home'), bool):
+        return 1.0
+    opponents, weakness = matchup_history
+    previous_team = opponents.get((int(peak['round']), normalize_team_name(team)))
+    previous = weakness.get((previous_team, not peak['was_home']))
+    upcoming_team = normalize_team_name(opponent_display.rsplit(' (', 1)[0])
+    # The model's stored opponent label uses the opponent's venue.
+    upcoming = weakness.get((upcoming_team, opponent_display.endswith(' (H)')))
+    if previous is None or upcoming is None:
+        return 1.0
+    concentration = max(0.0, min(1.0, (max(chances) / total - .40) / .35))
+    step_up = max(0.0, min(1.0, (previous - upcoming) / .45))
+    return 1.0 - .20 * concentration * step_up
+
+
+def attacking_venue_factors(history, before_gw, at_home):
+    """Bound the goal and bonus carryover when the matching venue is weaker."""
+    if not isinstance(history, list) or not isinstance(at_home, bool):
+        return 1.0, 1.0
+
+    played = sorted(
+        (row for row in history if isinstance(row, dict)
+         and 0 < int(row.get("round") or 0) < before_gw
+         and float(row.get("minutes") or 0) >= 60
+         and isinstance(row.get("was_home"), bool)),
+        key=lambda row: int(row["round"]),
+    )
+    same = [row for row in played if row["was_home"] is at_home]
+    other = [row for row in played if row["was_home"] is not at_home]
+
+    def xg_per_90(rows):
+        return 90 * sum(float(row["expected_goals"]) for row in rows) / sum(
+            float(row["minutes"]) for row in rows
+        )
+
+    goal_factor = 1.0
+    if min(len(same), len(other)) >= 5 and all(row.get("expected_goals") is not None for row in played):
+        same_rate = xg_per_90(same)
+        other_rate = xg_per_90(other)
+        if (other_rate >= .25 and same_rate < .70 * other_rate
+                and xg_per_90(same[-3:]) < .80 * xg_per_90(other[-3:])):
+            ratio = (same_rate + .12) / (xg_per_90(played) + .12)
+            sample_weight = len(same) / (len(same) + 5)
+            goal_factor -= max(0.0, min(.22, (1 - ratio) * sample_weight))
+
+    recent = played[-7:]
+    recent_same = [row for row in recent if row["was_home"] is at_home]
+    bonus_factor = 1.0
+    if 3 <= len(recent_same) < len(recent) and all(row.get("bonus") is not None for row in recent):
+        mean_bonus = sum(float(row["bonus"]) for row in recent) / len(recent)
+        if mean_bonus > 0:
+            same_bonus = sum(float(row["bonus"]) for row in recent_same)
+            bonus_factor = max(.50, min(1.0, (same_bonus / mean_bonus + 4) / (len(recent_same) + 4)))
+    return goal_factor, bonus_factor
 
 
 def opponent_defence(records, team, before_gw, home):

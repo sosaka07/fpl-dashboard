@@ -36,7 +36,7 @@ def build_shared_optimal_squad():
         'vice_captain_id': vice['id'], 'vice_captain_name': vice.get('web_name'),
         'optimization_method': result['optimization_method'],
         'optimization_audit': result.get('optimization_audit',{}),
-        'selection_policy_note': 'A close attacking matchup can decide the last XI slot. Totals use published player points and the selected captain.',
+        'selection_policy_note': 'Starting XI and captain maximize projected points. Bench points break ties between equally projected XIs.',
         'selection_reason': result.get('weekly_selection_reasons', {}).get(f'GW{gw}', ''),
         'source_gameweek': gw, 'source': 'utils.shared_team_optimizer',
     }
