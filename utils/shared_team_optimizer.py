@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v55_all_horizon_fixture_core'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v56_one_week_defender_cover'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -3143,6 +3143,36 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     # Defensive fallbacks: Stage 2 and Stage 1 are already legal solutions.
     if not res.success or res.x is None:
         res = performance_res if performance_res.x is not None else primary_res
+
+    if g == 1 and use_fixture_core:
+        # A close-call preference can otherwise leave a weaker second defender
+        # from the same club ahead of a higher-xP legal replacement. Keep the
+        # rest of the chosen squad and the captain fixed when checking a swap.
+        defenders = sorted(np.flatnonzero(pos_masks[2]), key=lambda i: xp_by_gw[0, i], reverse=True)
+        defender_clubs = {i: str(players[i]['team_id']) for i in defenders}
+        captain_xp = xp_by_gw[0, int(np.argmax(res.x[captain_offset:captain_offset+n]))]
+        lower, upper = np.asarray(lbs), np.asarray(ubs)
+        for outgoing in reversed(defenders):
+            if res.x[starter_offset+outgoing] <= .5 or res.x[captain_offset+outgoing] > .5:
+                continue
+            starting_clubs = [defender_clubs[i] for i in defenders if res.x[starter_offset+i] > .5]
+            if starting_clubs.count(defender_clubs[outgoing]) < 2:
+                continue
+            for incoming in defenders:
+                if xp_by_gw[0, incoming] <= xp_by_gw[0, outgoing] + 1e-9:
+                    break
+                if (defender_clubs[incoming] in starting_clubs
+                        or xp_by_gw[0, incoming] > captain_xp + CAPTAIN_NEAR_TIE_XP + 1e-9):
+                    continue
+                trial = res.x.copy()
+                trial[starter_offset+outgoing], trial[starter_offset+incoming] = 0., 1.
+                if trial[incoming] <= .5:
+                    trial[outgoing], trial[incoming] = 0., 1.
+                totals = A @ trial
+                if (np.all(trial <= upper_bounds + 1e-8)
+                        and np.all(totals >= lower - 1e-8) and np.all(totals <= upper + 1e-8)):
+                    res.x = trial
+                    break
 
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
