@@ -546,7 +546,7 @@ _ROUTE_TEAM_TARGET_CACHE = {}
 # Page-run local: never shared between users or retained across prediction
 # refreshes. Keep the original player objects alive for identity-based keys.
 _WEEKLY_LINEUP_CACHE = {}
-TRANSFER_ROUTE_POLICY_VERSION = "weekly_capacity_net_comparison_v2"
+TRANSFER_ROUTE_POLICY_VERSION = "two_week_paid_alternatives_v5"
 
 
 def _transfer_terminal_retention(horizon_len):
@@ -4508,6 +4508,24 @@ HIT_CURRENT_GW_MIN_LINEUP_GAIN = 0.50     # extra transfer must improve this wee
 HIT_HORIZON_SAFETY_MARGIN = 0.20          # and justify the -4 across selected horizon
 HIT_FREE_ANCHOR_MAX_HORIZON_LOSS = 0.25
 
+def _hit_week_weights(weeks):
+    if weeks == 1:
+        return [1.0]
+    if weeks == 2:
+        return [2 / 3, 1 / 3]
+    return [.60, .30] + [.10 / (weeks - 2)] * (weeks - 2)
+
+
+def _paid_players_start_in_both_weeks(step, next_step=None):
+    paid_ids = {player_key(move['in']) for move in step['transfers'] if move.get('paid')}
+    if not paid_ids:
+        return False
+    weeks = (step,) if next_step is None else (step, next_step)
+    return all(paid_ids <= {player_key(p) for p in best_gameweek_lineup(
+        week['squad'], week['gw'], [week['gw']],
+    )['xi']} for week in weeks)
+
+
 _CURRENT_GW_TARGET_XI_CACHE = {}
 
 
@@ -4522,39 +4540,10 @@ def _current_gw_optimal_xi_keys(gw, pool):
     if gw in _CURRENT_GW_TARGET_XI_CACHE:
         return _CURRENT_GW_TARGET_XI_CACHE[gw]
 
-    ids = None
-    shared = load_model_optimal_target(gw, gw)
-    if shared:
-        ids = [str(x) for x in shared]
-
-    if not ids:
-        try:
-            computed, err = compute_model_optimal_target(gw, gw)
-        except Exception:
-            computed, err = None, "current-GW target computation failed"
-
-        if computed and not err:
-            ids = [str(x) for x in (computed.get("player_ids", []) or [])]
-            if len(ids) == 15 and len(set(ids)) == 15:
-                try:
-                    save_model_optimal_target(gw, gw, ids)
-                except Exception:
-                    pass
-
-    if not ids:
-        _CURRENT_GW_TARGET_XI_CACHE[gw] = set()
-        return set()
-
-    target_ids = set(ids)
-    target_squad = [p for p in pool if player_key(p) in target_ids]
-
-    if len(target_squad) != 15:
-        # Safe fallback: a 15-man target is still useful, but do not invent an XI.
-        _CURRENT_GW_TARGET_XI_CACHE[gw] = target_ids
-        return target_ids
-
-    lineup = best_gameweek_lineup(target_squad, gw, [gw])
-    xi_keys = {player_key(p) for p in (lineup.get("xi", []) or [])}
+    computed, err = compute_model_optimal_target(gw, gw)
+    xi = computed['result']['starting_xi'] if computed and not err else []
+    allowable = {player_key(player) for player in pool}
+    xi_keys = {player_key(player) for player in xi} & allowable
     _CURRENT_GW_TARGET_XI_CACHE[gw] = xi_keys
     return xi_keys
 
@@ -5123,6 +5112,7 @@ def _build_transfer_route_single_hit_legacy(
     progress_callback=None,
     recent_purchases=None,
     recent_sales=None,
+    prefer_two_week_value=False,
 ):
     """Unified transfer-route builder.
 
@@ -5221,6 +5211,13 @@ def _build_transfer_route_single_hit_legacy(
     ] if recent_sales else pool
     base_squad = first["squad"]
     base_score = float(best_gameweek_lineup(base_squad, gw, [gw])["total_xp"])
+    next_gw = int(target_gws[1]) if prefer_two_week_value and len(target_gws) > 1 else None
+    hit_weights = (_hit_week_weights(len(target_gws)) if prefer_two_week_value
+                   else [1.0] * len(target_gws))
+    next_base_score = (
+        float(best_gameweek_lineup(base_squad, next_gw, [next_gw])["total_xp"])
+        if next_gw is not None else 0.0
+    )
     bank_after_free = float(starting_bank_m) + sum(
         float(t.get("out", {}).get("now_cost", 0) or 0) / 10.0
         - float(t.get("in", {}).get("now_cost", 0) or 0) / 10.0
@@ -5287,12 +5284,17 @@ def _build_transfer_route_single_hit_legacy(
                 "gain": float(immediate_gain),
                 "new_bank": float(bank_after_free + get_cost_m(outgoing) - get_cost_m(incoming)),
             }
+            rec['hit_priority'] = hit_weights[0] * immediate_gain
+            if next_gw is not None:
+                next_xi = best_gameweek_lineup(trial, next_gw, [next_gw])
+                if not any(player_key(p) == in_key for p in next_xi['xi']):
+                    continue
+                rec['hit_priority'] += hit_weights[1] * (float(next_xi['total_xp']) - next_base_score)
             immediate.append((immediate_gain, rec, trial))
 
     def xi_route_total(route):
-        return sum(float(step["gw_after"]) for step in route) - sum(
-            float(step.get("hit_cost", 0.0) or 0.0) for step in route
-        )
+        return sum(weight * (float(step['gw_after']) - float(step.get('hit_cost', 0.0) or 0.0))
+                   for weight, step in zip(hit_weights, route))
 
     no_hit_total = xi_route_total(no_hit_route)
 
@@ -5323,7 +5325,7 @@ def _build_transfer_route_single_hit_legacy(
             if not two_ft_route or len(two_ft_route[0]["transfers"]) < 2:
                 # If the free-transfer route rolled and no dependent package
                 # qualified, try building on the best immediate single moves.
-                strongest = sorted(immediate, key=lambda item: item[0], reverse=True)[:5]
+                strongest = sorted(immediate, key=lambda item: item[1]['hit_priority'], reverse=True)[:5]
                 for _, move, trial in strongest:
                     second = _next_immediate_paid_upgrade(
                         trial, eligible_pool, gw, move["new_bank"],
@@ -5393,7 +5395,7 @@ def _build_transfer_route_single_hit_legacy(
 
     # Limit expensive downstream reruns to true GW-upgrading candidates.
     # Future value is still compared on the same subsequent weekly-XI basis.
-    immediate.sort(key=lambda item: item[0], reverse=True)
+    immediate.sort(key=lambda item: item[1]['hit_priority'], reverse=True)
     # Replanning the full future route is far more expensive than weekly XI
     # scoring; reserve it for the strongest immediate GW candidates.
     paid_candidates = immediate[:5]
@@ -5436,11 +5438,15 @@ def _build_transfer_route_single_hit_legacy(
                 progress_callback=None,
             )
         candidate_route = [candidate_first] + tail
+        if prefer_two_week_value and not _paid_players_start_in_both_weeks(candidate_first, tail[0] if tail else None):
+            continue
         advantage = xi_route_total(candidate_route) - no_hit_total
         if advantage > best_advantage + 1e-8:
             best_route, best_advantage = candidate_route, advantage
 
-    if package_candidate_route is not None:
+    if package_candidate_route is not None and (
+        not prefer_two_week_value or _paid_players_start_in_both_weeks(*package_candidate_route[:2])
+    ):
         package_advantage = xi_route_total(package_candidate_route) - no_hit_total
         # Same objective, same hit accounting as the individual paid candidates.
         if best_route is None or len(package_candidate_route[0]["transfers"]) > len(best_route[0]["transfers"]) or package_advantage > best_advantage + 1e-8:
@@ -5495,7 +5501,7 @@ def _build_transfer_route_multi_hit_reference(
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20, progress_callback=None,
-    recent_purchases=None, recent_sales=None,
+    recent_purchases=None, recent_sales=None, prefer_two_week_value=False,
 ):
     """Extend the previously working one-hit algorithm up to five hits.
 
@@ -5510,7 +5516,7 @@ def _build_transfer_route_multi_hit_reference(
                   free_transfer_min_gain=free_transfer_min_gain,
                   paid_transfer_extra_margin=paid_transfer_extra_margin,
                   progress_callback=progress_callback, recent_purchases=recent_purchases,
-                  recent_sales=recent_sales)
+                  recent_sales=recent_sales, prefer_two_week_value=prefer_two_week_value)
     if hits <= 1:
         return _build_transfer_route_single_hit_legacy(**kwargs, max_hits_per_gw=hits)
     # Start from the established paid-route solver, then append paid upgrades
@@ -5560,7 +5566,7 @@ def _select_transfer_route_week(
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20, progress_callback=None,
-    recent_purchases=None, recent_sales=None,
+    recent_purchases=None, recent_sales=None, prefer_paid_opening=False,
 ):
     """Select a week's package by total capacity, then account for actual FTs."""
     import copy
@@ -5580,7 +5586,9 @@ def _select_transfer_route_week(
     # selected by the established iterative immediate-XI upgrade search.
     capacity = ft + requested_hits
     reference = _build_transfer_route_multi_hit_reference(
-        **kw, starting_ft=1, max_hits_per_gw=capacity-1)
+        **kw, starting_ft=1, max_hits_per_gw=capacity-1,
+        prefer_two_week_value=requested_hits > 0,
+    )
     if not reference:
         return None
     # [KEYWORD: OWNED_SQUAD_REPAIR_BEFORE_TARGET_CHURN] A fresh optimal 15 is
@@ -5596,6 +5604,8 @@ def _select_transfer_route_week(
         transfer_is_legal, get_cost_m)
     if repair:
         existing = reference[0]
+        preserves_opening_hit = (not prefer_paid_opening or len(existing.get('transfers', [])) <= ft
+                                 or len(repair['moves']) > ft)
         evidence = repair['evidence']
         core_sale = any(evidence.get(str(t['out']['id']),{}).get('proven_core')
                         for t in existing.get('transfers',[]))
@@ -5611,7 +5621,9 @@ def _select_transfer_route_week(
         # larger real XI upgrade can override retention; no season-rank quota.
         material_override = (ref_scores[0]-hold_scores[0] >= repair['current_gain']+1.5
                              or sum(ref_scores)-sum(hold_scores) >= repair['horizon_gain']+5.)
-        if ((core_sale or keeper_churn) and not material_override) or repair_utility > ref_utility+1e-8:
+        if preserves_opening_hit and (
+            ((core_sale or keeper_churn) and not material_override) or repair_utility > ref_utility+1e-8
+        ):
             first = copy.deepcopy(existing)
             first['squad'] = repair['squad']
             first['bank_after'] = repair['bank']
@@ -5682,6 +5694,7 @@ def _build_transfer_route_candidate(
             hit_cost_points=hit_cost_points, free_transfer_min_gain=free_transfer_min_gain,
             paid_transfer_extra_margin=paid_transfer_extra_margin,
             recent_purchases=purchases, recent_sales=sales,
+            prefer_paid_opening=(i == 0 and max_hits_per_gw > 0),
         )
         if step is None:
             break
@@ -5731,13 +5744,80 @@ def _one_free_transfer_openings(squad, pool, horizon, rolling_step, proposed, ro
     return openings[:3]
 
 
+def _alternative_paid_openings(squad, pool, horizon, rolling_step, free_step, free_next, route_options):
+    """Search other affordable combinations when the first paid package fails."""
+    gw = horizon[0]
+    early = horizon[:2]
+    weights = _hit_week_weights(len(horizon))[:len(early)]
+    targets = [_current_gw_optimal_xi_keys(week, pool) for week in early]
+    free_next_ids = ({player_key(p) for p in best_gameweek_lineup(free_next['squad'], early[1], [early[1]])['xi']}
+                     if free_next is not None else set())
+    ranked = {}
+    for position in POS_LIMITS:
+        candidates = [p for p in pool if get_position_id(p) == position and availability_ok(p)
+                      and float(_availability_chance(p) or 100.0) >= 100.0]
+        candidates.sort(key=lambda p: sum(w * player_gw_xp(p, week, optimizer=False)
+                                          for w, week in zip(weights, early)), reverse=True)
+        ranked[position] = list(dict.fromkeys(player_key(p) for p in candidates[:6]))
+        ranked[position].extend(player_key(p) for p in candidates[6:]
+                                if any(player_key(p) in target for target in targets))
+    players = {player_key(p): p for p in pool}
+    ft = rolling_step['ft_remaining_after_moves']
+    frontier = [(0., squad, rolling_step['bank_after'], [])]
+    cost = float(route_options['hit_cost_points'])
+    for index in range(ft + 1):
+        paid = index == ft
+        alternatives = {}
+        for _, current, bank, moves in frontier:
+            moved_ids = {player_key(p) for move in moves for p in (move['in'], move['out'])}
+            for outgoing in current:
+                if player_key(outgoing) in moved_ids:
+                    continue
+                for incoming_id in ranked[get_position_id(outgoing)]:
+                    if incoming_id in moved_ids or (paid and incoming_id in free_next_ids):
+                        continue
+                    incoming = players[incoming_id]
+                    if not transfer_is_legal(current, outgoing, incoming, bank):
+                        continue
+                    trial = apply_transfer(current, outgoing, incoming)
+                    lineups = [best_gameweek_lineup(trial, week, [week]) for week in early]
+                    if paid and not all(incoming_id in {player_key(p) for p in xi['xi']} for xi in lineups):
+                        continue
+                    if paid and lineups[0]['total_xp'] <= max(rolling_step['gw_after'], free_step['gw_after']) + 1e-8:
+                        continue
+                    priority = sum(w * xi['total_xp'] for w, xi in zip(weights, lineups))
+                    if paid:
+                        priority += .12 * sum(incoming_id in target for target in targets)
+                    key = (frozenset(player_key(p) for p in trial), incoming_id if paid else None)
+                    new_bank = bank + get_cost_m(outgoing) - get_cost_m(incoming)
+                    move = {'out': outgoing, 'in': incoming, 'paid': paid}
+                    if key not in alternatives or priority > alternatives[key][0]:
+                        alternatives[key] = (priority, trial, new_bank, [*moves, move])
+        frontier = sorted(alternatives.values(), key=lambda candidate: (candidate[0], candidate[2]), reverse=True)[:4]
+
+    openings = []
+    for _, trial, bank, moves in frontier:
+        xp = best_gameweek_lineup(trial, gw, [gw])['total_xp']
+        gain = _full_horizon_gain_for_move(squad, trial, horizon)
+        openings.append(dict(
+            rolling_step, squad=trial, bank_after=bank, action='HIT', transfers=moves,
+            description=' | '.join(f"{m['out']['web_name']} → {m['in']['web_name']}"
+                                   + (f' (-{cost:g})' if m['paid'] else '') for m in moves),
+            transfer_count=len(moves), free_transfers_used=ft, ft_remaining_after_moves=0,
+            ft_for_next_gw=min(int(route_options['saved_ft_cap']), int(len(horizon) > 1)),
+            hits_used=1, hit_cost=cost, gw_after=xp, gw_after_net=xp-cost, gain=gain-cost, gross_gain=gain,
+            alternative_paid_opening=True,
+        ))
+    return openings
+
+
 def build_transfer_route(
     starting_squad, pool, target_gws, starting_bank_m=0.0,
     starting_ft=1, saved_ft_cap=5, max_hits_per_gw=0,
     hit_cost_points=4.0, free_transfer_min_gain=0.40,
     paid_transfer_extra_margin=0.20, progress_callback=None,
 ):
-    """Recommend the highest-scoring complete route after deductions."""
+    """Prefer a requested opening hit when it improves the XI and beats rolling."""
     horizon = list(target_gws)
     if not horizon:
         return []
@@ -5758,6 +5838,8 @@ def build_transfer_route(
         ft = next_ft
     rolling_points = sum(step["gw_rolling"] for step in rolling_route)
     best_route, best_points = rolling_route, rolling_points
+    best_free_route, best_free_points = rolling_route, rolling_points
+    opening_hit_routes = []
 
     route_options = dict(saved_ft_cap=saved_ft_cap, hit_cost_points=hit_cost_points,
                          free_transfer_min_gain=free_transfer_min_gain,
@@ -5766,10 +5848,46 @@ def build_transfer_route(
     scenarios = [(0, None)]
     if max_hits_per_gw > 0:
         scenarios.append((max_hits_per_gw, None))
+        if max_hits_per_gw > 1:
+            scenarios.append((1, None))
     max_scenarios = len(scenarios) + (3 if compare_banked_transfer else 0)
+    if max_hits_per_gw > 0 and len(horizon) > 1:
+        max_scenarios += len(scenarios) - 1
+    search_alternatives = bool(max_hits_per_gw > 0 and pool)
+    if search_alternatives:
+        max_scenarios += 4
+    hit_weights = _hit_week_weights(len(horizon))
+
+    def useful_opening(route):
+        if route[0]['gw_after'] <= best_free_route[0]['gw_after'] + 1e-8:
+            return False
+        if not all(_paid_players_start_in_both_weeks(*route[i:i+2])
+                   for i, step in enumerate(route) if step['hit_cost'] > 0):
+            return False
+        if len(horizon) == 1:
+            return True
+        next_gw = horizon[1]
+        free_next = best_gameweek_lineup(best_free_route[1]['squad'], next_gw, [next_gw])
+        free_ids = {player_key(p) for p in free_next['xi']}
+        paid_ids = {player_key(move['in']) for move in route[0]['transfers'] if move.get('paid')}
+        near_gain = sum(w * (paid['gw_after'] - free['gw_after'])
+                        for w, paid, free in zip(hit_weights[:2], route, best_free_route))
+        return (bool(paid_ids - free_ids) and near_gain > 1e-8
+                and route[1]['gw_after'] >= rolling_route[1]['gw_after'] - 1e-8)
+
     scenario_index = 0
     best_transfer_count = 0
-    while scenario_index < len(scenarios):
+    while scenario_index < len(scenarios) or search_alternatives:
+        if scenario_index == len(scenarios):
+            search_alternatives = False
+            if any(useful_opening(route) for route, _ in opening_hit_routes):
+                break
+            free_next = best_free_route[1] if len(horizon) > 1 else None
+            scenarios.extend((0, opening) for opening in _alternative_paid_openings(
+                starting_squad, pool, horizon, rolling_route[0], best_free_route[0], free_next, route_options,
+            ))
+            if scenario_index == len(scenarios):
+                break
         hit_limit, opening = scenarios[scenario_index]
         offset = scenario_index * len(horizon)
 
@@ -5800,13 +5918,53 @@ def build_transfer_route(
             ))
         net_points = sum(step["gw_after_net"] for step in assessed)
         transfer_count = sum(step.get('transfer_count', 0) for step in assessed)
-        # Prefer saving the transfer when two free plans have equal expected points.
-        # Paid routes still have to beat the best free plan outright.
-        free_tie = (hit_limit == 0 and abs(net_points - best_points) <= 1e-8
+        if assessed[0]['hit_cost'] > 0:
+            if hit_limit and len(horizon) > 1:
+                # Rebuild with the same opening package, allowing only free
+                # transfers thereafter. Compare it with the hit-enabled tail.
+                scenarios.append((0, assessed[0]))
+            if net_points > rolling_points + 1e-8:
+                opening_hit_routes.append((assessed, net_points))
+            continue
+
+        no_hits = all(step['hit_cost'] == 0 for step in assessed)
+        if not no_hits and not all(_paid_players_start_in_both_weeks(*assessed[i:i+2])
+                                   for i, step in enumerate(assessed) if step['hit_cost'] > 0):
+            continue
+        if no_hits and net_points > best_free_points + 1e-8:
+            best_free_route, best_free_points = assessed, net_points
+        # Later hits remain optional and must improve the complete route.
+        free_tie = (no_hits and abs(net_points - best_points) <= 1e-8
                     and transfer_count < best_transfer_count)
         if net_points > best_points + 1e-8 or free_tie:
             best_route, best_points = assessed, net_points
             best_transfer_count = transfer_count
+    eligible_hits = []
+    for assessed, net_points in opening_hit_routes:
+        if not useful_opening(assessed):
+            continue
+        priority = sum(weight * (step['gw_after_net'] - step['gw_rolling'])
+                       for weight, step in zip(hit_weights, assessed))
+        eligible_hits.append((priority, net_points, assessed))
+    if eligible_hits:
+        _, net_points, route = max(eligible_hits, key=lambda candidate: candidate[:2])
+        if route[0].get('alternative_paid_opening') and len(horizon) > 1:
+            if progress_callback is not None:
+                progress_callback(scenario_index * len(horizon), max_scenarios * len(horizon), horizon[0], "checking_later_hits")
+            later = _build_transfer_route_candidate(
+                starting_squad, pool, horizon, starting_bank_m=starting_bank_m,
+                starting_ft=starting_ft, max_hits_per_gw=max_hits_per_gw,
+                opening=route[0], **route_options,
+            )
+            if [step['gw'] for step in later] == horizon:
+                for step, roll in zip(later, rolling_route):
+                    xp = best_gameweek_lineup(step['squad'], step['gw'], [step['gw']])['total_xp']
+                    step.update(gw_after=xp, gw_after_net=xp-step['hit_cost'], gw_rolling=roll['gw_rolling'])
+                later_net = sum(step['gw_after_net'] for step in later)
+                if later_net > net_points + 1e-8 and useful_opening(later):
+                    net_points, route = later_net, later
+        route[0]['opening_hit_gain_vs_free_route'] = net_points - best_free_points
+        best_route = route
     if progress_callback is not None:
         progress_callback(max_scenarios * len(horizon), max_scenarios * len(horizon), horizon[-1], "completed")
     return best_route
@@ -7383,11 +7541,11 @@ with st.sidebar:
 
     st.markdown("### 🩹 Paid transfers / hits")
     allow_hits = st.checkbox(
-        "Consider paid transfers",
+        "Request a hit in the opening gameweek",
         value=False,
         help=(
-            "The planner recommends a hit only when the full route beats the free-transfer "
-            "route and rolling after the 4-point deduction per hit."
+            "Request a hit for a player who strengthens the opening XI and is useful again next week. "
+            "The full route must stay ahead of rolling after deductions."
         ),
         key="transfer_allow_hits",
     )
@@ -8374,6 +8532,18 @@ if route and signature == current_signature:
         "the rest. Weekly XIs and captains maximize projected points. Net gain compares "
         "the full route after any hits with keeping your starting squad."
     )
+    if effective_max_hits:
+        hit_vs_free = route[0].get('opening_hit_gain_vs_free_route')
+        if hit_vs_free is None:
+            st.caption("No opening hit found with two weeks of value and a positive full route after deductions.")
+        elif round(hit_vs_free, 2) < 0:
+            st.info(
+                f"The best free route found projects **{-hit_vs_free:.2f} more points** over this horizon "
+                "after hit deductions. To view it, turn off **Request a hit in the opening gameweek** "
+                "and select **Build / Refresh My Transfer Route**."
+            )
+        else:
+            st.caption(f"Requested opening hit. Full route after deductions vs best free route found {hit_vs_free:+.2f} xP.")
 
     # ----------------------------------------------------------------------
     # TRANSFERS -> TEAM HANDOFF

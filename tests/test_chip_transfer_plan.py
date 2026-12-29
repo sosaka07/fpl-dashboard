@@ -436,31 +436,61 @@ class OwnedSquadRepairTests(unittest.TestCase):
 
     def test_recommendation_compares_complete_net_routes_with_rolling(self):
         tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
-        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
-                    and n.name == 'build_transfer_route')
-        env = {'best_gameweek_lineup': lambda squad, gw, _: {'total_xp': squad[gw - 18]}}
-        exec(compile(ast.Module(body=[node], type_ignores=[]), 'route_selection', 'exec'), env)
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef)
+                 and n.name in {'build_transfer_route', '_hit_week_weights', '_paid_players_start_in_both_weeks'}]
+        env = {'best_gameweek_lineup': lambda squad, gw, _: {
+                   'total_xp': squad[gw - 18], 'xi': [{'id': 2 if squad in ([51, 52], [54, 52]) else 1}]},
+               'player_key': lambda player: player['id'], '_one_free_transfer_openings': lambda *a: []}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), 'route_selection', 'exec'), env)
 
         def candidate(points, hits, weeks=(18, 19)):
             return [dict(gw=gw, squad=points, hit_cost=4 if hits and gw == 18 else 0,
+                         transfers=[{'in': {'id': 2 if points == [54, 52] else 1}, 'paid': True}] if hits else [],
                          action='HIT' if hits else 'TRANSFER', gain=999)
                     for gw in weeks]
 
         free = candidate([51, 52], False)
         for paid, expected, net in (
             (candidate([54, 52], True), 'TRANSFER', 103),
-            (candidate([54, 53], True), 'TRANSFER', 103),
+            (candidate([52, 53], True), 'HIT', 101),
+            (candidate([54, 53], True), 'HIT', 103),
             (candidate([52, 56], True), 'HIT', 104),
+            (candidate([50, 60], True), 'TRANSFER', 103),
             (candidate([70, 70], True, (18,)), 'TRANSFER', 103),
         ):
             with self.subTest(expected=expected, paid=paid):
                 env['_build_transfer_route_candidate'] = (
-                    lambda *args, max_hits_per_gw, **kwargs: paid if max_hits_per_gw else free
+                    lambda *args, max_hits_per_gw, opening, **kwargs: paid if max_hits_per_gw or opening else free
                 )
                 route = env['build_transfer_route']([50, 50], [], [18, 19], max_hits_per_gw=1)
                 self.assertEqual(route[0]['action'], expected)
                 self.assertEqual(sum(s['gw_after_net'] for s in route), net)
                 self.assertEqual(sum(s['gw_after_net'] - s['gw_rolling'] for s in route), net - 100)
+                if expected == 'HIT':
+                    self.assertEqual(route[0]['opening_hit_gain_vs_free_route'], net - 103)
+
+        later_paid = candidate([53, 54], True)
+        later_paid[1]['hit_cost'] = 4
+        env['_build_transfer_route_candidate'] = lambda *args, max_hits_per_gw, opening, **kwargs: (
+            later_paid if max_hits_per_gw else candidate([53, 54], True) if opening else free
+        )
+        route = env['build_transfer_route']([50, 50], [], [18, 19], max_hits_per_gw=1)
+        self.assertEqual([step['hit_cost'] for step in route], [4, 0])
+
+        alternative = candidate([53, 52], True)
+        env['_alternative_paid_openings'] = lambda *args: [alternative[0]]
+        env['_build_transfer_route_candidate'] = lambda *args, max_hits_per_gw, opening, **kwargs: (
+            alternative if opening is alternative[0] else candidate([54, 52], True) if max_hits_per_gw or opening else free
+        )
+        route = env['build_transfer_route']([50, 50], [object()], [18, 19], max_hits_per_gw=1)
+        self.assertEqual([step['hit_cost'] for step in route], [4, 0])
+        self.assertEqual(route[0]['gw_after'], 53)
+
+        env['best_gameweek_lineup'] = lambda squad, gw, _: {
+            'total_xp': squad[gw - 18], 'xi': [{'id': 1}] if gw == 18 else [],
+        }
+        route = env['build_transfer_route']([50, 50], [], [18, 19], max_hits_per_gw=1)
+        self.assertTrue(all(step['hit_cost'] == 0 for step in route))
 
         env['_build_transfer_route_candidate'] = lambda *args, max_hits_per_gw, **kwargs: (
             candidate([52, 51], True) if max_hits_per_gw else candidate([49, 50], False)
@@ -472,7 +502,7 @@ class OwnedSquadRepairTests(unittest.TestCase):
 
     def test_recommendation_can_buy_one_player_from_a_two_transfer_package(self):
         tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
-        names = {'build_transfer_route', '_one_free_transfer_openings'}
+        names = {'build_transfer_route', '_one_free_transfer_openings', '_hit_week_weights'}
         nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
         first = dict(id=1, web_name='Expensive midfielder', cost=8, xp=3)
         second = dict(id=2, web_name='Cheap midfielder', cost=5, xp=3)
