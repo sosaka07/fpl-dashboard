@@ -8,6 +8,34 @@ from utils.matchup_context import team_record, player_context
 from utils.captaincy_tracking import record_ranking
 
 
+class BenchReplayTests(unittest.TestCase):
+    def test_partial_pair_is_retried_and_explicit_zero_is_valid(self):
+        from utils.prediction_review import learn_bench_policy
+        players = [dict(id=i, web_name=str(i), element_type=pos, now_cost=45)
+                   for i, pos in enumerate([1, 2, 1, 2, 2])]
+        def solve(*args, bench_policy, **kwargs):
+            bench = [players[2], players[3 if bench_policy == 'legacy' else 4]]
+            return dict(squad=players[:2]+bench, starting_xi=players[:2], bench=bench,
+                        weekly_captain_ids={'GW1': 0}, captain_adjusted_total_xp=9), None
+
+        actual = {str(i): dict(minutes=90, total_points=3) for i in range(4)}
+        fixtures = {'1': {'a': {'actual': {'finished': True}}}}
+        with (patch('utils.prediction_review.read_json') as read,
+              patch('utils.prediction_review.historical_selection_pool', return_value=players),
+              patch('utils.captaincy_tracking.active_captain_policy', return_value='balanced'),
+              patch('utils.shared_team_optimizer.solve_joint_squad_and_xi', side_effect=solve),
+              patch('utils.shared_team_optimizer.choose_model_captain', return_value=players[1])):
+            read.side_effect = [{}, fixtures, {'1': actual}, {}]
+            first = learn_bench_policy(2)
+            self.assertEqual(first['deferred_gameweeks'], [1])
+            self.assertEqual(first['records'], [])
+            actual['4'] = dict(minutes=0, total_points=0)
+            read.side_effect = [{}, fixtures, {'1': actual}, {'bench_learning': first}]
+            second = learn_bench_policy(2)
+            self.assertEqual(second['deferred_gameweeks'], [])
+            self.assertEqual(set(second['records'][0]['candidates']), {'legacy', 'usable'})
+
+
 class CaptainHistoryTests(unittest.TestCase):
     def test_joint_goal_event_uses_player_and_team_rates_without_independence_error(self):
         import math,copy

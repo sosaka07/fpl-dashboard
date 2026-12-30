@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v56_one_week_defender_cover'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v57_one_week_close_calls'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -1788,6 +1788,138 @@ def _fixture_core_player_pool(players, target_gws, lead_forward_id):
                  or any(_has_green_fixture(player, gw) for gw in target_gws))]
 
 
+def _minutes_selection_copy(player, gw):
+    """Discount unreliable outfield minutes only in the one-week solver."""
+    if player['element_type'] == 1 or _fh_float(player.get('expected_minutes')) < 60:
+        return player
+    history = sorted(
+        (r for r in player.get('current_season_history') or []
+         if isinstance(r, dict) and 0 < _fh_float(r.get('round')) < gw),
+        key=lambda r: _fh_float(r['round']),
+    )[-4:]
+    if len(history) < 4 or sum(_fh_float(r.get('minutes')) >= 60 for r in history) >= 3:
+        return player
+    key = f'GW{gw}'
+    xp = player_gw_xp(player, gw)
+    penalty = .10 * xp
+    opt = player.get('optimizer_gw_xp_map') or {}
+    return dict(player, predicted_points=xp - penalty,
+                gw_xp_map={key: xp - penalty},
+                optimizer_gw_xp_map={key: max(0., _fh_float(opt.get(key), xp) - penalty)})
+
+
+def _one_week_close_calls(xi, bench, captain, pool, gw, budget, shortlists, minimums):
+    """Use published forecasts for close calls. Fund midfield before keeper."""
+    from collections import Counter
+
+    changes = []
+    proven = {p['id'] for group in shortlists.values() for p in group}
+
+    def xp(p):
+        return player_gw_xp(p, gw)
+
+    def minutes(p):
+        return _fh_float(p.get('expected_minutes'))
+
+    def available(p):
+        return p.get('status', 'a') == 'a' and _fh_float(p.get('availability_multiplier', 1)) > 0
+
+    def legal(squad):
+        ids = {str(p['id']) for p in squad}
+        return (len(ids) == 15 and sum(p['now_cost'] for p in squad) <= budget
+                and max(Counter(p['team_id'] for p in squad).values()) <= 3
+                and all(len(ids & group) >= limit for group, limit in minimums))
+
+    def replace(out, new, reserve_floor, reason):
+        nonlocal xi, bench
+        if any(p['id'] == new['id'] for p in xi):
+            return False
+        starters = [new if p is out else p for p in xi]
+        reserves = [out if p['id'] == new['id'] else p for p in bench]
+        if not legal(starters + reserves):
+            # Allow one same-position bench downgrade with the smallest xP loss.
+            owned = {p['id'] for p in xi + bench}
+            if new['id'] in owned:
+                return False
+            best_loss = float('inf')
+            reserves = None
+            for b in bench:
+                for p in pool:
+                    if (p['element_type'] != b['element_type'] or p['now_cost'] >= b['now_cost']
+                            or p['id'] in owned or p['id'] == new['id']
+                            or minutes(p) < reserve_floor or not available(p)):
+                        continue
+                    trial = [p if r is b else r for r in bench]
+                    loss = xp(b) - xp(p)
+                    if loss < best_loss and legal(starters + trial):
+                        best_loss, reserves = loss, trial
+            if reserves is None:
+                return False
+        xi, bench = starters, reserves
+        changes.append((reason, out['id'], new['id']))
+        return True
+
+    key = f'GW{gw}'
+
+    def goal_threat(p):
+        if p.get('next_gameweek', gw) == gw:
+            return _fh_float(p.get('predicted_xg'), np.nan)
+        components = (p.get('xp_components_by_gw') or {}).get(key) or {}
+        return _fh_float(components.get('goal'), np.nan) / 5
+
+    mids = sorted((p for p in pool if p['element_type'] == 3 and available(p)
+                   and minutes(p) >= 75 and xp(p) >= 3.5), key=xp, reverse=True)
+    for out in xi:
+        if out is captain or out['element_type'] != 3 or minutes(out) < 75 or xp(out) < 3.5:
+            continue
+        for p in mids:
+            if (p['team_id'] == out['team_id'] and 0 < xp(out) - xp(p) <= .35 + 1e-9
+                    and abs(minutes(p) - minutes(out)) <= 5
+                    and _fh_float(p.get('total_points')) > _fh_float(out.get('total_points'))
+                    and goal_threat(p) > goal_threat(out)
+                    and (p['id'] in proven) == (out['id'] in proven)
+                    and (p['id'] in proven or _has_green_fixture(p, gw) or _has_recent_starter_form(p, gw))
+                    and replace(out, p, 0, 'midfield')):
+                break
+
+    def keeper_stat(p, field, mapping):
+        # Never reuse the next fixture's CS or goal rates for a later Free Hit.
+        value = (p.get(mapping) or {}).get(key)
+        if p.get('next_gameweek', gw) == gw:
+            value = p.get(field, value)
+        return _fh_float(value, np.nan)
+
+    def clean_sheet(p):
+        return keeper_stat(p, 'fixture_cs_prob', 'fixture_cs_prob_by_gw')
+
+    def margin(p):
+        return (keeper_stat(p, 'fixture_team_xg', 'fixture_team_xg_by_gw')
+                - keeper_stat(p, 'fixture_opponent_xg', 'projected_opponent_xg_by_gw'))
+
+    keeper = next(p for p in xi if p['element_type'] == 1)
+    for p in sorted(shortlists[1], key=lambda k: _fh_float(clean_sheet(k)), reverse=True):
+        if (keeper is not captain and available(p) and minutes(p) >= 60
+                and xp(p) >= xp(keeper) - .35 - 1e-9
+                and clean_sheet(p) >= clean_sheet(keeper) + 2
+                and margin(p) >= margin(keeper) + .12 - 1e-9
+                and replace(keeper, p, 55, 'keeper')):
+            break
+
+    def fixture(p):
+        game = (p.get('upcoming_fixtures') or {}).get(key) or {}
+        venue = game.get('team_display') or (p.get('team_display') if p.get('next_gameweek') == gw else '')
+        return venue or '', _fh_float((p.get('dynamic_opponent_fdr_by_gw') or {}).get(key), np.nan)
+
+    leader = max(xi, key=xp)
+    home, easy = fixture(leader)
+    away, hard = fixture(captain)
+    if (.10 - 1e-9 <= xp(leader) - xp(captain) <= .35 + 1e-9
+            and '(H)' in home and '(A)' in away and hard - easy >= .50):
+        changes.append(('captain', captain['id'], leader['id']))
+        captain = leader
+    return xi, bench, captain, changes
+
+
 def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None,
                              *, risk_preference='standard', core_policy='flexible', bench_policy=None,
                              _allow_fixture_core=True):
@@ -1844,6 +1976,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     fixture_core_status = ('applied' if use_fixture_core else
                            'fallback' if fixture_core_eligible else 'inactive')
     original_players = players
+    one_week_selection = use_fixture_core and g == 1
+    selection_changes = []
+    if one_week_selection:
+        players = [_minutes_selection_copy(p, target_gws[0]) for p in players]
     core_targets = {1: (2, 1), 2: (5, 3), 3: (5, 3), 4: (3, 2)}
     if use_fixture_core:
         core_targets = {1: (3, 1), 2: (5, 3), 3: (5, 3), 4: (3, 1)}
@@ -3174,6 +3310,12 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                     res.x = trial
                     break
 
+    if one_week_selection:
+        # Restore original records before any scoring, reporting or close calls.
+        published = {p['id']: p for p in original_players}
+        players = [published[p['id']] for p in players]
+        core_shortlists = {pos: [published[p['id']] for p in group]
+                           for pos, group in core_shortlists.items()}
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
     final_ids={str(p['id']) for p in squad}
@@ -3200,6 +3342,15 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             week_bench = [players[i] for i in squad_idx if res.x[starter_offset+i] <= .5]
             week_bench.sort(key=lambda p: (p['element_type'] != 1, -player_gw_xp(p, gw)))
             captain = players[int(np.argmax(res.x[captain_offset:captain_offset+n]))]
+            if one_week_selection:
+                xi, week_bench, captain, selection_changes = _one_week_close_calls(
+                    xi, week_bench, captain, original_players, gw, budget, core_shortlists,
+                    [(ids, core_minimums[pos]) for pos, ids in enforced_core_ids.items()])
+                if selection_changes:
+                    xi.sort(key=lambda p: (p['element_type'], -player_gw_xp(p, gw)))
+                    week_bench.sort(key=lambda p: (p['element_type'] != 1, -player_gw_xp(p, gw)))
+                    squad = xi + week_bench
+                    final_ids = {str(p['id']) for p in squad}
             formation = "-".join(str(sum(p['element_type'] == pos for p in xi)) for pos in (2, 3, 4))
             projection = {
                 'xi': xi, 'bench': week_bench, 'captain': captain, 'formation': formation,
@@ -3235,7 +3386,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             formation = projection['formation']
 
     squad_keepers = [p for p in squad if p.get('element_type') == 1]
-    if single_week_points_first:
+    if single_week_points_first or one_week_selection:
         primary_keeper = next(p for p in first_xi if p.get('element_type') == 1)
     else:
         primary_keeper = next(
@@ -3284,6 +3435,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "weekly_selection_reasons": weekly_selection_reasons,
         "optimization_method": OPTIMIZER_POLICY_VERSION,
         "optimization_audit": {
+            **({'selection_changes': selection_changes} if one_week_selection else {}),
             "candidate_pool_size": int(n),
             "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
             "stage2_squad": [players[i].get('web_name') for i in np.where(performance_res.x[:n] > 0.5)[0]],

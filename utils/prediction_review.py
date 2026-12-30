@@ -42,6 +42,10 @@ def select_bench_policy(records,target_gw):
             'development_points':dev,'validation_points':val}
 
 
+class IncompleteReplayActuals(ValueError):
+    """Finished fixtures can precede the final player stats fetch."""
+
+
 def learn_bench_policy(target_gw,root=Path('.')):
     """Cache fixed-recipe counterfactuals; new results cannot rewrite issued teams."""
     import hashlib
@@ -53,6 +57,7 @@ def learn_bench_policy(target_gw,root=Path('.')):
     ph,fh,ah=archives
     previous=read_json(root,'model_calibration.json',{}).get('bench_learning') or {}
     cached={r['gw']:r for r in previous.get('records',[])};records=[]
+    deferred=[]
     for gw in range(1,int(target_gw)):
         bucket=fh.get(str(gw),{})
         if not bucket or any(not (r.get('actual') or {}).get('finished') for r in bucket.values()):continue
@@ -66,12 +71,22 @@ def learn_bench_policy(target_gw,root=Path('.')):
         for name in ('legacy','usable'):
             result,error=solve_joint_squad_and_xi(pool,[gw],core_policy='flexible',bench_policy=name)
             if error:raise ValueError(f'Bench replay GW{gw}: {error}')
-            scored=grade_selection_replay(result,ah[str(gw)],gw)
+            try:
+                scored=grade_selection_replay(result,ah.get(str(gw)) or {},gw)
+            except IncompleteReplayActuals as exc:
+                # Only compare matched pairs. Leave this week uncached so
+                # the next calibration can retry it after the player refresh.
+                print(f'[Bench validation] GW{gw} deferred: {exc}',flush=True)
+                deferred.append(gw)
+                break
             candidates[name]={k:scored[k] for k in ('actual','predicted','bench_cost','captain_points')}
+        if gw in deferred:
+            continue
         records.append(dict(gw=gw,signature=signature,candidates=candidates))
         print(f'[Bench validation] GW{gw}: legacy={candidates["legacy"]["actual"]:.0f}, usable={candidates["usable"]["actual"]:.0f}',flush=True)
     report=select_bench_policy(records,target_gw)
     return {**report,'version':OPTIMIZER_POLICY_VERSION,'target_gw':int(target_gw),'records':records,
+            'deferred_gameweeks':deferred,
             'evidence':'Counterfactual comparisons on examined frozen forecasts, not rewritten history or untouched validation.'}
 
 
@@ -136,8 +151,13 @@ def grade_selection_replay(result,actual,gw):
     from itertools import combinations
     from utils.shared_team_optimizer import choose_model_captain
     squad,xi,bench=result['squad'],result['starting_xi'],result['bench']
-    if any(str(p['id']) not in actual for p in squad):
-        raise ValueError('Incomplete actuals cannot grade a squad as zero')
+    missing_ids = []
+    for p in squad:
+        row = actual.get(str(p['id']))
+        if not isinstance(row, dict) or row.get('minutes') is None or row.get('total_points') is None:
+            missing_ids.append(str(p['id']))
+    if missing_ids:
+        raise IncompleteReplayActuals('Incomplete actuals for player IDs ' + ', '.join(missing_ids))
     def played(p):return float(actual[str(p['id'])].get('minutes',0) or 0)>0
     def points(p):return float(actual[str(p['id'])]['total_points'])
     captain=next(p for p in xi if str(p['id'])==str(result['weekly_captain_ids'][f'GW{gw}']))

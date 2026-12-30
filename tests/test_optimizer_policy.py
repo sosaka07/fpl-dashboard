@@ -12,6 +12,41 @@ from utils.shared_team_optimizer import close_call_profile, close_call_selection
 from utils.matchup_context import opponent_defence, defensive_records
 
 
+class OneWeekSelectionTests(unittest.TestCase):
+    def test_minutes_discount_is_private_and_uses_only_prior_games(self):
+        from utils.shared_team_optimizer import _minutes_selection_copy
+        p = dict(element_type=3, expected_minutes=75, gw_xp_map={'GW5': 5},
+                 current_season_history=[dict(round=g, minutes=m)
+                                         for g, m in enumerate([5, 75, 80, 20, 90], 1)])
+        self.assertEqual(_minutes_selection_copy(p, 5)['gw_xp_map']['GW5'], 4.5)
+        self.assertEqual(p['gw_xp_map']['GW5'], 5)
+        self.assertIs(_minutes_selection_copy(p, 6), p)
+
+    def test_midfield_funding_keeper_and_captain(self):
+        from utils.shared_team_optimizer import _one_week_close_calls
+        def player(i, pos, xp, price=50, **kwargs):
+            return dict(id=i, element_type=pos, gw_xp_map={'GW5': xp}, now_cost=price,
+                        expected_minutes=80, next_gameweek=5, team_id=i // 2, **kwargs)
+
+        keeper = player(0, 1, 4, fixture_cs_prob=30, fixture_team_xg=1, fixture_opponent_xg=1.3)
+        other = player(16, 1, 3.75, 55, fixture_cs_prob=33, fixture_team_xg=1.3, fixture_opponent_xg=1)
+        mid = player(4, 3, 4.6, total_points=70, predicted_xg=.2)
+        better = player(5, 3, 4.3, 60, total_points=80, predicted_xg=.3)
+        home = player(6, 3, 6, team_display='A (H)', dynamic_opponent_fdr_by_gw={'GW5': 2})
+        away = player(7, 4, 5.85, team_display='A (A)', dynamic_opponent_fdr_by_gw={'GW5': 3})
+        xi = [keeper, mid, home, away] + [player(i, 2 if i < 12 else 3, 4) for i in range(8, 15)]
+        bench = [player(i, pos, 2) for i, pos in enumerate([1, 2, 4, 4], 20)]
+        pool = xi + bench + [better, other, player(24, 4, 1, 40)]
+        for budget, expected in [(750, keeper), (755, other)]:
+            starters, reserves, cap, _ = _one_week_close_calls(
+                xi, bench, away, pool, 5, budget, {1: [keeper, other], 3: [mid, better]}, [])
+            self.assertIn(better, starters)
+            self.assertIn(expected, starters)
+            self.assertIs(cap, home)
+            self.assertEqual(sum(p['now_cost'] for p in starters + reserves), budget)
+        self.assertIn(mid, xi)
+
+
 class CloseCallSelectionTests(unittest.TestCase):
     def test_regular_attacker_can_start_without_changing_points_or_captain(self):
         from utils.shared_team_optimizer import weekly_lineup_projection
