@@ -546,7 +546,7 @@ _ROUTE_TEAM_TARGET_CACHE = {}
 # Page-run local: never shared between users or retained across prediction
 # refreshes. Keep the original player objects alive for identity-based keys.
 _WEEKLY_LINEUP_CACHE = {}
-TRANSFER_ROUTE_POLICY_VERSION = "two_week_paid_alternatives_v5"
+TRANSFER_ROUTE_POLICY_VERSION = "two_week_paid_alternatives_v6"
 
 
 def _transfer_terminal_retention(horizon_len):
@@ -4471,8 +4471,10 @@ def _legacy_partial_gameweek_lineup(squad, gw, target_gws=None):
 
 
 def best_gameweek_lineup(squad, gw, target_gws=None):
-    # Route XIs maximize published points, including the captain, like one-week Optimal Team.
-    from utils.shared_team_optimizer import weekly_lineup_projection
+    # Keep the points-first XI and bench. Apply Team preferences only to the armband.
+    from utils.shared_team_optimizer import (
+        choose_model_captain, player_gw_xp, safeguard_home_captain, weekly_lineup_projection,
+    )
     if len(squad or [])!=15:return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
     # Preserve input order as well as identity: exact ties must resolve exactly
     # as they do without memoization. Different records with the same FPL ID
@@ -4484,6 +4486,9 @@ def best_gameweek_lineup(squad, gw, target_gws=None):
         result = weekly_lineup_projection(squad, gw, points_only=True)
         if result is None:
             return _legacy_partial_gameweek_lineup(squad,gw,target_gws)
+        xi = result['xi']
+        captain = safeguard_home_captain(xi, choose_model_captain(xi, gw), gw)
+        result = dict(result, captain=captain, total_xp=result['base_xp'] + player_gw_xp(captain, gw))
         if cache is not None:
             if len(cache) >= 4096:
                 cache.pop(next(iter(cache)))
@@ -8529,7 +8534,7 @@ if route and signature == current_signature:
 
     st.caption(
         "With multiple free transfers, the planner can compare using one now and banking "
-        "the rest. Weekly XIs and captains maximize projected points. Net gain compares "
+        "the rest. Weekly XIs maximize projected points. Captains use the model’s close-call rules. Net gain compares "
         "the full route after any hits with keeping your starting squad."
     )
     if effective_max_hits:

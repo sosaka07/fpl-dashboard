@@ -12,7 +12,109 @@ from utils.shared_team_optimizer import close_call_profile, close_call_selection
 from utils.matchup_context import opponent_defence, defensive_records
 
 
+class OneWeekKeeperReviewTests(unittest.TestCase):
+    def keeper(self, pid, xp, cs, cost):
+        return dict(id=pid, element_type=1, team_id=pid, now_cost=cost,
+                    expected_minutes=80, gw_xp_map={'GW6': xp}, fixture_cs_prob=cs,
+                    fixture_team_xg=1.5, fixture_opponent_xg=1.2,
+                    current_season_history=[dict(round=g, minutes=90) for g in range(2, 6)])
+
+    def test_rebuild_and_affordable_fixture_candidate_are_distinct(self):
+        from utils.shared_team_optimizer import _keeper_review_options
+        starter = self.keeper(1, 4, 30, 47)
+        better = self.keeper(2, 4.2, 32, 52)
+        close = self.keeper(3, 3.5, 33, 47)
+        close['fixture_team_xg'] = 1.62
+        squad = [starter, self.keeper(4, 1, 20, 38)]
+        pool = squad + [better, close]
+        self.assertEqual(_keeper_review_options(starter, squad, pool, 6, 85), (better, close))
+        close['now_cost'] += 1
+        self.assertEqual(_keeper_review_options(starter, squad, pool, 6, 85), (better, None))
+        close['now_cost'] -= 1
+        close['fixture_team_xg'] = 1.61
+        self.assertEqual(_keeper_review_options(starter, squad, pool, 6, 85), (better, None))
+
+    def test_ignore_future_minutes_and_respect_club_limit(self):
+        from utils.shared_team_optimizer import _keeper_review_options
+        starter = self.keeper(1, 4, 30, 47)
+        other = self.keeper(2, 4.2, 34, 45)
+        squad = [starter] + [dict(team_id=2, id=i, now_cost=50) for i in range(3, 6)]
+        self.assertEqual(_keeper_review_options(starter, squad, [other], 6, 200), (other, None))
+        other['current_season_history'] = [dict(round=g, minutes=90) for g in (4, 5, 6, 7)]
+        self.assertEqual(_keeper_review_options(starter, squad, [other], 6, 200), (None, None))
+
+
+class MultiweekReliabilityTests(unittest.TestCase):
+    def test_close_upgrade_requires_prior_evidence_budget_and_rotation_cover(self):
+        from utils.shared_team_optimizer import _reliable_opening_squad
+
+        def player(i, pos):
+            return dict(id=i, element_type=pos, web_name=str(i), team_id=i, now_cost=50,
+                        expected_minutes=75, total_points=60,
+                        gw_xp_map={'GW6': 4., 'GW7': 4.},
+                        fixture_cs_prob_by_gw={'GW6': 30.},
+                        upcoming_fixtures={'GW6': {'team_fdr': 2}})
+
+        squad = [player(i, pos) for i, pos in enumerate([1,2,2,2,3,3,3,3,4,4,4,1,2,2,3])]
+        keeper, mid = player(16, 1), player(17, 3)
+        keeper['fixture_cs_prob_by_gw']['GW6'] = 35.
+        mid.update(total_points=80, expected_minutes=85, now_cost=55,
+                   current_season_history=[dict(round=g, minutes=90, total_points=5) for g in range(1,6)])
+        mid['gw_xp_map']['GW6'] = 4.2
+        reserve = player(18, 2)
+        reserve['now_cost'] = 45
+        core = {1: [squad[0], keeper], 2: squad[1:4], 3: squad[4:7]+[mid], 4: [squad[8]]}
+
+        def projection(team, gw):
+            return dict(xi=team[:11], bench=team[11:], captain=team[8],
+                        total_xp=sum(p['gw_xp_map'][f'GW{gw}'] for p in team[:11]))
+
+        def run():
+            return _reliable_opening_squad(squad, squad+[keeper, mid, reserve], [6,7], 750, core)
+
+        with patch('utils.shared_team_optimizer.weekly_lineup_projection', side_effect=projection):
+            improved = run()
+            self.assertIn(keeper, improved)
+            self.assertIn(mid, improved)
+            self.assertIn(reserve, improved)
+            self.assertEqual(sum(p['now_cost'] for p in improved), 750)
+            self.assertIs(_reliable_opening_squad(
+                squad, squad+[keeper, mid, reserve], [6,7], 750, core, weighted_floor=90), squad)
+            reserve['now_cost'] = 46
+            self.assertNotIn(mid, run())
+            reserve['now_cost'] = 45
+            mid['current_season_history'][0]['round'] = 6
+            self.assertNotIn(mid, run())
+            mid['current_season_history'][0]['round'] = 1
+            def weak_rotation(team, gw):
+                result = projection(team, gw)
+                if gw == 7 and reserve in team:
+                    result['total_xp'] -= 2
+                return result
+            with patch('utils.shared_team_optimizer.weekly_lineup_projection', side_effect=weak_rotation):
+                self.assertNotIn(mid, run())
+
+
 class OneWeekSelectionTests(unittest.TestCase):
+    def test_cross_club_midfield_requires_reliable_minutes_and_prior_returns(self):
+        from utils.shared_team_optimizer import _one_week_close_calls
+        def player(i, pos, xp):
+            return dict(id=i, team_id=i, element_type=pos, now_cost=50,
+                        gw_xp_map={'GW6': xp}, expected_minutes=70, total_points=50)
+        squad = [player(i, pos, 4.5) for i, pos in enumerate([1,2,2,2,3,3,3,3,4,4,4,1,2,2,3])]
+        new = player(16, 3, 4.2)
+        new.update(total_points=70, expected_minutes=80, current_season_history=[
+            dict(round=g, minutes=85, total_points=v) for g, v in enumerate([5,2,6,2,4], 1)])
+        def run():
+            return _one_week_close_calls(squad[:11], squad[11:], squad[8], squad+[new],
+                                         6, 750, {1:[squad[0]], 3:[squad[4], new]}, [])[3]
+        self.assertEqual(run(), [('cross_club_midfield', 4, 16)])
+        new['expected_minutes'] = 74
+        self.assertEqual(run(), [])
+        new['expected_minutes'] = 80
+        new['current_season_history'][-1]['round'] = 6
+        self.assertEqual(run(), [])
+
     def test_minutes_discount_is_private_and_uses_only_prior_games(self):
         from utils.shared_team_optimizer import _minutes_selection_copy
         p = dict(element_type=3, expected_minutes=75, gw_xp_map={'GW5': 5},

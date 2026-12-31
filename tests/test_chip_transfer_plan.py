@@ -275,6 +275,31 @@ class OwnedSquadRepairTests(unittest.TestCase):
                     current_season_history=[dict(round=g,minutes=minutes,total_points=1 if blanks else 5,
                                                 expected_goals=.3,expected_assists=.2) for g in (10,11,12)])
 
+    def test_transfer_captain_preference_and_home_guard_preserve_xi(self):
+        from utils.shared_team_optimizer import weekly_lineup_projection
+        tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                    and n.name == 'best_gameweek_lineup')
+        env = {}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), 'transfer_captain', 'exec'), env)
+        squad = [self.player(i+1, pos, 50, 3) for i, pos in
+                 enumerate([1]*2+[2]*5+[3]*5+[4]*3)]
+        home, away = squad[7], squad[12]
+        home['predicted_xp_by_gw']['GW13'] = 6
+        away['predicted_xp_by_gw']['GW13'] = 5.8
+        home['upcoming_fixtures'] = {'GW13': {'team_display': 'Home (H)'}}
+        away['upcoming_fixtures'] = {'GW13': {'team_display': 'Away (A)'}}
+        baseline = weekly_lineup_projection(squad, 13, points_only=True)
+        with patch('utils.shared_team_optimizer.choose_model_captain', return_value=away):
+            for difficulty, expected in [(2.49, away), (2.5, home)]:
+                away['dynamic_opponent_fdr_by_gw']['GW13'] = difficulty
+                result = env['best_gameweek_lineup'](squad, 13)
+                for key in ('xi', 'bench', 'formation', 'base_xp'):
+                    self.assertEqual(result[key], baseline[key])
+                self.assertIs(result['captain'], expected)
+                self.assertAlmostEqual(result['total_xp'], baseline['base_xp'] +
+                                       expected['predicted_xp_by_gw']['GW13'])
+
     def test_lineup_and_horizon_use_published_xp_before_form_preferences(self):
         from utils.shared_team_optimizer import weekly_lineup_projection, player_gw_xp, player_selection_evidence
         values=[(1,3),(1,2),(2,4),(2,4),(2,4),(2,1),(2,1),

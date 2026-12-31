@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v58_multiweek_core_minimum'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v61_keeper_review'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -1808,6 +1808,14 @@ def _minutes_selection_copy(player, gw):
                 optimizer_gw_xp_map={key: max(0., _fh_float(opt.get(key), xp) - penalty)})
 
 
+def _reliable_recent_midfielder(player, gw):
+    history = sorted((h for h in player.get('current_season_history') or []
+                      if isinstance(h, dict) and 0 < _fh_float(h.get('round')) < gw),
+                     key=lambda h: _fh_float(h['round']))[-5:]
+    return (len(history) == 5 and sum(_fh_float(h.get('minutes')) >= 75 for h in history) >= 4
+            and sum(_fh_float(h.get('total_points')) >= 4 for h in history) >= 3)
+
+
 def _one_week_close_calls(xi, bench, captain, pool, gw, budget, shortlists, minimums):
     """Use published forecasts for close calls. Fund midfield before keeper."""
     from collections import Counter
@@ -1889,6 +1897,24 @@ def _one_week_close_calls(xi, bench, captain, pool, gw, budget, shortlists, mini
             value = p.get(field, value)
         return _fh_float(value, np.nan)
 
+    # Cross-club comparisons need stronger minutes and return evidence.
+    # Preserve teammate decisions and the existing proven/fixture split.
+    if not changes:
+        for out in xi:
+            if out is captain or out['element_type'] != 3:
+                continue
+            for p in mids:
+                if (p['team_id'] != out['team_id'] and 0 < xp(out) - xp(p) <= .35 + 1e-9
+                        and minutes(p) >= minutes(out) + 5
+                        and _fh_float(p.get('total_points')) > _fh_float(out.get('total_points'))
+                        and _reliable_recent_midfielder(p, gw)
+                        and (p['id'] in proven) == (out['id'] in proven)
+                        and (p['id'] in proven or _has_green_fixture(p, gw) or _has_recent_starter_form(p, gw))
+                        and replace(out, p, 0, 'cross_club_midfield')):
+                    break
+            if changes:
+                break
+
     def clean_sheet(p):
         return keeper_stat(p, 'fixture_cs_prob', 'fixture_cs_prob_by_gw')
 
@@ -1905,6 +1931,65 @@ def _one_week_close_calls(xi, bench, captain, pool, gw, budget, shortlists, mini
                 and replace(keeper, p, 55, 'keeper')):
             break
 
+    protected = safeguard_home_captain(xi, captain, gw)
+    if protected is not captain:
+        changes.append(('captain', captain['id'], protected['id']))
+    return xi, bench, protected, changes
+
+
+def _keeper_review_options(keeper, squad, pool, gw, budget):
+    """Return a rebuild candidate and a legal keeper-only alternative."""
+    from collections import Counter
+
+    def stat(p, field, mapping):
+        value = (p.get(mapping) or {}).get(f'GW{gw}')
+        if p.get('next_gameweek', gw) == gw:
+            value = p.get(field, value)
+        return _fh_float(value, np.nan)
+
+    def cs(p):
+        return stat(p, 'fixture_cs_prob', 'fixture_cs_prob_by_gw')
+
+    def margin(p):
+        return (stat(p, 'fixture_team_xg', 'fixture_team_xg_by_gw')
+                - stat(p, 'fixture_opponent_xg', 'projected_opponent_xg_by_gw'))
+
+    def xp(p):
+        return player_gw_xp(p, gw)
+
+    candidates = []
+    for p in pool:
+        if (p['element_type'] != 1 or p.get('status', 'a') != 'a'
+                or _fh_float(p.get('availability_multiplier', 1)) <= 0
+                or _fh_float(p.get('expected_minutes')) < 75
+                or not cs(p) >= cs(keeper) + 2):
+            continue
+        history = sorted((r for r in p.get('current_season_history') or []
+                          if 0 < _fh_float(r.get('round')) < gw),
+                         key=lambda r: _fh_float(r['round']))[-4:]
+        if sum(_fh_float(r.get('minutes')) >= 60 for r in history) >= 3:
+            candidates.append(p)
+
+    rebuild = max((p for p in candidates if xp(p) >= xp(keeper)), key=xp, default=None)
+    others = [p for p in squad if p['id'] != keeper['id']]
+    clubs = Counter(p['team_id'] for p in others)
+    remaining = budget - sum(p['now_cost'] for p in others)
+    for p in sorted(candidates, key=cs, reverse=True):
+        if (p['now_cost'] <= remaining and clubs[p['team_id']] < 3
+                and all(q['id'] != p['id'] for q in others)
+                and (xp(p) >= xp(keeper) or
+                     (xp(p) >= xp(keeper) - .50 - 1e-9 and margin(p) >= margin(keeper) + .12 - 1e-9))):
+            return rebuild, p
+    return rebuild, None
+
+
+def safeguard_home_captain(xi, captain, gw):
+    """Protect a home xP leader against a close away pick with a harder fixture."""
+    key = f'GW{gw}'
+
+    def xp(p):
+        return player_gw_xp(p, gw)
+
     def fixture(p):
         game = (p.get('upcoming_fixtures') or {}).get(key) or {}
         venue = game.get('team_display') or (p.get('team_display') if p.get('next_gameweek') == gw else '')
@@ -1915,14 +2000,122 @@ def _one_week_close_calls(xi, bench, captain, pool, gw, budget, shortlists, mini
     away, hard = fixture(captain)
     if (.10 - 1e-9 <= xp(leader) - xp(captain) <= .35 + 1e-9
             and '(H)' in home and '(A)' in away and hard - easy >= .50):
-        changes.append(('captain', captain['id'], leader['id']))
-        captain = leader
-    return xi, bench, captain, changes
+        return leader
+    return captain
+
+
+def _reliable_opening_squad(squad, pool, gws, budget, shortlists, *, weighted_floor=-np.inf):
+    """Compare close multiweek squads using only evidence available at the opening deadline."""
+    from collections import Counter
+    from functools import lru_cache
+
+    gw = gws[0]
+    weights = horizon_weights(gws)
+    first = weekly_lineup_projection(squad, gw)
+    if not first:
+        return squad
+    owned = {p['id'] for p in squad}
+    proven = {p['id'] for group in shortlists.values() for p in group}
+
+    def xp(p):
+        return sum(player_gw_xp(p, week) for week in gws)
+
+    def ready(p):
+        return (p.get('status', 'a') == 'a' and _fh_float(p.get('availability_multiplier', 1)) > 0
+                and _fh_float(p.get('expected_minutes')) >= 60)
+
+    def cs(p):
+        return _fh_float((p.get('fixture_cs_prob_by_gw') or {}).get(f'GW{gw}'), np.nan)
+
+    keeper = next(p for p in first['xi'] if p['element_type'] == 1)
+    keepers = [(keeper, p) for p in shortlists[1] if ready(p) and p['id'] not in owned
+               and cs(p) >= cs(keeper) + 2 and xp(p) >= xp(keeper)
+               and player_gw_xp(p, gw) >= player_gw_xp(keeper, gw)]
+    keepers.sort(key=lambda pair: cs(pair[1]), reverse=True)
+    mids = [(a, b) for a in first['xi'] if a['element_type'] == 3 and a['id'] not in proven
+            for b in shortlists[3] if ready(b) and b['id'] not in owned and _reliable_recent_midfielder(b, gw)
+            and _fh_float(b.get('expected_minutes')) >= _fh_float(a.get('expected_minutes')) + 5
+            and _fh_float(b.get('total_points')) > _fh_float(a.get('total_points'))
+            and player_gw_xp(b, gw) >= player_gw_xp(a, gw) and xp(b) > xp(a)]
+    mids.sort(key=lambda pair: xp(pair[1])-xp(pair[0]), reverse=True)
+    if not mids and not keepers:
+        return squad
+    base = [first] + [weekly_lineup_projection(squad, week) for week in gws[1:]]
+    if not all(base):
+        return squad
+
+    # Funding may change rotation, but never sell an opening starter or core reserve.
+    reserves = [b for b in first['bench'] if b['element_type'] != 1 and b['id'] not in proven]
+    options = [(b,p) for b in reserves for p in pool if p['id'] not in owned and ready(p)
+               and p['element_type'] == b['element_type'] and p['now_cost'] < b['now_cost']
+               and p['id'] not in proven]
+    # Rate reserve funding by the XI it supports in each week, not bench totals.
+    forecasts = {p['id']: tuple(player_gw_xp(p,w) for w in gws) for p in pool}
+
+    @lru_cache(maxsize=4096)
+    def cover(ids):
+        total = 0.
+        for gi in range(len(gws)):
+            extra = []
+            for position, (players, required) in enumerate(zip(ids, (1, 3, 2, 1))):
+                values = sorted((forecasts[i][gi] for i in players), reverse=True)
+                total += sum(values[:required])
+                if position != 0:
+                    extra.extend(values[required:])
+            total += sum(sorted(extra, reverse=True)[:4])
+        return total
+    def fund(moves):
+        need = sum(p['now_cost'] for p in squad) - budget + sum(b['now_cost']-a['now_cost'] for a,b in moves)
+        for count in range(3):
+            best, best_value = None, -np.inf
+            for funding in combinations(options, count):
+                if len({a['id'] for a,b in funding}) != count:
+                    continue
+                if sum(a['now_cost']-b['now_cost'] for a,b in funding) < need:
+                    continue
+                changes = {a['id']:b for a,b in moves+funding}
+                trial = [changes.get(p['id'],p) for p in squad]
+                if len({p['id'] for p in trial}) != 15 or max(Counter(p['team_id'] for p in trial).values()) > 3:
+                    continue
+                if not any(p['element_type'] in (2, 4) and p['id'] not in proven
+                           and _has_green_fixture(p, gw) for p in trial):
+                    continue
+                ids = tuple(frozenset(p['id'] for p in trial if p['element_type'] == pos)
+                            for pos in (1, 2, 3, 4))
+                value = cover(ids) + .001 * sum(xp(b)-xp(a) for a,b in funding)
+                if value > best_value:
+                    best, best_value = trial, value
+            if best:
+                return best
+    for mid in mids + [None]:
+        for pair in keepers + [None]:
+            moves = tuple(x for x in (mid,pair) if x)
+            if not moves:
+                continue
+            trial = fund(moves)
+            if not trial:
+                continue
+            plan = [weekly_lineup_projection(trial, week) for week in gws]
+            if not all(plan):
+                continue
+            starters = {p['id'] for p in plan[0]['xi']}
+            # Protect the existing XI and its fixture/core balance.
+            expected = ({p['id'] for p in first['xi']} - {a['id'] for a,b in moves}) | {b['id'] for a,b in moves}
+            if starters != expected or len(starters & proven) < 8:
+                continue
+            if plan[0]['total_xp'] < first['total_xp'] or plan[0]['captain']['id'] != first['captain']['id']:
+                continue
+            # Bound the loss against the original displayed, rotated plan including captains.
+            loss = sum(a['total_xp'] - b['total_xp'] for a, b in zip(base, plan))
+            weighted = sum(weights[f'GW{w}'] * row['total_xp'] for w, row in zip(gws, plan))
+            if weighted >= weighted_floor - 1e-9 and loss <= min(1., .30 * len(gws)) + 1e-9:
+                return trial
+    return squad
 
 
 def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget=1000, chip_schedule=None,
                              *, risk_preference='standard', core_policy='flexible', bench_policy=None,
-                             _allow_fixture_core=True):
+                             _allow_fixture_core=True, _review_keeper_id=None):
     """
     Joint MILP:
       - chooses the legal 15-player squad;
@@ -1988,6 +2181,10 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         pos: season_core_shortlist(players, pos, limit)
         for pos, (limit, _) in core_targets.items()
     } if use_core else {}
+    if _review_keeper_id is not None:
+        candidate = next(p for p in players if p['id'] == _review_keeper_id)
+        if all(p['id'] != _review_keeper_id for p in core_shortlists[1]):
+            core_shortlists[1].append(candidate)
     if use_fixture_core:
         proven_forwards = core_shortlists[4]
         lead_forward_id = proven_forwards[0]['id'] if proven_forwards else None
@@ -2024,6 +2221,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     _preserve_optimizer_ids.extend(str(p['id']) for shortlist in core_shortlists.values() for p in shortlist)
     if backup_keeper_id is not None:
         _preserve_optimizer_ids.append(str(backup_keeper_id))
+    eligible_pool = players
     if not complete_user_owned_squad:
         players = prune_optimizer_player_pool(
             players, target_gws, preserve_ids=_preserve_optimizer_ids
@@ -2631,6 +2829,14 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         lbs.append(lb)
         ubs.append(ub)
 
+    if _review_keeper_id is not None:
+        index = next((i for i, p in enumerate(players) if p['id'] == _review_keeper_id), None)
+        if index is None:
+            return None, 'Keeper unavailable for review'
+        row = np.zeros(total_vars)
+        row[starter_offset + index] = 1
+        add_row(row, 1, 1)
+
     # Squad constraints.
     squad_slice = slice(0, n)
     pos_masks = {
@@ -3188,7 +3394,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
     if not primary_res.success or primary_res.x is None:
         # Early-season samples, blank weeks and tight budgets can prevent a
         # legal fixture-core squad. Retry with the previous construction rules.
-        if use_fixture_core and primary_res.status == 2:
+        if use_fixture_core and primary_res.status == 2 and _review_keeper_id is None:
             return solve_joint_squad_and_xi(
                 original_players, target_gws, locked_player_ids, budget, chip_schedule,
                 risk_preference=risk_preference, core_policy=core_policy,
@@ -3320,6 +3526,14 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                            for pos, group in core_shortlists.items()}
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
+    if use_fixture_core and g > 1:
+        original_squad = squad
+        # Cap the combined solver and reliability trade-off relative to stage 1.
+        reliability_floor = primary_optimum - performance_close_call - .05 * total_horizon_weight
+        squad = _reliable_opening_squad(squad, eligible_pool, target_gws, budget, core_shortlists,
+                                        weighted_floor=reliability_floor)
+        selection_changes = [('multiweek', a['id'], b['id'])
+                             for a, b in zip(original_squad, squad) if a['id'] != b['id']]
     final_ids={str(p['id']) for p in squad}
     if any(len(final_ids & ids)<core_minimums[pos] for pos,ids in enforced_core_ids.items()):
         raise RuntimeError('Final squad violates the proven-core construction policy')
@@ -3348,6 +3562,30 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 xi, week_bench, captain, selection_changes = _one_week_close_calls(
                     xi, week_bench, captain, original_players, gw, budget, core_shortlists,
                     [(ids, core_minimums[pos]) for pos, ids in enforced_core_ids.items()])
+                keeper = next(p for p in xi if p['element_type'] == 1)
+                if _review_keeper_id is None and keeper is not captain:
+                    rebuild, direct = _keeper_review_options(
+                        keeper, xi + week_bench, original_players, gw, budget)
+                    if rebuild is not None:
+                        # One bounded retry. Preserve the baseline if funding the keeper costs XI points.
+                        trial, _ = solve_joint_squad_and_xi(
+                            original_players, target_gws, locked_player_ids, budget, chip_schedule,
+                            risk_preference=risk_preference, core_policy=core_policy,
+                            bench_policy=bench_policy, _review_keeper_id=rebuild['id'])
+                        baseline = sum(player_gw_xp(p, gw) for p in xi) + player_gw_xp(captain, gw)
+                        if (trial and rebuild['id'] in trial['weekly_xi_ids'][f'GW{gw}']
+                                and trial['captain_adjusted_total_xp'] >= round(baseline, 2)):
+                            trial['optimization_audit']['selection_changes'].append(
+                                ('keeper_rebuild', keeper['id'], rebuild['id']))
+                            return trial, None
+                    elif direct is not None:
+                        xi = [direct if p is keeper else p for p in xi]
+                        selection_changes.append(('keeper_fixture', keeper['id'], direct['id']))
+                        if direct['id'] not in proven_ids:
+                            core_shortlists[1].append(direct)
+                            proven_ids.add(direct['id'])
+                            if 1 in enforced_core_ids:
+                                enforced_core_ids[1].add(str(direct['id']))
                 if selection_changes:
                     xi.sort(key=lambda p: (p['element_type'], -player_gw_xp(p, gw)))
                     week_bench.sort(key=lambda p: (p['element_type'] != 1, -player_gw_xp(p, gw)))
@@ -3437,7 +3675,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "weekly_selection_reasons": weekly_selection_reasons,
         "optimization_method": OPTIMIZER_POLICY_VERSION,
         "optimization_audit": {
-            **({'selection_changes': selection_changes} if one_week_selection else {}),
+            **({'selection_changes': selection_changes} if use_fixture_core else {}),
             "candidate_pool_size": int(n),
             "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
             "stage2_squad": [players[i].get('web_name') for i in np.where(performance_res.x[:n] > 0.5)[0]],
@@ -3447,6 +3685,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "final_raw_objective": round(reported_raw_objective,4),
             "milp_raw_objective": round(float(np.dot(primary_xi_coeff,res.x)),4),
             "performance_sacrifice_limit": round(performance_close_call,4),
+            **({'reliability_weighted_floor': round(reliability_floor, 4)}
+               if use_fixture_core and g > 1 else {}),
             "primary_objective_basis": 'displayed_xi_and_captain_xp',
             "selection_preference": 'published_xp' if single_week_points_first else 'bounded_recent_involvement',
             "weekly_lineup_policy": (
@@ -3463,6 +3703,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
             "bench_policy":bench_policy,
             "horizon_fixture_core": fixture_core_status,
             "planned_opening_proven_starters": (
+                sum(p['id'] in proven_ids for p in first_xi) if g > 1 and selection_changes else
                 int(round(np.dot(opening_proven, res.x))) if use_fixture_core else None
             ),
             "bench_cover_reference":'legal_forecast_XI; compatible vacancies shared over three reserve slots',
