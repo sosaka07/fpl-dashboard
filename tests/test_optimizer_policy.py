@@ -543,3 +543,15 @@ class ProvenCorePolicyTests(unittest.TestCase):
                 self.assertEqual(audit['horizon_fixture_core'], 'applied')
                 self.assertEqual(audit['planned_opening_proven_starters'], 8)
                 self.assertEqual({p['id'] for p in result['squad'] if p['element_type'] == 4}, {30, 33, 35})
+
+        # Only two non-core players qualify as fixture picks. The multiweek
+        # solver should start at least nine proven players without falling back.
+        for player in rows:
+            if player['id'] not in (33, 35):
+                player['upcoming_fixtures']['GW6']['team_fdr'] = 4
+        gws = [6, 7, 8]
+        result, error = solve_joint_squad_and_xi(load_all_players(rows, gws), gws)
+        self.assertIsNone(error)
+        audit = result['optimization_audit']
+        self.assertEqual(audit['horizon_fixture_core'], 'applied')
+        self.assertIn(audit['planned_opening_proven_starters'], (9, 10))

@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v57_one_week_close_calls'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v58_multiweek_core_minimum'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -3128,7 +3128,9 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                         performance_xi_coeff[index] += preference
                         weighted_xi_coeff[index] += preference
 
-        add_row(opening_proven, 8, 8)
+        # Keep the one-week 8+3 split. Longer plans can start additional
+        # proven players while retaining a green defender or forward.
+        add_row(opening_proven, 8, 8 if g == 1 else np.inf)
         add_row(opening_green_defender_or_forward, 1, np.inf)
         for pos, (_, minimum) in core_targets.items():
             row = opening_proven.copy()
