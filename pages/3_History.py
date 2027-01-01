@@ -292,7 +292,7 @@ def history_pitch_row(name, pos, team, points, marker="", status=""):
 
 
 def render_history_pitch(starters, bench, *, formation="", actual_total=None,
-                         predicted_total=None, supplementary=None, note=""):
+                         predicted_total=None, supplementary=None, note="", provisional=False):
     """Render a responsive History pitch with no effect on archived data.
 
     Input cards carry final per-player actual points; captain badges are display
@@ -310,13 +310,16 @@ def render_history_pitch(starters, bench, *, formation="", actual_total=None,
         from utils.components import player_card_html
         return player_card_html(name=card.get('name',''),team=card.get('team',''),
                                 position=card.get('pos',''),value=card.get('points'),
-                                marker=card.get('marker',''),status=card.get('status',''))
+                                marker=card.get('marker',''),status=card.get('status',''),
+                                unit=card.get('unit', 'pt' if card.get('points') == 1 else 'pts'))
 
     # One Team-page-style 3-part summary rather than independent small boxes.
     # Inputs are the existing precomputed scores: display only, never rescore.
     extras = list(supplementary or [])
     extra_map = {str(title).casefold(): str(value) for title, value in extras}
     caption = "ACTUAL POINTS" if actual_total is not None else "TOTAL POINTS"
+    if provisional:
+        caption = "POINTS SO FAR"
     main_value = f"{actual_total:g} pts" if actual_total is not None else "—"
     main_details = []
     if predicted_total is not None:
@@ -2060,50 +2063,70 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
                 + (
                     "Gameweek complete; showing frozen pre-deadline audit."
                     if gw_complete
-                    else "Gameweek not complete; showing latest current model run."
+                    else "Gameweek in progress. Scores reflect the last data refresh."
                 )
             )
 
         predicted_lookup = build_historical_prediction_lookup(player_snapshot, selected_gw)
 
-        if actual_rows:
+        if snapshot.get("starting_xi"):
             # Fixture-level confirmation prevents premature autosubs for pending games.
             completed_teams = completed_player_teams(selected_gw)
+            # Keep provisional event data local to this pitch. Never merge it into
+            # archived actuals, model training or the hindsight optimizer.
+            scores = actual_lookup(actual_rows)
+            pending = set()
+            if not gw_complete:
+                live = load_json("fpl_live_event_history_26_27.json", {}).get(str(selected_gw), {})
+                for p in snapshot["starting_xi"] + (snapshot.get("bench") or []):
+                    pid = str(p["id"])
+                    if player_fixture_completed(p, completed_teams) and pid in scores:
+                        continue
+                    stats = live.get(pid, {}).get("stats") or {}
+                    if stats.get("minutes") or stats.get("total_points"):
+                        scores[pid] = dict(p, **stats)
+                    else:
+                        scores.pop(pid, None)
+                        pending.add((p["web_name"], p["team_name"]))
+            pitch_rows = list(scores.values())
             actual_base, actual_captain, comparison_rows = snapshot_actual_score(
                 snapshot,
-                actual_rows,
+                pitch_rows,
                 predicted_lookup,
                 selected_gw,
                 completed_teams=completed_teams,
             )
 
-            if any(r.get("Status") for r in comparison_rows):
+            if any(r.get("Status") == "Subbed in" for r in comparison_rows):
                 st.caption("Automatic substitutions applied according to FPL formation and bench order. "
                            "The original pre-deadline prediction remains unchanged.")
             # Display the scored XI from snapshot_actual_score, preserving
             # both its substitutions and historical scoring unchanged.
             _, _, history_auto_status = model_auto_substitutions(
-                snapshot, actual_rows, completed_teams
+                snapshot, pitch_rows, completed_teams
             )
             model_cards, model_bench_cards = history_model_pitch_cards(
                 snapshot, comparison_rows, snapshot.get("bench", []) or [],
-                actual_rows, history_auto_status,
+                pitch_rows, history_auto_status,
             )
+            for card in model_cards + model_bench_cards:
+                if (card["name"], card["team"]) in pending:
+                    card.update(points="Pending", unit="", status="Awaiting appearance")
+            details = [("Captain", snapshot.get("captain_name") or "N/A")]
+            if gw_complete:
+                details.append(("Prediction error", f'{actual_captain-float(snapshot.get("captain_adjusted_xp", 0) or 0):+.2f} pts'))
             render_history_pitch(
                 model_cards, model_bench_cards,
                 formation=snapshot.get("formation", ""),
                 actual_total=actual_captain,
                 predicted_total=float(snapshot.get("captain_adjusted_xp", 0) or 0),
-                supplementary=[("Captain", snapshot.get("captain_name") or "N/A"),
-                               ("Prediction error", f'{actual_captain-float(snapshot.get("captain_adjusted_xp", 0) or 0):+.2f} pts')],
-                note="Actual points and eligible substitutions are evaluated from completed fixtures; archived predicted xP and the original snapshot are not modified.",
+                supplementary=details, provisional=not gw_complete,
+                note=("Points include eligible automatic substitutions." if gw_complete else
+                      "Provisional points include captaincy. Pending players have yet to appear. Substitutions wait for completed fixtures."),
             )
 
         else:
-            st.info(
-                "Actual GW points are not archived yet. After this Gameweek has data "
-                "in the FPL API, run `python fetch_fpl_data.py`."
-            )
+            st.info("This snapshot has no saved starting XI.")
     else:
         st.warning(
             f"No Team-model snapshot was archived for GW{selected_gw}. "
