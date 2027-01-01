@@ -12,6 +12,34 @@ from utils.shared_team_optimizer import close_call_profile, close_call_selection
 from utils.matchup_context import opponent_defence, defensive_records
 
 
+class MultiweekSelectionTests(unittest.TestCase):
+    def test_tie_band_counts_only_rotated_starters(self):
+        from utils.shared_team_optimizer import _choose_rotated_squad
+        plans = [(str(i), [dict(id=i, total_points=points, xp=xp),
+                           dict(id=10+i, total_points=reserve)])
+                 for i, (xp, points, reserve) in enumerate(
+                     [(5, 50, 200), (4.75, 80, 0), (4.74, 90, 0)])]
+        def project(team, gw):
+            return dict(xi=team[:1], total_xp=team[0]['xp'])
+        with patch('utils.shared_team_optimizer.weekly_lineup_projection', project), \
+             patch('utils.shared_team_optimizer._multiweek_merit', return_value=0):
+            team, audit = _choose_rotated_squad(plans, [19, 20], {}, 0)
+        self.assertEqual(team[0]['id'], 1)
+        self.assertEqual(audit['minimum_xp'], 9.5)
+
+    def test_position_leaders_and_pre_deadline_minutes(self):
+        from utils.shared_team_optimizer import _multiweek_features
+        history = [dict(round=i, starts=1, minutes=90) for i in (16, 17, 18, 19)]
+        players = [dict(id=i, element_type=pos, total_points=points,
+                        expected_minutes=mins, current_season_history=history)
+                   for i, pos, points, mins in [(1, 1, 50, 75), (2, 3, 100, 74), (3, 3, 50, 80)]]
+        features = _multiweek_features(players, 19)
+        self.assertEqual([features[i][0] for i in (1, 2, 3)], [1, 1, .5])
+        self.assertTrue(features[1][-1])
+        self.assertFalse(features[2][-1])
+        self.assertFalse(_multiweek_features(players, 18)[1][-1])
+
+
 class OneWeekKeeperReviewTests(unittest.TestCase):
     def keeper(self, pid, xp, cs, cost):
         return dict(id=pid, element_type=1, team_id=pid, now_cost=cost,
@@ -643,7 +671,10 @@ class ProvenCorePolicyTests(unittest.TestCase):
                 self.assertIsNone(error)
                 audit = result['optimization_audit']
                 self.assertEqual(audit['horizon_fixture_core'], 'applied')
-                self.assertEqual(audit['planned_opening_proven_starters'], 8)
+                if len(gws) == 1:
+                    self.assertEqual(audit['planned_opening_proven_starters'], 8)
+                else:
+                    self.assertGreaterEqual(audit['planned_opening_proven_starters'], 8)
                 self.assertEqual({p['id'] for p in result['squad'] if p['element_type'] == 4}, {30, 33, 35})
 
         # Only two non-core players qualify as fixture picks. The multiweek

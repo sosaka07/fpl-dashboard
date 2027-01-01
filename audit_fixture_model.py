@@ -346,7 +346,8 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
     # Effects: read-only structural checks; no mutation of predictions or gates.
     # This selector may LEGITIMATELY differ from both legacy conditioned-engine
     # leaders. Do not suppress other score-family or probability checks.
-    elif method in ('validated_two_season_joint_mode', 'rounded_grid_xg_v1', 'recent_chance_score_v1', 'conditioned_chance_score_v1') or (
+    elif method in ('validated_two_season_joint_mode', 'rounded_grid_xg_v1', 'recent_chance_score_v1',
+                   'conditioned_chance_score_v1', 'conditioned_chance_score_v2') or (
         (row.get('fixture_market_reference') or {}).get('status') == 'fitted'
     ):
         # [KEYWORD: JOINT_SCORE_MODEL_AUDIT] Independently reconstruct the grid,
@@ -413,6 +414,14 @@ def audit_row(row: dict, index: int, calibration: dict | None = None, joint_mode
                     raise ValueError('Invalid component validation')
                 if policy['active'] and not improves(policy['validation']['candidate'], policy['validation']['baseline']):
                     raise ValueError('Selected components did not pass validation')
+                guard = policy.get('three_goal_guard') or {}
+                if guard.get('active') and (
+                    flags != dict(bands=False, venue=False, rounding=False, form=True)
+                    or guard['fixtures'] != policy['holdout_fixtures'] or guard['changed'] <= 0
+                    or guard['candidate']['exact'] < guard['baseline']['exact']
+                    or guard['candidate']['goal_error'] >= guard['baseline']['goal_error']
+                ):
+                    raise ValueError('Three-goal guard did not pass validation')
                 if not np.allclose(row['fixture_pre_score_calibration_grid'], expected, atol=1e-10, rtol=0):
                     raise ValueError('Invalid component control grid')
                 if flags['bands']:

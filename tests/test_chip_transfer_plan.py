@@ -17,6 +17,8 @@ class PublicSquadTransferImportTests(unittest.TestCase):
         nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
         self.session = {}
         self.env = {"requests": requests, "st": SimpleNamespace(session_state=self.session),
+                    "load_prices": lambda *args: {},
+                    "reset_transfer_prices": lambda pricing: None,
                     "FPL_API_BASE": "https://fantasy.premierleague.com/api", "TOTAL_GAMEWEEKS": 38}
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "fpl_import", "exec"), self.env)
 

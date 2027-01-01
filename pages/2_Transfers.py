@@ -7396,7 +7396,7 @@ if team_import_payload and imported_team_players:
     valid_end = (
         imported_end
         if imported_end in valid_end_candidates
-        else valid_end_candidates[min(4, len(valid_end_candidates) - 1)]
+        else valid_end_candidates[min(2, len(valid_end_candidates) - 1)]
     )
 
     # Seed only on a fresh handoff. Widget state then remains user-editable.
@@ -7488,7 +7488,7 @@ with st.sidebar:
         key="transfer_start_gw",
     )
     possible_end = [gw for gw in gws if gw >= start_gw]
-    default_end_idx = min(4, len(possible_end) - 1)
+    default_end_idx = min(2, len(possible_end) - 1)
 
     # Restore the shared end-GW when this page's widget key was discarded.
     if (

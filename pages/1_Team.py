@@ -6829,9 +6829,9 @@ if isinstance(_transfers_payload, dict):
     try:
         _incoming_end = int(_transfers_payload.get("end_gw"))
     except (TypeError, ValueError):
-        _incoming_end = _valid_ends[min(4, len(_valid_ends) - 1)]
+        _incoming_end = _valid_ends[min(2, len(_valid_ends) - 1)]
     if _incoming_end not in _valid_ends:
-        _incoming_end = _valid_ends[min(4, len(_valid_ends) - 1)]
+        _incoming_end = _valid_ends[min(2, len(_valid_ends) - 1)]
 
     st.session_state["team_start_gw"] = _incoming_start
     st.session_state["team_end_gw"] = _incoming_end
@@ -6886,7 +6886,7 @@ start_gw = st.sidebar.selectbox(
 )
 
 end_options = [gw for gw in available_gws if gw >= start_gw]
-default_end = min(start_gw + 4, end_options[-1])
+default_end = end_options[min(2, len(end_options) - 1)]
 default_end_index = end_options.index(default_end) if default_end in end_options else 0
 
 if (

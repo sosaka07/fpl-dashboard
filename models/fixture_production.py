@@ -10,7 +10,10 @@ from models.fixture_outcomes import market_evidence_freshness
 from models.fixture_market_reference import blend_reference, market_reference
 from models.fixture_score_calibration import SCORE_SELECTION, apply_score_bands, score_band_policy
 from models.fixture_score_calibration import venue_evidence, venue_grid
-from models.fixture_score_calibration import CHANCE_SELECTION, FORM_SELECTION, chance_history, recent_chances, selection_method
+from models.fixture_score_calibration import (
+    CHANCE_SELECTION, FORM_SELECTION, GUARDED_FORM_SELECTION, chance_history, recent_chances,
+    selection_method,
+)
 from utils.prediction_archive import utc_time
 
 MODEL_FILE = 'fixture_strength_model.json'
@@ -404,9 +407,11 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         if score_selection in (SCORE_SELECTION, CHANCE_SELECTION):
             row['representative_reason'] = 'Representative score from rounded expected goals.'
             row['key_factor'] += ' The score uses rounded expected goals.'
-        if score_selection in (FORM_SELECTION, CHANCE_SELECTION):
+        if score_selection in (FORM_SELECTION, GUARDED_FORM_SELECTION, CHANCE_SELECTION):
             row['representative_reason'] = 'Close wins are checked against five matches of xG and xGC.'
             row['key_factor'] += ' Recent xG and xGC inform clean-sheet and three-goal calls.'
+            if score_selection == GUARDED_FORM_SELECTION:
+                row['key_factor'] += ' A three-goal upgrade requires at least 60% of the probability of the matching two-goal score.'
         if model.get('outcome_tiebreaker'):
             row['key_factor'] += ' Experimental outcome learner receives up to 25% weight only inside a five-percentage-point outcome tie, with a three-point probability-shift cap; prospective accuracy unproven.'
         if model.get('dynamic_fixture_learning'):

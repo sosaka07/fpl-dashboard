@@ -313,8 +313,11 @@ def forecast(model,home,away,market_rates=None,market_probs=None,rate_weight=0.0
 
 
 def summarize(grid,hg=None,ag=None,*,score_selection='outcome_conditioned',chance_context=None):
-    from models.fixture_score_calibration import SCORE_SELECTION, CHANCE_SELECTION, FORM_SELECTION, chance_score
-    if score_selection not in ('outcome_conditioned','joint_modal_draw_v1',SCORE_SELECTION,CHANCE_SELECTION,FORM_SELECTION):
+    from models.fixture_score_calibration import (
+        SCORE_SELECTION, CHANCE_SELECTION, FORM_SELECTION, GUARDED_FORM_SELECTION, chance_score,
+    )
+    if score_selection not in ('outcome_conditioned', 'joint_modal_draw_v1', SCORE_SELECTION,
+                               CHANCE_SELECTION, FORM_SELECTION, GUARDED_FORM_SELECTION):
         raise ValueError('Unknown exact-score selection policy')
     probs = hda(grid)
     leader = int(np.argmax(probs))
@@ -343,8 +346,9 @@ def summarize(grid,hg=None,ag=None,*,score_selection='outcome_conditioned',chanc
                  and (0 if cell[1] > cell[2] else 2 if cell[1] < cell[2] else 1) == bucket),
                 reverse=True,
             )
-    if score_selection == FORM_SELECTION:
-        h, a = chance_score(grid, best[1:], chance_context)
+    if score_selection in (FORM_SELECTION, GUARDED_FORM_SELECTION):
+        h, a = chance_score(grid, best[1:], chance_context,
+                            protect_three_goal_pick=score_selection == GUARDED_FORM_SELECTION)
         best = (float(grid[h, a]), h, a)
         conditional = [best] + [cell for cell in conditional if cell[1:] != (h, a)]
     result = {'probs':probs.tolist(),'score':[best[1],best[2]],'score_probability':best[0],

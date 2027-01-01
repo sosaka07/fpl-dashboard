@@ -7,11 +7,29 @@ from models.fixture_score_calibration import SCORE_SELECTION, apply_score_bands,
 from models.fixture_strength import score_grid, summarize
 from models.fixture_score_calibration import venue_grid, venue_evidence, validate_components
 from models.fixture_score_calibration import (
-    CHANCE_SELECTION, FORM_SELECTION, recent_chances, selection_method, improves,
+    CHANCE_SELECTION, FORM_SELECTION, GUARDED_FORM_SELECTION, recent_chances, selection_method, improves,
 )
 
 
 class FixtureScoreCalibrationTests(unittest.TestCase):
+    def test_three_goal_guard_preserves_the_grid_and_supported_upgrades(self):
+        context = [[2., 1.6], [1., 2.]]
+        grid = score_grid(2., 1.1)
+        grid[3, 1] = .55 * grid[2, 1]
+        grid /= grid.sum()
+        for reverse in (False, True):
+            candidate = grid.T if reverse else grid
+            form = context[::-1] if reverse else context
+            old = summarize(candidate, score_selection=FORM_SELECTION, chance_context=form)
+            new = summarize(candidate, score_selection=GUARDED_FORM_SELECTION, chance_context=form)
+            self.assertEqual(old['score'], [1, 3] if reverse else [3, 1])
+            self.assertEqual(new['score'], [1, 2] if reverse else [2, 1])
+            for key in ('probs', 'home_xg', 'away_xg', 'home_cs', 'away_cs'):
+                self.assertEqual(old[key], new[key])
+        supported = summarize(score_grid(2.1, 1.1), score_selection=GUARDED_FORM_SELECTION,
+                              chance_context=context)
+        self.assertEqual(supported['score'], [3, 1])
+
     def test_form_does_not_require_rounding_venue_or_bands(self):
         policy = dict(components=dict(form=True, rounding=False, venue=False, bands=False))
         context = [[2., .8], [1., 2.]]

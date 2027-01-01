@@ -154,7 +154,7 @@
     "raw_mc_outcome":"home",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":true,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.099482,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":0.8796,
@@ -203,7 +203,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.7573,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"1-0",
@@ -637,7 +637,7 @@
 
     },
     "h2h_matches":2,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"1-0",
     "analytic_most_likely_prob":12.2,
     "analytic_home_cs_prob":40.02,
@@ -946,7 +946,7 @@
       ],
       "max_1x2_gap":0.0182265499,
       "max_book_rate_spread":0.0576312491,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -996,7 +996,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -1196,7 +1209,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"1-0",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         1.866,
@@ -1533,7 +1546,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":1,
@@ -2481,7 +2494,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":12.2,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":48.21,
     "home_win_to_nil_prob":30.58,
     "away_win_to_nil_prob":11.77
@@ -2641,7 +2654,7 @@
     "raw_mc_outcome":"home",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":false,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.078496,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":1.1292,
@@ -2690,7 +2703,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.9463,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"2-1",
@@ -3124,7 +3137,7 @@
 
     },
     "h2h_matches":2,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"2-1",
     "analytic_most_likely_prob":9.82,
     "analytic_home_cs_prob":31.65,
@@ -3433,7 +3446,7 @@
       ],
       "max_1x2_gap":0.0167662122,
       "max_book_rate_spread":0.0504989054,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -3483,7 +3496,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -3683,7 +3709,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"2-1",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         2.348,
@@ -4020,7 +4046,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":1,
@@ -5064,7 +5090,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":9.82,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":59.4,
     "home_win_to_nil_prob":26.31,
     "away_win_to_nil_prob":8.95
@@ -5224,7 +5250,7 @@
     "raw_mc_outcome":"home",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":true,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.096284,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":1.0339,
@@ -5273,7 +5299,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.7946,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"2-0",
@@ -5707,7 +5733,7 @@
 
     },
     "h2h_matches":0,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"2-0",
     "analytic_most_likely_prob":11.92,
     "analytic_home_cs_prob":46.79,
@@ -6016,7 +6042,7 @@
       ],
       "max_1x2_gap":0.0110028963,
       "max_book_rate_spread":0.0075741611,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -6066,7 +6092,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -6266,7 +6305,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"2-0",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         2.044,
@@ -6603,7 +6642,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":0.9917412947,
@@ -7559,7 +7598,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":11.92,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":48.93,
     "home_win_to_nil_prob":41.97,
     "away_win_to_nil_prob":4.27
@@ -7719,7 +7758,7 @@
     "raw_mc_outcome":"home",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":false,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.083821,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":0.9696,
@@ -7768,7 +7807,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.9791,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"3-1",
@@ -8202,7 +8241,7 @@
 
     },
     "h2h_matches":2,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"3-1",
     "analytic_most_likely_prob":6.79,
     "analytic_home_cs_prob":34.83,
@@ -8511,7 +8550,7 @@
       ],
       "max_1x2_gap":0.0158834511,
       "max_book_rate_spread":0.0288673452,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -8561,7 +8600,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -8761,7 +8813,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"2-1",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         1.862,
@@ -9098,7 +9150,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":1,
@@ -10134,7 +10186,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":6.79,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":57.57,
     "home_win_to_nil_prob":29.58,
     "away_win_to_nil_prob":7.6
@@ -10294,7 +10346,7 @@
     "raw_mc_outcome":"home",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":true,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.079783,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":1.1623,
@@ -10343,7 +10395,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.9148,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"2-0",
@@ -10777,7 +10829,7 @@
 
     },
     "h2h_matches":0,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"2-0",
     "analytic_most_likely_prob":9.55,
     "analytic_home_cs_prob":37.3,
@@ -11086,7 +11138,7 @@
       ],
       "max_1x2_gap":0.005734367,
       "max_book_rate_spread":0.0321560358,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -11136,7 +11188,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -11336,7 +11401,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"2-0",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         2.198,
@@ -11673,7 +11738,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":0.9939960442,
@@ -12709,7 +12774,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":9.55,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":57.53,
     "home_win_to_nil_prob":33.21,
     "away_win_to_nil_prob":5.17
@@ -12869,7 +12934,7 @@
     "raw_mc_outcome":"home",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":false,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.084175,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":1.0448,
@@ -12918,7 +12983,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.901,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"1-0",
@@ -13352,7 +13417,7 @@
 
     },
     "h2h_matches":2,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"1-0",
     "analytic_most_likely_prob":11.19,
     "analytic_home_cs_prob":36.32,
@@ -13661,7 +13726,7 @@
       ],
       "max_1x2_gap":0.018420403,
       "max_book_rate_spread":0.0233498962,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -13711,7 +13776,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -13911,7 +13989,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"1-0",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         1.938,
@@ -14248,7 +14326,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":0.9889278039,
@@ -15244,7 +15322,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":11.19,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":50.27,
     "home_win_to_nil_prob":27.12,
     "away_win_to_nil_prob":13.42
@@ -15404,7 +15482,7 @@
     "raw_mc_outcome":"draw",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":true,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.080594,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":0.9269,
@@ -15453,7 +15531,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.7494,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"1-0",
@@ -15887,7 +15965,7 @@
 
     },
     "h2h_matches":0,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"1-0",
     "analytic_most_likely_prob":10.83,
     "analytic_home_cs_prob":33.52,
@@ -16196,7 +16274,7 @@
       ],
       "max_1x2_gap":0.0172062925,
       "max_book_rate_spread":0.0381902667,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -16246,7 +16324,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -16446,7 +16537,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"1-0",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         1.172,
@@ -16783,7 +16874,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":0.977928106,
@@ -17859,7 +17950,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":10.83,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":48.8,
     "home_win_to_nil_prob":23.22,
     "away_win_to_nil_prob":17.68
@@ -18019,7 +18110,7 @@
     "raw_mc_outcome":"draw",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":true,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.071621,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":1.0632,
@@ -18068,7 +18159,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.8796,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"2-1",
@@ -18502,7 +18593,7 @@
 
     },
     "h2h_matches":2,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"2-1",
     "analytic_most_likely_prob":8.83,
     "analytic_home_cs_prob":23.87,
@@ -18811,7 +18902,7 @@
       ],
       "max_1x2_gap":0.0225026305,
       "max_book_rate_spread":0.040679156,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -18861,7 +18952,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -19061,7 +19165,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"2-1",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         1.826,
@@ -19398,7 +19502,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":0.9936702621,
@@ -20394,7 +20498,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":8.83,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":61.64,
     "home_win_to_nil_prob":18.15,
     "away_win_to_nil_prob":14.49
@@ -20554,7 +20658,7 @@
     "raw_mc_outcome":"draw",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":true,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.080649,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":0.9753,
@@ -20603,7 +20707,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.9127,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"2-1",
@@ -21037,7 +21141,7 @@
 
     },
     "h2h_matches":2,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"2-1",
     "analytic_most_likely_prob":9.35,
     "analytic_home_cs_prob":25.64,
@@ -21346,7 +21450,7 @@
       ],
       "max_1x2_gap":0.0170774428,
       "max_book_rate_spread":0.0270945691,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -21396,7 +21500,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -21596,7 +21713,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"2-1",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         1.982,
@@ -21933,7 +22050,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":1,
@@ -22929,7 +23046,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":9.35,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":63.53,
     "home_win_to_nil_prob":20.87,
     "away_win_to_nil_prob":10.83
@@ -23089,7 +23206,7 @@
     "raw_mc_outcome":"home",
     "conditioned_engine_score_consensus":false,
     "raw_engine_outcome_consensus":false,
-    "conditioned_score_selection_method":"conditioned_chance_score_v1",
+    "conditioned_score_selection_method":"conditioned_chance_score_v2",
     "selected_score_engine_support":0.081011,
     "conditioned_score_clear_support_gap_threshold":0.1,
     "home_player_attack_profile":1.2113,
@@ -23138,7 +23255,7 @@
     "representative_profile_share":0.2852,
     "representative_profile_authority":0.676,
     "representative_selected_profile_multiplier":0.9461,
-    "representative_score_method":"conditioned_chance_score_v1",
+    "representative_score_method":"conditioned_chance_score_v2",
     "representative_score_top_candidates":[
       {
         "score":"2-1",
@@ -23572,7 +23689,7 @@
 
     },
     "h2h_matches":2,
-    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
+    "key_factor":"Two-season football model and a margin-adjusted Poisson grid fitted to totals and handicaps (2 sources, 35% grid weight). Winner odds are an independent cross-check. Recent xG and xGC inform clean-sheet and three-goal calls. A three-goal upgrade requires at least 60% of the probability of the matching two-goal score. Chronological selector: established; selected using earlier completed GWs only. Next-GW availability affects football rates only; bounded to +\/-5%, under prospective evaluation.",
     "analytic_most_likely_score":"2-1",
     "analytic_most_likely_prob":9.74,
     "analytic_home_cs_prob":35.53,
@@ -23881,7 +23998,7 @@
       ],
       "max_1x2_gap":0.0147066558,
       "max_book_rate_spread":0.0815913982,
-      "forecast_cutoff":"2027-01-01T10:46:00.325546+00:00",
+      "forecast_cutoff":"2027-01-01T13:39:03.570209+00:00",
       "applied_grid_weight":0.35,
       "freshness":1.0
     },
@@ -23931,7 +24048,20 @@
         }
       },
       "training_through_gw":18,
-      "factors":null
+      "factors":null,
+      "three_goal_guard":{
+        "active":true,
+        "fixtures":60,
+        "changed":3,
+        "baseline":{
+          "exact":8,
+          "goal_error":118
+        },
+        "candidate":{
+          "exact":8,
+          "goal_error":115
+        }
+      }
     },
     "fixture_pre_score_calibration_grid":[
       [
@@ -24131,7 +24261,7 @@
       ]
     ],
     "fixture_pre_score_calibration_score":"2-1",
-    "fixture_venue_cutoff":"2027-01-01T10:46:00.325546+00:00",
+    "fixture_venue_cutoff":"2027-01-01T13:39:03.570209+00:00",
     "fixture_chance_context":[
       [
         2.102,
@@ -24468,7 +24598,7 @@
       "version":"current_gw_availability_v1",
       "target_gw":19,
       "reference_gw":19,
-      "as_of":"2027-01-01T10:45:56.757961+00:00",
+      "as_of":"2027-01-01T13:38:59.902770+00:00",
       "source":"fpl_bootstrap",
       "home":{
         "attack":1,
@@ -25472,7 +25602,7 @@
     ],
     "fixture_source_diagnostics":"legacy components retained; production analytical output uses the joint score grid",
     "exact_score_prob":9.74,
-    "fixture_score_selection":"conditioned_chance_score_v1",
+    "fixture_score_selection":"conditioned_chance_score_v2",
     "both_teams_to_score_prob":54.74,
     "home_win_to_nil_prob":28.64,
     "away_win_to_nil_prob":9.73

@@ -40,7 +40,7 @@ def recent_chances(history, gw, cutoff, home, away):
     return context
 
 
-def chance_score(grid, score, context):
+def chance_score(grid, score, context, *, protect_three_goal_pick=False):
     """Resolve close wins using attack/defence form and marginal event support."""
     if context is None or sorted(score) != [1, 2]:
         return score
@@ -51,6 +51,10 @@ def chance_score(grid, score, context):
     clean = oriented[:, 0].sum() >= .25 and (defence < 1 or (opposition < 1 and defence < 1.5))
     high = oriented[3:, :].sum() >= .25 and min(attack, conceded) > 1.75
     pick = (3 if high else 2, 0 if clean else 1)
+    if (protect_three_goal_pick and high
+            and oriented[pick] < .60 * oriented[2, pick[1]]):
+        # Compare scores with the same result and clean-sheet status.
+        pick = (2, pick[1])
     if oriented[pick] <= 0:
         return score
     return pick[::-1] if winner else pick
@@ -147,12 +151,15 @@ def archived_score_grids(root, target_gw, cutoff):
 
 COMPONENT_VERSION = 'fixture_components_v2'
 FORM_SELECTION = 'conditioned_chance_score_v1'
+GUARDED_FORM_SELECTION = 'conditioned_chance_score_v2'
 COMPONENTS = ('bands', 'venue', 'rounding', 'form')
 
 
 def selection_method(policy, default, context):
     flags = policy['components']
     if flags['form'] and context is not None:
+        if not flags['rounding'] and (policy.get('three_goal_guard') or {}).get('active'):
+            return GUARDED_FORM_SELECTION
         return CHANCE_SELECTION if flags['rounding'] else FORM_SELECTION
     return SCORE_SELECTION if flags['rounding'] else default
 
@@ -176,7 +183,32 @@ def score_band_policy(root, target_gw, cutoff, matches=None, chances=None):
     policy = validate_components(rows, weeks[-6:], matches or [], chances or [])
     policy['training_through_gw'] = max(r[0] for r in rows)
     policy['factors'] = fit_score_bands(rows) if policy['components']['bands'] else None
+    if policy['components'] == dict(bands=False, venue=False, rounding=False, form=True):
+        policy['three_goal_guard'] = validate_three_goal_guard(rows, weeks[-6:], chances or [])
     return policy
+
+
+def validate_three_goal_guard(rows, weeks, chances):
+    from models.fixture_strength import summarize
+
+    baseline = dict(exact=0, goal_error=0)
+    guarded = dict(exact=0, goal_error=0)
+    count = changed = 0
+    for gw, _, grid, actual, _, saved, home, away in rows:
+        if gw not in weeks:
+            continue
+        context = recent_chances(chances, gw, saved, home, away)
+        plain = tuple(summarize(grid)['score'])
+        old = chance_score(grid, plain, context)
+        new = chance_score(grid, plain, context, protect_three_goal_pick=True)
+        count += 1
+        changed += int(old != new)
+        for totals, score in ((baseline, old), (guarded, new)):
+            totals['exact'] += int(score == actual)
+            totals['goal_error'] += sum(abs(predicted - observed) for predicted, observed in zip(score, actual))
+    active = (count >= 60 and changed > 0 and guarded['exact'] >= baseline['exact']
+              and guarded['goal_error'] < baseline['goal_error'])
+    return dict(active=active, fixtures=count, changed=changed, baseline=baseline, candidate=guarded)
 
 
 def validate_components(rows, weeks, matches, chances):
