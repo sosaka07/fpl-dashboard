@@ -2048,6 +2048,16 @@ with st.expander(f"👤 My FPL team — GW{selected_gw}", expanded=False):
                     st.rerun()
 st.divider()
 
+# Display only. Both views use the same refresh, even without a saved model XI.
+live_stats = {}
+completed_teams = completed_player_teams(selected_gw)
+if not gw_complete:
+    event = load_json("fpl_live_event_history_26_27.json", {}).get(str(selected_gw), {})
+    for pid, entry in event.items():
+        stats = entry.get("stats") or {}
+        if stats.get("minutes") or stats.get("total_points"):
+            live_stats[str(pid)] = stats
+
 with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
     if snapshot:
         if snapshot.get("_recovered_legacy"):
@@ -2071,20 +2081,17 @@ with st.expander(f"🤖 Model prediction — GW{selected_gw}", expanded=False):
 
         if snapshot.get("starting_xi"):
             # Fixture-level confirmation prevents premature autosubs for pending games.
-            completed_teams = completed_player_teams(selected_gw)
             # Keep provisional event data local to this pitch. Never merge it into
             # archived actuals, model training or the hindsight optimizer.
             scores = actual_lookup(actual_rows)
             pending = set()
             if not gw_complete:
-                live = load_json("fpl_live_event_history_26_27.json", {}).get(str(selected_gw), {})
                 for p in snapshot["starting_xi"] + (snapshot.get("bench") or []):
                     pid = str(p["id"])
                     if player_fixture_completed(p, completed_teams) and pid in scores:
                         continue
-                    stats = live.get(pid, {}).get("stats") or {}
-                    if stats.get("minutes") or stats.get("total_points"):
-                        scores[pid] = dict(p, **stats)
+                    if pid in live_stats:
+                        scores[pid] = dict(p, **live_stats[pid])
                     else:
                         scores.pop(pid, None)
                         pending.add((p["web_name"], p["team_name"]))
@@ -2205,7 +2212,8 @@ with st.expander(f"📊 All-player prediction audit — GW{selected_gw}", expand
             + (
                 "This is frozen pre-deadline data because the Gameweek is complete."
                 if gw_complete
-                else "This is the latest prediction snapshot and should match the current App page."
+                else "Live points, minutes, xG and xA are provisional as of the last refresh. "
+                     "Only completed fixtures count toward prediction errors."
             )
         )
 
@@ -2215,6 +2223,9 @@ with st.expander(f"📊 All-player prediction audit — GW{selected_gw}", expand
         for p in player_snapshot_rows(player_snapshot):
             pid = str(p.get("id"))
             actual = actual_by_id.get(pid)
+            provisional = not gw_complete and not player_fixture_completed(p, completed_teams)
+            if provisional:
+                actual = live_stats.get(pid)
             pred_xp = float(p.get("predicted_xp", 0) or 0)
 
             # QoL ordering: prediction and actual sit side-by-side for each metric
@@ -2248,7 +2259,7 @@ with st.expander(f"📊 All-player prediction audit — GW{selected_gw}", expand
                 actual_pts = float(actual.get("total_points", 0) or 0)
                 row.update({
                     "Actual pts": int(actual_pts),
-                    "xP error": round(pred_xp - actual_pts, 2),
+                    "xP error": "—" if provisional else round(pred_xp - actual_pts, 2),
                     "Actual xG": actual.get("expected_goals"),
                     "Actual xA": actual.get("expected_assists"),
                     "Actual mins": int(actual.get("minutes", 0) or 0),
@@ -2259,7 +2270,7 @@ with st.expander(f"📊 All-player prediction audit — GW{selected_gw}", expand
         audit_df = pd.DataFrame(player_rows)
         if not audit_df.empty:
             if actual_rows:
-                matched = audit_df[audit_df["Actual pts"] != "—"].copy()
+                matched = audit_df[audit_df["xP error"] != "—"].copy()
                 if not matched.empty:
                     numeric_err = pd.to_numeric(matched["xP error"], errors="coerce").dropna()
                     if not numeric_err.empty:
