@@ -461,11 +461,36 @@ class OwnedSquadRepairTests(unittest.TestCase):
         self.assertEqual([t['in']['id'] for t in standalone[0]['transfers']], [3, 4, 5])
         self.assertEqual(standalone[0]['hits_used'], 2)
 
+    def test_hit_package_checks_funding_starter_and_weekly_target(self):
+        tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef)
+                 and n.name in {'_hit_package_useful', 'player_gw_xp', 'player_key', 'fixture_fdr'}]
+        env = {}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), 'hit_package', 'exec'), env)
+        check = env['_hit_package_useful']
+        starter = dict(id=1, form=5, team_fdr=2, predicted_xP=4.6)
+        cheaper = dict(id=2, predicted_xP=4.0)
+        target = dict(id=3)
+        moves = [{'out': starter, 'in': cheaper, 'paid': False},
+                 {'out': dict(id=4), 'in': target, 'paid': True}]
+        before = dict(xi=[starter], total_xp=55)
+        after = dict(xi=[target], total_xp=56)
+        self.assertFalse(check(moves, before, after, 1, {'3'}, 4))
+        after['xi'].append(cheaper)
+        self.assertFalse(check(moves[::-1], before, after, 1, {'3'}, 4))
+        before['xi'] = []
+        self.assertFalse(check(moves, before, after, 1, {'8'}, 4))
+        self.assertTrue(check(moves, before, after, 1, {'3'}, 4))
+        after['total_xp'] = 59
+        self.assertTrue(check(moves, before, after, 1, {'8'}, 4))
+
     def test_recommendation_compares_complete_net_routes_with_rolling(self):
         tree = ast.parse(Path('pages/2_Transfers.py').read_text(encoding='utf8'))
         nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef)
                  and n.name in {'build_transfer_route', '_hit_week_weights', '_paid_players_start_in_both_weeks'}]
-        env = {'best_gameweek_lineup': lambda squad, gw, _: {
+        env = {'_current_gw_optimal_xi_keys': lambda *args: set(),
+               '_hit_package_useful': lambda *args: True,
+               'best_gameweek_lineup': lambda squad, gw, _: {
                    'total_xp': squad[gw - 18], 'xi': [{'id': 2 if squad in ([51, 52], [54, 52]) else 1}]},
                'player_key': lambda player: player['id'], '_one_free_transfer_openings': lambda *a: []}
         exec(compile(ast.Module(body=nodes, type_ignores=[]), 'route_selection', 'exec'), env)
@@ -495,6 +520,20 @@ class OwnedSquadRepairTests(unittest.TestCase):
                 self.assertEqual(sum(s['gw_after_net'] - s['gw_rolling'] for s in route), net - 100)
                 if expected == 'HIT':
                     self.assertEqual(route[0]['opening_hit_gain_vs_free_route'], net - 103)
+
+        # A requested hit may use another starter after the weekly XI search fails.
+        env['_current_gw_optimal_xi_keys'] = lambda *args: {99}
+        env['_hit_package_useful'] = lambda moves, before, after, gw, targets, cost: not targets
+        env['_alternative_paid_openings'] = lambda *args: []
+        env['_build_transfer_route_candidate'] = lambda *args, max_hits_per_gw, opening, **kw: (
+            candidate([52, 53], True) if max_hits_per_gw or opening else free
+        )
+        for limit, action in [(0, 'TRANSFER'), (1, 'HIT')]:
+            route = env['build_transfer_route']([50, 50], [object()], [18, 19], max_hits_per_gw=limit)
+            self.assertEqual(route[0]['action'], action)
+            if limit:
+                self.assertEqual(route[0]['opening_hit_gain_vs_free_route'], -2)
+        env['_hit_package_useful'] = lambda *args: True
 
         later_paid = candidate([53, 54], True)
         later_paid[1]['hit_cost'] = 4

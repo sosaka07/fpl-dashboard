@@ -551,7 +551,7 @@ _ROUTE_TEAM_TARGET_CACHE = {}
 # Page-run local: never shared between users or retained across prediction
 # refreshes. Keep the original player objects alive for identity-based keys.
 _WEEKLY_LINEUP_CACHE = {}
-TRANSFER_ROUTE_POLICY_VERSION = "two_week_paid_alternatives_v6"
+TRANSFER_ROUTE_POLICY_VERSION = "bench_quality_v9"
 
 
 def _transfer_terminal_retention(horizon_len):
@@ -5754,12 +5754,37 @@ def _one_free_transfer_openings(squad, pool, horizon, rolling_step, proposed, ro
     return openings[:3]
 
 
+def _hit_package_useful(moves, before, after, gw, targets, cost):
+    """Check every leg, including any free move used to finance the hit."""
+    starters = {player_key(p) for p in before['xi']}
+    active = {player_key(p) for p in after['xi']}
+    arrivals = {player_key(m['in']) for m in moves}
+    covers_cost = after['total_xp'] - before['total_xp'] >= cost
+    if targets and not (arrivals & active & targets) and not covers_cost:
+        return False
+    for move in moves:
+        old, new = move['out'], move['in']
+        if player_key(old) not in starters:
+            continue
+        if player_key(new) not in active:
+            return False
+        fixture = (old.get('upcoming_fixtures') or {}).get(f'GW{gw}') or {}
+        green = float(fixture.get('team_fdr') or fixture_fdr(old, gw)) <= 2
+        if (green and float(old.get('form') or 0) >= 4 and not covers_cost
+                and player_gw_xp(new, gw) < player_gw_xp(old, gw)):
+            return False
+    return True
+
+
 def _alternative_paid_openings(squad, pool, horizon, rolling_step, free_step, free_next, route_options):
     """Search other affordable combinations when the first paid package fails."""
     gw = horizon[0]
     early = horizon[:2]
     weights = _hit_week_weights(len(horizon))[:len(early)]
     targets = [_current_gw_optimal_xi_keys(week, pool) for week in early]
+    before = best_gameweek_lineup(squad, gw, [gw])
+    starters = {player_key(p) for p in before['xi']}
+    funding = {}
     free_next_ids = ({player_key(p) for p in best_gameweek_lineup(free_next['squad'], early[1], [early[1]])['xi']}
                      if free_next is not None else set())
     ranked = {}
@@ -5771,6 +5796,10 @@ def _alternative_paid_openings(squad, pool, horizon, rolling_step, free_step, fr
         ranked[position] = list(dict.fromkeys(player_key(p) for p in candidates[:6]))
         ranked[position].extend(player_key(p) for p in candidates[6:]
                                 if any(player_key(p) in target for target in targets))
+        # Include affordable bench replacements outside the top xP shortlist.
+        funding[position] = [player_key(p) for p in sorted(
+            (p for p in candidates if get_expected_minutes(p) >= 60), key=get_cost_m
+        )[:3] if player_key(p) not in ranked[position]]
     players = {player_key(p): p for p in pool}
     ft = rolling_step['ft_remaining_after_moves']
     frontier = [(0., squad, rolling_step['bank_after'], [])]
@@ -5783,7 +5812,11 @@ def _alternative_paid_openings(squad, pool, horizon, rolling_step, free_step, fr
             for outgoing in current:
                 if player_key(outgoing) in moved_ids:
                     continue
-                for incoming_id in ranked[get_position_id(outgoing)]:
+                position = get_position_id(outgoing)
+                options = ranked[position]
+                if not paid and player_key(outgoing) not in starters:
+                    options = options + funding[position]
+                for incoming_id in options:
                     if incoming_id in moved_ids or (paid and incoming_id in free_next_ids):
                         continue
                     incoming = players[incoming_id]
@@ -5801,9 +5834,14 @@ def _alternative_paid_openings(squad, pool, horizon, rolling_step, free_step, fr
                     key = (frozenset(player_key(p) for p in trial), incoming_id if paid else None)
                     new_bank = bank + get_cost_m(outgoing) - get_cost_m(incoming)
                     move = {'out': outgoing, 'in': incoming, 'paid': paid}
+                    if paid and not _hit_package_useful(
+                            [*moves, move], before, lineups[0], gw, set(), cost):
+                        continue
                     if key not in alternatives or priority > alternatives[key][0]:
                         alternatives[key] = (priority, trial, new_bank, [*moves, move])
-        frontier = sorted(alternatives.values(), key=lambda candidate: (candidate[0], candidate[2]), reverse=True)[:4]
+        # Keep a wider range of legal funding moves before ranking complete pairs.
+        limit = 4 if paid else 16
+        frontier = sorted(alternatives.values(), key=lambda candidate: (candidate[0], candidate[2]), reverse=True)[:limit]
 
     openings = []
     for _, trial, bank, moves in frontier:
@@ -5868,11 +5906,25 @@ def build_transfer_route(
         max_scenarios += 4
     hit_weights = _hit_week_weights(len(horizon))
 
-    def useful_opening(route):
+    def valid_hits(route, require_target=True):
+        for i, step in enumerate(route):
+            if not step['hit_cost']:
+                continue
+            if not _paid_players_start_in_both_weeks(*route[i:i+2]):
+                return False
+            gw = step['gw']
+            previous = route[i-1]['squad'] if i else starting_squad
+            if not _hit_package_useful(
+                    step['transfers'], best_gameweek_lineup(previous, gw, [gw]),
+                    best_gameweek_lineup(step['squad'], gw, [gw]), gw,
+                    _current_gw_optimal_xi_keys(gw, pool) if i or require_target else set(), step['hit_cost']):
+                return False
+        return True
+
+    def useful_opening(route, require_target=True):
         if route[0]['gw_after'] <= best_free_route[0]['gw_after'] + 1e-8:
             return False
-        if not all(_paid_players_start_in_both_weeks(*route[i:i+2])
-                   for i, step in enumerate(route) if step['hit_cost'] > 0):
+        if not valid_hits(route, require_target):
             return False
         if len(horizon) == 1:
             return True
@@ -5938,8 +5990,7 @@ def build_transfer_route(
             continue
 
         no_hits = all(step['hit_cost'] == 0 for step in assessed)
-        if not no_hits and not all(_paid_players_start_in_both_weeks(*assessed[i:i+2])
-                                   for i, step in enumerate(assessed) if step['hit_cost'] > 0):
+        if not no_hits and not valid_hits(assessed):
             continue
         if no_hits and net_points > best_free_points + 1e-8:
             best_free_route, best_free_points = assessed, net_points
@@ -5951,13 +6002,14 @@ def build_transfer_route(
             best_transfer_count = transfer_count
     eligible_hits = []
     for assessed, net_points in opening_hit_routes:
-        if not useful_opening(assessed):
+        preferred = useful_opening(assessed)
+        if not preferred and not useful_opening(assessed, require_target=False):
             continue
         priority = sum(weight * (step['gw_after_net'] - step['gw_rolling'])
                        for weight, step in zip(hit_weights, assessed))
-        eligible_hits.append((priority, net_points, assessed))
+        eligible_hits.append((preferred, priority, net_points, assessed))
     if eligible_hits:
-        _, net_points, route = max(eligible_hits, key=lambda candidate: candidate[:2])
+        preferred, _, net_points, route = max(eligible_hits, key=lambda candidate: candidate[:3])
         if route[0].get('alternative_paid_opening') and len(horizon) > 1:
             if progress_callback is not None:
                 progress_callback(scenario_index * len(horizon), max_scenarios * len(horizon), horizon[0], "checking_later_hits")
@@ -5971,10 +6023,16 @@ def build_transfer_route(
                     xp = best_gameweek_lineup(step['squad'], step['gw'], [step['gw']])['total_xp']
                     step.update(gw_after=xp, gw_after_net=xp-step['hit_cost'], gw_rolling=roll['gw_rolling'])
                 later_net = sum(step['gw_after_net'] for step in later)
-                if later_net > net_points + 1e-8 and useful_opening(later):
+                if later_net > net_points + 1e-8 and useful_opening(later, require_target=preferred):
                     net_points, route = later_net, later
         route[0]['opening_hit_gain_vs_free_route'] = net_points - best_free_points
         best_route = route
+    if len(starting_squad) == 15 and pool and best_route:
+        from utils.transfer_bench import refine_bench
+        best_route = refine_bench(
+            best_route, starting_squad, pool, best_gameweek_lineup,
+            player_gw_xp, get_cost_m, get_expected_minutes, saved_ft_cap,
+        )
     if progress_callback is not None:
         progress_callback(max_scenarios * len(horizon), max_scenarios * len(horizon), horizon[-1], "completed")
     return best_route
@@ -7573,6 +7631,7 @@ with st.sidebar:
         value=False,
         help=(
             "Request a hit for a player who strengthens the opening XI and is useful again next week. "
+            "Weekly optimal XI players are preferred. Other starters can qualify when no preferred hit works. "
             "The full route must stay ahead of rolling after deductions."
         ),
         key="transfer_allow_hits",
@@ -8598,10 +8657,12 @@ if route and signature == current_signature:
         "the rest. Weekly XIs maximize projected points. Captains use the model’s close-call rules. Net gain compares "
         "the full route after any hits with keeping your starting squad."
     )
+    if route[0].get("keeper_funding"):
+        st.info(route[0]["keeper_funding"])
     if effective_max_hits:
         hit_vs_free = route[0].get('opening_hit_gain_vs_free_route')
         if hit_vs_free is None:
-            st.caption("No opening hit found with two weeks of value and a positive full route after deductions.")
+            st.caption("No opening hit found that protects starters, improves the opening XI and beats rolling after deductions.")
         elif round(hit_vs_free, 2) < 0:
             st.info(
                 f"The best free route found projects **{-hit_vs_free:.2f} more points** over this horizon "

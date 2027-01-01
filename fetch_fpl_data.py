@@ -18,6 +18,18 @@ import sys
 import time
 from difflib import SequenceMatcher
 
+
+def completed_fixture_ids(fixtures):
+    """Gate individual matches, including separate legs of a double gameweek."""
+    return {int(f['id']) for f in fixtures if isinstance(f, dict) and f.get('id')
+            and (f.get('finished') or f.get('finished_provisional'))}
+
+
+def completed_player_matches(history, finished_ids):
+    # FPL publishes placeholder rows as soon as the deadline passes. A real
+    # unused substitute is still an observation once the match is complete.
+    return (row for row in history if int(row.get('fixture') or 0) in finished_ids)
+
 # ==============================================================================
 # [KEYWORD: FPL_NETWORK_SETTINGS]
 #
@@ -793,6 +805,10 @@ def fetch_fpl_data(output_file="fpl_features.json"):
             completed_games_by_team_id = {}
             print(f"⚠️ Could not fetch fixtures: {fix_err}. Defaulting FDR values.")
 
+        finished_ids = completed_fixture_ids(all_fixtures_data)
+        if not finished_ids and next_gw > 1:
+            raise RuntimeError("No completed fixture IDs available. Keeping previous player data.")
+
         updated_fixture_results = archive_actual_fixture_results(
             all_fixtures_data if all_fixtures_data else None
         )
@@ -1076,7 +1092,7 @@ def fetch_fpl_data(output_file="fpl_features.json"):
 
                 fixture_history = summary_data.get("history", [])
 
-                for match in fixture_history:
+                for match in completed_player_matches(fixture_history, finished_ids):
                     # Store the fields used by the live role/rate engine.
                     current_season_history.append({
                         "round": match.get("round"),
