@@ -16,6 +16,20 @@ from utils.prediction_archive import utc_time
 MODEL_FILE = 'fixture_strength_model.json'
 
 
+def _published_confidence(probs, score_outcome):
+    """Apply the confidence thresholds at the precision of the exported H/D/A fields."""
+    published = [round(100 * p, 2) for p in probs]
+    selected = published[('home', 'draw', 'away').index(score_outcome)]
+    first, second, _ = sorted(published, reverse=True)
+    margin = round(first - second, 2)
+    if score_outcome == 'draw' and selected < first:
+        return 'Low', margin
+    for minimum, gap, label in ((70, 30, 'Very High'), (55, 15, 'High'), (40, 8, 'Medium')):
+        if selected >= minimum and margin >= gap:
+            return label, margin
+    return 'Low', margin
+
+
 # ==============================================================================
 # [KEYWORD: VALIDATED_FIXTURE_MODEL_ACTIVATION]
 # The recipe is selected offline and frozen. Normal runs refit team strengths on
@@ -211,15 +225,12 @@ def apply_model(rows,target_gw,root=Path('.'),*,availability_context=None):
         base_probs = hda(forecast(model,row['home_team'],row['away_team'],
                                  market_rates if has_market else None,None,rw,0,rate_modifiers=modifiers,market_freshness=freshness))
         probs=stats['probs'];leader=int(np.argmax(probs));outcome=('home','draw','away')[leader]
-        selected=100*probs[leader];ordered=sorted(probs,reverse=True);margin=100*(ordered[0]-ordered[1])
-        label=('Very High' if selected>=70 and margin>=30 else 'High' if selected>=55 and margin>=15
-               else 'Medium' if selected>=40 and margin>=8 else 'Low')
+        selected=100*probs[leader]
         score='-'.join(map(str,stats['score']))
         score_outcome=('home' if stats['score'][0]>stats['score'][1] else
                        'away' if stats['score'][0]<stats['score'][1] else 'draw')
         draw_exception=score_outcome=='draw' and outcome!='draw'
-        if draw_exception:
-            label='Low'
+        label,margin=_published_confidence(probs,score_outcome)
         score_selected=100*probs[('home','draw','away').index(score_outcome)]
         row['legacy_fixture_forecast']={k: v for k, v in source.items() if k != 'fixture_market_bookmaker_inputs'}
         row['fixture_availability'] = availability

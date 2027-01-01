@@ -17,7 +17,7 @@ from utils.common import normalize_position, extract_cost
 from utils.selection_risk import weekly_risk_metrics
 from utils.matchup_context import defensive_records, forward_matchup, opponent_defence, venue_position_matchup
 
-OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v61_keeper_review'
+OPTIMIZER_POLICY_VERSION = 'shared_xp_lineup_v62_rotated_reliability'
 
 _lineup_signals = ContextVar("lineup_signals", default=None)
 
@@ -48,6 +48,7 @@ def _lineup_signal(function, player, gw):
 # recent underlying involvement, repeatability and clean-sheet dependence.
 BALANCED_SINGLE_WEEK_TOLERANCE = 1.50
 BALANCED_HORIZON_TOLERANCE_PER_GW = .35
+ROTATED_SQUAD_TIE_PER_GW = .25
 CAPTAIN_NEAR_TIE_XP = 1.0
 MATCHUP_XP_BAND = .25
 REGULAR_ATTACKER_XP_BAND = .50
@@ -2004,7 +2005,81 @@ def safeguard_home_captain(xi, captain, gw):
     return captain
 
 
-def _reliable_opening_squad(squad, pool, gws, budget, shortlists, *, weighted_floor=-np.inf):
+def _multiweek_features(pool, opening):
+    """Version D. Normalize against the unpruned position pool at the deadline."""
+    def recent_score(row, pos):
+        def value(key):
+            return _fh_float(row.get(key))
+        if pos == 1:
+            return value('saves') / 3 + 2 * value('clean_sheets') - .5 * value('goals_conceded')
+        xgi = value('expected_goals') + value('expected_assists')
+        dc = min(1., value('defensive_contribution') / (10 if pos == 2 else 12))
+        if pos == 2:
+            return 2 * dc + 4 * value('clean_sheets') + 4 * xgi
+        return 5 * xgi + dc if pos == 3 else 4 * xgi + value('goals_scored')
+
+    features = {}
+    for pos in range(1, 5):
+        rows = []
+        for p in pool:
+            if p['element_type'] != pos:
+                continue
+            history = sorted((r for r in p.get('current_season_history') or []
+                              if 0 < _fh_float(r.get('round')) < opening),
+                             key=lambda r: _fh_float(r['round']))[-5:]
+            minutes = _fh_float(p.get('expected_minutes'))
+            starts = sum(_fh_float(r.get('starts')) for r in history) / max(1, len(history))
+            reliable = minutes >= 75 and sum(_fh_float(r.get('minutes')) >= 60 for r in history[-4:]) >= 3
+            form = sum(recent_score(r, pos) for r in history) / max(1, len(history))
+            rows.append((p['id'], _fh_float(p.get('total_points')), (minutes / 90 + starts) / 2,
+                         form, reliable))
+        peak = max(1., max((r[1] for r in rows), default=0.))
+        low, high = np.percentile([r[3] for r in rows if r[2] > .25] or [0.], [5, 95])
+        for pid, points, role, form, reliable in rows:
+            normalized = min(1., max(0., (form - low) / max(.001, high - low)))
+            features[pid] = (points / peak, role, normalized, reliable)
+    return features
+
+
+def _multiweek_merit(player, gw, features):
+    points, role, form, reliable = features[player['id']]
+    fdr = _fh_float((player.get('dynamic_opponent_fdr_by_gw') or {}).get(f'GW{gw}')) or 3.
+    fixture = max(0., min(1., (5 - fdr) / 4))
+    return .40 * points + .25 * role + .20 * form + .15 * fixture - (0 if reliable else .25)
+
+
+def _choose_rotated_squad(plans, gws, features, weighted_floor):
+    """Compare actual rotations, counting season points only when a player starts."""
+    weights = horizon_weights(gws)
+    rows = []
+    seen = set()
+    for name, squad in plans:
+        ids = frozenset(p['id'] for p in squad)
+        if ids in seen:
+            continue
+        seen.add(ids)
+        weeks = [weekly_lineup_projection(squad, gw) for gw in gws]
+        if not all(weeks):
+            continue
+        projected = sum(w['total_xp'] for w in weeks)
+        weighted = sum(weights[f'GW{gw}'] * w['total_xp'] for gw, w in zip(gws, weeks))
+        points = sum(_fh_float(p.get('total_points')) for w in weeks for p in w['xi'])
+        merit = sum(_multiweek_merit(p, gw, features)
+                    for gw, w in zip(gws, weeks) for p in w['xi'])
+        rows.append((name, squad, projected, weighted, points, merit))
+    candidates = [r for r in rows if r[3] >= weighted_floor - 1e-8]
+    if not candidates:
+        candidates = [max(rows, key=lambda r: r[3])]
+    floor = max(r[2] for r in candidates) - ROTATED_SQUAD_TIE_PER_GW * len(gws)
+    close = [r for r in candidates if r[2] >= floor - 1e-8]
+    best = max(close, key=lambda r: (r[4], r[5], r[2]))
+    return best[1], dict(selected=best[0], minimum_xp=round(floor, 4),
+                         candidates=[dict(source=r[0], xp=round(r[2], 4), season_points=r[4],
+                                          eligible=any(r is c for c in close)) for r in rows])
+
+
+def _reliable_opening_squad(squad, pool, gws, budget, shortlists, *, weighted_floor=-np.inf,
+                            alternatives=None):
     """Compare close multiweek squads using only evidence available at the opening deadline."""
     from collections import Counter
     from functools import lru_cache
@@ -2030,7 +2105,9 @@ def _reliable_opening_squad(squad, pool, gws, budget, shortlists, *, weighted_fl
     keeper = next(p for p in first['xi'] if p['element_type'] == 1)
     keepers = [(keeper, p) for p in shortlists[1] if ready(p) and p['id'] not in owned
                and cs(p) >= cs(keeper) + 2 and xp(p) >= xp(keeper)
-               and player_gw_xp(p, gw) >= player_gw_xp(keeper, gw)]
+               and (player_gw_xp(p, gw) >= player_gw_xp(keeper, gw)
+                    or (_fh_float(p.get('total_points')) > _fh_float(keeper.get('total_points'))
+                        and player_gw_xp(p, gw) >= player_gw_xp(keeper, gw) - ROTATED_SQUAD_TIE_PER_GW))]
     keepers.sort(key=lambda pair: cs(pair[1]), reverse=True)
     mids = [(a, b) for a in first['xi'] if a['element_type'] == 3 and a['id'] not in proven
             for b in shortlists[3] if ready(b) and b['id'] not in owned and _reliable_recent_midfielder(b, gw)
@@ -2099,17 +2176,30 @@ def _reliable_opening_squad(squad, pool, gws, budget, shortlists, *, weighted_fl
             if not all(plan):
                 continue
             starters = {p['id'] for p in plan[0]['xi']}
-            # Protect the existing XI and its fixture/core balance.
+            # A cheaper reserve can legitimately start after the rebuild. Keep
+            # the core and fixture balance, then compare the complete rotations.
             expected = ({p['id'] for p in first['xi']} - {a['id'] for a,b in moves}) | {b['id'] for a,b in moves}
-            if starters != expected or len(starters & proven) < 8:
+            if len(starters & proven) < 8:
                 continue
-            if plan[0]['total_xp'] < first['total_xp'] or plan[0]['captain']['id'] != first['captain']['id']:
+            if starters != expected:
+                if alternatives is None or not all(b['id'] in starters for _, b in moves):
+                    continue
+                if not any(p['element_type'] in (2, 4) and _has_green_fixture(p, gw)
+                           for p in plan[0]['xi'] if p['id'] not in proven):
+                    continue
+                if not all(p['id'] in proven or _has_green_fixture(p, gw) or _has_recent_starter_form(p, gw)
+                           for p in plan[0]['xi'] if p['id'] not in expected):
+                    continue
+            if (plan[0]['total_xp'] < first['total_xp'] - (ROTATED_SQUAD_TIE_PER_GW if pair else 0.)
+                    or plan[0]['captain']['id'] != first['captain']['id']):
                 continue
             # Bound the loss against the original displayed, rotated plan including captains.
             loss = sum(a['total_xp'] - b['total_xp'] for a, b in zip(base, plan))
             weighted = sum(weights[f'GW{w}'] * row['total_xp'] for w, row in zip(gws, plan))
             if weighted >= weighted_floor - 1e-9 and loss <= min(1., .30 * len(gws)) + 1e-9:
-                return trial
+                if alternatives is None:
+                    return trial
+                alternatives.append(trial)
     return squad
 
 
@@ -3436,6 +3526,15 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         np.r_[np.array(ubs),np.inf,np.full(len(captain_preference_rows),np.inf)],
     )
 
+    multiweek_review = use_fixture_core and g > 1
+    if multiweek_review:
+        features = _multiweek_features(original_players, target_gws[0])
+        performance_xi_coeff.fill(0.)
+        for gi, gw in enumerate(target_gws):
+            start = starter_offset + gi * n
+            performance_xi_coeff[start:start+n] = [
+                _multiweek_merit(p, gw, features) for p in players]
+
     performance_res = primary_res if single_week_points_first else milp(
         c=-performance_xi_coeff,
         integrality=integrality,
@@ -3526,14 +3625,55 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                            for pos, group in core_shortlists.items()}
     squad_idx = np.where(res.x[:n] > 0.5)[0]
     squad = [players[i] for i in squad_idx]
-    if use_fixture_core and g > 1:
+    if multiweek_review:
         original_squad = squad
-        # Cap the combined solver and reliability trade-off relative to stage 1.
-        reliability_floor = primary_optimum - performance_close_call - .05 * total_horizon_weight
-        squad = _reliable_opening_squad(squad, eligible_pool, target_gws, budget, core_shortlists,
-                                        weighted_floor=reliability_floor)
+        reliability_floor = primary_optimum - performance_close_call
+        solutions = [('version_d', res), ('reliability', performance_res), ('projection', primary_res)]
+        # An upgrade may require several changes to fund it. Rebuild the entire
+        # squad before applying the final xP cutoff, rather than rejecting it on price.
+        owned = {p['id'] for p in squad}
+        opening = weekly_lineup_projection(squad, target_gws[0])['xi']
+        def horizon_xp_of(player):
+            return sum(player_gw_xp(player, w) for w in target_gws)
+
+        challengers = [
+            i for i, p in enumerate(players)
+            if p['id'] in proven_ids and p['id'] not in owned and features[p['id']][3]
+            and p.get('status', 'a') == 'a' and _fh_float(p.get('availability_multiplier', 1)) > 0
+            and any(q['element_type'] == p['element_type']
+                    and features[p['id']][0] > features[q['id']][0]
+                    and horizon_xp_of(p) >= horizon_xp_of(q) - ROTATED_SQUAD_TIE_PER_GW * g
+                    for q in opening)]
+        # Compare each eligible outfield upgrade independently. A single "any"
+        # constraint can just return the projection squad for every alternative.
+        # Keeper upgrades are funded by the reserve search below.
+        for i in challengers:
+            if players[i]['element_type'] == 1 or primary_res.x[starter_offset + i] > .5:
+                continue
+            row = np.zeros(total_vars)
+            row[starter_offset + i] = 1.
+            trial = milp(c=-primary_xi_coeff, integrality=integrality, bounds=bounds,
+                         constraints=[constraints, LinearConstraint(row, 1., np.inf)],
+                         options=_milp_options)
+            if trial.success and trial.x is not None:
+                solutions.append((f"proven_{players[i]['id']}", trial))
+
+        plans = []
+        with reuse_weekly_lineup_signals():
+            for name, solution in solutions:
+                team = [players[i] for i in np.flatnonzero(solution.x[:n] > .5)]
+                if any({p['id'] for p in team} == {p['id'] for p in s} for _, s in plans):
+                    continue
+                plans.append((name, team))
+                alternatives = []
+                _reliable_opening_squad(team, eligible_pool, target_gws, budget, core_shortlists,
+                                        weighted_floor=reliability_floor, alternatives=alternatives)
+                plans.extend((f'{name}_review_{j}', revised) for j, revised in enumerate(alternatives))
+            squad, rotation_audit = _choose_rotated_squad(plans, target_gws, features, reliability_floor)
+        removed = sorted((p for p in original_squad if p not in squad), key=lambda p: p['element_type'])
+        added = sorted((p for p in squad if p not in original_squad), key=lambda p: p['element_type'])
         selection_changes = [('multiweek', a['id'], b['id'])
-                             for a, b in zip(original_squad, squad) if a['id'] != b['id']]
+                             for a, b in zip(removed, added)]
     final_ids={str(p['id']) for p in squad}
     if any(len(final_ids & ids)<core_minimums[pos] for pos,ids in enforced_core_ids.items()):
         raise RuntimeError('Final squad violates the proven-core construction policy')
@@ -3675,6 +3815,7 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
         "weekly_selection_reasons": weekly_selection_reasons,
         "optimization_method": OPTIMIZER_POLICY_VERSION,
         "optimization_audit": {
+            **({'rotation_comparison': rotation_audit} if multiweek_review else {}),
             **({'selection_changes': selection_changes} if use_fixture_core else {}),
             "candidate_pool_size": int(n),
             "stage1_squad": [players[i].get('web_name') for i in np.where(primary_res.x[:n] > 0.5)[0]],
@@ -3694,7 +3835,8 @@ def solve_joint_squad_and_xi(players, target_gws, locked_player_ids=None, budget
                 'published_xp' if single_week_points_first else
                 'published_xp_with_one_matchup_or_regular_attacker_swap'
             ),
-            "close_call_policy": 'equal_xi_and_captain_xp_then_bench_xp' if single_week_points_first else
+            "close_call_policy": 'version_d_rotated_season_points' if multiweek_review else
+            'equal_xi_and_captain_xp_then_bench_xp' if single_week_points_first else
             'within_0.10_xp_minutes_then_repeatable_xgi_then_position_specific_matchup',
             "player_evidence_source": 'utils.shared_team_optimizer.player_selection_evidence',
             "close_call_evidence": close_call_selection_values(squad, target_gws[0])[1],

@@ -16,6 +16,7 @@ import unicodedata
 from collections import Counter
 
 import requests
+from utils.transfer_prices import load_prices, selling_price
 
 import numpy as np
 import pandas as pd
@@ -290,6 +291,10 @@ def get_position_id(player):
 
 
 def get_cost_m(player):
+    # Only owned copies carry sale proceeds. Pool entries (including rebuys)
+    # always retain their full purchase cost.
+    if player.get("_sell_tenths") is not None:
+        return player["_sell_tenths"] / 10.0
     if player.get("now_cost_m") is not None:
         try:
             return float(player.get("now_cost_m"))
@@ -4220,7 +4225,7 @@ def best_one_transfer(squad, pool, bank_m, gws, min_gain=0.35, use_delay_lookahe
             # Record the state reached after this two-step path.
             if second is not None:
                 lookahead_final_squad = apply_transfer(squad_after, second["out"], second["in"])
-                lookahead_final_bank = float(second.get("new_bank", bank_after) or bank_after)
+                lookahead_final_bank = float(second.get("new_bank", bank_after))
             else:
                 lookahead_final_squad = list(squad_after)
                 lookahead_final_bank = float(bank_after)
@@ -5224,8 +5229,8 @@ def _build_transfer_route_single_hit_legacy(
         if next_gw is not None else 0.0
     )
     bank_after_free = float(starting_bank_m) + sum(
-        float(t.get("out", {}).get("now_cost", 0) or 0) / 10.0
-        - float(t.get("in", {}).get("now_cost", 0) or 0) / 10.0
+        get_cost_m(t["out"])
+        - get_cost_m(t["in"])
         for t in first.get("transfers", [])
     )
     # Use the real pricing helper when available; new_bank is evaluated by
@@ -7217,6 +7222,8 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
             "entry_name": entry_data.get("name") or "",
             "gameweek": gw,
             "element_ids": unique_ids,
+            "pricing": load_prices(FPL_API_BASE, entry_id, unique_ids, gw,
+                                   entry_data.get("started_event"), history),
             "bank_m": bank_m,
             "estimated_free_transfers": estimate_public_free_transfers(
                 history, gw, entry_data.get("started_event"),
@@ -7227,6 +7234,14 @@ def fetch_public_fpl_squad(entry_id, preferred_gw=None):
         "No publicly available 15-player squad was found for this entry yet. "
         "This can happen before a deadline when the newest picks are not public."
     )
+
+
+def reset_transfer_prices(pricing):
+    st.session_state["transfer_pricing"] = pricing or {}
+    st.session_state["transfer_sell_values"] = {}
+    for key in list(st.session_state):
+        if key.startswith("sell_amount_") or key in ("transfer_chip_budget", "persisted_transfer_chip_budget"):
+            st.session_state.pop(key, None)
 
 
 def apply_transfer_fpl_squad(import_result, all_players):
@@ -7244,6 +7259,7 @@ def apply_transfer_fpl_squad(import_result, all_players):
         )
 
     st.session_state["persisted_transfer_squad_ids"] = list(imported_ids)
+    reset_transfer_prices(import_result.get("pricing"))
     st.session_state["last_transfer_fpl_entry_id"] = import_result.get("entry_id")
     imported_bank_m = float(import_result.get("bank_m", 0.0) or 0.0)
     st.session_state["transfer_fpl_import_info"] = {
@@ -7391,6 +7407,13 @@ if team_import_payload and imported_team_players:
     )
     if st.session_state.get("_team_import_token") != import_token:
         st.session_state["_team_import_token"] = import_token
+        info = st.session_state.get("fpl_import_info") or {}
+        pricing = None
+        if info.get("entry_id") and set(map(str, info["element_ids"])) == set(map(str, team_import_payload["player_ids"])):
+            imported, _ = fetch_public_fpl_squad(info["entry_id"], info["gameweek"])
+            if imported:
+                pricing = imported["pricing"]
+        reset_transfer_prices(pricing)
 
         # Durable squad state, independent of page widget lifecycle.
         st.session_state["persisted_transfer_squad_ids"] = [
@@ -7978,6 +8001,11 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             "It will stay filled while you move between pages."
         )
 
+    pricing = st.session_state.get("transfer_pricing") or {}
+    market = pricing.get("market", {})
+    if market:
+        players = [dict(p, now_cost=market[str(p["id"])], now_cost_m=market[str(p["id"])] / 10)
+                   if str(p["id"]) in market else p for p in players]
     with st.container(key="transfer_squad_position_grid"):
         position_columns = st.columns(4)
     selected_by_pos = {}
@@ -8027,19 +8055,52 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             if p.get("id") is not None
         ]
 
-    my_squad = list(current_transfer_squad)
+    my_squad = []
+    if current_transfer_squad:
+        saved = st.session_state.setdefault("transfer_sell_values", {})
+        uncertain = []
+        with st.expander("Selling prices · check or edit (£m)"):
+            st.caption("Enter the selling price shown in FPL. Purchases use market prices. Reloading your squad resets edits.")
+            columns = st.columns(3)
+            for i, player in enumerate(current_transfer_squad):
+                pid = str(player["id"])
+                price = round(get_cost_m(player) * 10)
+                paid = pricing.get("purchases", {}).get(pid)
+                estimated = paid is None or pid in pricing.get("estimates", []) or pid not in market
+                if estimated:
+                    uncertain.append(player["web_name"])
+                default = selling_price(paid if paid is not None else price, price)
+                label = f"{player['web_name']} · market £{price/10:.1f}m"
+                if paid is not None:
+                    label += f" · bought £{paid/10:.1f}m"
+                if estimated:
+                    label += " (estimate)"
+                amount = columns[i % 3].number_input(
+                    label, min_value=0.0, max_value=price/10, step=0.1,
+                    value=min(price, saved.get(pid, default))/10, key=f"sell_amount_{pid}",
+                )
+                saved[pid] = round(amount * 10)
+                my_squad.append(dict(player, _sell_tenths=saved[pid]))
+        if uncertain:
+            st.caption("Check estimated selling prices before planning for " + ", ".join(uncertain) + ".")
+        if pricing and not market:
+            st.warning("Live prices unavailable. Reload your squad to refresh market prices.")
 
     if my_squad:
         total_cost = sum(get_cost_m(p) for p in my_squad)
         c1, c2, c3 = st.columns(3)
         c1.metric("Players selected", f"{len(my_squad)}/15")
-        c2.metric("Squad value", f"£{total_cost:.1f}M")
+        c2.metric("Squad selling value", f"£{total_cost:.1f}M")
         c3.metric("Money in bank", f"£{starting_itb:.1f}M")
 
     chip_budget_m = None
     chip_signature = None
     if transfer_chip_mode != 'Normal transfers':
-        # [KEYWORD: CHIP_PURCHASE_POWER] Market value is only a starting estimate.
+        budget_basis = (round(starting_itb, 1), tuple(sorted((player_key(p), get_cost_m(p)) for p in my_squad)))
+        if st.session_state.get("chip_budget_basis") != budget_basis:
+            st.session_state["chip_budget_basis"] = budget_basis
+            st.session_state.pop("transfer_chip_budget", None)
+            st.session_state.pop("persisted_transfer_chip_budget", None)
         # Official sell values may differ; the user supplies the available total.
         if 'transfer_chip_budget' not in st.session_state and 'persisted_transfer_chip_budget' in st.session_state:
             st.session_state['transfer_chip_budget'] = st.session_state['persisted_transfer_chip_budget']
@@ -8056,7 +8117,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
                else 'Buy the new permanent squad now; optimize weekly lineups through the selected end Gameweek.')
         )
         chip_signature = (
-            tuple(sorted(player_key(p) for p in my_squad)), tuple(target_gws),
+            tuple(sorted((player_key(p), get_cost_m(p)) for p in my_squad)), tuple(sorted(market.items())), tuple(target_gws),
             transfer_chip_mode, int(round(chip_budget_m * 10)),
             os.path.getmtime('fpl_predictions_latest.json'),
         )
@@ -8339,7 +8400,7 @@ with st.expander("🧠 My Squad → Strategised Transfer Route", expanded=False)
             OPTIMIZER_POLICY_VERSION,
             TRANSFER_ROUTE_POLICY_VERSION,
             os.path.getmtime("fpl_predictions_latest.json"),
-            tuple(sorted(player_key(p) for p in my_squad)),
+            tuple(sorted((player_key(p), get_cost_m(p)) for p in my_squad)), tuple(sorted(market.items())),
             tuple(target_gws),
             float(starting_itb),
             int(starting_ft),
@@ -8438,7 +8499,7 @@ current_signature = (
     OPTIMIZER_POLICY_VERSION,
     TRANSFER_ROUTE_POLICY_VERSION,
     os.path.getmtime("fpl_predictions_latest.json"),
-    tuple(sorted(player_key(p) for p in my_squad)),
+    tuple(sorted((player_key(p), get_cost_m(p)) for p in my_squad)), tuple(sorted(market.items())),
     tuple(target_gws),
     float(starting_itb),
     int(starting_ft),

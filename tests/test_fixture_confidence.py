@@ -6,6 +6,26 @@ from utils.fixture_confidence import (
 
 
 class FixtureConfidenceTests(unittest.TestCase):
+    def test_exported_confidence_matches_audit_at_rounding_boundaries(self):
+        from audit_fixture_model import expected_confidence_label
+        from models.fixture_production import _published_confidence
+
+        for probs, outcome, expected in [
+            ((.5499699151, .23546, .2145700849), 'home', 'High'),
+            ((.54994, .23546, .21460), 'home', 'Medium'),
+            ((.11, .19004, .69996), 'away', 'Very High'),
+            ((.40006, .32009, .27985), 'home', 'Medium'),
+            ((.41, .40, .19), 'draw', 'Low'),
+        ]:
+            with self.subTest(probs=probs):
+                hp, dp, ap = [round(100 * p, 2) for p in probs]
+                label, margin = _published_confidence(probs, outcome)
+                audit, _, gap = expected_confidence_label(dict(
+                    home_win_prob=hp, draw_prob=dp, away_win_prob=ap,
+                    representative_outcome=outcome))
+                self.assertEqual(label, expected)
+                self.assertEqual((label, margin), (audit, gap))
+
     def test_joint_mode_can_disagree_with_the_issued_score(self):
         row = dict(final_predicted_score='1-0',
                    fixture_joint_score_grid=[[.05, .10], [.25, .30], [.20, .10]])

@@ -158,7 +158,8 @@ def expected_confidence_label(row: dict) -> tuple[str | None, float | None, floa
 
     selected = {"home": hp, "draw": dp, "away": ap}[rep]
     ordered = sorted([hp, dp, ap], reverse=True)
-    margin = ordered[0] - ordered[1]
+    # Avoid binary subtraction putting an exact published gap just below a cutoff.
+    margin = round(ordered[0] - ordered[1], 2)
 
     explicit_exception = (
         rep == "draw"
